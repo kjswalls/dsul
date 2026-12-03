@@ -89,6 +89,16 @@ describe('the filters', () => {
     expect(r.positions.has('project:p-Work')).toBe(true);
   });
 
+  it('hide the kinds turned off, in any mix', () => {
+    const kinds = new Set(cards.map((c) => c.kind));
+    const off = [...kinds].slice(0, 1);
+    const left = filterCards(cards, { hideFinished: false, hideResting: false, hiddenKinds: off }, bands);
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.some((c) => off.includes(c.kind))).toBe(false);
+    expect(left.length).toBe(cards.filter((c) => !off.includes(c.kind)).length);
+    expect(filterCards(cards, { hideFinished: false, hideResting: false, hiddenKinds: [...kinds] }, bands)).toEqual([]);
+  });
+
   it('leave the input as it is when both are off', () => {
     expect(filterCards(cards, { hideFinished: false, hideResting: false }, bands)).toBe(cards);
   });

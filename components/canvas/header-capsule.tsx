@@ -179,6 +179,7 @@ export const HeaderCapsule = memo(function HeaderCapsule() {
   const goalsOn = useGoalsEnabled();
   const goalsAvailable = usePlannerStore((s) => s.goalsAvailable);
   const goalsShown = goalsOn && goalsAvailable;
+  const collectionsShown = usePlannerStore((s) => s.collectionsAvailable);
   const [mounted, setMounted] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   // The Display menu's handle, shared with the shelf under the pill, as in the
@@ -365,7 +366,7 @@ export const HeaderCapsule = memo(function HeaderCapsule() {
         {atlas && (
           <div className="ml-auto flex items-center">
             <div className="mx-1 h-4 w-px bg-border" />
-            <AtlasShowMenu />
+            <AtlasShowMenu goalsShown={goalsShown} collectionsShown={collectionsShown} />
           </div>
         )}
         {!atlas && (

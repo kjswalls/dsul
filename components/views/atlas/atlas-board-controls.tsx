@@ -32,10 +32,19 @@ import { cn } from '@/lib/utils';
 /** Height of a cluster plus its inset, which the minimap stands on. */
 export const ATLAS_CONTROLS_RESERVE_PX = 60;
 
+/*
+ * Nested corners (Kirby's pick A, 2026-12-02): each bar is rounded by the
+ * theme's --radius and its keys by that less the bar's 5px inset, so the gap
+ * between a key and the bar's edge stays even all the way round a corner, in
+ * every theme (Studio's tight radius and Sorbet's round one alike).
+ */
+const INNER = 'rounded-[calc(var(--radius)-5px)]';
 const shell =
-  'pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-card p-1 text-card-foreground shadow-[var(--shadow-elev-sm)]';
-const key =
-  'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'pointer-events-auto flex items-center gap-0.5 rounded-[var(--radius)] border border-border bg-card p-[5px] text-card-foreground shadow-[var(--shadow-elev-sm)]';
+const key = cn(
+  'inline-flex h-8 items-center gap-1.5 px-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+  INNER
+);
 const iconKey = cn(key, 'w-8 justify-center px-0 text-muted-foreground');
 
 export function AtlasBoardControls({
@@ -75,12 +84,11 @@ export function AtlasBoardControls({
         role="toolbar"
         aria-label={ATLAS_COPY.boardTools}
         data-testid="atlas-tools"
-        // Roomier than the zoom cluster's p-1, and deeper below than above:
-        // New's lime skirt (2px, 3px lifted) hangs under its face and needs
-        // its own room inside the bar, or the key reads as jammed into it.
-        // 4 + 28 + 8 (and the border) keeps the bar the zoom cluster's 42px, so the two
+        // Deeper below than above: New's lime skirt (2px, 3px lifted) hangs
+        // under its face and needs its own room inside the bar. 5 + 30 + 7
+        // (and the border) keeps the bar the zoom cluster's 44px, so the two
         // bottom edges line up.
-        className={cn(shell, 'absolute bottom-3 left-1/2 z-20 -translate-x-1/2 gap-1 px-1.5 pt-1 pb-2')}
+        className={cn(shell, 'absolute bottom-3 left-1/2 z-20 -translate-x-1/2 gap-1 pb-[7px]')}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -92,7 +100,10 @@ export function AtlasBoardControls({
               type="button"
               data-testid="atlas-new"
               title={ATLAS_COPY.newLabel}
-              className="key key-main inline-flex h-7 items-center gap-1.5 rounded-[calc(var(--radius)*0.5)] px-3 text-[13px] font-semibold text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className={cn(
+                'key key-main inline-flex h-[30px] items-center gap-1.5 pr-3 pl-2.5 text-[13px] font-semibold text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                INNER
+              )}
             >
               <Plus className="size-4" aria-hidden />
               {ATLAS_COPY.newButton}
@@ -121,7 +132,7 @@ export function AtlasBoardControls({
           aria-label={ATLAS_COPY.walkButtonLabel}
           title={ATLAS_COPY.walkButtonLabel}
           data-testid="atlas-walk-button"
-          className={cn(key, 'h-7 text-foreground')}
+          className={cn(key, 'h-[30px] text-foreground')}
         >
           <Footprints className="size-4" aria-hidden />
           {ATLAS_COPY.walkButton}

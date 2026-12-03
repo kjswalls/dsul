@@ -3,29 +3,52 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { useViewStore } from '@/lib/view-store';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
+import type { AtlasKind } from '@/lib/atlas-model';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 /**
  * Atlas's "Show" menu, at the end of the header pill where Display sits on Day
- * and Week: whether finished and resting cards are drawn. The two settings are
- * the old "Hide finished" and "Hide resting" toggles (view-store, inert,
- * remembered on this device), folded into one menu because they are set once
- * and left. The trigger counts what is hidden, so a hidden card is never a
- * mystery. A hidden card keeps its place and its pin; it only stops being drawn.
+ * and Week: which kinds of card are drawn (any mix, Kirby 2026-12-02), and
+ * whether finished and resting cards are. All of it is view-store state, inert
+ * and remembered on this device, set once and left. The trigger counts what is
+ * hidden, so a hidden card is never a mystery, and "Show everything" puts it
+ * all back. A hidden card keeps its place and its pin; it only stops being drawn.
+ *
+ * A kind the account doesn't have on (goals off, no routines or seasons) has
+ * no row and doesn't count, even if it was turned off before.
  */
-export function AtlasShowMenu() {
+export function AtlasShowMenu({
+  goalsShown,
+  collectionsShown,
+}: {
+  goalsShown: boolean;
+  collectionsShown: boolean;
+}) {
   const hideFinished = useViewStore((s) => s.atlasHideFinished);
   const hideResting = useViewStore((s) => s.atlasHideResting);
+  const hiddenKinds = useViewStore((s) => s.atlasHiddenKinds);
   const setHideFinished = useViewStore((s) => s.setAtlasHideFinished);
   const setHideResting = useViewStore((s) => s.setAtlasHideResting);
-  const hidden = (hideFinished ? 1 : 0) + (hideResting ? 1 : 0);
+  const setKindShown = useViewStore((s) => s.setAtlasKindShown);
+  const showAll = useViewStore((s) => s.showAllAtlas);
+
+  const kinds: AtlasKind[] = [
+    'project',
+    ...(goalsShown ? (['goal'] as const) : []),
+    ...(collectionsShown ? (['routine', 'season'] as const) : []),
+  ];
+  const kindsOff = kinds.filter((k) => hiddenKinds.includes(k)).length;
+  const hidden = kindsOff + (hideFinished ? 1 : 0) + (hideResting ? 1 : 0);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -52,8 +75,29 @@ export function AtlasShowMenu() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[200px]" data-testid="atlas-show-menu">
+        {/* One kind is no choice: the section shows only when there are two. */}
+        {kinds.length > 1 && (
+          <>
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+              {ATLAS_COPY.showKinds}
+            </DropdownMenuLabel>
+            {kinds.map((k) => (
+              <DropdownMenuCheckboxItem
+                key={k}
+                checked={!hiddenKinds.includes(k)}
+                onCheckedChange={(on) => setKindShown(k, on)}
+                onSelect={(e) => e.preventDefault()}
+                data-testid={`atlas-show-kind-${k}`}
+                className="text-sm"
+              >
+                {ATLAS_COPY.showKind[k]}
+              </DropdownMenuCheckboxItem>
+            ))}
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          {ATLAS_COPY.showHeading}
+          {kinds.length > 1 ? ATLAS_COPY.showAlso : ATLAS_COPY.showHeading}
         </DropdownMenuLabel>
         <DropdownMenuCheckboxItem
           checked={!hideFinished}
@@ -73,6 +117,18 @@ export function AtlasShowMenu() {
         >
           {ATLAS_COPY.showResting}
         </DropdownMenuCheckboxItem>
+        {hidden > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => showAll()}
+              data-testid="atlas-show-all"
+              className="text-sm text-muted-foreground"
+            >
+              {ATLAS_COPY.showAll}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

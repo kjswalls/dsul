@@ -129,11 +129,15 @@ export const ATLAS_COPY = {
   layoutShortcutContext: 'Atlas only, on the desktop.',
   /** The Show menu (they carry across layouts). */
   show: 'Show',
-  showLabel: (hidden: number) =>
-    hidden === 0 ? 'Show on the map' : hidden === 1 ? 'Show on the map, 1 kind hidden' : `Show on the map, ${hidden} kinds hidden`,
+  showLabel: (hidden: number) => (hidden === 0 ? 'Show on the map' : `Show on the map, ${hidden} hidden`),
   showHeading: 'Show on the map',
+  showKinds: 'Kinds',
+  showKind: { project: 'Projects', goal: 'Goals', routine: 'Routines', season: 'Seasons' },
+  showAlso: 'Also show',
   showFinished: 'Finished cards',
   showResting: 'Resting cards',
+  showAll: 'Show everything',
+  allHidden: 'Every card is hidden right now. Show, at the top, brings them back.',
 
   /* Momentum's columns. */
   bandNow: 'Now',

@@ -121,6 +121,7 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
   const layoutPref = useViewStore((s) => s.atlasLayout);
   const hideFinished = useViewStore((s) => s.atlasHideFinished);
   const hideResting = useViewStore((s) => s.atlasHideResting);
+  const hiddenKinds = useViewStore((s) => s.atlasHiddenKinds);
   // A remembered By goal reads as Your map while Goals is off.
   const layout = effectiveAtlasLayout(layoutPref, goalsShown);
   const reduced = useAtlasReducedMotion();
@@ -219,8 +220,8 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     return out;
   }, [cards, activity, todayStr, stored, milestoneIds]);
   const visible = useMemo(
-    () => filterCards(cards, { hideFinished, hideResting }, bands),
-    [cards, hideFinished, hideResting, bands]
+    () => filterCards(cards, { hideFinished, hideResting, hiddenKinds }, bands),
+    [cards, hideFinished, hideResting, hiddenKinds, bands]
   );
   const lanes = useMemo(
     () => (layout === 'goal' ? new Map(cards.map((c) => [c.key, laneFor(c, goals)])) : undefined),
@@ -1103,6 +1104,14 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
           className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto max-w-sm px-4 text-center text-sm text-muted-foreground"
         >
           {ATLAS_COPY.empty(collectionsShown, goalsShown)}
+        </p>
+      )}
+      {cards.length > 0 && visible.length === 0 && (
+        <p
+          data-testid="atlas-all-hidden"
+          className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto max-w-sm px-4 text-center text-sm text-muted-foreground"
+        >
+          {ATLAS_COPY.allHidden}
         </p>
       )}
     </div>

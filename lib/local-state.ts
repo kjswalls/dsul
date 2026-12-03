@@ -228,6 +228,8 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       // Atlas's two filters: booleans about what the screen shows.
       'atlasHideFinished',
       'atlasHideResting',
+      // Atlas's kind filter: which kinds the screen draws.
+      'atlasHiddenKinds',
       'typeFilter',
       'canvasGroupBy',
       'braindumpGroupBy',
