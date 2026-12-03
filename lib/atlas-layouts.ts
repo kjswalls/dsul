@@ -1,5 +1,5 @@
 import type { Season } from './planner-types';
-import type { AtlasCard } from './atlas-model';
+import type { AtlasCard, AtlasKind } from './atlas-model';
 import type { AtlasBand } from './atlas-positions';
 import type { AtlasLayout } from './view-store';
 import type { Point, Rect } from './atlas-camera';
@@ -35,6 +35,8 @@ const GAP = 22;
 export interface AtlasFilters {
   hideFinished: boolean;
   hideResting: boolean;
+  /** Kinds the Show menu has turned off (any mix). None: every kind is drawn. */
+  hiddenKinds?: readonly AtlasKind[];
 }
 
 export interface AtlasLane {
@@ -107,6 +109,7 @@ export function isFinished(card: AtlasCard): boolean {
 }
 
 export function hiddenBy(filters: AtlasFilters, card: AtlasCard, band: AtlasBand | undefined): boolean {
+  if (filters.hiddenKinds?.includes(card.kind)) return true;
   if (filters.hideFinished && isFinished(card)) return true;
   if (filters.hideResting && band === 'resting') return true;
   return false;
@@ -117,7 +120,7 @@ export function filterCards(
   filters: AtlasFilters,
   bands: ReadonlyMap<string, MomentumResult>,
 ): AtlasCard[] {
-  if (!filters.hideFinished && !filters.hideResting) return cards as AtlasCard[];
+  if (!filters.hideFinished && !filters.hideResting && !filters.hiddenKinds?.length) return cards as AtlasCard[];
   return cards.filter((c) => !hiddenBy(filters, c, bands.get(c.key)?.band));
 }
 

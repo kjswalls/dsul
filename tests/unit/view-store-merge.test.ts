@@ -171,6 +171,15 @@ describe('the persist merge, through a real rehydrate', () => {
     expect(useViewStore.getState().atlasHideResting).toBe(false);
   });
 
+  it('keeps known Atlas kinds off, once each, and drops anything else', async () => {
+    seed({ scope: 'atlas', atlasHiddenKinds: ['goal', 'galaxy', 'goal', 'season', 3] });
+    await useViewStore.persist.rehydrate();
+    expect(useViewStore.getState().atlasHiddenKinds).toEqual(['goal', 'season']);
+    seed({ scope: 'atlas', atlasHiddenKinds: 'goal' });
+    await useViewStore.persist.rehydrate();
+    expect(useViewStore.getState().atlasHiddenKinds).toEqual([]);
+  });
+
   it('gives a blob that predates atlasLayout the default', async () => {
     seed({ scope: 'week' });
     await useViewStore.persist.rehydrate();

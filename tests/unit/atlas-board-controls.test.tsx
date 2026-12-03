@@ -21,6 +21,7 @@ beforeEach(() => {
   useUIStore.setState({ activeDialog: null });
   useViewStore.getState().setAtlasHideFinished(false);
   useViewStore.getState().setAtlasHideResting(false);
+  useViewStore.setState({ atlasHiddenKinds: [] });
 });
 afterEach(cleanup);
 
@@ -99,7 +100,7 @@ describe('Atlas board controls', () => {
 
 describe('Atlas Show menu', () => {
   it('folds the two filters into one menu and counts what is hidden', () => {
-    render(<AtlasShowMenu />);
+    render(<AtlasShowMenu goalsShown collectionsShown />);
     const trigger = screen.getByTestId('atlas-show');
     expect(screen.queryByTestId('atlas-show-count')).toBeNull();
     expect(trigger.getAttribute('aria-label')).toBe(ATLAS_COPY.showLabel(0));
@@ -113,5 +114,36 @@ describe('Atlas Show menu', () => {
     expect(useViewStore.getState().atlasHideResting).toBe(true);
     expect(screen.getByTestId('atlas-show-count').textContent).toBe('2');
     expect(trigger.getAttribute('aria-label')).toBe(ATLAS_COPY.showLabel(2));
+  });
+
+  it('turns kinds off in any mix, counts them, and Show everything brings it all back', () => {
+    render(<AtlasShowMenu goalsShown collectionsShown />);
+    const trigger = screen.getByTestId('atlas-show');
+    openMenu(trigger);
+    for (const k of ['project', 'goal', 'routine', 'season']) {
+      expect(screen.getByTestId(`atlas-show-kind-${k}`).getAttribute('aria-checked')).toBe('true');
+    }
+    expect(screen.queryByTestId('atlas-show-all')).toBeNull();
+    fireEvent.click(screen.getByTestId('atlas-show-kind-goal'));
+    fireEvent.click(screen.getByTestId('atlas-show-kind-season'));
+    expect(useViewStore.getState().atlasHiddenKinds).toEqual(['goal', 'season']);
+    expect(screen.getByTestId('atlas-show-count').textContent).toBe('2');
+    fireEvent.click(screen.getByTestId('atlas-show-kind-goal'));
+    expect(useViewStore.getState().atlasHiddenKinds).toEqual(['season']);
+    fireEvent.click(screen.getByTestId('atlas-show-finished'));
+    expect(trigger.getAttribute('aria-label')).toBe(ATLAS_COPY.showLabel(2));
+    fireEvent.click(screen.getByTestId('atlas-show-all'));
+    expect(useViewStore.getState().atlasHiddenKinds).toEqual([]);
+    expect(useViewStore.getState().atlasHideFinished).toBe(false);
+  });
+
+  it('offers only the kinds the account has, and no Kinds section for projects alone', () => {
+    useViewStore.setState({ atlasHiddenKinds: ['goal'] });
+    render(<AtlasShowMenu goalsShown={false} collectionsShown={false} />);
+    // A goal turned off while goals were on doesn't count once they're off.
+    expect(screen.queryByTestId('atlas-show-count')).toBeNull();
+    openMenu(screen.getByTestId('atlas-show'));
+    expect(screen.queryByTestId('atlas-show-kind-project')).toBeNull();
+    expect(screen.getByTestId('atlas-show-finished')).toBeTruthy();
   });
 });

@@ -15,6 +15,7 @@ import { isSortBy, type SortBy } from './sort-rows';
 // this store back does not make a runtime cycle — the same trick the
 // week-columns note below relies on.
 import type { ClearScope } from './local-state';
+import type { AtlasKind } from './atlas-model';
 import { prefersReducedMotion } from './zen-transition';
 // week-columns imports ViewLayout back from here, but type-only — erased at
 // compile time, so there is no runtime cycle.
@@ -48,6 +49,14 @@ const ATLAS_LAYOUTS: readonly AtlasLayout[] = ['map', 'momentum', 'goal', 'timel
 
 export function isViewScope(v: unknown): v is ViewScope {
   return typeof v === 'string' && (VIEW_SCOPES as readonly string[]).includes(v);
+}
+
+const ATLAS_KINDS: readonly AtlasKind[] = ['project', 'goal', 'routine', 'season'];
+
+/** A stored kind list, kept to known kinds, each once. */
+export function atlasKindsOf(v: unknown): AtlasKind[] {
+  if (!Array.isArray(v)) return [];
+  return ATLAS_KINDS.filter((k) => v.includes(k));
 }
 
 export function isAtlasLayout(v: unknown): v is AtlasLayout {
@@ -145,6 +154,8 @@ interface ViewStore {
   /** Atlas's filters (PR2): they carry across its layouts. */
   atlasHideFinished: boolean;
   atlasHideResting: boolean;
+  /** Atlas's kind filter: the kinds turned off in Show, any mix. */
+  atlasHiddenKinds: AtlasKind[];
   typeFilter: TypeFilter;
   canvasGroupBy: CanvasGroupBy;
   braindumpGroupBy: BraindumpGroupBy;
@@ -228,6 +239,9 @@ interface ViewStore {
   setAtlasLayout: (layout: AtlasLayout) => void;
   setAtlasHideFinished: (on: boolean) => void;
   setAtlasHideResting: (on: boolean) => void;
+  setAtlasKindShown: (kind: AtlasKind, shown: boolean) => void;
+  /** Show's "Show everything": every kind, finished and resting back on. */
+  showAllAtlas: () => void;
   setTypeFilter: (filter: TypeFilter) => void;
   setCanvasGroupBy: (groupBy: CanvasGroupBy) => void;
   setBraindumpGroupBy: (groupBy: BraindumpGroupBy) => void;
@@ -318,6 +332,7 @@ const INERT_DEFAULTS = {
   atlasLayout: 'map',
   atlasHideFinished: false,
   atlasHideResting: false,
+  atlasHiddenKinds: [] as AtlasKind[],
   typeFilter: 'all',
   canvasGroupBy: 'none',
   braindumpGroupBy: 'none',
@@ -368,6 +383,12 @@ export const useViewStore = create<ViewStore>()(
       setAtlasLayout: (atlasLayout) => set({ atlasLayout }),
       setAtlasHideFinished: (atlasHideFinished) => set({ atlasHideFinished }),
       setAtlasHideResting: (atlasHideResting) => set({ atlasHideResting }),
+      setAtlasKindShown: (kind, shown) =>
+        set((s) => {
+          const rest = s.atlasHiddenKinds.filter((k) => k !== kind);
+          return { atlasHiddenKinds: shown ? rest : [...rest, kind] };
+        }),
+      showAllAtlas: () => set({ atlasHideFinished: false, atlasHideResting: false, atlasHiddenKinds: [] }),
       setTypeFilter: (typeFilter) => {
         set({ typeFilter });
         usePlannerStore.getState().setTimelineItemFilter(typeFilter);
@@ -482,6 +503,7 @@ export const useViewStore = create<ViewStore>()(
           atlasLayout: isAtlasLayout(p.atlasLayout) ? p.atlasLayout : 'map',
           atlasHideFinished: p.atlasHideFinished === true,
           atlasHideResting: p.atlasHideResting === true,
+          atlasHiddenKinds: atlasKindsOf(p.atlasHiddenKinds),
           braindumpFilters: normalizeFilters(p.braindumpFilters),
           canvasFilters: normalizeFilters(p.canvasFilters),
           // Scalars, so the shallow spread already supplies the default for a
