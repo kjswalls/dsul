@@ -9,7 +9,7 @@ import {
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
 import { IconPicker } from '@/components/primitives/icon-picker';
-import { PropertyChip } from '@/components/primitives/property-chip';
+import { PropertyChip, PropertyChipCompact } from '@/components/primitives/property-chip';
 import { ColorChip } from '@/components/primitives/organizer-chips';
 import { NotesField } from '@/components/planner/organize/detail-parts';
 import {
@@ -26,6 +26,7 @@ import {
 import { heldByTrash, useTrashedNames } from '@/components/planner/organize/use-trashed-names';
 import { useEscapeLadder } from '@/components/planner/organize/escape-ladder';
 import {
+  ContainerDraftChips,
   ContainerDraftFields,
   createFromDraft,
   initialDraft,
@@ -40,14 +41,17 @@ import { CONTAINER_KINDS, sameContainerName } from '@/lib/container-registry';
 import { useToday } from '@/lib/collections';
 import { makeIconToken } from '@/lib/category-icons';
 import { openAddDialog, openNewContainer, type NewContainerKind } from '@/lib/ui-store';
+import { cn } from '@/lib/utils';
 
 /**
  * The "new" dialog, making an organizer — a goal, routine, season or project —
  * instead of an item (Kirby, 2026-09-25).
  *
  * The SAME dialog to the eye: ItemDialog's shell, add-modal geometry, Zone-0
- * type chip (whose menu is shared, see NewTypeMenu), serif title, chip row,
- * serif notes and ↵ footer, all from ./surface. A separate component to the
+ * type chip (whose menu is shared, see NewTypeMenu), serif title and notes,
+ * and on desktop the deck: the recessed foot where the properties (icon,
+ * status, dates, colour) rest as bare icons beside the ↵ key, as the task
+ * dialog's do (Kirby, 2026-12-04). The phone's drawer keeps them in the body. A separate component to the
  * code, because everything ItemDialog does below the title is item-shaped —
  * per-type drafts, getItemTypeConfig (which would quietly synthesize a custom
  * type called "goal"), the property chips, the save adapters. A container kind
@@ -298,6 +302,37 @@ function ContainerForm({
     });
   };
 
+  // The deck is the desktop modal's; the phone's drawer keeps the old foot.
+  const deck = !isMobile;
+  const keys = (
+    <div className={cn('flex shrink-0 items-center gap-2', !deck && 'max-sm:w-full')}>
+      {canOpen && (
+        // A flat key, a step down from the lime one: it adds too, then goes
+        // where the new one lives.
+        <Button
+          variant="outline"
+          onClick={() => submit(true)}
+          disabled={!canAdd}
+          data-testid={`${kind}-dialog-add-open`}
+          className="max-sm:flex-1"
+        >
+          Add &amp; open
+        </Button>
+      )}
+      <Button
+        variant="key"
+        onClick={() => submit()}
+        disabled={!canAdd}
+        data-testid={`${kind}-dialog-add`}
+        aria-keyshortcuts="Enter"
+        className="max-sm:flex-1"
+      >
+        Add {noun}
+        <ButtonKey />
+      </Button>
+    </div>
+  );
+
   return (
     <div
       // min-w-0: this is a grid item of the dialog, and a grid item's floor is
@@ -364,9 +399,12 @@ function ContainerForm({
             )}
           </PropertyChip>
         </div>
-        {/* Zone 1 — icon + the serif title. */}
+        {/* Zone 1 — the serif title, with its icon beside it on the phone (on
+            desktop the icon is the deck's first property). */}
         <div className="flex items-center gap-2.5">
-          <IconPicker value={icon} name={trimmed} onSelect={setIcon} className="size-7 [&_svg]:size-4" />
+          {!deck && (
+            <IconPicker value={icon} name={trimmed} onSelect={setIcon} className="size-7 [&_svg]:size-4" />
+          )}
           <Input
             ref={nameRef}
             autoFocus
@@ -383,9 +421,11 @@ function ContainerForm({
 
       {kind === 'project' ? (
         <>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <ColorChip value={color} onChange={setColor} testId="project-dialog-color" />
-          </div>
+          {!deck && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ColorChip value={color} onChange={setColor} testId="project-dialog-color" />
+            </div>
+          )}
           {/* A routine or goal shows what it starts with in its member list; a
               project has none, so it says so in a line. */}
           {seeded.length > 0 && (
@@ -408,6 +448,7 @@ function ContainerForm({
           draft={draft}
           onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
           testPrefix={`${kind}-dialog`}
+          chips={!deck}
           ownerName={trimmed || `this ${noun}`}
           todayStr={todayStr}
           tz={tz}
@@ -421,37 +462,49 @@ function ContainerForm({
       )}
 
       {/* Pinned to the dialog's foot on desktop: a goal with every section in
-          use outgrows the 80vh cap, and the buttons scrolled away with it. The
-          -mb-6/pb-6 pair carries the dialog's bottom padding inside the pinned
-          bar so nothing scrolls under it, and -bottom-6 because a sticky box
-          measures from inside the scroller's padding: at bottom-0 it rode 24px
-          high, over the last row of the form. */}
-      <div className="bg-modal flex items-center justify-end gap-3 border-t pt-3 sm:sticky sm:-bottom-6 sm:z-10 sm:-mb-6 sm:pb-6">
-        <div className="flex items-center gap-1 max-sm:w-full">
-          {canOpen && (
-            <Button
-              variant="ghost"
-              onClick={() => submit(true)}
-              disabled={!canAdd}
-              data-testid={`${kind}-dialog-add-open`}
-              className="text-muted-foreground max-sm:flex-1"
-            >
-              Add &amp; open
-            </Button>
-          )}
-          <Button
-            variant="key"
-            onClick={() => submit()}
-            disabled={!canAdd}
-            data-testid={`${kind}-dialog-add`}
-            aria-keyshortcuts="Enter"
-            className="max-sm:flex-1"
-          >
-            Add {noun}
-            <ButtonKey />
-          </Button>
+          use outgrows the 80vh cap, and the keys scrolled away with it. The
+          -mb-6 carries the bar over the dialog's bottom padding so nothing
+          scrolls under it, and -bottom-6 because a sticky box measures from
+          inside the scroller's padding: at bottom-0 it rode 24px high, over
+          the last row of the form.
+
+          On desktop it is the deck (the task dialog's [data-item-deck]): the
+          properties on its left as bare icons that grow their words once they
+          hold a value, then the quiet Add & open, then the one lime key. */}
+      {deck ? (
+        <div
+          data-item-deck=""
+          data-testid="container-dialog-deck"
+          className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex items-center gap-3 px-4 py-3"
+        >
+          <PropertyChipCompact value>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              <IconPicker
+                value={icon}
+                name={trimmed}
+                onSelect={setIcon}
+                variant="ghost"
+                label="Icon"
+                className="text-muted-foreground hover:text-foreground size-7 rounded-sm [&_svg]:size-3.5"
+              />
+              {kind === 'project' ? (
+                <ColorChip value={color} onChange={setColor} testId="project-dialog-color" />
+              ) : (
+                <ContainerDraftChips
+                  kind={kind}
+                  draft={draft}
+                  onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+                  testPrefix={`${kind}-dialog`}
+                  todayStr={todayStr}
+                />
+              )}
+            </div>
+          </PropertyChipCompact>
+          {keys}
         </div>
-      </div>
+      ) : (
+        <div className="bg-modal flex items-center justify-end gap-3 border-t pt-3">{keys}</div>
+      )}
     </div>
   );
 }

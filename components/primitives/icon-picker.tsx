@@ -39,9 +39,14 @@ interface IconPickerProps {
   onSelect: (token: string) => void;
   /** Extra classes for the trigger button (e.g. to size it h-10 w-10). */
   className?: string;
+  /** The trigger's look: a flat key (default), or a bare icon button for a
+   *  dialog's deck. */
+  variant?: 'outline' | 'ghost';
+  /** The trigger's accessible name and tooltip. */
+  label?: string;
 }
 
-export function IconPicker({ value, name = '', onSelect, className }: IconPickerProps) {
+export function IconPicker({ value, name = '', onSelect, className, variant = 'outline', label }: IconPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wheelCleanup = useRef<(() => void) | null>(null);
@@ -99,8 +104,10 @@ export function IconPicker({ value, name = '', onSelect, className }: IconPicker
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant={variant}
           size="icon"
+          aria-label={label}
+          title={label}
           className={cn('h-9 w-9 flex-shrink-0', className)}
         >
           <CategoryIcon glyph={value} name={name} className="size-5" />
