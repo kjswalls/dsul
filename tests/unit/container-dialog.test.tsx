@@ -324,6 +324,26 @@ describe('ContainerDialog', () => {
     );
   });
 
+  it('rests its properties on the deck as bare icons until they leave their defaults', () => {
+    newContainer('goal', { title: 'Run a marathon' });
+    const deck = screen.getByTestId('container-dialog-deck');
+    // Status Active, a window that only starts today, no colour: icons alone,
+    // each still named for what it is and holds.
+    for (const id of ['goal-dialog-state-chip', 'goal-dialog-window-chip', 'goal-dialog-color']) {
+      const chip = within(deck).getByTestId(id);
+      expect(chip.hasAttribute('data-icon-only')).toBe(true);
+      expect(chip.hasAttribute('data-set')).toBe(false);
+    }
+    expect(within(deck).getByTestId('goal-dialog-state-chip').getAttribute('aria-label')).toBe('Status: Active');
+    expect(within(deck).getByRole('button', { name: 'Icon' })).toBeTruthy();
+    // A picked colour grows its words.
+    fireEvent.click(screen.getByTestId('goal-dialog-color'));
+    fireEvent.click(screen.getByRole('button', { name: 'Teal' }));
+    const color = within(deck).getByTestId('goal-dialog-color');
+    expect(color.hasAttribute('data-icon-only')).toBe(false);
+    expect(color.textContent).toContain('Teal');
+  });
+
   it('passes the picked colour to addGoal', () => {
     const addGoal = vi.fn(() => 'g-new');
     usePlannerStore.setState({ addGoal });

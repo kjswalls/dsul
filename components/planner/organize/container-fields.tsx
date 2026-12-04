@@ -485,6 +485,112 @@ const SECTION_ADDER: Record<DraftKind, Partial<Record<SectionKey, Adder>>> = {
   },
 };
 
+/**
+ * An organizer's properties as chips: status, its dates, colour. Drawn in the
+ * body by ContainerDraftFields, or by the add dialog in its deck, where
+ * PropertyChipCompact rests each one at its default as a bare icon (Kirby,
+ * 2026-12-04: the organizer dialogs match the task dialog). A fragment, so the
+ * caller owns the row it sits in.
+ */
+export function ContainerDraftChips({
+  kind,
+  draft,
+  onChange,
+  testPrefix: p,
+  todayStr,
+}: {
+  kind: DraftKind;
+  draft: ContainerDraft;
+  onChange: (patch: Partial<ContainerDraft>) => void;
+  testPrefix: string;
+  todayStr: string;
+}) {
+  // Local noon on the day after the user's today — the resume picker's floor.
+  // pausedUntil is exclusive, so today itself would be a pause that is over.
+  const today = parseDay(todayStr)!;
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
+  const live =
+    kind === 'season' &&
+    isSeasonActiveOn({ id: DRAFT_ID, ...buildSeason('', undefined, draft) }, todayStr);
+  return (
+    <>
+      {kind === 'goal' && (
+        <ChoiceChip
+          label="Status"
+          value={draft.goalState}
+          options={GOAL_STATES}
+          testIdPrefix={`${p}-state`}
+          restValue="active"
+          onChange={(goalState) => onChange({ goalState })}
+        />
+      )}
+      {kind === 'routine' && (
+        <ChoiceChip
+          label="Status"
+          value={draft.routinePaused ? 'paused' : 'active'}
+          options={ROUTINE_STATES}
+          testIdPrefix={`${p}-state`}
+          restValue="active"
+          onChange={(next) =>
+            onChange({ routinePaused: next === 'paused', pausedUntil: undefined })
+          }
+        />
+      )}
+      {kind === 'routine' && draft.routinePaused && (
+        <DayChip
+          label="Comes back"
+          value={draft.pausedUntil}
+          testId={`${p}-resume`}
+          clearLabel="Clear resume date"
+          disabledDays={{ before: tomorrow }}
+          onChange={(next) => onChange({ pausedUntil: next })}
+        />
+      )}
+      {kind === 'season' && (
+        <ChoiceChip
+          label="Status"
+          value={draft.seasonState}
+          options={seasonStates(live)}
+          testIdPrefix={`${p}-state`}
+          restValue="auto"
+          onChange={(seasonState) => onChange({ seasonState })}
+        />
+      )}
+      {kind === 'goal' && (
+        <DateRangeChip
+          label="Window"
+          start={draft.startsOn}
+          end={draft.endsOn}
+          onChange={(startsOn, endsOn) => onChange({ startsOn, endsOn })}
+          startLabel="Started"
+          endLabel="Target"
+          emptyLabel="Target"
+          testIdPrefix={`${p}-window`}
+          compactIcon={Flag}
+          // Born starting today: until it has a target, that is only the default.
+          atRest={!draft.endsOn && draft.startsOn === todayStr}
+        />
+      )}
+      {/* Under Dates alone, as in the detail pane: On and Off are overrides
+          that always win, so a range beside them would do nothing. */}
+      {kind === 'season' && draft.seasonState === 'auto' && (
+        <DateRangeChip
+          label="Runs"
+          start={draft.startsOn}
+          end={draft.endsOn}
+          onChange={(startsOn, endsOn) => onChange({ startsOn, endsOn })}
+          startLabel="Starts"
+          endLabel="Ends"
+          emptyLabel="Runs"
+          testIdPrefix={`${p}-runs`}
+          compactIcon={CalendarRange}
+        />
+      )}
+      <ColorChip value={draft.color} onChange={(color) => onChange({ color })} testId={`${p}-color`} />
+    </>
+  );
+}
+
 export function ContainerDraftFields({
   kind,
   draft,
@@ -493,10 +599,14 @@ export function ContainerDraftFields({
   ownerName,
   todayStr,
   tz,
+  chips = true,
 }: {
   kind: DraftKind;
   draft: ContainerDraft;
   onChange: (patch: Partial<ContainerDraft>) => void;
+  /** Draw the property chips (status, dates, colour) above the note. The add
+   *  dialog's deck draws them itself, as ContainerDraftChips, beside its key. */
+  chips?: boolean;
   /** `goal-dialog` in the modal, `goal-new` in the console — the testids both shells already had. */
   testPrefix: string;
   /** For the member rows' accessible names ("Remove Stretch from Mornings"). */
@@ -517,11 +627,6 @@ export function ContainerDraftFields({
       draftConsequence(kind, draft, { items, routines, seasons }, todayStr, new Date().toISOString(), tz),
     [kind, draft, items, routines, seasons, todayStr, tz],
   );
-
-  // Local noon on the day after the user's today — the resume picker's floor.
-  // pausedUntil is exclusive, so today itself would be a pause that is over.
-  const today = parseDay(todayStr)!;
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
 
   // The charts preview the DRAFT: activation resolves against the store's lists
   // plus this container as it would be created, so a paused routine's dots go
@@ -640,74 +745,11 @@ export function ContainerDraftFields({
 
   return (
     <div className="flex flex-col gap-4" data-testid={`${p}-fields`}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {kind === 'goal' && (
-          <ChoiceChip
-            label="Status"
-            value={draft.goalState}
-            options={GOAL_STATES}
-            testIdPrefix={`${p}-state`}
-            onChange={(goalState) => onChange({ goalState })}
-          />
-        )}
-        {kind === 'routine' && (
-          <ChoiceChip
-            label="Status"
-            value={draft.routinePaused ? 'paused' : 'active'}
-            options={ROUTINE_STATES}
-            testIdPrefix={`${p}-state`}
-            onChange={(next) =>
-              onChange({ routinePaused: next === 'paused', pausedUntil: undefined })
-            }
-          />
-        )}
-        {kind === 'routine' && draft.routinePaused && (
-          <DayChip
-            label="Comes back"
-            value={draft.pausedUntil}
-            testId={`${p}-resume`}
-            clearLabel="Clear resume date"
-            disabledDays={{ before: tomorrow }}
-            onChange={(next) => onChange({ pausedUntil: next })}
-          />
-        )}
-        {kind === 'season' && (
-          <ChoiceChip
-            label="Status"
-            value={draft.seasonState}
-            options={seasonStates(live)}
-            testIdPrefix={`${p}-state`}
-            onChange={(seasonState) => onChange({ seasonState })}
-          />
-        )}
-        {kind === 'goal' && (
-          <DateRangeChip
-            label="Window"
-            start={draft.startsOn}
-            end={draft.endsOn}
-            onChange={(startsOn, endsOn) => onChange({ startsOn, endsOn })}
-            startLabel="Started"
-            endLabel="Target"
-            emptyLabel="Target"
-            testIdPrefix={`${p}-window`}
-          />
-        )}
-        {/* Under Dates alone, as in the detail pane: On and Off are overrides
-            that always win, so a range beside them would do nothing. */}
-        {kind === 'season' && draft.seasonState === 'auto' && (
-          <DateRangeChip
-            label="Runs"
-            start={draft.startsOn}
-            end={draft.endsOn}
-            onChange={(startsOn, endsOn) => onChange({ startsOn, endsOn })}
-            startLabel="Starts"
-            endLabel="Ends"
-            emptyLabel="Runs"
-            testIdPrefix={`${p}-runs`}
-          />
-        )}
-        <ColorChip value={draft.color} onChange={(color) => onChange({ color })} testId={`${p}-color`} />
-      </div>
+      {chips && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ContainerDraftChips kind={kind} draft={draft} onChange={onChange} testPrefix={p} todayStr={todayStr} />
+        </div>
+      )}
 
       {notes.length > 0 && (
         <div className="flex flex-col gap-1" data-testid={`${p}-notes`}>

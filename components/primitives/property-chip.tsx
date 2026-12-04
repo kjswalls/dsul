@@ -51,6 +51,7 @@ export function PropertyChip({
   onClear,
   clearLabel,
   compactIcon,
+  atRest = false,
 }: {
   icon?: LucideIcon;
   /** Lets a <label htmlFor> point at the trigger. Without it the association is
@@ -98,13 +99,25 @@ export function PropertyChip({
   /** The icon an unset chip shows inside PropertyChipCompact, when `icon`
    *  only makes sense beside its noun (a container's "+ Project"). */
   compactIcon?: LucideIcon;
+  /** Inside PropertyChipCompact, a SET value that is only the default (a
+   *  status still Active, a goal that just starts today) rests as its icon or
+   *  dot alone, like an unset chip, with the value in its name and tooltip. */
+  atRest?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const isSet = !!value;
   const compact = useContext(CompactUnset);
-  const ShownIcon = !isSet && compact && compactIcon ? compactIcon : Icon;
-  const iconOnly = compact && !isSet && !swatch && !glyph && !!ShownIcon;
-  const clearable = isSet && !!onClear;
+  const resting = !isSet || atRest;
+  const ShownIcon = resting && compact && compactIcon ? compactIcon : Icon;
+  const iconOnly =
+    compact &&
+    resting &&
+    !glyph &&
+    // An unset chip's swatch would claim a value; a resting one's dot IS it.
+    (isSet ? !!swatch || !!ShownIcon : !swatch && !!ShownIcon);
+  // What an icon-only chip is called: its noun, plus the value when it holds one.
+  const iconName = isSet && value ? `${label}: ${value}` : label;
+  const clearable = isSet && !iconOnly && !!onClear;
 
   // These pickers are portalled outside the Dialog, so the modal's scroll lock
   // (react-remove-scroll) preventDefaults wheel/touchmove over them and a long
@@ -144,13 +157,13 @@ export function PropertyChip({
         <button
           type="button"
           id={id}
-          aria-label={ariaLabel ?? (iconOnly ? label : undefined)}
-          title={iconOnly ? label : undefined}
+          aria-label={ariaLabel ?? (iconOnly ? iconName : undefined)}
+          title={iconOnly ? iconName : undefined}
           aria-describedby={ariaDescribedBy}
           disabled={disabled}
           data-testid={testId}
           data-slot="property-chip"
-          data-set={isSet || undefined}
+          data-set={(isSet && !iconOnly) || undefined}
           data-icon-only={iconOnly || undefined}
           className={cn(
             'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-sm border px-2.5',
@@ -159,7 +172,7 @@ export function PropertyChip({
             // paint a white hairline over the lime ring in dark mode. Matches
             // ChipOption below.
             'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-            isSet
+            isSet && !iconOnly
               ? 'border-transparent bg-secondary text-foreground hover-wash'
               : 'border-input border-dashed text-muted-foreground hover-wash',
             // The × sits flush against the right edge, so the pair reads as
@@ -184,7 +197,7 @@ export function PropertyChip({
             <ShownIcon className="size-3 shrink-0" aria-hidden />
           ) : null}
           {!iconOnly && <span className="truncate">{(isSet && display) || value || label}</span>}
-          {(!isSet && !iconOnly) || alwaysChevron ? (
+          {!iconOnly && (!isSet || alwaysChevron) ? (
             <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden />
           ) : null}
         </button>

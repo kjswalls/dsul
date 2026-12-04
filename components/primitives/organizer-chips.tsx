@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { format } from 'date-fns';
-import { ArrowRight, Check, Link2, X } from 'lucide-react';
+import { ArrowRight, Check, Link2, Palette, X, type LucideIcon } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { ChipOption, PropertyChip } from '@/components/primitives/property-chip';
 import { ColorSwatchGrid } from '@/components/primitives/color-swatch-picker';
@@ -64,6 +64,8 @@ export function DateRangeChip({
   label,
   testIdPrefix,
   disabled,
+  compactIcon,
+  atRest,
 }: {
   start?: string;
   end?: string;
@@ -77,6 +79,10 @@ export function DateRangeChip({
   label?: string;
   testIdPrefix: string;
   disabled?: boolean;
+  /** Its icon in the add dialog's deck (PropertyChipCompact). */
+  compactIcon?: LucideIcon;
+  /** Rests as that icon while the range is only its default. */
+  atRest?: boolean;
 }) {
   // Open on the side that still wants a value: a goal born with today as its
   // start is here to be given a target.
@@ -116,6 +122,8 @@ export function DateRangeChip({
       disabled={disabled}
       testId={`${testIdPrefix}-chip`}
       contentClassName="w-auto p-0"
+      compactIcon={compactIcon}
+      atRest={atRest}
     >
       {(close) => (
         <div>
@@ -241,6 +249,8 @@ export function ColorChip({
       disabled={disabled}
       testId={testId}
       contentClassName="w-auto p-2"
+      // The deck's bare icon while it is still Auto.
+      compactIcon={Palette}
     >
       {(close) => (
         <ColorSwatchGrid
@@ -279,6 +289,7 @@ export function ChoiceChip<T extends string>({
   testIdPrefix,
   label,
   disabled,
+  restValue,
 }: {
   value: T;
   options: readonly ChoiceOption<T>[];
@@ -287,6 +298,9 @@ export function ChoiceChip<T extends string>({
   /** The property's noun — the accessible name and the fallback copy. */
   label: string;
   disabled?: boolean;
+  /** The value a new one starts with: in the add dialog's deck the chip rests
+   *  as its dot alone while it still holds it. */
+  restValue?: T;
 }) {
   const current = options.find((o) => o.value === value);
   return (
@@ -299,6 +313,7 @@ export function ChoiceChip<T extends string>({
       disabled={disabled}
       testId={`${testIdPrefix}-chip`}
       contentClassName="w-48"
+      atRest={restValue !== undefined && value === restValue}
     >
       {(close) =>
         options.map((o) => (
