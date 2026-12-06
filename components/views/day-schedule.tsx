@@ -8,6 +8,8 @@ import { Redo2, SkipForward, Undo2 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { RoutineFold } from '@/components/planner/routine-fold';
+import { foldRoutines } from '@/lib/routine-fold';
 import { RowTitleText } from '@/components/primitives/row-title-text';
 import { AgentPill, PriorityGlyph, MetaText, RollingMetaText, formatDuration } from '@/components/primitives/pills';
 import { PrepWorking } from '@/components/ai/ai-work-badge';
@@ -1619,9 +1621,20 @@ export function DaySchedule({
             ) : (
               <GroupSection label="Anytime" variant="canvas">
                 {/* groupRows returns [] for an empty strip, which renders while dragging. */}
-                {(untimedGroups[0]?.rows ?? []).map((row) => (
-                  <TaskRow key={row.item.id} row={row} />
-                ))}
+                {/* A routine with two or more steps here folds into one row
+                    (lib/routine-fold.ts); its timed steps stay on the grid. */}
+                {foldRoutines(untimedGroups[0]?.rows ?? [], routines, completionDateStr, completedAs).map((e) =>
+                  e.kind === 'row' ? (
+                    <TaskRow key={e.row.item.id} row={e.row} />
+                  ) : (
+                    <RoutineFold
+                      key={`routine:${e.routine.id}`}
+                      routine={e.routine}
+                      rows={e.rows}
+                      dateStr={completionDateStr}
+                    />
+                  )
+                )}
                 {untimed.length === 0 && dragging && (
                   <div className="py-2 text-center text-xs text-muted-foreground/50">
                     Drop here to keep it time-free

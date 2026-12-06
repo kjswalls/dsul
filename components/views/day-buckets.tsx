@@ -22,12 +22,16 @@ import { BUCKET_ORDER } from '@/lib/day-items';
 import { groupRows, type GroupableRow, type RowGroup } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
 import { sinkCompleted } from '@/lib/sort-rows';
+import { RoutineFold } from '@/components/planner/routine-fold';
+import { foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
+import type { Routine } from '@/lib/planner-types';
 import { reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { toDateStr } from '@/lib/recurrence';
 import type { Task, HabitItem, Project, TimeBucket } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
+import { useMemo } from 'react';
 
 /**
  * Day × Buckets — the default canvas view, rewritten on the primitives
@@ -182,10 +186,13 @@ interface DayBucketProps {
  * Local for the same reason Day × List's is — it is what this view renders when
  * nothing is grouped, not an answer to "group by what".
  */
-function defaultBucketGroups(rows: GroupableRow[]): RowGroup<GroupableRow>[] {
+function defaultBucketGroups(rows: GroupableRow[], routines: readonly Routine[]): RowGroup<GroupableRow>[] {
+  // A routine that folds (lib/routine-fold.ts) folds whole into Habits, its
+  // tasks included, as on Day × List.
+  const folded = foldedItemIds(rows, routines);
   return [
-    { key: 'Habits', label: 'Habits', rows: rows.filter((r) => r.itemType === 'habit') },
-    { key: 'Tasks', label: 'Tasks', rows: rows.filter((r) => r.itemType === 'task') },
+    { key: 'Habits', label: 'Habits', rows: rows.filter((r) => r.itemType === 'habit' || folded.has(r.item.id)) },
+    { key: 'Tasks', label: 'Tasks', rows: rows.filter((r) => r.itemType === 'task' && !folded.has(r.item.id)) },
   ].filter((g) => g.rows.length > 0);
 }
 
@@ -260,10 +267,11 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   // untimed rows are in the user's own order (lib/reorder.ts). deriveDayItems
   // already sorts them by `order`.
   const canReorder = reorderAllowed('default', canvasGroupBy);
+  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
   const untimedGroups = (
-    canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured
-      ? groupRows(untimedRows, canvasGroupBy, { routines, seasons, goals })
-      : defaultBucketGroups(untimedRows)
+    defaultLook
+      ? defaultBucketGroups(untimedRows, routines)
+      : groupRows(untimedRows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({ ...g, rows: sinkCompleted(g.rows, dateStr, completedAs) }));
 
   // Timed rows flat, sorted by time (already time-sorted from deriveDayItems)
@@ -314,21 +322,34 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
             // bucket" untrue by exactly that much.
             className="space-y-2"
           >
-            {untimedGroups.map((g) => (
-              <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                <ReorderSection
-                  id={`bucket:${dateStr}:${bucket}:${g.key}`}
-                  rows={g.rows}
-                  dateStr={dateStr}
-                  completedAs={completedAs}
-                  enabled={canReorder}
-                >
-                  {g.rows.map((row) => (
-                    <TaskRow key={row.item.id} row={row as never} />
-                  ))}
-                </ReorderSection>
-              </GroupSection>
-            ))}
+            {untimedGroups.map((g) => {
+              // Routines fold in Habits in the default look, as on Day × List;
+              // DayBuckets has already gathered each one into its usual time's card.
+              const entries =
+                defaultLook && g.key === 'Habits'
+                  ? foldRoutines(g.rows, routines, dateStr, completedAs)
+                  : g.rows.map((row) => ({ kind: 'row' as const, row }));
+              const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
+              return (
+                <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
+                  <ReorderSection
+                    id={`bucket:${dateStr}:${bucket}:${g.key}`}
+                    rows={loose}
+                    dateStr={dateStr}
+                    completedAs={completedAs}
+                    enabled={canReorder}
+                  >
+                    {entries.map((e) =>
+                      e.kind === 'row' ? (
+                        <TaskRow key={e.row.item.id} row={e.row as never} />
+                      ) : (
+                        <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={dateStr} />
+                      )
+                    )}
+                  </ReorderSection>
+                </GroupSection>
+              );
+            })}
             {!hasUntimed && dragging && (
               <div className="py-3 text-center text-xs text-muted-foreground/50">
                 Drop here to add unscheduled
@@ -416,7 +437,18 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
 }
 
 export function DayBuckets({ activeId }: { activeId: string | null }) {
-  const { tasksByBucket, habitsByBucket, recurringProjects } = useDayItems();
+  const day = useDayItems();
+  const { recurringProjects } = day;
+  const canvasGroupBy = useCanvasGroupBy();
+  const routines = usePlannerStore((s) => s.routines);
+  // In the default look a routine folds once, in its usual time's card, so
+  // its untimed steps are gathered there from wherever they are filed
+  // (lib/routine-fold.ts). A grouping the user picked draws its own sections.
+  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
+  const { tasksByBucket, habitsByBucket } = useMemo(
+    () => (defaultLook ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, routines) : day),
+    [defaultLook, day, routines]
+  );
   const { selectedDate, navDirection, userTimezone } = usePlannerStore();
   // Resolved once for all four cards — see the note on DayBucketProps.dateStr.
   const dateStr = toDateStr(

@@ -1,4 +1,4 @@
-import type { Routine } from '@/lib/planner-types';
+import { TIME_BUCKET_RANGES, type Routine, type TimeBucket } from '@/lib/planner-types';
 import { isRowCompletedOn, isRowSkippedOn, type CompletedAs, type SortableRow } from '@/lib/sort-rows';
 
 /**
@@ -145,4 +145,60 @@ export function placeSubset(itemIds: readonly string[], sequence: readonly strin
   const queue = sequence.filter((id) => itemIds.includes(id));
   let next = 0;
   return itemIds.map((id) => (moved.has(id) && next < queue.length ? queue[next++] : id));
+}
+
+/**
+ * The time bucket a routine's fold sits in on a bucket view: the one its usual
+ * time falls in (lib/planner-types.ts's ranges), or Anytime with none.
+ */
+export function foldBucket(routine: Pick<Routine, 'usualTime'>): TimeBucket {
+  const hour = routine.usualTime ? Number(routine.usualTime.slice(0, 2)) : NaN;
+  if (!Number.isFinite(hour)) return 'anytime';
+  if (hour < TIME_BUCKET_RANGES.morning.end) return 'morning';
+  if (hour < TIME_BUCKET_RANGES.afternoon.end) return 'afternoon';
+  return 'evening';
+}
+
+interface BucketedItem {
+  id: string;
+  startTime?: string | null;
+  inProjectBlock?: boolean;
+}
+
+/**
+ * A day's buckets with each folding routine's members gathered into the
+ * routine's own bucket ({@link foldBucket}), so a routine folds once a day and
+ * not once per bucket its steps happen to be filed in.
+ *
+ * Only UNTIMED members move. A timed row's place on a bucket's timed spine is
+ * its clock time, and a drop beside it is read against that time, so it stays
+ * where its time puts it. A view, never a write: nothing about a moved row
+ * changes, and a drop onto another bucket still files it there.
+ */
+export function gatherFoldedByBucket<T extends BucketedItem, H extends BucketedItem>(
+  tasksByBucket: Record<TimeBucket, T[]>,
+  habitsByBucket: Record<TimeBucket, H[]>,
+  routines: readonly Routine[],
+): { tasksByBucket: Record<TimeBucket, T[]>; habitsByBucket: Record<TimeBucket, H[]> } {
+  const untimed = (i: BucketedItem) => !i.startTime && !i.inProjectBlock;
+  const buckets = Object.keys(habitsByBucket) as TimeBucket[];
+  const rows: SortableRow[] = buckets.flatMap((b) => [
+    ...habitsByBucket[b].filter(untimed).map((item) => ({ itemType: 'habit' as const, item }) as unknown as SortableRow),
+    ...tasksByBucket[b].filter(untimed).map((item) => ({ itemType: 'task' as const, item }) as unknown as SortableRow),
+  ]);
+  const folded = foldedItemIds(rows, routines);
+  if (folded.size === 0) return { tasksByBucket, habitsByBucket };
+
+  const claims = claimsOf(routines);
+  const home = (id: string) => foldBucket(claims.get(id)!.routine);
+  const move = <I extends BucketedItem>(byBucket: Record<TimeBucket, I[]>) => {
+    const out = Object.fromEntries(buckets.map((b) => [b, [] as I[]])) as Record<TimeBucket, I[]>;
+    for (const b of buckets) {
+      for (const item of byBucket[b]) {
+        out[folded.has(item.id) && untimed(item) ? home(item.id) : b].push(item);
+      }
+    }
+    return out;
+  };
+  return { tasksByBucket: move(tasksByBucket), habitsByBucket: move(habitsByBucket) };
 }

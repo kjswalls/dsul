@@ -52,6 +52,11 @@ vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
 
 
 import { DayList } from '@/components/views/day-list';
+import { WeekList } from '@/components/views/week-list';
+import { DayBuckets } from '@/components/views/day-buckets';
+import { WeekBuckets } from '@/components/views/week-buckets';
+import { DaySchedule } from '@/components/views/day-schedule';
+import { WeekSchedule } from '@/components/views/week-schedule';
 
 
 
@@ -132,7 +137,14 @@ function seedStore(over: Record<string, unknown>) {
 
 const mount = (ui: React.ReactElement) => render(<DndContext>{ui}</DndContext>);
 
-import { foldProgress, foldRoutines, foldedItemIds, placeSubset } from '@/lib/routine-fold';
+import {
+  foldBucket,
+  foldProgress,
+  foldRoutines,
+  foldedItemIds,
+  gatherFoldedByBucket,
+  placeSubset,
+} from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
 
 
@@ -274,6 +286,80 @@ describe('Day × List', () => {
   it('leaves the rows alone under a grouping the user picked', () => {
     useViewStore.setState({ canvasGroupBy: 'ungrouped' });
     mount(<DayList />);
+    expect(screen.queryByTestId('routine-fold')).toBeNull();
+  });
+});
+
+describe('foldBucket and gatherFoldedByBucket', () => {
+  it("puts a fold in its usual time's bucket, or Anytime without one", () => {
+    expect(foldBucket({ usualTime: '07:30' })).toBe('morning');
+    expect(foldBucket({ usualTime: '12:00' })).toBe('afternoon');
+    expect(foldBucket({ usualTime: '19:15' })).toBe('evening');
+    expect(foldBucket({ usualTime: undefined })).toBe('anytime');
+  });
+
+  it('gathers untimed members into that bucket and leaves timed ones on their spine', () => {
+    const a = { ...CHINESE[0], timeBucket: 'evening' as const };
+    const b = { ...CHINESE[1], timeBucket: 'anytime' as const };
+    const timed = { ...CHINESE[2], timeBucket: 'afternoon' as const, startTime: '13:00' };
+    const empty = { anytime: [], morning: [], afternoon: [], evening: [] };
+    const out = gatherFoldedByBucket(
+      { ...empty },
+      { anytime: [b, GYM], morning: [], afternoon: [timed], evening: [a] },
+      [DAILY_CHINESE]
+    );
+    const ids = (k: keyof typeof empty) => out.habitsByBucket[k].map((h) => h.id);
+    expect(ids('morning')).toEqual(['c2', 'c1']);
+    expect(ids('anytime')).toEqual(['g']);
+    expect(ids('afternoon')).toEqual(['c3']);
+    expect(ids('evening')).toEqual([]);
+  });
+});
+
+describe('the other views', () => {
+  beforeEach(() => {
+    const habits = [GYM, ...CHINESE.map((h) => ({ ...h, timeBucket: 'anytime' as const }))];
+    seedStore({ habits, items: habits, routines: [DAILY_CHINESE] });
+    useViewStore.setState({ openRoutineFolds: [] });
+  });
+
+  it("Day × Buckets folds the routine in its usual time's card", () => {
+    mount(<DayBuckets activeId={null} />);
+    const fold = screen.getByTestId('routine-fold');
+    expect(fold.closest('[data-dnd-bucket]')?.getAttribute('data-dnd-bucket')).toBe('morning');
+    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+  });
+
+  it('Day × Schedule folds it in the Anytime strip', () => {
+    mount(<DaySchedule activeId={null} />);
+    const fold = screen.getByTestId('routine-fold');
+    expect(fold.closest('[data-dnd-id="unscheduled:anytime"]')).not.toBeNull();
+  });
+
+  it('Week × List folds it in each day, one day open at a time', () => {
+    mount(<WeekList />);
+    const heads = screen.getAllByTestId('routine-fold-head');
+    expect(heads).toHaveLength(7);
+    fireEvent.click(heads[1]);
+    fireEvent.click(heads[4]);
+    const open = screen.getAllByTestId('routine-fold').map((f) => f.getAttribute('data-open'));
+    expect(open.filter((o) => o === 'true')).toHaveLength(1);
+    expect(open[4]).toBe('true');
+    expect(useViewStore.getState().openRoutineFolds).toHaveLength(1);
+  });
+
+  it('Week × Buckets and Week × Schedule draw the compact fold per day', () => {
+    mount(<WeekBuckets activeId={null} />);
+    expect(screen.getAllByTestId('routine-fold-count')[0].textContent).toBe('0/3');
+    expect(screen.queryByTestId('routine-fold-left')).toBeNull();
+    cleanup();
+    mount(<WeekSchedule activeId={null} />);
+    expect(screen.getAllByTestId('routine-fold').length).toBe(7);
+  });
+
+  it('leaves Buckets alone under a grouping the user picked', () => {
+    useViewStore.setState({ canvasGroupBy: 'routine' });
+    mount(<DayBuckets activeId={null} />);
     expect(screen.queryByTestId('routine-fold')).toBeNull();
   });
 });

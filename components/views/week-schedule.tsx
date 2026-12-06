@@ -6,6 +6,8 @@ import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { RoutineFold } from '@/components/planner/routine-fold';
+import { foldRoutines } from '@/lib/routine-fold';
 import {
   DAY_FIELD_LEFT,
   DAY_GUTTER_INSET,
@@ -434,9 +436,23 @@ function WeekScheduleColumn({
                   ))}
                 </GroupSection>
               ) : (
-                g.rows.map((row) => (
-                  <TaskRow key={row.item.id} row={row} density="compact" date={col.date} />
-                ))
+                // A routine folds here too, compact and one day open at a time
+                // (lib/routine-fold.ts); its timed steps stay on the grid.
+                foldRoutines(g.rows, routines, col.dateStr, completedAs).map((e) =>
+                  e.kind === 'row' ? (
+                    <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
+                  ) : (
+                    <RoutineFold
+                      key={`routine:${e.routine.id}`}
+                      routine={e.routine}
+                      rows={e.rows}
+                      dateStr={col.dateStr}
+                      date={col.date}
+                      density="compact"
+                      perDay
+                    />
+                  )
+                )
               )
             )}
             {col.untimed.length === 0 && !stripAdding && (
