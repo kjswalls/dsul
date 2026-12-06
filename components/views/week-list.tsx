@@ -6,6 +6,8 @@ import { Plus } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
+import { RoutineFold } from '@/components/planner/routine-fold';
+import { foldRoutines } from '@/lib/routine-fold';
 import { useDayItems } from '@/hooks/use-day-items';
 import { usePlannerStore } from '@/lib/planner-store';
 import { flattenDayRows } from '@/lib/day-items';
@@ -140,19 +142,37 @@ function DaySection({ date }: { date: Date }) {
                   </ReorderSection>
                 </GroupSection>
               ) : (
-                <ReorderSection
-                  key={g.key || 'all'}
-                  id={`weeklist:${dateStr}:${g.key || 'all'}`}
-                  rows={g.rows}
-                  dateStr={dateStr}
-                  completedAs={completedAs}
-                  enabled={canReorder}
-                  className="space-y-0"
-                >
-                  {g.rows.map((row) => (
-                    <TaskRow key={row.item.id} row={row as never} date={date} />
-                  ))}
-                </ReorderSection>
+                // Ungrouped, a routine folds into one row (lib/routine-fold.ts),
+                // one day open at a time; only loose rows are put in order here.
+                (() => {
+                  const entries = foldRoutines(g.rows, routines, dateStr, completedAs);
+                  return (
+                    <ReorderSection
+                      key={g.key || 'all'}
+                      id={`weeklist:${dateStr}:${g.key || 'all'}`}
+                      rows={entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []))}
+                      dateStr={dateStr}
+                      completedAs={completedAs}
+                      enabled={canReorder}
+                      className="space-y-0"
+                    >
+                      {entries.map((e) =>
+                        e.kind === 'row' ? (
+                          <TaskRow key={e.row.item.id} row={e.row as never} date={date} />
+                        ) : (
+                          <RoutineFold
+                            key={`routine:${e.routine.id}`}
+                            routine={e.routine}
+                            rows={e.rows}
+                            dateStr={dateStr}
+                            date={date}
+                            perDay
+                          />
+                        )
+                      )}
+                    </ReorderSection>
+                  );
+                })()
               )
             )}
           </div>

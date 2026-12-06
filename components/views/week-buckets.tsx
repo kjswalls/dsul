@@ -7,6 +7,8 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { BucketCard, bucketGap } from '@/components/primitives/bucket-card';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
+import { RoutineFold } from '@/components/planner/routine-fold';
+import { foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -50,9 +52,17 @@ function WeekBucketCell({
 }) {
   const dateStr = format(date, 'yyyy-MM-dd');
   const { isOver, setNodeRef } = useDroppable({ id: `week:${dateStr}:${bucket}` });
-  const { tasksByBucket, habitsByBucket, recurringProjects } = useDayItems(date);
+  const day = useDayItems(date);
+  const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  // Ungrouped, a routine folds once a day, in its usual time's cell, so its
+  // untimed steps are gathered there (lib/routine-fold.ts), as on Day × Buckets.
+  const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
+  const { tasksByBucket, habitsByBucket } = useMemo(
+    () => (foldHere ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, routines) : day),
+    [foldHere, day, routines]
+  );
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const userTimezone = usePlannerStore((s) => s.userTimezone);
@@ -191,9 +201,21 @@ function WeekBucketCell({
                     ))}
                   </GroupSection>
                 ))
-              : flatRows!.map((row) => (
-                  <TaskRow key={row.item.id} row={row as never} density="compact" date={date} />
-                ))}
+              : foldRoutines(flatRows!, routines, completionDateStr, completedAs).map((e) =>
+                  e.kind === 'row' ? (
+                    <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
+                  ) : (
+                    <RoutineFold
+                      key={`routine:${e.routine.id}`}
+                      routine={e.routine}
+                      rows={e.rows}
+                      dateStr={completionDateStr}
+                      date={date}
+                      density="compact"
+                      perDay
+                    />
+                  )
+                )}
           </>
         )}
       </BucketCard>

@@ -290,7 +290,8 @@ interface ViewStore {
    */
   expandBucket: (bucket: TimeBucket) => void;
   /** Unfold or fold one routine on the day list. */
-  setRoutineFoldOpen: (routineId: string, open: boolean) => void;
+  /** `key` is a routine id, or `<routine id>@<date>` for a week view's per-day fold. */
+  setRoutineFoldOpen: (key: string, open: boolean) => void;
   /** Drop this account's view preferences — see lib/local-state.ts. */
   clearUserScopedState: (scope: ClearScope) => void;
 }
@@ -472,8 +473,11 @@ export const useViewStore = create<ViewStore>()(
           const has = s.openRoutineFolds.includes(routineId);
           if (has === open) return s;
           return {
+            // A week view keys a fold by day (`<routine>@<date>`) and keeps
+            // one day open per routine, so opening Tuesday's shuts Monday's
+            // and the list never grows past one day key per routine.
             openRoutineFolds: open
-              ? [...s.openRoutineFolds, routineId]
+              ? [...s.openRoutineFolds.filter((id) => !(routineId.includes('@') && id.startsWith(`${routineId.split('@')[0]}@`))), routineId]
               : s.openRoutineFolds.filter((id) => id !== routineId),
           };
         }),

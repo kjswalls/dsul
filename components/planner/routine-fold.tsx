@@ -33,13 +33,30 @@ export function RoutineFold({
   routine,
   rows,
   dateStr,
+  date,
+  density = 'default',
+  perDay = false,
 }: {
   routine: Routine;
   rows: readonly SortableRow[];
   dateStr: string;
+  /** The column's day, for a week view's rows (TaskRow's own `date`). */
+  date?: Date;
+  /**
+   * `compact` is a week column's: the box, the name and the count on one
+   * line, no rail, members as compact rows. The column is too narrow for the rail.
+   */
+  density?: 'default' | 'compact';
+  /**
+   * Fold state per day instead of per routine: the week views draw a routine
+   * seven times, and one day open at a time keeps the week legible.
+   */
+  perDay?: boolean;
 }) {
-  const open = useViewStore((s) => s.openRoutineFolds.includes(routine.id));
-  const setOpen = useViewStore((s) => s.setRoutineFoldOpen);
+  const key = perDay ? `${routine.id}@${dateStr}` : routine.id;
+  const compact = density === 'compact';
+  const open = useViewStore((s) => s.openRoutineFolds.includes(key));
+  const setFoldOpen = useViewStore((s) => s.setRoutineFoldOpen);
   const progress = foldProgress(rows, dateStr);
   const { done, skipped, total, next, finished, minutesLeft } = progress;
   const through = done + skipped;
@@ -48,12 +65,14 @@ export function RoutineFold({
   // finished: someone who opens a finished routine to look keeps it open.
   const wasFinished = useRef(finished);
   useEffect(() => {
-    if (finished && !wasFinished.current) setOpen(routine.id, false);
+    if (finished && !wasFinished.current) setFoldOpen(key, false);
     wasFinished.current = finished;
-  }, [finished, routine.id, setOpen]);
+  }, [finished, key, setFoldOpen]);
 
-  const toggle = () => setOpen(routine.id, !open);
+  const toggle = () => setFoldOpen(key, !open);
   const countText = `${through} of ${total}`;
+  // A week column has ~140px for the name; the count takes its short form there.
+  const countShown = compact ? `${through}/${total}` : countText;
 
   return (
     <div data-testid="routine-fold" data-routine-id={routine.id} data-open={open ? 'true' : 'false'}>
@@ -71,7 +90,10 @@ export function RoutineFold({
               toggle();
             }
           }}
-          className="group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 py-1.5 outline-none hover:bg-accent focus-visible:bg-accent"
+          className={cn(
+            'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-visible:bg-accent',
+            compact ? 'py-1' : 'py-1.5'
+          )}
         >
           <ProgressBox done={through} total={total} finished={finished} />
 
@@ -85,7 +107,7 @@ export function RoutineFold({
               {routine.name}
             </p>
             <span data-testid="routine-fold-count" className="shrink-0 text-xs text-muted-foreground">
-              {countText}
+              {countShown}
             </span>
             <ChevronRight
               aria-hidden
@@ -94,55 +116,57 @@ export function RoutineFold({
                 open && 'rotate-90'
               )}
             />
-            {!open && next && (
+            {!compact && !open && next && (
               <span data-testid="routine-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
                 next: {next.item.title}
               </span>
             )}
           </div>
 
-          <div className="relative z-10 ml-auto flex flex-shrink-0 items-center gap-3">
-            {routine.usualTime && (
-              <MetaText className="hidden md:inline" tooltip={{ label: 'Usually at' }}>
-                {routine.usualTime}
+          {!compact && (
+            <div className="relative z-10 ml-auto flex flex-shrink-0 items-center gap-3">
+              {routine.usualTime && (
+                <MetaText className="hidden md:inline" tooltip={{ label: 'Usually at' }}>
+                  {routine.usualTime}
+                </MetaText>
+              )}
+              {/* One mark per member, in the week dots' 59px slot. */}
+              <span
+                aria-hidden
+                className="hidden w-[59px] flex-shrink-0 items-center gap-[3px] lg:@min-[640px]/canvas:flex"
+              >
+                {rows.slice(0, 8).map((row) => (
+                  <MemberMark key={row.item.id} row={row} dateStr={dateStr} />
+                ))}
+              </span>
+              {/* TagDot's exact shape (pills.tsx): a 6px mark, a 6px gap, the
+                  name in the same type, so "Routine" lines up with the project
+                  names above it. The icon is centred on the dot's 6px box and
+                  overhangs it, rather than widening it and pushing the word. */}
+              <span className="flex w-1.5 min-w-0 flex-shrink-0 items-center gap-1.5 lg:@min-[540px]/canvas:w-24">
+                <span aria-hidden className="relative flex h-1.5 w-1.5 flex-shrink-0 items-center justify-center">
+                  <CategoryIcon glyph={routine.icon} name={routine.name} className="absolute h-3 w-3" />
+                </span>
+                <span className="hidden truncate text-2xs font-medium text-muted-foreground lg:@min-[540px]/canvas:block">
+                  Routine
+                </span>
+              </span>
+              <span aria-hidden className="w-9 flex-shrink-0" />
+              <MetaText
+                testId="routine-fold-left"
+                className="w-12 flex-shrink-0 text-right"
+                tooltip={
+                  finished
+                    ? undefined
+                    : minutesLeft
+                      ? { label: 'Time left', detail: formatDurationLong(minutesLeft) }
+                      : undefined
+                }
+              >
+                {finished ? 'done' : minutesLeft ? formatDuration(minutesLeft) : ''}
               </MetaText>
-            )}
-            {/* One mark per member, in the week dots' 59px slot. */}
-            <span
-              aria-hidden
-              className="hidden w-[59px] flex-shrink-0 items-center gap-[3px] lg:@min-[640px]/canvas:flex"
-            >
-              {rows.slice(0, 8).map((row) => (
-                <MemberMark key={row.item.id} row={row} dateStr={dateStr} />
-              ))}
-            </span>
-            {/* TagDot's exact shape (pills.tsx): a 6px mark, a 6px gap, the
-                name in the same type, so "Routine" lines up with the project
-                names above it. The icon is centred on the dot's 6px box and
-                overhangs it, rather than widening it and pushing the word. */}
-            <span className="flex w-1.5 min-w-0 flex-shrink-0 items-center gap-1.5 lg:@min-[540px]/canvas:w-24">
-              <span aria-hidden className="relative flex h-1.5 w-1.5 flex-shrink-0 items-center justify-center">
-                <CategoryIcon glyph={routine.icon} name={routine.name} className="absolute h-3 w-3" />
-              </span>
-              <span className="hidden truncate text-2xs font-medium text-muted-foreground lg:@min-[540px]/canvas:block">
-                Routine
-              </span>
-            </span>
-            <span aria-hidden className="w-9 flex-shrink-0" />
-            <MetaText
-              testId="routine-fold-left"
-              className="w-12 flex-shrink-0 text-right"
-              tooltip={
-                finished
-                  ? undefined
-                  : minutesLeft
-                    ? { label: 'Time left', detail: formatDurationLong(minutesLeft) }
-                    : undefined
-              }
-            >
-              {finished ? 'done' : minutesLeft ? formatDuration(minutesLeft) : ''}
-            </MetaText>
-          </div>
+            </div>
+          )}
         </div>
       </ContainerContextMenu>
 
@@ -159,12 +183,19 @@ export function RoutineFold({
           completedAs={neverSettled}
           enabled
           onReorder={(sequence) => reorderMembers(routine.id, sequence)}
-          className="pl-5 before:absolute before:inset-y-1 before:left-4 before:w-px before:bg-border"
+          className={cn(
+            'before:absolute before:inset-y-1 before:left-4 before:w-px before:bg-border',
+            compact ? 'pl-3' : 'pl-5'
+          )}
         >
           <div data-testid="routine-fold-members">
-            {rows.map((row) => (
-              <TaskRow key={row.item.id} row={row as never} />
-            ))}
+            {rows.map((row) =>
+              compact ? (
+                <TaskRow key={row.item.id} row={row as never} density="compact" date={date} />
+              ) : (
+                <TaskRow key={row.item.id} row={row as never} date={date} />
+              )
+            )}
           </div>
         </ReorderSection>
       )}
