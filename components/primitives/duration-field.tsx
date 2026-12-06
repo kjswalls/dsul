@@ -80,7 +80,7 @@ export function DurationField({
       const step = e.shiftKey ? NUDGE_BIG : NUDGE;
       const from = ready ? parsed : (current ?? 0);
       const next = e.key === 'ArrowUp' ? from + step : from - step;
-      setText(typedForm(Math.min(MAX_DURATION_MINUTES, Math.max(step, next))));
+      setText(typedForm(Math.min(MAX_DURATION_MINUTES, Math.max(1, next))));
     }
   };
 
