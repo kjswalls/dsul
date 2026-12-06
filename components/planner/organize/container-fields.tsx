@@ -119,6 +119,7 @@ export type LinkedHabitEdit = Partial<
     | 'duration'
     | 'timesPerDay'
     | 'reminderTime'
+    | 'reminderAnchor'
   >
 >;
 

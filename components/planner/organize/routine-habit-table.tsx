@@ -572,7 +572,9 @@ export function RoutineHabitTable({
                     value="off"
                     tone="muted"
                     onSelect={() => {
-                      patchRow(row, { reminderTime: undefined });
+                      // No time turns the cue off and clears its words too, as
+                      // reminderPatch does (lib/item-edit.ts): both keys, always.
+                      patchRow(row, { reminderTime: undefined, reminderAnchor: undefined });
                       close();
                     }}
                   >
