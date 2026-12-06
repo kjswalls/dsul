@@ -45,6 +45,7 @@ vi.mock('@/lib/db', () => ({
   fetchRoutines: vi.fn(async () => []),
   fetchSeasons: vi.fn(async () => []),
   fetchGoals: vi.fn(async () => []),
+  updateRoutine: vi.fn(async () => {}),
 }));
 vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }));
 vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
@@ -131,7 +132,7 @@ function seedStore(over: Record<string, unknown>) {
 
 const mount = (ui: React.ReactElement) => render(<DndContext>{ui}</DndContext>);
 
-import { foldProgress, foldRoutines, foldedItemIds } from '@/lib/routine-fold';
+import { foldProgress, foldRoutines, foldedItemIds, placeSubset } from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
 
 
@@ -196,6 +197,15 @@ describe('foldProgress', () => {
   });
 });
 
+describe('placeSubset', () => {
+  it('puts the moved members in the slots they held and leaves the rest in place', () => {
+    expect(placeSubset(['a', 'x', 'b', 'y', 'c'], ['c', 'a', 'b'])).toEqual(['c', 'x', 'a', 'y', 'b']);
+  });
+  it('ignores ids that are not members', () => {
+    expect(placeSubset(['a', 'b'], ['zz', 'b', 'a'])).toEqual(['b', 'a']);
+  });
+});
+
 describe('Day × List', () => {
   beforeEach(() => {
     const habits = [GYM, ...CHINESE];
@@ -245,6 +255,20 @@ describe('Day × List', () => {
     );
     expect(sections).toEqual(['group:Habits']);
     expect(rowTitles(screen.getByTestId('routine-fold-members'))).toEqual(['Pimsleur', 'Hack Chinese']);
+  });
+
+  it("moves a member within the routine's own order, ticked or not", () => {
+    const habits = [GYM, { ...CHINESE[0], completedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]];
+    seedStore({ habits, items: habits, routines: [DAILY_CHINESE] });
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    const members = screen.getByTestId('routine-fold-members');
+    const hack = members.querySelector<HTMLElement>('[data-item-id="c2"]')!;
+    expect(hack.getAttribute('data-movable')).toBe('true');
+    fireEvent.keyDown(hack, { key: 'ArrowUp', altKey: true });
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['c2', 'c1', 'c3']);
+    // The items' own order is not the routine's, and is left alone.
+    expect(usePlannerStore.getState().habits.find((h) => h.id === 'c2')?.order).toBe(1);
   });
 
   it('leaves the rows alone under a grouping the user picked', () => {

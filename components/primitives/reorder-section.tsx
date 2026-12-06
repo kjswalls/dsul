@@ -37,11 +37,24 @@ interface ReorderSectionProps {
   dateStr: string | null;
   completedAs?: CompletedAs;
   enabled: boolean;
+  /**
+   * Writes a new order (a drag's or a Move up/down's). Omitted means the
+   * items' own order (reorderItems); a routine's fold passes one that writes
+   * the routine's.
+   */
+  onReorder?: (sequence: string[], label: string) => void;
   className?: string;
   children: ReactNode;
 }
 
-export function ReorderSection({ id, rows, dateStr, completedAs, enabled, className, children }: ReorderSectionProps) {
+export function ReorderSection({ id, rows, dateStr, completedAs, enabled, onReorder, className, children }: ReorderSectionProps) {
+  // Read through a ref so a new callback each render neither re-registers the
+  // section nor rebuilds every row's context.
+  const writeRef = useRef(onReorder);
+  useLayoutEffect(() => {
+    writeRef.current = onReorder;
+  });
+  const hasWriter = !!onReorder;
   const ref = useRef<HTMLDivElement>(null);
   const peers = useMemo(
     () => (enabled ? peersOf(rows, dateStr, completedAs) : null),
@@ -50,8 +63,12 @@ export function ReorderSection({ id, rows, dateStr, completedAs, enabled, classN
 
   useLayoutEffect(() => {
     if (!peers || !ref.current) return;
-    return registerReorderSection(id, { el: ref.current, peers });
-  }, [id, peers]);
+    return registerReorderSection(id, {
+      el: ref.current,
+      peers,
+      commit: hasWriter ? (sequence) => writeRef.current?.(sequence, 'Reorder') : undefined,
+    });
+  }, [id, peers, hasWriter]);
 
   const value = useMemo<ReorderContextValue | null>(() => {
     if (!peers) return null;
@@ -63,7 +80,12 @@ export function ReorderSection({ id, rows, dateStr, completedAs, enabled, classN
         const list = listOf(rowId);
         const next = list ? stepPeers(list, rowId, dir) : null;
         if (!next) return null;
-        return () => usePlannerStore.getState().reorderItems(next, dir < 0 ? 'Move up' : 'Move down');
+        const label = dir < 0 ? 'Move up' : 'Move down';
+        return () => {
+          const write = writeRef.current;
+          if (write) write(next, label);
+          else usePlannerStore.getState().reorderItems(next, label);
+        };
       },
     };
   }, [peers]);

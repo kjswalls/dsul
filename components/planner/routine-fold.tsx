@@ -7,7 +7,9 @@ import { TaskRow } from '@/components/primitives/task-row';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { MetaText, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
-import { foldProgress } from '@/lib/routine-fold';
+import { foldProgress, placeSubset } from '@/lib/routine-fold';
+import { ReorderSection } from '@/components/primitives/reorder-section';
+import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
 import type { Routine } from '@/lib/planner-types';
@@ -145,18 +147,41 @@ export function RoutineFold({
       </ContainerContextMenu>
 
       {open && (
-        // The members on a thin rail under the box, in the routine's order.
-        <div
-          data-testid="routine-fold-members"
-          className="relative pl-5 before:absolute before:inset-y-1 before:left-4 before:w-px before:bg-border"
+        // The members on a thin rail under the box, in the routine's order,
+        // and put in a new one here by drag or Move up/down: that writes the
+        // ROUTINE's order (routine_items), the one every place a routine is
+        // drawn reads, never the items' own. Ticked members move too, since
+        // this order is the routine's and not today's.
+        <ReorderSection
+          id={`routine:${routine.id}:${dateStr}`}
+          rows={rows}
+          dateStr={dateStr}
+          completedAs={neverSettled}
+          enabled
+          onReorder={(sequence) => reorderMembers(routine.id, sequence)}
+          className="pl-5 before:absolute before:inset-y-1 before:left-4 before:w-px before:bg-border"
         >
-          {rows.map((row) => (
-            <TaskRow key={row.item.id} row={row as never} />
-          ))}
-        </div>
+          <div data-testid="routine-fold-members">
+            {rows.map((row) => (
+              <TaskRow key={row.item.id} row={row as never} />
+            ))}
+          </div>
+        </ReorderSection>
       )}
     </div>
   );
+}
+
+const neverSettled = () => false;
+
+/** Write a new order for some of a routine's members into the routine's own. */
+function reorderMembers(routineId: string, sequence: string[]) {
+  const { routines, updateRoutine } = usePlannerStore.getState();
+  const routine = routines.find((r) => r.id === routineId);
+  if (!routine) return;
+  const itemIds = placeSubset(routine.itemIds, sequence);
+  if (itemIds.every((id, i) => id === routine.itemIds[i])) return;
+  updateRoutine(routineId, { itemIds });
 }
 
 /** One member's mark on the rail: filled when done, dashed when skipped. */
