@@ -106,7 +106,7 @@ export function DurationField({
           spellCheck={false}
           data-testid={testId}
           data-sub-input
-          className="placeholder:text-muted-foreground/70 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="placeholder:text-muted-foreground/70 -mx-1 min-w-0 flex-1 bg-transparent px-1 text-sm outline-none"
         />
         <kbd
           aria-hidden
