@@ -209,6 +209,7 @@ describe('Day × List', () => {
     expect(fold.getAttribute('data-open')).toBe('false');
     expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
     expect(screen.getByTestId('routine-fold-next').textContent).toBe('next: Pimsleur');
+    expect(screen.getByTestId('routine-fold-mark').getAttribute('data-progress')).toBe('0');
     // Folded members are not drawn; the loose habit is.
     expect(rowTitles(document)).toEqual(['Gym']);
   });
@@ -225,6 +226,7 @@ describe('Day × List', () => {
     });
     expect(useViewStore.getState().openRoutineFolds).toEqual([]);
     expect(screen.getByTestId('routine-fold-left').textContent).toBe('done');
+    expect(screen.getByTestId('routine-fold-mark').getAttribute('data-progress')).toBe('done');
   });
 
   it("pulls a routine's task into the fold in Habits, so the routine is never split", () => {
