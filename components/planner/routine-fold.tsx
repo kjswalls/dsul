@@ -114,9 +114,17 @@ export function RoutineFold({
                 <MemberMark key={row.item.id} row={row} dateStr={dateStr} />
               ))}
             </span>
-            <span className="flex w-1.5 flex-shrink-0 items-center gap-1.5 text-xs text-muted-foreground lg:@min-[540px]/canvas:w-24">
-              <CategoryIcon glyph={routine.icon} name={routine.name} className="hidden lg:@min-[540px]/canvas:block" />
-              <span className="hidden truncate lg:@min-[540px]/canvas:block">Routine</span>
+            {/* TagDot's exact shape (pills.tsx): a 6px mark, a 6px gap, the
+                name in the same type, so "Routine" lines up with the project
+                names above it. The icon is centred on the dot's 6px box and
+                overhangs it, rather than widening it and pushing the word. */}
+            <span className="flex w-1.5 min-w-0 flex-shrink-0 items-center gap-1.5 lg:@min-[540px]/canvas:w-24">
+              <span aria-hidden className="relative flex h-1.5 w-1.5 flex-shrink-0 items-center justify-center">
+                <CategoryIcon glyph={routine.icon} name={routine.name} className="absolute h-3 w-3" />
+              </span>
+              <span className="hidden truncate text-2xs font-medium text-muted-foreground lg:@min-[540px]/canvas:block">
+                Routine
+              </span>
             </span>
             <span aria-hidden className="w-9 flex-shrink-0" />
             <MetaText
