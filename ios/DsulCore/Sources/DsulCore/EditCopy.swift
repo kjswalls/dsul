@@ -57,11 +57,12 @@ public enum EditCopy {
 
     /// lib/item-edit.ts `DURATION_ORDER`: the lengths the Time sheet offers,
     /// in minutes, in the dialog's order.
-    public static let durationPresets: [Int] = [15, 30, 45, 60, 90, 120]
+    public static let durationPresets: [Int] = [5, 10, 15, 30, 45, 60, 90, 120]
 
     /// lib/item-edit.ts `DURATION_LABELS`, keyed by minutes.
     private static let durationLabels: [Int: String] = [
-        15: "15 min", 30: "30 min", 45: "45 min", 60: "1 hour", 90: "1.5 hours", 120: "2 hours",
+        5: "5 min", 10: "10 min", 15: "15 min", 30: "30 min", 45: "45 min",
+        60: "1 hour", 90: "1.5 hours", 120: "2 hours",
     ]
 
     /// lib/item-edit.ts `durationLabel`: a length as the web names it, its

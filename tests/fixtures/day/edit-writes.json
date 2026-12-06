@@ -5590,6 +5590,8 @@
   },
   "durations": {
     "presets": [
+      5,
+      10,
       15,
       30,
       45,
@@ -5598,6 +5600,14 @@
       120
     ],
     "labels": [
+      {
+        "minutes": 5,
+        "label": "5 min"
+      },
+      {
+        "minutes": 10,
+        "label": "10 min"
+      },
       {
         "minutes": 15,
         "label": "15 min"
