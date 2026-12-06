@@ -194,6 +194,13 @@ interface ViewStore {
    */
   collapsedBuckets: TimeBucket[];
   /**
+   * Routines unfolded on the day list (lib/routine-fold.ts), by routine id.
+   * Folded is the default, so only an open one is stored. Routine ids name
+   * the account's own containers, so this is disclosive and is cleared under
+   * both scopes, like the filters.
+   */
+  openRoutineFolds: string[];
+  /**
    * Zen — the distraction-free room. True means the whole shell is replaced by
    * the Zen surface (components/zen/zen-room.tsx).
    *
@@ -282,6 +289,8 @@ interface ViewStore {
    * item — the count ticks up but nothing appears, which reads as a failed drop.
    */
   expandBucket: (bucket: TimeBucket) => void;
+  /** Unfold or fold one routine on the day list. */
+  setRoutineFoldOpen: (routineId: string, open: boolean) => void;
   /** Drop this account's view preferences — see lib/local-state.ts. */
   clearUserScopedState: (scope: ClearScope) => void;
 }
@@ -299,6 +308,8 @@ interface ViewStore {
 const DISCLOSIVE_DEFAULTS = {
   braindumpFilters: EMPTY_VIEW_FILTERS,
   canvasFilters: EMPTY_VIEW_FILTERS,
+  // Routine ids from the account's own containers.
+  openRoutineFolds: [] as string[],
 } satisfies Partial<ViewStore>;
 
 /**
@@ -454,6 +465,18 @@ export const useViewStore = create<ViewStore>()(
       // card subscribes to this slice, and a drop fires on every drag — handing
       // back a fresh array each time would re-render all 28 week cards for a
       // state change that didn't happen.
+      // The same array back when nothing changes, as expandBucket does: every
+      // fold subscribes to this slice.
+      setRoutineFoldOpen: (routineId, open) =>
+        set((s) => {
+          const has = s.openRoutineFolds.includes(routineId);
+          if (has === open) return s;
+          return {
+            openRoutineFolds: open
+              ? [...s.openRoutineFolds, routineId]
+              : s.openRoutineFolds.filter((id) => id !== routineId),
+          };
+        }),
       expandBucket: (bucket) =>
         set((s) =>
           s.collapsedBuckets.includes(bucket)

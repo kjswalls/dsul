@@ -22,6 +22,9 @@ import { rowScope } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Task, HabitItem } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
+import { RoutineFold } from '@/components/planner/routine-fold';
+import { foldRoutines, foldedItemIds } from '@/lib/routine-fold';
+import type { Routine } from '@/lib/planner-types';
 
 /**
  * Day × List (P5c): one flat, full-width list in slash-label groups (see
@@ -42,9 +45,12 @@ export type ListRow = { itemType: 'task' | 'habit'; item: Task | HabitItem };
  * flat list, the braindump's is a flat list, and the shared core's `'none'` is
  * one unlabelled section so each surface can render its own.
  */
-function defaultListGroups(rows: ListRow[]): RowGroup<ListRow>[] {
-  const habits = rows.filter((r) => r.itemType === 'habit');
-  const tasks = rows.filter((r) => r.itemType === 'task');
+function defaultListGroups(rows: ListRow[], routines: readonly Routine[]): RowGroup<ListRow>[] {
+  // A routine that folds (lib/routine-fold.ts) folds whole into Habits, its
+  // tasks included, so one routine is never split across two sections.
+  const folded = foldedItemIds(rows, routines);
+  const habits = rows.filter((r) => r.itemType === 'habit' || folded.has(r.item.id));
+  const tasks = rows.filter((r) => r.itemType === 'task' && !folded.has(r.item.id));
   return [
     { key: 'Habits', label: 'Habits', rows: habits },
     { key: 'Tasks', label: 'Tasks', rows: tasks.filter((r) => !(r.item as Task).project) },
@@ -86,9 +92,10 @@ export function DayList() {
   // In the user's own order, so rows can be dragged into a new one (lib/reorder.ts).
   const canReorder = reorderAllowed(sortBy, canvasGroupBy);
   const addHere = !useIsMobile();
+  const defaultLook = canvasGroupBy === 'none' && !ungrouped;
   const groups = (
-    canvasGroupBy === 'none' && !ungrouped
-      ? defaultListGroups(rows)
+    defaultLook
+      ? defaultListGroups(rows, routines)
       : groupRows(rows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({
     ...g,
@@ -121,21 +128,37 @@ export function DayList() {
                 </p>
               </div>
             ) : (
-              groups.map((g) => (
-                <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                  <ReorderSection
-                    id={`list:${dateStr}:${g.key}`}
-                    rows={g.rows}
-                    dateStr={dateStr}
-                    completedAs={completedAs}
-                    enabled={canReorder}
-                  >
-                    {g.rows.map((row) => (
-                      <TaskRow key={row.item.id} row={row as never} />
-                    ))}
-                  </ReorderSection>
-                </GroupSection>
-              ))
+              groups.map((g) => {
+                // Routines fold in the Habits section of the default look only:
+                // a grouping the user picked (by routine among them) draws its
+                // own sections, and a flat list asked for no structure.
+                const entries =
+                  defaultLook && g.key === 'Habits'
+                    ? foldRoutines(g.rows, routines, dateStr, completedAs)
+                    : g.rows.map((row) => ({ kind: 'row' as const, row }));
+                // Only loose rows are put in order by hand: a folded member's
+                // order is its routine's, set in the routine.
+                const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
+                return (
+                  <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
+                    <ReorderSection
+                      id={`list:${dateStr}:${g.key}`}
+                      rows={loose}
+                      dateStr={dateStr}
+                      completedAs={completedAs}
+                      enabled={canReorder}
+                    >
+                      {entries.map((e) =>
+                        e.kind === 'row' ? (
+                          <TaskRow key={e.row.item.id} row={e.row as never} />
+                        ) : (
+                          <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={dateStr} />
+                        )
+                      )}
+                    </ReorderSection>
+                  </GroupSection>
+                );
+              })
             )}
           </div>
           {/* The day's own add line, at its end like the braindump's. Pointer

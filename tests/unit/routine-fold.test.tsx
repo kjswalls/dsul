@@ -1,0 +1,260 @@
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { DndContext } from '@dnd-kit/core';
+
+/**
+ * Routines folded on Day × List (lib/routine-fold.ts, components/planner/routine-fold.tsx):
+ * Kirby's pick A, 2026-12-05. The pure fold first, then the mounted list.
+ */
+
+
+beforeAll(() => {
+  if (!window.matchMedia) {
+    window.matchMedia = ((q: string) => ({
+      matches: false,
+      media: q,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  }
+  if (!window.ResizeObserver) {
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof window.ResizeObserver;
+  }
+  if (!Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+});
+
+vi.mock('@/lib/db', () => ({
+  fetchItems: vi.fn(async () => []),
+  fetchProjects: vi.fn(async () => []),
+  fetchItemTypes: vi.fn(async () => []),
+  createItem: vi.fn(async () => {}),
+  updateItem: vi.fn(async () => {}),
+  deleteItem: vi.fn(async () => {}),
+  restoreItem: vi.fn(async () => {}),
+  setItemCompletion: vi.fn(async () => {}),
+  fetchRoutines: vi.fn(async () => []),
+  fetchSeasons: vi.fn(async () => []),
+  fetchGoals: vi.fn(async () => []),
+}));
+vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }));
+vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
+
+
+import { DayList } from '@/components/views/day-list';
+
+
+
+
+
+import { usePlannerStore } from '@/lib/planner-store';
+import { useViewStore } from '@/lib/view-store';
+import { EMPTY_VIEW_FILTERS } from '@/lib/filters';
+
+import type { HabitItem, Task } from '@/lib/planner-types';
+import { enableGoalsAndOrganize } from './support/extensions';
+
+const TZ = 'UTC';
+/** A Thursday; the default week runs Sun 2026-08-09 → Sat 2026-08-15. */
+const THURSDAY = '2026-08-13';
+const THURSDAY_DATE = new Date(`${THURSDAY}T12:00:00Z`);
+
+const task = (over: Partial<Task>): Task =>
+  ({
+    status: 'pending',
+    isScheduled: true,
+    order: 0,
+    startDate: THURSDAY,
+    timeBucket: 'morning',
+    ...over,
+  }) as Task;
+
+const habit = (over: Partial<HabitItem>): HabitItem =>
+  ({
+    project: 'Health',
+    streak: 0,
+    status: 'pending',
+    completedDates: [],
+    skippedDates: [],
+    repeatFrequency: 'daily',
+    timeBucket: 'morning',
+    ...over,
+  }) as HabitItem;
+
+function seedStore(over: Record<string, unknown>) {
+  // One case here groups by Goal, which rides an extension that ships off.
+  enableGoalsAndOrganize();
+  usePlannerStore.setState({
+    userId: 'user-1',
+    userTimezone: TZ,
+    selectedDate: THURSDAY_DATE,
+    weekStartDay: 'sunday',
+    navDirection: null,
+    tasks: [],
+    habits: [],
+    items: [] as never,
+    projects: [
+      { id: 'p1', name: 'Work', emoji: '💼' },
+      { id: 'p2', name: 'Home', emoji: '🏠' },
+    ],
+    routines: [],
+    seasons: [],
+    goals: [],
+    // Completed rows have to be PRESENT before they can be positioned — both
+    // of the app's existing controls hide them outright.
+    showCompletedTasks: true,
+    showPausedOnGrid: true,
+    showCurrentTimeIndicator: false,
+    ...over,
+  });
+  useViewStore.setState({
+    canvasGroupBy: 'none',
+    canvasSortBy: 'default',
+    canvasFilters: EMPTY_VIEW_FILTERS,
+    braindumpGroupBy: 'none',
+    braindumpSortBy: 'default',
+    braindumpFilters: EMPTY_VIEW_FILTERS,
+    typeFilter: 'all',
+    collapsedBuckets: [],
+    bucketStyle: 'spine',
+  });
+}
+
+const mount = (ui: React.ReactElement) => render(<DndContext>{ui}</DndContext>);
+
+import { foldProgress, foldRoutines, foldedItemIds } from '@/lib/routine-fold';
+import type { Routine } from '@/lib/planner-types';
+
+
+const routine = (over: Partial<Routine>): Routine =>
+  ({ id: 'r1', name: 'Daily Chinese', itemIds: [], usualTime: '08:00', ...over }) as Routine;
+
+const CHINESE = [
+  habit({ id: 'c1', title: 'Pimsleur', duration: 30, order: 5 }),
+  habit({ id: 'c2', title: 'Hack Chinese', duration: 15, order: 1 }),
+  habit({ id: 'c3', title: 'SuperChinese', duration: 15, order: 2 }),
+];
+const GYM = habit({ id: 'g', title: 'Gym', duration: 30, order: 0 });
+const DAILY_CHINESE = routine({ itemIds: ['c1', 'c2', 'c3'] });
+const rowsOf = (items: HabitItem[]) => items.map((item) => ({ itemType: 'habit' as const, item }));
+
+afterEach(cleanup);
+
+describe('foldRoutines', () => {
+  it('folds a routine with two or more rows, members in the routine order', () => {
+    const entries = foldRoutines(rowsOf([GYM, CHINESE[2], CHINESE[1], CHINESE[0]]), [DAILY_CHINESE], THURSDAY);
+    expect(entries.map((e) => (e.kind === 'row' ? e.row.item.id : `routine:${e.routine.id}`))).toEqual([
+      'g',
+      'routine:r1',
+    ]);
+    const fold = entries[1];
+    expect(fold.kind === 'routine' && fold.rows.map((r) => r.item.id)).toEqual(['c1', 'c2', 'c3']);
+  });
+
+  it('leaves a routine with one row on the day as a plain row', () => {
+    const rows = rowsOf([GYM, CHINESE[0]]);
+    expect(foldedItemIds(rows, [DAILY_CHINESE]).size).toBe(0);
+    expect(foldRoutines(rows, [DAILY_CHINESE], THURSDAY).every((e) => e.kind === 'row')).toBe(true);
+  });
+
+  it('folds an item in two routines into the first one only', () => {
+    const second = routine({ id: 'r2', name: 'Evening', itemIds: ['c1', 'g'] });
+    const entries = foldRoutines(rowsOf([GYM, ...CHINESE]), [DAILY_CHINESE, second], THURSDAY);
+    const ids = entries.flatMap((e) => (e.kind === 'row' ? [e.row.item.id] : e.rows.map((r) => r.item.id)));
+    expect(ids.sort()).toEqual(['c1', 'c2', 'c3', 'g']);
+    // r2 keeps only Gym, one row, so it does not fold.
+    expect(entries.filter((e) => e.kind === 'routine').map((e) => e.kind === 'routine' && e.routine.id)).toEqual(['r1']);
+  });
+
+  it('sinks a finished routine below the loose rows, settled ones included', () => {
+    const done = CHINESE.map((h) => ({ ...h, completedDates: [THURSDAY] }));
+    const doneGym = { ...GYM, id: 'g2', completedDates: [THURSDAY] };
+    const entries = foldRoutines(rowsOf([GYM, doneGym, ...done]), [DAILY_CHINESE], THURSDAY);
+    expect(entries.map((e) => (e.kind === 'row' ? e.row.item.id : 'fold'))).toEqual(['g', 'g2', 'fold']);
+  });
+});
+
+describe('foldProgress', () => {
+  it('counts done and skipped, finds the next open member, and the time left', () => {
+    const rows = rowsOf([
+      { ...CHINESE[0], completedDates: [THURSDAY] },
+      { ...CHINESE[1], skippedDates: [THURSDAY] },
+      CHINESE[2],
+    ]);
+    const p = foldProgress(rows, THURSDAY);
+    expect(p).toMatchObject({ done: 1, skipped: 1, total: 3, finished: false, minutesLeft: 15 });
+    expect(p.next?.item.id).toBe('c3');
+  });
+});
+
+describe('Day × List', () => {
+  beforeEach(() => {
+    const habits = [GYM, ...CHINESE];
+    seedStore({ habits, items: habits, routines: [DAILY_CHINESE] });
+    useViewStore.setState({ openRoutineFolds: [] });
+  });
+
+  it('draws the routine as one folded row in Habits, with its progress and next member', () => {
+    mount(<DayList />);
+    const fold = screen.getByTestId('routine-fold');
+    expect(fold.getAttribute('data-open')).toBe('false');
+    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+    expect(screen.getByTestId('routine-fold-next').textContent).toBe('next: Pimsleur');
+    // Folded members are not drawn; the loose habit is.
+    expect(rowTitles(document)).toEqual(['Gym']);
+  });
+
+  it('unfolds on a click, keeps it on this device, and folds itself once all are done', () => {
+    mount(<DayList />);
+    fireEvent.click(screen.getByTestId('routine-fold-head'));
+    expect(useViewStore.getState().openRoutineFolds).toEqual(['r1']);
+    expect(rowTitles(screen.getByTestId('routine-fold-members'))).toEqual(['Pimsleur', 'Hack Chinese', 'SuperChinese']);
+
+    act(() => {
+      const done = CHINESE.map((h) => ({ ...h, completedDates: [THURSDAY] }));
+      usePlannerStore.setState({ habits: [GYM, ...done], items: [GYM, ...done] as never });
+    });
+    expect(useViewStore.getState().openRoutineFolds).toEqual([]);
+    expect(screen.getByTestId('routine-fold-left').textContent).toBe('done');
+  });
+
+  it("pulls a routine's task into the fold in Habits, so the routine is never split", () => {
+    const study = task({ id: 't1', title: 'Pimsleur', timeBucket: 'anytime' });
+    const habits = [GYM, CHINESE[1]];
+    seedStore({
+      habits,
+      tasks: [study],
+      items: [...habits, study],
+      routines: [routine({ itemIds: ['t1', 'c2'] })],
+    });
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    const sections = [...document.querySelectorAll('[data-settle-key^="group:"]')].map((el) =>
+      el.getAttribute('data-settle-key')
+    );
+    expect(sections).toEqual(['group:Habits']);
+    expect(rowTitles(screen.getByTestId('routine-fold-members'))).toEqual(['Pimsleur', 'Hack Chinese']);
+  });
+
+  it('leaves the rows alone under a grouping the user picked', () => {
+    useViewStore.setState({ canvasGroupBy: 'ungrouped' });
+    mount(<DayList />);
+    expect(screen.queryByTestId('routine-fold')).toBeNull();
+  });
+});
+
+const ROW_NAMES = /Gym|Pimsleur|Hack Chinese|SuperChinese/;
+function rowTitles(root: ParentNode): string[] {
+  return [...root.querySelectorAll('[data-testid="item-card"]')]
+    .map((el) => el.textContent?.match(ROW_NAMES)?.[0] ?? '')
+    .filter(Boolean);
+}
