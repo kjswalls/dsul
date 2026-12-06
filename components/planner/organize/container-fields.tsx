@@ -8,7 +8,7 @@ import {
   type ChoiceOption,
 } from '@/components/primitives/organizer-chips';
 import { batchHistory, usePlannerStore } from '@/lib/planner-store';
-import { InlineAddRow } from '@/components/primitives/organizer-chips';
+import { InlineAddRow, LinkExistingPill, OrganizerSection } from '@/components/primitives/organizer-chips';
 import { CalendarRange, Flag, Link2, ListChecks, Plus, Repeat, Workflow, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CategoryIcon } from '@/lib/category-icons';
@@ -24,6 +24,9 @@ import {
   type NewItemWhen,
 } from '@/lib/new-item-shape';
 import { NewItemWhenChip } from './new-item-when';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ChipOption } from '@/components/primitives/property-chip';
+import { RoutineHabitTable } from './routine-habit-table';
 import { formatShort, parseDay } from '@/lib/collections';
 import { DayChip, NotesField } from './detail-parts';
 import {
@@ -40,7 +43,8 @@ import {
   useWeekDotsFor,
 } from '@/components/planner/schedule/schedule-views';
 import { containerMemberIds } from '@/lib/container-schedule';
-import type { Goal, GoalRole, Item, Season, Routine, TimeBucket } from '@/lib/planner-types';
+import type { Goal, GoalRole, HabitItem, Item, Season, Routine, TimeBucket } from '@/lib/planner-types';
+import { scheduleHabitPatch } from '@/lib/item-edit';
 
 /**
  * EVERY FIELD AN ORGANIZER HAS, ASKED AT BIRTH (Kirby, 2026-09-26).
@@ -88,6 +92,58 @@ export interface ContainerDraft {
   newItems: NewItemDraft[];
   /** Routine: seasons to hold it from birth. */
   seasonIds: string[];
+  /**
+   * Routine, desktop builder table: edits to LINKED habits, keyed by item id,
+   * written with the create (one ⌘Z) and only if the habit is still linked.
+   * Never written on their own, so closing the dialog changes nothing.
+   */
+  linkedEdits?: Record<string, LinkedHabitEdit>;
+  /**
+   * Routine, builder table: the rows' order, linked ids and new rows' keys
+   * mixed. Read through routineRowKeys, which drops what left and appends
+   * what arrived, so a link or a removal elsewhere never has to update it.
+   */
+  rowOrder?: string[];
+}
+
+/** What the builder table may change on a linked habit. */
+export type LinkedHabitEdit = Partial<
+  Pick<
+    HabitItem,
+    | 'title'
+    | 'repeatFrequency'
+    | 'repeatDays'
+    | 'repeatMonthDay'
+    | 'timeBucket'
+    | 'startTime'
+    | 'duration'
+    | 'timesPerDay'
+    | 'reminderTime'
+  >
+>;
+
+/** A new habit's settings beyond its days and part of day (the builder table's columns). */
+export interface NewHabitExtras {
+  startTime?: string;
+  duration?: number;
+  timesPerDay?: number;
+  reminderTime?: string;
+}
+
+/**
+ * A routine's rows in order: `rowOrder` first, as far as it still names a row,
+ * then any linked id or new key it does not name yet, linked first, as the
+ * create has always ordered them.
+ */
+export function routineRowKeys(draft: ContainerDraft): string[] {
+  const present = [
+    ...draft.itemIds,
+    ...draft.newItems.filter((n) => n.role === 'items').map((n) => n.key),
+  ];
+  const live = new Set(present);
+  const ordered = (draft.rowOrder ?? []).filter((k) => live.has(k));
+  const seen = new Set(ordered);
+  return [...ordered, ...present.filter((k) => !seen.has(k))];
 }
 
 export type NewItemRole = 'items' | GoalRole;
@@ -101,17 +157,32 @@ export interface NewItemDraft {
   when: NewItemWhen;
   /** Its part of the day. Anytime unless changed. */
   bucket: TimeBucket;
+  /** A routine's habit: what the builder table set beyond days and part of day. */
+  extra?: NewHabitExtras;
 }
 
 /** The add call each new row becomes — also what the previews draw. */
 function payloadFor(kind: DraftKind, n: NewItemDraft, todayStr: string) {
-  return newItemPayload(
+  const payload = newItemPayload(
     { container: kind, role: n.role },
     n.title,
     n.when,
     n.bucket,
     todayStr,
   );
+  const x = n.extra;
+  if (!x || payload.itemType !== 'habit') return payload;
+  return {
+    ...payload,
+    data: {
+      ...payload.data,
+      // The time picks the bucket, as scheduleHabit's write does.
+      ...(x.startTime ? scheduleHabitPatch(n.bucket, x.startTime) : {}),
+      ...(x.duration ? { duration: x.duration } : {}),
+      ...(x.timesPerDay && x.timesPerDay > 1 ? { timesPerDay: x.timesPerDay } : {}),
+      ...(x.reminderTime ? { reminderTime: x.reminderTime } : {}),
+    },
+  };
 }
 
 /** The draft's new rows as the store WOULD hold them, keyed by the row's key. */
@@ -183,8 +254,20 @@ export function createFromDraft(
     if (new Set(linked).size !== linked.length) return '';
   }
   const newItemCount = draft.newItems.length;
+  // Linked habits the table changed, still linked and still habits: written
+  // inside the same batch, so ⌘Z takes them back with the routine.
+  const edits =
+    kind === 'routine'
+      ? Object.entries(draft.linkedEdits ?? {}).filter(
+          ([itemId, patch]) =>
+            draft.itemIds.includes(itemId) &&
+            Object.keys(patch).length > 0 &&
+            store.items.some((i) => i.id === itemId && i.type === 'habit')
+        )
+      : [];
   let id = '';
-  batchHistory(`Add ${kind}: ${name}`, 1 + draft.newItems.length, () => {
+  batchHistory(`Add ${kind}: ${name}`, 1 + draft.newItems.length + edits.length, () => {
+    for (const [itemId, patch] of edits) store.updateHabit(itemId, patch);
     const made: Record<NewItemRole, string[]> = { items: [], member: [], milestone: [], checkin: [] };
     for (const n of draft.newItems) {
       // A routine's rows are habits (always repeating); everything else is a
@@ -198,9 +281,17 @@ export function createFromDraft(
           : store.addTask(payload.data as never)
       );
     }
+    // A routine keeps the table's order, new rows' keys swapped for the ids
+    // they were just given.
+    const keyToId = new Map(
+      draft.newItems.filter((n) => n.role === 'items').map((n, i) => [n.key, made.items[i]] as const)
+    );
     const d: ContainerDraft = {
       ...draft,
-      itemIds: [...draft.itemIds, ...made.items],
+      itemIds:
+        kind === 'routine'
+          ? routineRowKeys(draft).map((k) => keyToId.get(k) ?? k)
+          : [...draft.itemIds, ...made.items],
       memberIds: [...draft.memberIds, ...made.member],
       milestoneIds: [...draft.milestoneIds, ...made.milestone],
       checkinIds: [...draft.checkinIds, ...made.checkin],
@@ -600,8 +691,11 @@ export function ContainerDraftFields({
   todayStr,
   tz,
   chips = true,
+  itemsTable = false,
 }: {
   kind: DraftKind;
+  /** A routine's items as the builder table (the desktop add dialog). */
+  itemsTable?: boolean;
   draft: ContainerDraft;
   onChange: (patch: Partial<ContainerDraft>) => void;
   /** Draw the property chips (status, dates, colour) above the note. The add
@@ -845,7 +939,16 @@ export function ContainerDraftFields({
               openOnMount={focusKey === 'routines'}
             />
           )}
-          {(kind === 'routine' || kind === 'season') && shown('items') && (
+          {kind === 'routine' && itemsTable && shown('items') && (
+            <RoutineItemsSection
+              draft={draft}
+              onChange={onChange}
+              todayStr={todayStr}
+              testPrefix={p}
+              autoFocus={focusKey === 'items'}
+            />
+          )}
+          {(kind === 'season' || (kind === 'routine' && !itemsTable)) && shown('items') && (
             <ItemMemberList
               label="Items"
               ownerId={DRAFT_ID}
@@ -950,6 +1053,58 @@ export function ContainerDraftFields({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * A routine's Items as the builder table, under the same heading and Link
+ * existing pill (same testids) the member list gives it.
+ */
+function RoutineItemsSection({
+  draft,
+  onChange,
+  todayStr,
+  testPrefix,
+  autoFocus,
+}: {
+  draft: ContainerDraft;
+  onChange: (patch: Partial<ContainerDraft>) => void;
+  todayStr: string;
+  testPrefix: string;
+  autoFocus?: boolean;
+}) {
+  const [adding, setAdding] = useState(false);
+  const count = draft.itemIds.length + draft.newItems.filter((n) => n.role === 'items').length;
+  const t = `${testPrefix}-items`;
+  return (
+    <OrganizerSection
+      label="Items"
+      count={count > 0 ? count : undefined}
+      testId={`${t}-members`}
+      action={
+        <PickerPopover
+          open={adding}
+          onOpenChange={setAdding}
+          trigger={<LinkExistingPill testId={`${t}-member-add`} aria-expanded={adding} />}
+          testId={`${t}-member-popover`}
+        >
+          <MemberPicker
+            testPrefix={t}
+            memberIds={draft.itemIds}
+            variant="popover"
+            onPick={(id) => onChange({ itemIds: [...draft.itemIds, id] })}
+          />
+        </PickerPopover>
+      }
+    >
+      <RoutineHabitTable
+        draft={draft}
+        onChange={onChange}
+        todayStr={todayStr}
+        testPrefix={testPrefix}
+        autoFocus={autoFocus}
+      />
+    </OrganizerSection>
   );
 }
 
@@ -1178,41 +1333,87 @@ function SeasonPicker({
   testPrefix: string;
 }) {
   const seasons = usePlannerStore((s) => s.seasons);
+  const [open, setOpen] = useState(false);
+  // Its seasons as tags, each with its own ✕; the rest wait in the Add menu.
+  // (These were one row of toggles, and an unpicked season's dashed tag read
+  // as one the routine was already in, with no way to take it out.)
+  const chosen = seasons.filter((s) => draft.seasonIds.includes(s.id));
+  const rest = seasons.filter((s) => !draft.seasonIds.includes(s.id));
+  const offWord = (season: Season) =>
+    !isSeasonActiveOn(season, todayStr) && <span className="text-muted-foreground">· off</span>;
   return (
-    <section className="flex flex-col gap-1.5" data-testid={`${testPrefix}-seasons`}>
-      <p id={`${testPrefix}-seasons-label`} className="text-muted-foreground text-xs font-medium">
-        In seasons
-      </p>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${testPrefix}-seasons-label`}>
-        {seasons.map((season) => {
-          const on = draft.seasonIds.includes(season.id);
-          return (
-            <button
+    <OrganizerSection
+      label="In seasons"
+      count={chosen.length > 0 ? chosen.length : undefined}
+      testId={`${testPrefix}-seasons`}
+      action={
+        rest.length > 0 && (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                data-testid={`${testPrefix}-season-add`}
+                className={cn(
+                  'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                  'hover-wash hover:text-foreground transition-colors',
+                  'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none'
+                )}
+              >
+                <Plus className="size-3" aria-hidden />
+                Add to season
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-56 p-1" data-testid={`${testPrefix}-season-menu`}>
+              {rest.map((season) => (
+                <ChipOption
+                  key={season.id}
+                  value={season.id}
+                  testId={`${testPrefix}-season-option`}
+                  onSelect={() => {
+                    onChange({ seasonIds: [...draft.seasonIds, season.id] });
+                    if (rest.length === 1) setOpen(false);
+                  }}
+                >
+                  <CategoryIcon glyph={season.icon} name={season.name} className="size-3" />
+                  <span className="min-w-0 flex-1 truncate">{season.name}</span>
+                  {offWord(season)}
+                </ChipOption>
+              ))}
+            </PopoverContent>
+          </Popover>
+        )
+      }
+    >
+      {chosen.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {chosen.map((season) => (
+            <span
               key={season.id}
-              type="button"
-              aria-pressed={on}
               data-testid={`${testPrefix}-season`}
               data-season-id={season.id}
-              onClick={() =>
-                onChange({
-                  seasonIds: on
-                    ? draft.seasonIds.filter((id) => id !== season.id)
-                    : [...draft.seasonIds, season.id],
-                })
-              }
-              className={cn(
-                'inline-flex h-7 items-center gap-1.5 rounded-sm border px-2.5 text-xs transition-colors',
-                'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-                on ? 'bg-secondary text-foreground border-transparent' : 'text-muted-foreground border-input border-dashed hover-wash'
-              )}
+              className="bg-secondary text-foreground inline-flex h-7 items-center gap-1.5 rounded-sm pr-0.5 pl-2.5 text-xs"
             >
               <CategoryIcon glyph={season.icon} name={season.name} className="size-3" />
               {season.name}
-              {!isSeasonActiveOn(season, todayStr) && <span className="text-muted-foreground">· off</span>}
-            </button>
-          );
-        })}
-      </div>
-    </section>
+              {offWord(season)}
+              <button
+                type="button"
+                aria-label={`Take out of ${season.name}`}
+                title={`Take out of ${season.name}`}
+                data-testid={`${testPrefix}-season-remove`}
+                onClick={() => onChange({ seasonIds: draft.seasonIds.filter((id) => id !== season.id) })}
+                className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring grid size-6 place-items-center rounded-[4px] focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-muted-foreground text-xs" data-testid={`${testPrefix}-seasons-empty`}>
+          Not in any season.
+        </p>
+      )}
+    </OrganizerSection>
   );
 }

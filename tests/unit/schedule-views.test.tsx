@@ -167,18 +167,20 @@ describe('the goal pane', () => {
 
 describe('the create modal previews the DRAFT', () => {
   it('quiets a routine\'s dots the moment it is set Paused', () => {
-    seed();
-    render(<ContainerDialog state={{ kind: 'routine', title: 'Mornings' }} onOpenChange={() => {}} />);
-    fireEvent.click(id('routine-dialog-adder-items'));
-    fireEvent.click(id('routine-dialog-items-member-add'));
+    // The console's create form: the add dialog draws a routine's habits as
+    // the builder table, whose dots are a weekday picker rather than this preview.
+    seed({ userId: 'u1' });
+    render(<OrganizeConsole open onOpenChange={() => {}} section="routines" />);
+    fireEvent.click(id('routine-new-adder-items'));
+    fireEvent.click(id('routine-new-items-member-add'));
     const stretch = screen
-      .getAllByTestId('routine-dialog-items-member-candidate')
+      .getAllByTestId('routine-new-items-member-candidate')
       .find((b) => b.textContent?.includes('Stretch'))!;
     fireEvent.click(stretch);
     expect(id('week-dots').getAttribute('aria-label')).toContain('Sat due');
 
-    fireEvent.click(id('routine-dialog-state-chip'));
-    fireEvent.click(id('routine-dialog-state-paused'));
+    fireEvent.click(id('routine-new-state-chip'));
+    fireEvent.click(id('routine-new-state-paused'));
     // Held from today: today's open loop is off the grid, so off the preview.
     expect(id('week-dots').getAttribute('aria-label')).not.toContain('Sat due');
   });
@@ -196,10 +198,12 @@ describe('the create modal previews the DRAFT', () => {
   });
 
   it('draws a NEW routine habit on its chosen days before it exists', () => {
-    seed();
-    render(<ContainerDialog state={{ kind: 'routine', title: 'Mornings' }} onOpenChange={() => {}} />);
-    fireEvent.click(id('routine-dialog-adder-items'));
-    const input = id('routine-dialog-create-item-new-name') as HTMLInputElement;
+    // The console's create form: the add dialog draws a routine's habits as
+    // the builder table, whose dots are a weekday picker rather than this preview.
+    seed({ userId: 'u1' });
+    render(<OrganizeConsole open onOpenChange={() => {}} section="routines" />);
+    fireEvent.click(id('routine-new-adder-items'));
+    const input = id('routine-new-create-item-new-name') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'Journal' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     // Seeded daily. The form looks AHEAD — today (a Saturday) and the six days
@@ -208,12 +212,12 @@ describe('the create modal previews the DRAFT', () => {
     expect(label()).toContain('Journal this week: Sat due, Sun');
     expect(label()).toContain('Fri');
     // Weekdays: the weekend drops out, Monday stays.
-    fireEvent.click(id('routine-dialog-create-item-when'));
-    fireEvent.click(id('routine-dialog-create-item-when-weekdays'));
+    fireEvent.click(id('routine-new-create-item-when'));
+    fireEvent.click(id('routine-new-create-item-when-weekdays'));
     expect(label()).not.toContain('Sat');
     expect(label()).not.toContain('Sun');
     expect(label()).toContain('Mon');
-    expect(id('routine-dialog-create-item-when').textContent).toContain('Weekdays');
+    expect(id('routine-new-create-item-when').textContent).toContain('Weekdays');
   });
 
   it('shows a goal no chart until it has something to place', () => {

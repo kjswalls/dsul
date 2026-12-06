@@ -148,7 +148,10 @@ export function ContainerDialog({
         // The item dialog's own geometry: the quiet sheet (2026-10-03) opens
         // as name, chips and a note, so switching task ↔ goal in the type menu
         // changes the body and never the frame.
-        className={ADD_MODAL_CLASS}
+        // A routine's builder table widens the frame while it has rows
+        // (data-routine-table), and only then: an empty routine opens at the
+        // item dialog's width like every other kind.
+        className={cn(ADD_MODAL_CLASS, 'sm:has-[[data-routine-table]]:max-w-[800px]')}
       >
         <SurfaceA11yHeader panel={false}>
           <ResponsiveModalTitle>New {label.toLowerCase()}</ResponsiveModalTitle>
@@ -449,6 +452,8 @@ function ContainerForm({
           onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
           testPrefix={`${kind}-dialog`}
           chips={!deck}
+          // The builder table wants the desktop modal's width; the phone keeps the list.
+          itemsTable={deck}
           ownerName={trimmed || `this ${noun}`}
           todayStr={todayStr}
           tz={tz}
