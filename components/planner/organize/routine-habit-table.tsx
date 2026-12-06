@@ -230,17 +230,22 @@ export function RoutineHabitTable({
     onChange({ rowOrder: next });
   };
 
-  const add = (title: string) =>
+  // One write for any number of titles: a pasted list calls this once, since
+  // each onChange merges over the same `draft` and a write per line would keep
+  // only the last.
+  const add = (titles: string[]) =>
     onChange({
       newItems: [
         ...draft.newItems,
-        {
-          key: crypto.randomUUID(),
-          title,
-          role: 'items',
-          when: defaultWhen({ container: 'routine', role: 'items' }),
-          bucket: 'anytime',
-        },
+        ...titles.map(
+          (title): NewItemDraft => ({
+            key: crypto.randomUUID(),
+            title,
+            role: 'items',
+            when: defaultWhen({ container: 'routine', role: 'items' }),
+            bucket: 'anytime',
+          })
+        ),
       ],
     });
 
@@ -785,7 +790,7 @@ function AddRow({
   testId,
   withBorder,
 }: {
-  onAdd: (title: string) => void;
+  onAdd: (titles: string[]) => void;
   autoFocus?: boolean;
   testId: string;
   withBorder: boolean;
@@ -795,7 +800,7 @@ function AddRow({
   const submit = () => {
     const t = text.trim();
     if (!t) return;
-    onAdd(t);
+    onAdd([t]);
     setText('');
   };
   const typing = !!text.trim();
@@ -835,7 +840,7 @@ function AddRow({
           const pasted = e.clipboardData.getData('text/plain');
           if (!isBulkPaste(pasted)) return;
           e.preventDefault();
-          splitBulkLinesWithMeta(pasted).titles.forEach((line) => onAdd(line));
+          onAdd(splitBulkLinesWithMeta(pasted).titles);
           setText('');
         }}
         placeholder="Add a habit…"

@@ -615,6 +615,16 @@ describe('the routine builder table', () => {
     expect(s.actionLog[0].label).toBe('Add routine: Mornings');
   });
 
+  it('adds every line of a pasted list', () => {
+    seed({ items: [] });
+    newContainer('routine');
+    click('routine-dialog-adder-items');
+    fireEvent.paste(id('routine-dialog-create-item-new-name'), {
+      clipboardData: { getData: () => 'Floss\nStretch\nRun' },
+    });
+    expect(screen.getAllByTestId('routine-dialog-habits-row')).toHaveLength(3);
+  });
+
   it('keeps the order the rows were moved into, new and linked mixed', () => {
     seed();
     newContainer('routine');
