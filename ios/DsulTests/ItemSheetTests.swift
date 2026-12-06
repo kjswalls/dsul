@@ -1659,13 +1659,13 @@ import UIKit
     /// VoiceOver hears "min" in full, with the visible words still in the
     /// label.
     @Test func theLengthsAreTheWebs() {
-        let presets = [15, 30, 45, 60, 90, 120]
+        let presets = [5, 10, 15, 30, 45, 60, 90, 120]
         #expect(EditCopy.durationPresets == presets)
         #expect(ItemSheetModel.durationChoices(seed: 45) == presets)
-        #expect(ItemSheetModel.durationChoices(seed: 50) == [15, 30, 45, 50, 60, 90, 120])
+        #expect(ItemSheetModel.durationChoices(seed: 50) == [5, 10, 15, 30, 45, 50, 60, 90, 120])
         #expect(ItemSheetModel.durationChoices(seed: 180) == presets + [180])
         #expect(presets.map { ItemSheetModel.durationWord($0) }
-                == ["15 min", "30 min", "45 min", "1 hour", "1.5 hours", "2 hours"])
+                == ["5 min", "10 min", "15 min", "30 min", "45 min", "1 hour", "1.5 hours", "2 hours"])
         #expect(ItemSheetModel.durationWord(50) == "50 min")
 
         #expect(ItemSheetModel.durationSpoken(1) == "1 minute")

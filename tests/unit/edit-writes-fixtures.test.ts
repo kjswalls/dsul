@@ -1634,7 +1634,7 @@ describe('edit writes shared with DsulCore', () => {
     expect(generated.buckets.forTime.find((b) => b.time === '9:30')?.bucket).toBe('morning');
     expect(generated.buckets.forTime.find((b) => b.time === 'x')?.bucket).toBe('anytime');
     expect(generated.buckets.corrected.find((b) => b.bucket === null)?.expected).toBeNull();
-    expect(generated.durations.presets).toEqual([15, 30, 45, 60, 90, 120]);
+    expect(generated.durations.presets).toEqual([5, 10, 15, 30, 45, 60, 90, 120]);
     expect(generated.durations.labels.find((l) => l.minutes === 90)?.label).toBe('1.5 hours');
     expect(generated.durations.labels.find((l) => l.minutes === 75)?.label).toBe('75 min');
     expect(generated.limits.durationMax).toBe(1440);

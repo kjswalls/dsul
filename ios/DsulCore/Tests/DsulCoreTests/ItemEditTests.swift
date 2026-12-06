@@ -1156,9 +1156,9 @@ private func task(_ n: Int, _ title: String, parent: Int? = nil) -> Item {
 /// (`theLengthsAreTheWebs`) is what pins them to the web.
 @Suite struct DurationLabelTests {
     @Test func eachPresetHasItsWords() {
-        #expect(EditCopy.durationPresets == [15, 30, 45, 60, 90, 120])
+        #expect(EditCopy.durationPresets == [5, 10, 15, 30, 45, 60, 90, 120])
         #expect(EditCopy.durationPresets.map(EditCopy.durationLabel)
-            == ["15 min", "30 min", "45 min", "1 hour", "1.5 hours", "2 hours"])
+            == ["5 min", "10 min", "15 min", "30 min", "45 min", "1 hour", "1.5 hours", "2 hours"])
     }
 
     @Test func anyOtherLengthIsMinutes() {

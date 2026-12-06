@@ -117,6 +117,7 @@ import {
   PropertyChip,
   PropertyChipCompact,
 } from '@/components/primitives/property-chip';
+import { DurationField } from '@/components/primitives/duration-field';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useGoalsEnabled, useOrganizeEnabled, useStreaksEnabled } from '@/lib/extension-gates';
@@ -2288,7 +2289,7 @@ function ItemDialogInner({
         label="Time"
         defaultOpen={autoOpenProp === 'time'}
         value={timeParts.length > 0 ? timeParts.join(' · ') : undefined}
-        contentClassName="w-56"
+        contentClassName={hasDuration ? 'w-[272px]' : 'w-56'}
       >
         {(close) => (
           <>
@@ -2346,6 +2347,17 @@ function ItemDialogInner({
             {hasDuration && (
               <>
                 <ChipSectionLabel>Duration</ChipSectionLabel>
+                {/* Any length, typed; the presets stay one click under it. */}
+                <DurationField
+                  current={Number(d.duration) || undefined}
+                  testId="item-duration-input"
+                  onSet={(minutes) => {
+                    patch({ duration: String(minutes) });
+                    close();
+                  }}
+                />
+                <div className="mx-1 border-t" />
+                <ChipSectionLabel>Or pick</ChipSectionLabel>
                 <div className="pb-1">
                   {DURATION_ORDER.map((value) => (
                     <ChipOption

@@ -870,10 +870,12 @@ export function refileItemFromShape(row: EditShape): RefileItem {
 }
 
 /** The Time chip's lengths, in its order (item-dialog.tsx's Duration rows), as the draft holds them. */
-export const DURATION_ORDER = ['15', '30', '45', '60', '90', '120'];
+export const DURATION_ORDER = ['5', '10', '15', '30', '45', '60', '90', '120'];
 
 /** Each length's words on the Time chip and in its rows. */
 export const DURATION_LABELS: Record<string, string> = {
+  '5': '5 min',
+  '10': '10 min',
   '15': '15 min',
   '30': '30 min',
   '45': '45 min',
@@ -890,6 +892,39 @@ export const DURATION_LABELS: Record<string, string> = {
 export function durationLabel(minutes: string | number): string {
   const key = String(minutes);
   return DURATION_LABELS[key] ?? `${key} min`;
+}
+
+const MIN_WORD = '(?:m|min|mins|minute|minutes)';
+const HOUR_WORD = '(?:h|hr|hrs|hour|hours)';
+
+/**
+ * A typed length, as the Time chip's Duration field reads it, in whole
+ * minutes: "50", "50m", "50 min", "1h", "1.5h", "1h 20", "1h20m",
+ * "1 hour 20 minutes", "1:40". A bare whole number is minutes. Null when the
+ * words are not a length; the range (1 to MAX_DURATION_MINUTES) is the
+ * caller's to check, so a hint can say which end it missed.
+ */
+export function parseDurationInput(text: string): number | null {
+  const s = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!s) return null;
+  let m = s.match(/^(\d+):([0-5]\d)$/);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = s.match(new RegExp(`^(\\d+) ?${MIN_WORD}?$`));
+  if (m) return Number(m[1]);
+  m = s.match(new RegExp(`^(\\d+(?:\\.\\d+)?|\\.\\d+) ?${HOUR_WORD}$`));
+  if (m) {
+    // 1.25h is 75; 1.33h is no whole number of minutes, so it is not a length.
+    const minutes = Number((Number(m[1]) * 60).toFixed(6));
+    return Number.isInteger(minutes) ? minutes : null;
+  }
+  m = s.match(new RegExp(`^(\\d+) ?${HOUR_WORD},? ?(\\d+) ?${MIN_WORD}?$`));
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  return null;
+}
+
+/** A parsed length the schema takes: whole minutes, 1 to MAX_DURATION_MINUTES. */
+export function isDurationInRange(minutes: number | null): minutes is number {
+  return minutes !== null && Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_DURATION_MINUTES;
 }
 
 /**

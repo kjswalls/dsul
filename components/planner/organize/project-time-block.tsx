@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { PropertyChip } from '@/components/primitives/property-chip';
 import { PROJECT_REPEATS, timeBlockSummary } from '@/lib/project-block';
 import { BUCKET_START_TIMES } from '@/lib/time-bucket';
+import { isDurationInRange, parseDurationInput } from '@/lib/item-edit';
 import type { Project, RepeatFrequency, TimeBucket } from '@/lib/planner-types';
 
 /**
@@ -196,22 +197,20 @@ export function ProjectTimeBlock({ project }: { project: Project }) {
               </Select>
               {showCustom && (
                 <BufferedInput
-                  type="number"
-                  min={1}
                   value={String(duration)}
                   testId="project-duration-custom"
-                  ariaLabel="Duration in minutes"
-                  className="w-[72px] font-num"
+                  ariaLabel="Duration: minutes, or hours and minutes"
+                  className="w-[84px] font-num"
                   // The field this rule exists for: live-binding it would write
                   // `6` on the way to `60` and put a six-minute block on the grid
                   // for as long as it takes to type the second digit.
-                  validate={(next) => Number.isFinite(Number(next)) && Number(next) > 0}
+                  validate={(next) => isDurationInRange(parseDurationInput(next))}
                   onCommit={(next) => {
                     // Latch the mode too, or typing a number that happens to be
                     // a preset (90, 120) collapses the field the instant it
                     // commits — the user is left in the list they just left.
                     setWantsCustom(true);
-                    patch({ duration: Number(next) });
+                    patch({ duration: parseDurationInput(next) ?? duration });
                   }}
                 />
               )}

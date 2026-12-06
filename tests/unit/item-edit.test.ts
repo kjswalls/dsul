@@ -11,6 +11,8 @@ import {
   UNSCHEDULE_TASK_PATCH,
   cleanNotes,
   durationLabel,
+  isDurationInRange,
+  parseDurationInput,
   editPatch,
   editRefusal,
   editShapeFromRow,
@@ -770,8 +772,10 @@ describe('planTimeEdit', () => {
 
 describe('the Time chip’s lengths', () => {
   it('are the dialog’s, in its order', () => {
-    expect(DURATION_ORDER).toEqual(['15', '30', '45', '60', '90', '120']);
+    expect(DURATION_ORDER).toEqual(['5', '10', '15', '30', '45', '60', '90', '120']);
     expect(DURATION_LABELS).toEqual({
+      '5': '5 min',
+      '10': '10 min',
       '15': '15 min',
       '30': '30 min',
       '45': '45 min',
@@ -792,6 +796,45 @@ describe('the Time chip’s lengths', () => {
     expect(durationLabel('50')).toBe('50 min');
     expect(durationLabel(75)).toBe('75 min');
     expect(durationLabel('')).toBe(' min');
+  });
+});
+
+describe('a typed length (the Duration field)', () => {
+  it('reads minutes, hours, both, and clock form', () => {
+    const cases: [string, number][] = [
+      ['50', 50],
+      [' 50 ', 50],
+      ['50m', 50],
+      ['50 min', 50],
+      ['50 Minutes', 50],
+      ['1h', 60],
+      ['2 hours', 120],
+      ['1.5h', 90],
+      ['1.25 hr', 75],
+      ['.5h', 30],
+      ['1h 20', 80],
+      ['1h20m', 80],
+      ['1 hour 20 minutes', 80],
+      ['1h, 20m', 80],
+      ['1:40', 100],
+      ['0:05', 5],
+      ['24h', 1440],
+    ];
+    for (const [text, minutes] of cases) expect(parseDurationInput(text), text).toBe(minutes);
+  });
+
+  it('is null for words that are not a length', () => {
+    for (const text of ['', '  ', 'abc', '1.5', '1:75', '1.33h', '-5', '5 days', '1h 20h', 'm']) {
+      expect(parseDurationInput(text), text).toBeNull();
+    }
+  });
+
+  it('leaves the range to isDurationInRange: 1 minute to a day', () => {
+    expect(isDurationInRange(parseDurationInput('0'))).toBe(false);
+    expect(isDurationInRange(parseDurationInput('1'))).toBe(true);
+    expect(isDurationInRange(parseDurationInput('24h'))).toBe(true);
+    expect(isDurationInRange(parseDurationInput('24h 1'))).toBe(false);
+    expect(isDurationInRange(null)).toBe(false);
   });
 });
 
