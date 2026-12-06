@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { TaskRow } from '@/components/primitives/task-row';
-import { ItemTick } from '@/components/primitives/item-check';
+import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { MetaText, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
 import { foldProgress } from '@/lib/routine-fold';
@@ -17,9 +17,9 @@ import type { SortableRow } from '@/lib/sort-rows';
  * A routine folded into one row of the day list (lib/routine-fold.ts).
  *
  * The header borrows TaskRow's shape and rail so it sits in the list like a
- * row: a 16px ring where the checkbox is, the name where the title is, and on
+ * row: a 16px progress box where the checkbox is, the name where the title is, and on
  * the rail the usual time, one mark per member where the week dots sit, and
- * the time still to go where the duration sits. The ring is progress, never a
+ * the time still to go where the duration sits. The box is progress, never a
  * button: ticking stays on the members, so a fold can never tick five things
  * at once by accident.
  *
@@ -71,16 +71,9 @@ export function RoutineFold({
           }}
           className="group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 py-1.5 outline-none hover:bg-accent focus-visible:bg-accent"
         >
-          <ProgressRing done={through} total={total} finished={finished} />
+          <ProgressBox done={through} total={total} finished={finished} />
 
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'h-3 w-3 shrink-0 text-muted-foreground transition-transform',
-                open && 'rotate-90'
-              )}
-            />
             <p
               className={cn(
                 'min-w-0 truncate font-content text-content font-medium',
@@ -92,6 +85,13 @@ export function RoutineFold({
             <span data-testid="routine-fold-count" className="shrink-0 text-xs text-muted-foreground">
               {countText}
             </span>
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'h-3 w-3 shrink-0 text-muted-foreground transition-transform',
+                open && 'rotate-90'
+              )}
+            />
             {!open && next && (
               <span data-testid="routine-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
                 next: {next.item.title}
@@ -145,7 +145,7 @@ export function RoutineFold({
       </ContainerContextMenu>
 
       {open && (
-        // The members on a thin rail under the ring, in the routine's order.
+        // The members on a thin rail under the box, in the routine's order.
         <div
           data-testid="routine-fold-members"
           className="relative pl-5 before:absolute before:inset-y-1 before:left-4 before:w-px before:bg-border"
@@ -172,40 +172,60 @@ function MemberMark({ row, dateStr }: { row: SortableRow; dateStr: string }) {
   );
 }
 
+/** The box's edge, clockwise from the top middle, on the 5px corners of the item checkbox. */
+const EDGE =
+  'M8 .75H11A4.25 4.25 0 0 1 15.25 5V11A4.25 4.25 0 0 1 11 15.25H5A4.25 4.25 0 0 1 .75 11V5A4.25 4.25 0 0 1 5 .75Z';
+
 /**
- * The fold's ring: an arc that fills as members are ticked, in the checkbox's
- * 16px slot. At the end it becomes the checkbox's own done look, lime tick
- * included, on its own element so nothing dims it.
+ * The fold's progress mark (Kirby's pick, 2026-12-06): the item checkbox's own
+ * rounded square, with a line that runs round its edge as members are ticked.
+ * It moves by a transition on the same element, so each tick draws the next
+ * stretch; a fold that mounts already part-way shows it without motion. The
+ * last tick turns it into the checkbox's done look and draws the tick in
+ * (animateItemCheck), on its own element so nothing dims it.
  */
-function ProgressRing({ done, total, finished }: { done: number; total: number; finished: boolean }) {
-  if (finished) {
-    return (
-      <span
-        aria-hidden
-        className="relative flex h-4 w-4 flex-shrink-0 items-center justify-center overflow-hidden rounded-full inset-ring inset-ring-check-fill bg-check-fill shadow-[var(--check-shadow)]"
-      >
-        <ItemTick />
-      </span>
-    );
-  }
-  const r = 6.25;
-  const c = 2 * Math.PI * r;
-  const share = total ? done / total : 0;
+function ProgressBox({ done, total, finished }: { done: number; total: number; finished: boolean }) {
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const wasFinished = useRef(finished);
+  // Before paint, so the tick never shows a frame ahead of its own draw-in.
+  useLayoutEffect(() => {
+    if (finished && !wasFinished.current) animateItemCheck(boxRef.current, false);
+    wasFinished.current = finished;
+  }, [finished]);
+
+  const share = total ? Math.min(1, done / total) : 0;
   return (
-    <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4 flex-shrink-0 -rotate-90">
-      <circle cx="8" cy="8" r={r} fill="none" strokeWidth="1.5" className="stroke-muted-foreground/45" />
-      {share > 0 && (
-        <circle
-          cx="8"
-          cy="8"
-          r={r}
-          fill="none"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeDasharray={`${c * share} ${c}`}
-          className="stroke-foreground transition-[stroke-dasharray] duration-200"
-        />
+    <span
+      ref={boxRef}
+      aria-hidden
+      data-testid="routine-fold-mark"
+      data-progress={finished ? 'done' : String(Math.round(share * 100))}
+      className={cn(
+        'relative flex h-4 w-4 flex-shrink-0 items-center justify-center overflow-hidden rounded-[5px] inset-ring transition-[background-color,box-shadow]',
+        finished
+          ? 'inset-ring-check-fill bg-check-fill shadow-[var(--check-shadow)]'
+          : 'inset-ring-muted-foreground/45 bg-surface-3'
       )}
-    </svg>
+    >
+      {finished ? (
+        <ItemTick />
+      ) : (
+        <svg viewBox="0 0 16 16" className="absolute inset-0 size-full overflow-visible">
+          <path
+            d={EDGE}
+            pathLength={1}
+            fill="none"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeDasharray="1"
+            strokeDashoffset={1 - share}
+            className={cn(
+              'stroke-foreground transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none',
+              share === 0 && 'opacity-0'
+            )}
+          />
+        </svg>
+      )}
+    </span>
   );
 }
