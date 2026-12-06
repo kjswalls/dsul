@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 /**
  * EVERY FIELD AT BIRTH (Kirby, 2026-09-26).
@@ -504,7 +504,8 @@ describe('new items and seasons at birth', () => {
     newContainer('routine');
     link('routine-dialog-items', 'Stretch');
     click('routine-dialog-adder-seasons');
-    click('routine-dialog-season');
+    click('routine-dialog-season-add');
+    click('routine-dialog-season-option');
     expect(id('routine-dialog-note-hides').textContent).toContain('puts 1 item on hold');
     click('routine-dialog-add');
     expect(addRoutine).toHaveBeenCalledWith(
@@ -538,16 +539,117 @@ describe('a new item typed into a routine', () => {
     const field = id('routine-dialog-create-item-new-name');
     fireEvent.change(field, { target: { value: 'Run' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    click('routine-dialog-create-item-when');
-    click('routine-dialog-create-item-when-custom');
-    // Seeded with today's weekday; add Monday and Wednesday.
-    click('routine-dialog-create-item-when-day-1');
-    click('routine-dialog-create-item-when-day-3');
-    click('routine-dialog-create-item-when-bucket-morning');
+    // Seeded daily: the dots are the weekdays it repeats on. Leave Mon and Wed.
+    for (const d of [0, 2, 4, 5, 6]) fireEvent.click(dayDot(d));
+    click('routine-dialog-habits-when');
+    fireEvent.click(within(id('routine-dialog-habits-when-menu')).getByText('Morning'));
     click('routine-dialog-add');
     const made = usePlannerStore.getState().items.find((i) => i.title === 'Run')!;
     expect(made).toMatchObject({ type: 'habit', repeatFrequency: 'custom', timeBucket: 'morning' });
-    expect((made as { repeatDays?: number[] }).repeatDays).toEqual(expect.arrayContaining([1, 3]));
+    expect((made as { repeatDays?: number[] }).repeatDays).toEqual([1, 3]);
+  });
+});
+
+/** The row's dot for weekday `d` (0 Sunday), in whatever order the week starts. */
+const dayDot = (d: number, row = 0) =>
+  screen.getAllByTestId('routine-dialog-habits-row')[row].querySelector<HTMLButtonElement>(`[data-day="${d}"]`)!;
+
+describe('the routine builder table', () => {
+  const typeHabit = (title: string) => {
+    const field = id('routine-dialog-create-item-new-name');
+    fireEvent.change(field, { target: { value: title } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+  };
+  const dayOrder = () =>
+    [...screen.getAllByTestId('routine-dialog-habits-row')[0].querySelectorAll('[data-day]')].map((b) =>
+      Number(b.getAttribute('data-day'))
+    );
+
+  it('lays the week out from the day the user starts it on', () => {
+    seed({ items: [], weekStartDay: 'monday' });
+    newContainer('routine');
+    click('routine-dialog-adder-items');
+    typeHabit('Floss');
+    expect(dayOrder()).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    cleanup();
+    seed({ items: [], weekStartDay: 'sunday' });
+    newContainer('routine');
+    click('routine-dialog-adder-items');
+    typeHabit('Floss');
+    expect(dayOrder()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it('gives a new habit its name, time, length, count and reminder', () => {
+    seed({ items: [] });
+    newContainer('routine');
+    click('routine-dialog-adder-items');
+    typeHabit('Flos');
+    const name = id('routine-dialog-habits-name') as HTMLInputElement;
+    fireEvent.change(name, { target: { value: 'Floss' } });
+    fireEvent.blur(name);
+    // Two weekend dots off: Weekdays.
+    fireEvent.click(dayDot(0));
+    fireEvent.click(dayDot(6));
+    click('routine-dialog-habits-length');
+    fireEvent.click(within(id('routine-dialog-habits-length-menu')).getByText('10 min'));
+    click('routine-dialog-habits-per-day');
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    click('routine-dialog-add');
+    const made = usePlannerStore.getState().items.find((i) => i.title === 'Floss')!;
+    expect(made).toMatchObject({ type: 'habit', repeatFrequency: 'weekdays', duration: 10, timesPerDay: 2 });
+  });
+
+  it('changes a linked habit only when the routine is added, in the same undo', () => {
+    seed();
+    newContainer('routine');
+    link('routine-dialog-items', 'Stretch');
+    const name = id('routine-dialog-habits-name') as HTMLInputElement;
+    fireEvent.change(name, { target: { value: 'Stretch well' } });
+    fireEvent.blur(name);
+    expect(id('routine-dialog-habits-linked-note')).toBeTruthy();
+    // Nothing written while it is a draft.
+    expect(usePlannerStore.getState().items.find((i) => i.id === 'h1')!.title).toBe('Stretch');
+    click('routine-dialog-add');
+    const s = usePlannerStore.getState();
+    expect(s.items.find((i) => i.id === 'h1')!.title).toBe('Stretch well');
+    expect(s.actionLog[0].label).toBe('Add routine: Mornings');
+  });
+
+  it('adds every line of a pasted list', () => {
+    seed({ items: [] });
+    newContainer('routine');
+    click('routine-dialog-adder-items');
+    fireEvent.paste(id('routine-dialog-create-item-new-name'), {
+      clipboardData: { getData: () => 'Floss\nStretch\nRun' },
+    });
+    expect(screen.getAllByTestId('routine-dialog-habits-row')).toHaveLength(3);
+  });
+
+  it('keeps the order the rows were moved into, new and linked mixed', () => {
+    seed();
+    newContainer('routine');
+    link('routine-dialog-items', 'Stretch');
+    typeHabit('Floss');
+    // Floss up above Stretch.
+    fireEvent.click(screen.getAllByTestId('routine-dialog-habits-up')[1]);
+    click('routine-dialog-add');
+    const s = usePlannerStore.getState();
+    const floss = s.items.find((i) => i.title === 'Floss')!;
+    expect(s.routines[0].itemIds).toEqual([floss.id, 'h1']);
+  });
+
+  it('takes the routine back out of a season with the tag\'s ✕', () => {
+    const addRoutine = vi.fn(() => 'r-new');
+    seed({ seasons: [{ id: 'p1', name: 'Summer', state: 'auto', itemIds: [], routineIds: [] }] });
+    usePlannerStore.setState({ addRoutine });
+    newContainer('routine');
+    click('routine-dialog-adder-seasons');
+    click('routine-dialog-season-add');
+    click('routine-dialog-season-option');
+    expect(id('routine-dialog-season').textContent).toContain('Summer');
+    click('routine-dialog-season-remove');
+    expect(screen.queryByTestId('routine-dialog-season')).toBeNull();
+    expect(id('routine-dialog-seasons-empty')).toBeTruthy();
   });
 });
 
