@@ -16,6 +16,12 @@ import type { DragInput } from './sensors';
 interface Section {
   el: HTMLElement;
   peers: Record<PeerKind, string[]>;
+  /**
+   * Where a new order is written. Omitted means the items' own `order`
+   * (planner-store reorderItems); a routine's fold writes the ROUTINE's
+   * order instead (components/planner/routine-fold.tsx).
+   */
+  commit?: (sequence: string[]) => void;
 }
 
 const sections = new Map<string, Section>();
@@ -49,6 +55,18 @@ function rowIn(el: HTMLElement, id: string): HTMLElement | null {
  * on a phone long press is a move, and Move up / Move down are in the row's
  * menu (Kirby, 2026-10-24).
  */
+/**
+ * Write a reorder the drag decided, through the section it landed in. False
+ * when that section has no writer of its own, and the caller writes the
+ * items' order as it always has.
+ */
+export function commitReorderIn(sectionId: string, sequence: string[]): boolean {
+  const commit = sections.get(sectionId)?.commit;
+  if (!commit) return false;
+  commit(sequence);
+  return true;
+}
+
 export function reorderTargetAt(
   activeId: string,
   moving: readonly string[],

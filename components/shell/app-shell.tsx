@@ -71,7 +71,7 @@ import {
   resolveDrop,
   type DropContext,
 } from '@/lib/dnd/handle-drag-end';
-import { reorderTargetAt } from '@/lib/dnd/reorder-sections';
+import { commitReorderIn, reorderTargetAt } from '@/lib/dnd/reorder-sections';
 import { sidebarDropPlan } from '@/lib/dnd/sidebar-drop';
 import { atlasSourceOf, dragItemIdOf, parseAtlasCardDropId } from '@/lib/dnd/atlas-ids';
 import { containerMemberIds, fileIntoContainer } from '@/lib/atlas-file';
@@ -490,7 +490,9 @@ export function AppShell() {
     const reorder = useDragStore.getState().reorder;
     useDragStore.getState().endDrag();
     if (reorder) {
-      usePlannerStore.getState().reorderItems(reorder.sequence);
+      if (!commitReorderIn(reorder.sectionId, reorder.sequence)) {
+        usePlannerStore.getState().reorderItems(reorder.sequence);
+      }
       cueSound('drop');
       return;
     }

@@ -133,3 +133,16 @@ export function foldProgress<T extends SortableRow>(rows: readonly T[], dateStr:
   }
   return { done, skipped, total: rows.length, next, finished: next === null, minutesLeft };
 }
+
+/**
+ * A routine's whole order after some of its members were put in a new order
+ * on the planner. The members moved (`sequence`, a subset of `itemIds`) fill
+ * the slots they held, in their new order; every other member keeps its
+ * place, so a step that is not on today never moves because today's did.
+ */
+export function placeSubset(itemIds: readonly string[], sequence: readonly string[]): string[] {
+  const moved = new Set(sequence);
+  const queue = sequence.filter((id) => itemIds.includes(id));
+  let next = 0;
+  return itemIds.map((id) => (moved.has(id) && next < queue.length ? queue[next++] : id));
+}
