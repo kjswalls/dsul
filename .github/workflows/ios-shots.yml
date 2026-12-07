@@ -1,0 +1,56 @@
+name: iOS shots
+
+# Screenshots of the iPhone app's main screens on the sample planner, for
+# design reviews (MobileShotsTests, skipped in every other run). Manual, or a
+# push that changes the shots test or this file.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - ios/DsulTests/MobileShotsTests.swift
+      - .github/workflows/ios-shots.yml
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: iPhone screenshots
+    # The standard Xcode 27 image. Never -xlarge, which is billed.
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      XCODEGEN_VERSION: 2.46.0
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_27.0.app
+      - name: Install XcodeGen (pinned)
+        run: |
+          curl -fsSL -o /tmp/xg.zip "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  /tmp/xg.zip" | shasum -a 256 -c
+          unzip -q /tmp/xg.zip -d /tmp/xg
+          echo "/tmp/xg/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Take the shots
+        working-directory: ios
+        env:
+          TEST_RUNNER_DSUL_SHOTS_DIR: ${{ github.workspace }}/shots
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Dsul.xcodeproj -scheme Dsul \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -only-testing:DsulTests/MobileShotsTests \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            | xcbeautify
+          ls -la "$TEST_RUNNER_DSUL_SHOTS_DIR"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-shots
+          path: shots
+          retention-days: 7
