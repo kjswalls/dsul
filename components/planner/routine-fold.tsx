@@ -183,19 +183,31 @@ export function RoutineFold({
           completedAs={neverSettled}
           enabled
           onReorder={(sequence) => reorderMembers(routine.id, sequence)}
-          className={cn(
-            'before:absolute before:inset-y-1 before:left-4 before:w-px before:bg-border',
-            compact ? 'pl-3' : 'pl-5'
-          )}
+          className="pl-6"
         >
-          <div data-testid="routine-fold-members">
-            {rows.map((row) =>
-              compact ? (
-                <TaskRow key={row.item.id} row={row as never} density="compact" date={date} />
-              ) : (
-                <TaskRow key={row.item.id} row={row as never} date={date} />
-              )
-            )}
+          {/* Grip on the rail (Kirby's pick, 2026-12-07): each member draws its
+              own stretch of the rail, centred under the box above, and its
+              reorder grip sits on it, the line parting round the grip while
+              the row is hovered. A mask, not a background, so it parts the
+              same on any surface. */}
+          <div
+            data-testid="routine-fold-members"
+            className="[&_[data-testid=reorder-grip]]:-left-[14.5px] [&_[data-testid=reorder-grip]]:pr-0"
+          >
+            {rows.map((row) => (
+              <div key={row.item.id} className="group/member relative">
+                <span
+                  aria-hidden
+                  data-fold-rail=""
+                  className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1 group-hover/member:[mask-image:linear-gradient(to_bottom,black_calc(50%-10px),transparent_calc(50%-10px),transparent_calc(50%+10px),black_calc(50%+10px))]"
+                />
+                {compact ? (
+                  <TaskRow row={row as never} density="compact" date={date} />
+                ) : (
+                  <TaskRow row={row as never} date={date} />
+                )}
+              </div>
+            ))}
           </div>
         </ReorderSection>
       )}
