@@ -48,11 +48,9 @@ import {
 } from '../detail-parts';
 import { ContainerCreateForm } from '../container-create-form';
 import { ROUTINE_STATES } from '../container-fields';
-import { ItemMemberList, MEMBER_ROW_TRAILING_PAD_WITH_MENU } from '../member-list';
-import { useMemberActions } from '../member-row-actions';
 import { ContainerActivity } from '../container-activity';
-import { ScheduleHeading, useWeekDotsFor, WeekProgress } from '@/components/planner/schedule/schedule-views';
-import { RoutineToday } from '@/components/planner/routine-today';
+import { useWeekDotsFor, WeekProgress } from '@/components/planner/schedule/schedule-views';
+import { RoutineHabits } from '@/components/planner/routine-habits';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { cn } from '@/lib/utils';
 import type { Item, Season, Routine } from '@/lib/planner-types';
@@ -315,11 +313,6 @@ function RoutineDetail({
   // This week, per member, as the grid will draw it — the rhythm grid folded
   // into the list it would otherwise repeat.
   const week = useWeekDotsFor(routine.itemIds);
-  const controls = useMemberActions({
-    ownerName: routine.name,
-    onRemove: (id) => updateRoutine(routine.id, { itemIds: routine.itemIds.filter((m) => m !== id) }),
-    todayState: week.todayState,
-  });
 
   /** Members not on the user's day right now — the resolver's answer, per item. */
   const hiddenIds = inactiveItemIdsOn(items, todayStr, ctx);
@@ -483,33 +476,8 @@ function RoutineDetail({
       <WeekProgress totals={week.weekTotals(routine.itemIds)} />
 
       <div className="mt-1.5 flex flex-col gap-5">
-        {/* Only while the routine is carrying something: held off or paused,
-            it has nothing on today, and the strips above already say why. */}
-        {standing.effectiveOn && members.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <ScheduleHeading label="Today" />
-            <RoutineToday routine={routine} />
-          </section>
-        )}
-
-        <ItemMemberList
-        openItems
-          label="Items"
-          ownerId={routine.id}
-          ownerName={routine.name}
-          memberIds={routine.itemIds}
-          members={members}
-          // PER ITEM. The greying answers "is this item showing up in my day?"
-          // — and no property of this routine answers that, because a member can
-          // reach the day through another routine or a season of its own.
-          hiddenIds={hiddenIds}
-          testPrefix="routine"
-          orderable
-          lead={members.length > 0 ? week.header(MEMBER_ROW_TRAILING_PAD_WITH_MENU) : undefined}
-          count={week.todayCount(routine.itemIds)}
-          row={{ leading: week.leading, trailing: week.trailing, metaInTooltip: true, ...controls }}
-          onChange={(itemIds) => updateRoutine(routine.id, { itemIds })}
-        />
+        {/* Today and the routine's habits, one list (routine-habits.tsx). */}
+        <RoutineHabits routine={routine} />
 
         {heldBy.length > 0 && (
           <SeasonHolders

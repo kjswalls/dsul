@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 /**
- * A routine as things done regularly, in order (Kirby, 2026-09-27): today's
- * members as a checklist in the routine's own sequence, an optional usual time,
- * and ⌘K "Run …" rows that list routines in the order the day runs them.
+ * A routine as things done regularly, in order (Kirby, 2026-09-27), drawn as
+ * ONE list since 2026-12-07 (components/planner/routine-habits.tsx): today's
+ * members first in the routine's own sequence, the rest under "Not on today",
+ * and an add row that makes a habit already in the routine. Also ⌘K "Run …".
  */
 
 vi.mock('next/navigation', () => ({
@@ -14,7 +15,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({}),
 }));
 
-import { RoutineToday } from '@/components/planner/routine-today';
+import { RoutineHabits } from '@/components/planner/routine-habits';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { resolveCommands, type CommandContext } from '@/lib/commands';
@@ -57,7 +58,7 @@ function seed(items: Item[], routine: Routine) {
   } as never);
 }
 
-const rowIds = () => screen.getAllByTestId('routine-today-row').map((r) => r.getAttribute('data-item-id'));
+const rowIds = () => screen.getAllByTestId('routine-member').map((r) => r.getAttribute('data-item-id'));
 
 beforeEach(() => {
   usePlannerStore.setState(pristine, true);
@@ -69,58 +70,70 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('RoutineToday', () => {
+describe('RoutineHabits', () => {
   const water = habit('h1', 'Water');
   const stretch = habit('h2', 'Stretch');
-  // Weekdays only — not on a Saturday, so not on today's list.
+  // Weekdays only: not on a Saturday, so under "Not on today".
   const commute = habit('h3', 'Commute reading', { repeatFrequency: 'weekdays' });
-  const morning: Routine = { id: 'r1', name: 'Morning', itemIds: ['h2', 'h1', 'h3'] };
+  const morning: Routine = { id: 'r1', name: 'Morning', itemIds: ['h3', 'h2', 'h1'] };
 
-  it("lists today's members in the routine's order, not the store's", () => {
+  it("lists today's members first in the routine's order, then the rest under a quiet line", () => {
     seed([water, stretch, commute], morning);
-    render(<RoutineToday routine={morning} />);
-    expect(rowIds()).toEqual(['h2', 'h1']);
+    render(<RoutineHabits routine={morning} />);
+    expect(rowIds()).toEqual(['h2', 'h1', 'h3']);
+    expect(screen.getByTestId('routine-member-divider').textContent).toBe('Not on today');
+    expect(screen.getAllByTestId('routine-habit-tick')).toHaveLength(2);
   });
 
-  it('calls out the first open member as next, and counts how far through you are', () => {
+  it('marks the first open member as next and counts how far through today is', () => {
     seed([water, habit('h2', 'Stretch', { completedDates: [TODAY] }), commute], morning);
-    render(<RoutineToday routine={usePlannerStore.getState().routines[0]} />);
-    const rows = screen.getAllByTestId('routine-today-row');
-    expect(rows[0].getAttribute('data-state')).toBe('done');
-    expect(rows[1].hasAttribute('data-next')).toBe(true);
-    expect(screen.getByTestId('routine-today-summary').textContent).toBe('1 of 2 done');
+    render(<RoutineHabits routine={morning} />);
+    const next = screen.getByTestId('routine-habit-next');
+    expect(next.closest('[data-testid="routine-member"]')?.getAttribute('data-item-id')).toBe('h1');
+    expect(screen.getByTestId('routine-members').textContent).toContain('1 of 2 today');
   });
 
   it('ticks through the same verb as the console row, for today', () => {
     seed([water, stretch, commute], morning);
-    render(<RoutineToday routine={morning} />);
-    const first = screen.getAllByTestId('routine-today-row')[0];
-    fireEvent.click(within(first).getByTestId('routine-today-tick'));
+    render(<RoutineHabits routine={morning} />);
+    const first = screen.getAllByTestId('routine-member')[0];
+    fireEvent.click(within(first).getByTestId('routine-habit-tick'));
     const h2 = usePlannerStore.getState().items.find((i) => i.id === 'h2') as unknown as {
       completedDates: string[];
     };
     expect(h2.completedDates).toContain(TODAY);
   });
 
-  it('says it is through once nothing is left open', () => {
-    seed(
-      [habit('h1', 'Water', { completedDates: [TODAY] }), habit('h2', 'Stretch', { skippedDates: [TODAY] }), commute],
-      morning
-    );
-    render(<RoutineToday routine={morning} />);
-    expect(screen.getByTestId('routine-today-finished')).toBeTruthy();
-    expect(screen.getByTestId('routine-today-summary').textContent).toBe('1 of 2 done · 1 skipped');
-    // The words are lib/organize-copy.ts's; every count keeps the numeral face.
-    const counts = [...screen.getByTestId('routine-today-summary').querySelectorAll('.font-num')];
-    expect(counts.map((n) => n.textContent)).toEqual(['1', '2', '1']);
+  it("moves a member within the routine's own order", () => {
+    seed([water, stretch, commute], morning);
+    render(<RoutineHabits routine={morning} />);
+    // Water is drawn second; moving it up swaps it with Stretch in the stored order.
+    fireEvent.click(screen.getAllByTestId('routine-member-up')[1]);
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h1', 'h2']);
   });
 
-  it('lists nothing while the routine is paused — the grid lists nothing either', () => {
+  it('adds a new daily habit straight into the routine, at the end', () => {
+    seed([water, stretch, commute], { ...morning, usualTime: '07:00' });
+    render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);
+    const input = screen.getByPlaceholderText('Add a habit to Morning');
+    fireEvent.change(input, { target: { value: 'Journal' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const made = usePlannerStore.getState().items.find((i) => i.title === 'Journal') as unknown as {
+      id: string;
+      type: string;
+      repeatFrequency: string;
+      timeBucket: string;
+    };
+    expect(made).toMatchObject({ type: 'habit', repeatFrequency: 'daily', timeBucket: 'morning' });
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h2', 'h1', made.id]);
+  });
+
+  it('draws no checkboxes while the routine is paused: nothing of it is on today', () => {
     const paused = { ...morning, pausedAt: '2026-09-20T08:00:00Z' };
     seed([water, stretch, commute], paused);
-    render(<RoutineToday routine={paused} />);
-    expect(screen.queryAllByTestId('routine-today-row')).toHaveLength(0);
-    expect(screen.getByTestId('routine-today-empty').textContent).toBe('Nothing from Morning is on today.');
+    render(<RoutineHabits routine={paused} />);
+    expect(screen.queryAllByTestId('routine-habit-tick')).toHaveLength(0);
+    expect(screen.queryByTestId('routine-member-divider')).toBeNull();
   });
 });
 
