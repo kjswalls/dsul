@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUpRight, Moon } from 'lucide-react';
@@ -213,7 +213,10 @@ export function ModelConnectionPanel({
     setSetupOpen(true);
     setRefocusId(highlightId);
   }
-  useEffect(() => {
+  // A LAYOUT effect: the folded anchor holding focus is gone at this commit,
+  // so a passive effect left focus on <body> for a frame, and anything reading
+  // focus in that frame (a keypress, a test polling after the ring) saw none.
+  useLayoutEffect(() => {
     if (refocusId === null) return;
     sectionRef.current
       ?.querySelector<HTMLElement>(`[data-setting-alias="${refocusId}"]`)
