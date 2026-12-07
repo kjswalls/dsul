@@ -10,7 +10,7 @@ import UIKit
 /// it through TEST_RUNNER_DSUL_SHOTS_DIR); every other run skips it.
 @MainActor
 @Suite struct MobileShotsTests {
-    static let dir = ProcessInfo.processInfo.environment["DSUL_SHOTS_DIR"]
+    nonisolated static let dir = ProcessInfo.processInfo.environment["DSUL_SHOTS_DIR"]
 
     private func window(dark: Bool) -> UIWindow {
         let frame = CGRect(x: 0, y: 0, width: 402, height: 874)
