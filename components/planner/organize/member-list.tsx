@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Search, Trash2, X } from 'lucide-react';
+import { Search, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -10,8 +10,9 @@ import { CategoryIcon } from '@/lib/category-icons';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useUIStore } from '@/lib/ui-store';
 import { getItemTypeConfig, isCollectible, itemTypeName } from '@/lib/item-registry';
-import { countLive, swapMembers, useLiveItemIds } from '@/lib/collections';
+import { countLive, useLiveItemIds } from '@/lib/collections';
 import { inActiveSection, useEscapeRung } from './escape-ladder';
+import { MemberGrip, useMemberReorder } from './member-reorder';
 import { cn } from '@/lib/utils';
 import { cadenceLabel } from '@/lib/cadence';
 import type { Item, Routine } from '@/lib/planner-types';
@@ -51,8 +52,9 @@ function ControlRail({ children, wide = false }: { children: React.ReactNode; wi
     <div
       className={cn(
         'flex shrink-0 items-center justify-end gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
-        // Sized for its fullest case — up, down, remove (3 × 24px + 2 gaps),
-        // plus the ⋯ menu when wide — so an orderable row never spills left.
+        // Sized for three 24px boxes (plus the ⋯ menu when wide). Reordering
+        // moved to the grip in the left gutter, but the width stays: the week
+        // dots' header is padded by MEMBER_ROW_TRAILING_PAD to line up with it.
         wide ? 'w-[102px]' : 'w-[76px]'
       )}
     >
@@ -365,6 +367,8 @@ export function ItemMemberList({
 
   const closePicker = () => setAdding(false);
 
+  const { listRef: reorderListRef, draggingId, lineY: dropLineY, onGripDown, onRowKey } = useMemberReorder({ members, memberIds, divider, onChange, enabled: orderable });
+
   const pickerProps = {
     testPrefix,
     memberIds,
@@ -410,9 +414,14 @@ export function ItemMemberList({
         {members.length > 0 && (
           /* Plain overflow-y-auto: <ScrollArea> silently drops max-h. */
           <div
+            ref={reorderListRef}
+            data-testid={`${testPrefix}-member-rows`}
             className={cn(
-              'space-y-px',
+              'relative space-y-px',
               capped && 'max-h-44 overflow-y-auto',
+              // Room for the grip in the gutter, inside the scroll box so its
+              // clip never cuts the grip off.
+              orderable && '-ml-3.5 pl-3.5',
               // With week dots, the header above must line up with the rows —
               // so the scrollbar's gutter is reserved in both (WeekDotsHeader).
               row?.trailing && '[scrollbar-gutter:stable]'
@@ -427,8 +436,17 @@ export function ItemMemberList({
                   data-item-id={item.id}
                   data-member-index={i}
                   data-done={done || undefined}
-                  className="hover:bg-accent group relative flex h-[30px] items-center gap-[9px] rounded-[5px] px-[7px]"
+                  data-dragging={draggingId === item.id || undefined}
+                  onKeyDown={orderable ? (e) => onRowKey(e, item.id) : undefined}
+                  className="hover:bg-accent group relative flex h-[30px] items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50"
                 >
+                  {orderable && (
+                    <MemberGrip
+                      label={`Reorder ${item.title} in ${ownerName}`}
+                      testId={`${testPrefix}-member-grip`}
+                      onPointerDown={(e) => onGripDown(e, item.id)}
+                    />
+                  )}
                   {row?.leading ? (
                     <span className="flex w-[18px] shrink-0 justify-center">{row.leading(item)}</span>
                   ) : (
@@ -484,43 +502,7 @@ export function ItemMemberList({
                   {row?.trailing?.(item)}
                   {row?.capsule?.(item)}
 
-                  {/* Buttons, not drag. The console renders inside the shell's
-                      DndContext, so a sortable list here would need a nested one
-                      and would compete with the item-drag sensors for the same
-                      pointer. Two buttons are also the only version a keyboard
-                      can reach.
-
-                      Swaps by ID, never by index: `members` drops ids that name
-                      a TRASHED item (join rows survive an item's soft delete by
-                      design), so visible position and array position diverge
-                      the moment one member is in the bin. */}
                   <ControlRail wide={!!row?.menu}>
-                    {orderable && (
-                      <>
-                        <RailButton
-                          onClick={() =>
-                            onChange(swapMembers(memberIds, item.id, members[i - 1].id))
-                          }
-                          // Never across a divider: the rows either side of it
-                          // are not neighbours in the stored order.
-                          disabled={i === 0 || divider?.beforeId === item.id}
-                          label={`Move ${item.title} up in ${ownerName}`}
-                          testId={`${testPrefix}-member-up`}
-                        >
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        </RailButton>
-                        <RailButton
-                          onClick={() =>
-                            onChange(swapMembers(memberIds, item.id, members[i + 1].id))
-                          }
-                          disabled={i === members.length - 1 || divider?.beforeId === members[i + 1].id}
-                          label={`Move ${item.title} down in ${ownerName}`}
-                          testId={`${testPrefix}-member-down`}
-                        >
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        </RailButton>
-                      </>
-                    )}
                     {(removable?.(item) ?? true) && <RailButton
                       onClick={() => onChange(memberIds.filter((m) => m !== item.id))}
                       label={`Remove ${item.title} from ${ownerName}`}
@@ -547,6 +529,16 @@ export function ItemMemberList({
                 </Fragment>
               );
             })}
+            {dropLineY !== null && (
+              <div
+                aria-hidden
+                data-testid={`${testPrefix}-member-drop-line`}
+                className="bg-primary pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full"
+                style={{ top: dropLineY }}
+              >
+                <span className="bg-primary absolute -left-1 top-1/2 size-2 -translate-y-1/2 rounded-full" />
+              </div>
+            )}
           </div>
         )}
 

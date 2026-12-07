@@ -670,8 +670,7 @@ describe('the seasons section', () => {
     open('seasons');
     click('season-row');
     expect(screen.getAllByTestId('season-member')).toHaveLength(2);
-    expect(maybe('season-member-up')).toBeNull();
-    expect(maybe('season-member-down')).toBeNull();
+    expect(maybe('season-member-grip')).toBeNull();
   });
 });
 
