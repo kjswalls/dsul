@@ -104,12 +104,31 @@ describe('RoutineHabits', () => {
     expect(h2.completedDates).toContain(TODAY);
   });
 
-  it("moves a member within the routine's own order", () => {
+  it("moves a member within the routine's own order from its grip's keys", () => {
     seed([water, stretch, commute], morning);
     render(<RoutineHabits routine={morning} />);
-    // Water is drawn second; moving it up swaps it with Stretch in the stored order.
-    fireEvent.click(screen.getAllByTestId('routine-member-up')[1]);
+    // Water is drawn second; Up on its grip swaps it with Stretch in the stored order.
+    fireEvent.keyDown(screen.getAllByTestId('routine-member-grip')[1], { key: 'ArrowUp' });
     expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h1', 'h2']);
+  });
+
+  it('moves a member with Alt+arrows from anywhere in its row', () => {
+    seed([water, stretch, commute], morning);
+    render(<RoutineHabits routine={morning} />);
+    const firstOpen = screen.getAllByTestId('routine-member-open')[0];
+    // Plain arrows on the title do nothing; Alt+Down moves Stretch below Water.
+    fireEvent.keyDown(firstOpen, { key: 'ArrowDown' });
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h2', 'h1']);
+    fireEvent.keyDown(firstOpen, { key: 'ArrowDown', altKey: true });
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h1', 'h2']);
+  });
+
+  it('has no arrow buttons any more, only grips', () => {
+    seed([water, stretch, commute], morning);
+    render(<RoutineHabits routine={morning} />);
+    expect(screen.queryByTestId('routine-member-up')).toBeNull();
+    expect(screen.queryByTestId('routine-member-down')).toBeNull();
+    expect(screen.getAllByTestId('routine-member-grip')).toHaveLength(3);
   });
 
   it('never moves a row across the "Not on today" line', () => {
@@ -117,13 +136,71 @@ describe('RoutineHabits', () => {
     render(<RoutineHabits routine={morning} />);
     // Drawn h2, h1 | h3. h1's down and h3's up would swap rows that are not
     // neighbours in the stored order (h3, h2, h1).
-    const down = screen.getAllByTestId('routine-member-down');
-    const up = screen.getAllByTestId('routine-member-up');
-    expect(down[1].getAttribute('aria-disabled')).toBe('true');
-    expect(up[2].getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(down[1]);
-    fireEvent.click(up[2]);
+    const grips = screen.getAllByTestId('routine-member-grip');
+    fireEvent.keyDown(grips[1], { key: 'ArrowDown' });
+    fireEvent.keyDown(grips[2], { key: 'ArrowUp' });
     expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h2', 'h1']);
+  });
+
+  describe('dragging a grip', () => {
+    // jsdom lays nothing out: give each row a 30px box, stacked.
+    let rect: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const i = Number(this.getAttribute('data-member-index') ?? -1);
+        const top = i < 0 ? 0 : i * 30;
+        return { top, bottom: top + 30, height: 30, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+    });
+    afterEach(() => rect.mockRestore());
+
+    const drag = (grip: HTMLElement, fromY: number, toY: number) => {
+      fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: fromY });
+      fireEvent.pointerMove(window, { pointerId: 1, clientY: fromY + 10 });
+      fireEvent.pointerMove(window, { pointerId: 1, clientY: toY });
+    };
+
+    it('drops a row where the line shows', () => {
+      const a = habit('a', 'A'), b = habit('b', 'B'), c = habit('c', 'C');
+      seed([a, b, c], { ...morning, itemIds: ['a', 'b', 'c'] });
+      render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);
+      drag(screen.getAllByTestId('routine-member-grip')[0], 15, 80);
+      // Below C's middle (75): the line sits at the list's end.
+      expect(screen.getByTestId('routine-member-drop-line').style.top).toBe('90px');
+      fireEvent.pointerUp(window, { pointerId: 1, clientY: 80 });
+      expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['b', 'c', 'a']);
+      expect(screen.queryByTestId('routine-member-drop-line')).toBeNull();
+    });
+
+    it('moves nothing on a press that never travels', () => {
+      const a = habit('a', 'A'), b = habit('b', 'B');
+      seed([a, b], { ...morning, itemIds: ['a', 'b'] });
+      render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);
+      const grip = screen.getAllByTestId('routine-member-grip')[0];
+      fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: 15 });
+      fireEvent.pointerUp(window, { pointerId: 1, clientY: 16 });
+      expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['a', 'b']);
+    });
+
+    it('drops nothing after Escape', () => {
+      const a = habit('a', 'A'), b = habit('b', 'B');
+      seed([a, b], { ...morning, itemIds: ['a', 'b'] });
+      render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);
+      drag(screen.getAllByTestId('routine-member-grip')[0], 15, 55);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      fireEvent.pointerUp(window, { pointerId: 1, clientY: 55 });
+      expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['a', 'b']);
+    });
+
+    it('keeps a drag on its own side of "Not on today"', () => {
+      seed([water, stretch, commute], morning);
+      render(<RoutineHabits routine={morning} />);
+      // Drawn h2, h1 | h3: drag Stretch (h2) far below Commute.
+      drag(screen.getAllByTestId('routine-member-grip')[0], 15, 200);
+      fireEvent.pointerUp(window, { pointerId: 1, clientY: 200 });
+      // It lands at the end of its own run (below Water), never past the line.
+      expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h1', 'h2']);
+    });
   });
 
   it('adds a new daily habit straight into the routine, at the end', () => {
