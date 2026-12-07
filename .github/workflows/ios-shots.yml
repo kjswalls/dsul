@@ -48,6 +48,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             | xcbeautify
           ls -la "$TEST_RUNNER_DSUL_SHOTS_DIR"
+      - name: Print small copies to the log
+        if: always()
+        run: |
+          # Some readers can't reach artifact storage; the log carries small JPEGs too.
+          mkdir -p small
+          for f in shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 80 --resampleWidth 524 "$f" --out "small/$n.jpg" >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i "small/$n.jpg" | fold -w 4000; echo "SHOT-END $n"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
