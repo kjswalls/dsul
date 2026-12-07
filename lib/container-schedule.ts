@@ -393,7 +393,7 @@ export interface TodayRun {
 }
 
 /**
- * A routine run top to bottom (components/planner/routine-today.tsx): the
+ * A routine run top to bottom (components/planner/routine-habits.tsx): the
  * schedule's occurrences on `todayStr`, sorted by each member's position in
  * `order` (the routine's `itemIds`; one missing from it takes position 0, as it
  * always has). The sort is stable, so ties keep the grid's order.

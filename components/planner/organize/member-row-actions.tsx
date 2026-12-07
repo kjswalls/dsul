@@ -143,7 +143,7 @@ export interface Verbs {
 /**
  * The row's verbs, from the shared declarations (lib/item-verbs.ts) acting on
  * TODAY. Exported for the routine's Today checklist
- * (components/planner/routine-today.tsx), which ticks and skips the same
+ * (components/planner/routine-habits.tsx), which ticks and skips the same
  * members for the same day and must not grow a second copy of these gates.
  */
 export function useVerbs(

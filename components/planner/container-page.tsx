@@ -29,7 +29,7 @@ import { heldByTrash, useTrashedNames } from '@/components/planner/organize/use-
 import { BufferedTextarea, DayChip, TimeChip, TitleRow } from '@/components/planner/organize/detail-parts';
 import { ROUTINE_STATES, seasonStates } from '@/components/planner/organize/container-fields';
 import { ChoiceChip, ColorChip, DateRangeChip } from '@/components/primitives/organizer-chips';
-import { RoutineToday } from '@/components/planner/routine-today';
+import { RoutineHabits } from '@/components/planner/routine-habits';
 import { formatCueTime } from '@/lib/reminders/copy';
 import type { Item, Season, Project, Routine } from '@/lib/planner-types';
 
@@ -386,9 +386,9 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
           {/* A routine leads with today, in its order — the page is where you run
               it from (⌘K "Run …" lands here). The Rhythm below is the week. */}
           {kind === 'routine' && (
-            <Section title="Today" testId="container-page-today">
-              <RoutineToday routine={container as Routine} />
-            </Section>
+            <div data-testid="container-page-today">
+              <RoutineHabits routine={container as Routine} />
+            </div>
           )}
 
           {kind === 'season' && (

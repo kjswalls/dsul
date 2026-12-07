@@ -1865,7 +1865,7 @@ const routineCommands: CommandProvider = () => {
     } satisfies Command;
   });
   // "Run Morning" — to the routine's page, which leads with today's members in
-  // the routine's order (components/planner/routine-today.tsx). Listed in the
+  // the routine's order (components/planner/routine-habits.tsx). Listed in the
   // order the day runs them: by usual time, untimed routines last. Navigation,
   // not a write, so unlike the switch above it has no state to resolve, and a
   // paused routine keeps its row — its page says why nothing is on today.

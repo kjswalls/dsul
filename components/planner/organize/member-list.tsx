@@ -192,6 +192,8 @@ export interface MemberRowParts {
   done?: (item: Item) => boolean;
   /** After the meta column, before the controls — the week's dots (schedule-views.tsx). */
   trailing?: (item: Item) => ReactNode;
+  /** Right after the title — a routine's "next". */
+  badge?: (item: Item) => ReactNode;
   /**
    * The row's verbs (member-row-actions.tsx): a hover capsule laid over the
    * meta column above md, and a ⋯ menu in the rail on every width.
@@ -232,6 +234,8 @@ export function ItemMemberList({
   openItems = false,
   picker = 'well',
   removeIcon = 'trash',
+  divider,
+  capped = true,
   onChange,
 }: {
   /** The section heading — "Items", "Milestones". */
@@ -322,6 +326,14 @@ export function ItemMemberList({
    * and where the NEW rows beside it already wear one.
    */
   removeIcon?: 'trash' | 'x';
+  /** A quiet line drawn above one row — a routine's "Not on today". */
+  divider?: { beforeId: string; label: string };
+  /**
+   * Cap the rows at about six and scroll past it. Off for a list that IS the
+   * page's main thing (a routine's habits), where a scroll box inside the
+   * page's own scroll hides the routine's tail.
+   */
+  capped?: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -399,7 +411,8 @@ export function ItemMemberList({
           /* Plain overflow-y-auto: <ScrollArea> silently drops max-h. */
           <div
             className={cn(
-              'max-h-44 space-y-px overflow-y-auto',
+              'space-y-px',
+              capped && 'max-h-44 overflow-y-auto',
               // With week dots, the header above must line up with the rows —
               // so the scrollbar's gutter is reserved in both (WeekDotsHeader).
               row?.trailing && '[scrollbar-gutter:stable]'
@@ -451,6 +464,7 @@ export function ItemMemberList({
                       {item.title}
                     </span>
                   )}
+                  {row?.badge?.(item)}
 
                   <span
                     data-testid={`${testPrefix}-member-meta`}
@@ -487,7 +501,9 @@ export function ItemMemberList({
                           onClick={() =>
                             onChange(swapMembers(memberIds, item.id, members[i - 1].id))
                           }
-                          disabled={i === 0}
+                          // Never across a divider: the rows either side of it
+                          // are not neighbours in the stored order.
+                          disabled={i === 0 || divider?.beforeId === item.id}
                           label={`Move ${item.title} up in ${ownerName}`}
                           testId={`${testPrefix}-member-up`}
                         >
@@ -497,7 +513,7 @@ export function ItemMemberList({
                           onClick={() =>
                             onChange(swapMembers(memberIds, item.id, members[i + 1].id))
                           }
-                          disabled={i === members.length - 1}
+                          disabled={i === members.length - 1 || divider?.beforeId === members[i + 1].id}
                           label={`Move ${item.title} down in ${ownerName}`}
                           testId={`${testPrefix}-member-down`}
                         >
@@ -517,7 +533,19 @@ export function ItemMemberList({
                 </div>
               );
               // Keyed outside the wrapper: a right-click root renders no DOM of its own.
-              return <Fragment key={item.id}>{row?.contextMenu ? row.contextMenu(item, rowEl) : rowEl}</Fragment>;
+              return (
+                <Fragment key={item.id}>
+                  {divider?.beforeId === item.id && (
+                    <p
+                      data-testid={`${testPrefix}-member-divider`}
+                      className="text-muted-foreground px-[7px] pt-2.5 pb-0.5 text-2xs"
+                    >
+                      {divider.label}
+                    </p>
+                  )}
+                  {row?.contextMenu ? row.contextMenu(item, rowEl) : rowEl}
+                </Fragment>
+              );
             })}
           </div>
         )}
