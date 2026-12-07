@@ -112,6 +112,20 @@ describe('RoutineHabits', () => {
     expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h1', 'h2']);
   });
 
+  it('never moves a row across the "Not on today" line', () => {
+    seed([water, stretch, commute], morning);
+    render(<RoutineHabits routine={morning} />);
+    // Drawn h2, h1 | h3. h1's down and h3's up would swap rows that are not
+    // neighbours in the stored order (h3, h2, h1).
+    const down = screen.getAllByTestId('routine-member-down');
+    const up = screen.getAllByTestId('routine-member-up');
+    expect(down[1].getAttribute('aria-disabled')).toBe('true');
+    expect(up[2].getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(down[1]);
+    fireEvent.click(up[2]);
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h2', 'h1']);
+  });
+
   it('adds a new daily habit straight into the routine, at the end', () => {
     seed([water, stretch, commute], { ...morning, usualTime: '07:00' });
     render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);

@@ -29,8 +29,9 @@ import type { Item, Routine } from '@/lib/planner-types';
  * add row at the foot that makes a new habit already in the routine.
  *
  * Reordering still writes the routine's own order (`swapMembers` swaps two ids
- * in `routine.itemIds`, never positions in the list drawn), so the today-first
- * split never reshuffles anything stored.
+ * in `routine.itemIds`, never positions in the list drawn), and only within one
+ * side of the divider: two rows either side of it are not stored neighbours,
+ * so swapping them would move each the wrong way once the list re-splits.
  */
 export function RoutineHabits({ routine, testPrefix = 'routine' }: { routine: Routine; testPrefix?: string }) {
   const items = usePlannerStore((s) => s.items);

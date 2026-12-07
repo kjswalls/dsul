@@ -501,7 +501,9 @@ export function ItemMemberList({
                           onClick={() =>
                             onChange(swapMembers(memberIds, item.id, members[i - 1].id))
                           }
-                          disabled={i === 0}
+                          // Never across a divider: the rows either side of it
+                          // are not neighbours in the stored order.
+                          disabled={i === 0 || divider?.beforeId === item.id}
                           label={`Move ${item.title} up in ${ownerName}`}
                           testId={`${testPrefix}-member-up`}
                         >
@@ -511,7 +513,7 @@ export function ItemMemberList({
                           onClick={() =>
                             onChange(swapMembers(memberIds, item.id, members[i + 1].id))
                           }
-                          disabled={i === members.length - 1}
+                          disabled={i === members.length - 1 || divider?.beforeId === members[i + 1].id}
                           label={`Move ${item.title} down in ${ownerName}`}
                           testId={`${testPrefix}-member-down`}
                         >
