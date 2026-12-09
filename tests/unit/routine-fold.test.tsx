@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 
 /**
@@ -230,10 +230,60 @@ describe('Day × List', () => {
     const fold = screen.getByTestId('routine-fold');
     expect(fold.getAttribute('data-open')).toBe('false');
     expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
-    expect(screen.getByTestId('routine-fold-next').textContent).toBe('next: Pimsleur');
+    expect(screen.getByTestId('routine-fold-next').textContent).toBe('Next Pimsleur · 30m');
     expect(screen.getByTestId('routine-fold-mark').getAttribute('data-progress')).toBe('0');
     // Folded members are not drawn; the loose habit is.
     expect(rowTitles(document)).toEqual(['Gym']);
+  });
+
+  it('says the usual time in your clock, the icon beside the name, and the time as left', () => {
+    mount(<DayList />);
+    expect(screen.getByTestId('routine-fold-usual').textContent).toBe('8:00 AM');
+    expect(screen.getByTestId('routine-fold-glyph')).toBeTruthy();
+    expect(screen.getByTestId('routine-fold-left').textContent).toMatch(/ left$/);
+    act(() => usePlannerStore.setState({ timeFormat: '24h' } as never));
+    expect(screen.getByTestId('routine-fold-usual').textContent).toBe('08:00');
+  });
+
+  it('peeks at the whole routine on hover while folded, with the next one marked', () => {
+    vi.useFakeTimers();
+    try {
+      usePlannerStore.setState({
+        habits: [GYM, { ...CHINESE[0], completedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]],
+        items: [GYM, { ...CHINESE[0], completedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]] as never,
+      });
+      mount(<DayList />);
+      fireEvent.pointerEnter(screen.getByTestId('routine-fold-head'), { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(600));
+      const peek = screen.getByTestId('routine-peek');
+      expect(within(peek).getAllByTestId('routine-peek-member').map((el) => el.getAttribute('data-state'))).toEqual([
+        'done',
+        'next',
+        'open',
+      ]);
+      expect(within(peek).getByText('Open routine ›').getAttribute('href')).toBe('/routine/r1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never peeks while the routine is open', () => {
+    vi.useFakeTimers();
+    try {
+      useViewStore.setState({ openRoutineFolds: ['r1'] });
+      mount(<DayList />);
+      fireEvent.pointerEnter(screen.getByTestId('routine-fold-head'), { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(600));
+      expect(screen.queryByTestId('routine-peek')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('numbers the open members on the rail, in the routine order', () => {
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    expect(screen.getAllByTestId('routine-fold-step').map((el) => el.textContent)).toEqual(['1', '2', '3']);
   });
 
   it('unfolds on a click, keeps it on this device, and folds itself once all are done', () => {
