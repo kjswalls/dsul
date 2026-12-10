@@ -336,7 +336,10 @@ struct ItemDetail: View {
 
             chipRow(item, ctx, offered: offered)
 
-            if typeCaps.subtasks {
+            // A habit's steps tick per day on the web (lib/item-registry.ts
+            // `subtasksPerDay`); this sheet ticks a subtask once, so it shows
+            // a habit's only once it ticks them per day too.
+            if typeCaps.subtasks && !item.isHabit {
                 subtaskSection(item, children: children)
             }
         }

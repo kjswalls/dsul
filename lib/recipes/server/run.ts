@@ -12,6 +12,7 @@ import {
   nextTaskOrder,
   readWriteRow,
   writeContextFor,
+  withStepDays,
   type IntentResult,
 } from '@/lib/item-intents';
 import type { Item, TaskItem } from '@/lib/planner-types';
@@ -99,7 +100,8 @@ async function runVerbStep(
 
   const row = await readWriteRow(service, userId, item.id);
   if (!row) return { code: 'refuse:no-item' };
-  const wctx = writeContextFor(userId, service, row, { ownerScoped: true });
+  // A habit's step ticks per day: its undo names the day, as a recurring row's does.
+  const wctx = await withStepDays(writeContextFor(userId, service, row, { ownerScoped: true }));
 
   // No onStake: the lock above refuses every stake-eligible item while an
   // adapter is on, and with none on there is nothing to report.

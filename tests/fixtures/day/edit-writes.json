@@ -540,7 +540,7 @@
         {
           "type": "task",
           "id": "00000000-0000-4000-8000-00000000046b",
-          "title": "Cushion",
+          "title": "Sit down",
           "status": "pending",
           "isScheduled": false,
           "order": 0,
@@ -554,7 +554,8 @@
       "updates": {},
       "after": null,
       "removed": [
-        "00000000-0000-4000-8000-00000000046a"
+        "00000000-0000-4000-8000-00000000046a",
+        "00000000-0000-4000-8000-00000000046b"
       ],
       "created": null
     },
@@ -709,7 +710,7 @@
       }
     },
     {
-      "name": "subtask-refused-habit",
+      "name": "subtask-under-habit",
       "item": {
         "type": "habit",
         "id": "00000000-0000-4000-8000-00000000049c",
@@ -725,11 +726,11 @@
       "edit": {
         "action": "addSubtask",
         "id": "00000000-0000-4000-8000-00000000049d",
-        "title": "Buy floss"
+        "title": "Top row"
       },
-      "refusal": "no_subtasks",
+      "refusal": null,
       "removed": [],
-      "updates": null,
+      "updates": {},
       "after": {
         "type": "habit",
         "id": "00000000-0000-4000-8000-00000000049c",
@@ -741,7 +742,15 @@
         "dailyCounts": {},
         "repeatFrequency": "daily"
       },
-      "created": null
+      "created": {
+        "title": "Top row",
+        "parentItemId": "00000000-0000-4000-8000-00000000049c",
+        "type": "task",
+        "id": "00000000-0000-4000-8000-00000000049d",
+        "status": "pending",
+        "isScheduled": false,
+        "order": 0
+      }
     },
     {
       "name": "subtask-refused-nested",

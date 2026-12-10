@@ -232,10 +232,12 @@ export function validateProposalOperations(
           reject(operation, 'the item to break down no longer exists')
           continue
         }
-        if (!getItemTypeConfig(itemTypeName(parent)).subtasks) {
-          // Registry-derived, never a type check: habits set `subtasks: false`
-          // because a recurring commitment has no defined pieces, and any
-          // future type that says the same is excluded for the same reason.
+        const parentConfig = getItemTypeConfig(itemTypeName(parent))
+        if (!parentConfig.subtasks || parentConfig.subtasksPerDay) {
+          // Registry-derived, never a type check: a type that sets
+          // `subtasks: false` has no defined pieces, and a habit's steps
+          // (`subtasksPerDay`) are the user's own checklist, written by hand,
+          // as lib/item-asks.ts never offers a habit the breakdown.
           reject(operation, `${itemTypeName(parent)} items cannot have subtasks`)
           continue
         }
@@ -791,11 +793,12 @@ function describeDeleteOp(op: ProposalDeleteOp, ctx: ProposalContext): string {
   if (op.what === 'item') {
     const item = ctx.items.find((i) => i.id === op.id)
     if (!item) return `Delete this item. ${trash}`
+    const steps = ctx.items.filter((i) => 'parentItemId' in i && i.parentItemId === item.id).length
     if (item.type === 'habit') {
       const streak = item.streak ? `, its ${item.streak}-day streak` : ''
-      return `Delete the habit "${item.title}"${streak} and its history. ${trash}`
+      const withSteps = steps ? `, its ${count(steps, 'step')}` : ''
+      return `Delete the habit "${item.title}"${streak}${withSteps} and its history. ${trash}`
     }
-    const steps = ctx.items.filter((i) => 'parentItemId' in i && i.parentItemId === item.id).length
     return `Delete "${item.title}"${steps ? ` and its ${count(steps, 'step')}` : ''}. ${trash}`
   }
   const container = containerNamed(op.what, op.id, ctx)

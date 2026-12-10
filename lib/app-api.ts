@@ -43,6 +43,7 @@ import {
   completedOn,
   nextTaskOrder,
   writeContextFor,
+  withStepDays,
   WRITE_ROW_COLUMNS,
   type IntentResult,
   type WriteContext,
@@ -1087,10 +1088,13 @@ function answer(result: IntentResult): Response {
  * real transition: a one-off's scalar status, a recurring row's one date.
  */
 async function complete(
-  ctx: WriteContext,
+  rowCtx: WriteContext,
   body: IntentBody<'complete'>,
   onCommitted?: AppWriteOptions['onCommitted'],
 ): Promise<Response> {
+  // A habit's step ticks per day like a recurring row (lib/item-registry.ts
+  // `subtasksPerDay`), so every read below treats it as one.
+  const ctx = await withStepDays(rowCtx);
   let wasDone: boolean | undefined;
   const result = await applyComplete(ctx, body, {
     onStake: (itemId, date, done) => reportStake(ctx.userId, itemId, date, done),

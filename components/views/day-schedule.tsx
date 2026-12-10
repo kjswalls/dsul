@@ -13,6 +13,7 @@ import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { RowTitleText } from '@/components/primitives/row-title-text';
+import { StepProgress } from '@/components/primitives/step-progress';
 import { AgentPill, PriorityGlyph, MetaText, RollingMetaText, formatDuration } from '@/components/primitives/pills';
 import { PrepWorking } from '@/components/ai/ai-work-badge';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -553,6 +554,15 @@ export function ScheduleBlock({
   const projected = item as { type?: string; customType?: string };
   const typeName = projected.type === 'custom' ? projected.customType! : itemType;
   const typeConfig = getItemTypeConfig(typeName);
+  // A habit's steps for this block's day, as its row shows them
+  // (components/primitives/step-progress.tsx): dashes where the block has a
+  // line to spare, the count alone where it doesn't.
+  const steps =
+    habit && typeConfig.subtasksPerDay
+      ? (compact: boolean, className?: string) => (
+          <StepProgress habitId={habit.id} dateStr={dateStr} compact={compact} className={className} />
+        )
+      : null;
   // The AI working on this block (components/ai/ai-work-badge.tsx): only the
   // working mark, beside the title so the title takes its sheen, in every layout of
   // the block, the week's wrapping columns included. The chips need a row's
@@ -1279,6 +1289,7 @@ export function ScheduleBlock({
                   </span>
                   {aiWorking}
                 </div>
+                {steps?.(true, 'pl-[22px]')}
                 {/* No width to overlay here without covering the title, so the
                     controls take their own row under it, shown only on hover. The
                     row is part of what hover grows the block to fit (canExpand is
@@ -1306,6 +1317,7 @@ export function ScheduleBlock({
                     <RowTitleText text={item.title} />
                   </span>
                   {aiWorking}
+                  {steps?.(false)}
                   {effDuration > 0 && (
                     <RollingMetaText
                       value={effDuration}
@@ -1336,6 +1348,7 @@ export function ScheduleBlock({
                   <RowTitleText text={item.title} />
                 </span>
                 {aiWorking}
+                {steps?.(true)}
                 <span className={cn('flex flex-shrink-0 items-center gap-2', done && 'opacity-60')}>
                   {task?.priority && <PriorityGlyph priority={task.priority} />}
                   {effDuration > 0 && (

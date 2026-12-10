@@ -61,7 +61,7 @@
       "remindable": true,
       "collectible": true,
       "braindumpEligible": false,
-      "subtasks": false,
+      "subtasks": true,
       "streakCounter": true,
       "dailyCounts": true,
       "hasPriority": false,

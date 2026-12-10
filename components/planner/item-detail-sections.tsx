@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, format, isAfter, startOfDay, startOfWeek, subWeeks } from 'date-fns';
-import { ChevronRight, Split, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Split, X } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
 import { RelayRow } from '@/components/ai/ai-work-badge';
 import { Input } from '@/components/ui/input';
@@ -29,7 +29,7 @@ import { ItemTimeline } from '@/components/planner/item-timeline';
 import { useExtensionsStore } from '@/lib/extensions-store';
 import { EXT_HABIT_HEATMAP, EXT_X_EFFECT, resolveEnabled } from '@/lib/extension-registry';
 import { XEffectSection } from '@/components/planner/x-effect-card';
-import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
+import { getItemTypeConfig, itemTypeName, subtaskTicksPerDay } from '@/lib/item-registry';
 import { agentStatusView, showsAgentChip } from '@/lib/agent-status';
 import { isAppAssignee } from '@/lib/handoff-wake';
 import { BandLabel } from '@/components/planner/item-bands';
@@ -38,12 +38,15 @@ import { EDIT_COPY } from '@/lib/item-edit';
 import { toast } from 'sonner';
 import type { Item, TaskItem } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
-import { isRecurring } from '@/lib/recurrence';
+import { isRecurring, toDateStr } from '@/lib/recurrence';
+import { occurrenceOn } from '@/lib/verb-gates';
+import { suppressionReason } from '@/lib/active';
+import { useAwayStore } from '@/lib/away-store';
 import { animateItemCheck } from '@/components/primitives/item-check';
 import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/components/primitives/quick-add-row';
 import { hoveredItem, setHoveredItemRef } from '@/lib/hovered-item';
 import { SubtaskRow, type SubtaskDragHandlers, type SubtaskMove } from '@/components/planner/subtask-row';
-import { moveToSlot, slotAt, sortSubtasks, stepTo, SUBTASK_COPY } from '@/lib/subtasks';
+import { isSubtaskDone, moveToSlot, slotAt, sortSubtasks, STEP_COPY, stepTo, SUBTASK_COPY } from '@/lib/subtasks';
 
 /**
  * The item detail sections — what the dialog never had room for. One component
@@ -71,6 +74,9 @@ const SectionLabel = BandLabel;
 
 // ── Subtasks ─────────────────────────────────────────────────────────────────
 
+/** How far back a habit's Steps go: a month of history. */
+const STEP_DAYS_BACK = 30;
+
 function SubtasksSection({
   item,
   offerSetup,
@@ -81,7 +87,20 @@ function SubtasksSection({
   /** "Break it down" is a chip above the item's box instead (components/planner/item-box-asks.tsx). */
   asksElsewhere: boolean;
 }) {
-  const { items, addTask, addTasksBulk, deleteTask, toggleTaskStatus, updateTask, reorderItems } = usePlannerStore();
+  const {
+    items,
+    addTask,
+    addTasksBulk,
+    deleteTask,
+    toggleTaskStatus,
+    toggleHabitStatus,
+    updateTask,
+    reorderItems,
+    userTimezone,
+    routines,
+    seasons,
+  } = usePlannerStore();
+  const away = useAwayStore((s) => s.periods);
   const [title, setTitle] = useState('');
   const addInputRef = useRef<HTMLInputElement>(null);
   // The finished ones fold under "N done" (the panel tidy, round 3), held per
@@ -117,11 +136,40 @@ function SubtasksSection({
     if (top < 0 || top > body.clientHeight - 48) body.scrollTop += top;
   }, [proposalBusy]);
 
+  // A habit's children are STEPS (lib/item-registry.ts `subtasksPerDay`):
+  // every day starts with them open, so the list shows ONE day, today unless
+  // the arrows in the heading went back. Held per item, so the next item
+  // opens on today.
+  const liveParent = items.find((i) => i.id === item.id);
+  const perDay = subtaskTicksPerDay(liveParent ?? item);
+  const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // Steps reset on each day the habit FALLS ON, not every day: a Mon/Wed/Fri
+  // habit's are fresh on Mon, Wed and Fri. So the arrows step between those
+  // days, and a habit opened on a day it skips shows its last one.
+  const todayStr = toDateStr(new Date(), timezone);
+  const fallsOn = (n: number) =>
+    !liveParent || occurrenceOn(liveParent, toDateStr(addDays(new Date(), -n), timezone), todayStr, timezone) !== 'absent';
+  /** The next day back (dir 1) or forward (dir -1) from `n` that the habit falls on, or null. */
+  const nextDay = (n: number, dir: 1 | -1): number | null => {
+    for (let m = n + dir; m >= 0 && m <= STEP_DAYS_BACK; m += dir) if (fallsOn(m)) return m;
+    return null;
+  };
+  const [back, setBack] = useState<{ for: string; days: number } | null>(null);
+  const daysBack =
+    back?.for === item.id ? back.days : !perDay || fallsOn(0) ? 0 : (nextDay(0, 1) ?? 0);
+  const day = addDays(new Date(), -daysBack);
+  const dayStr = toDateStr(day, timezone);
+
   // Live children — the edit dialog holds a SNAPSHOT of the parent, but the
   // subtask list must reflect toggles immediately.
   // In the user's order (`items.order`, lib/subtasks.ts), which a drag writes.
+  // A step is drawn with its done-ness on the day shown read into `status`, so
+  // the rows, the sink and the counts below ask one field either way. Only
+  // the drawing: every write goes through the store by id.
   const children = sortSubtasks(
     items.filter((i): i is TaskItem => i.type !== 'habit' && i.parentItemId === item.id)
+  ).map((c): TaskItem =>
+    perDay ? { ...c, status: isSubtaskDone(c, true, dayStr) ? 'completed' : 'pending' } : c
   );
 
   // A panel that closes under the pointer gets no mouseleave: drop the ref so
@@ -139,6 +187,7 @@ function SubtasksSection({
 
   const addSubtask = () => {
     const trimmed = title.trim();
+    // (A step is added open on every day, the one shown included.)
     if (!trimmed) return;
     addTask({ title: trimmed, parentItemId: item.id });
     setTitle('');
@@ -152,7 +201,7 @@ function SubtasksSection({
     listRef.current = el;
   }, []);
   const { completedAs, rootRef: sinkRootRef } = useSinkHold(setListEl);
-  const sunk = (c: TaskItem) => completedAs({ itemType: 'task', item: c }, null);
+  const sunk = (c: TaskItem) => completedAs({ itemType: 'task', item: c }, perDay ? dayStr : null);
   const doneRows = children.filter(sunk);
   const openRows = children.filter((c) => !sunk(c));
   const liveOpen = children.filter((c) => c.status !== 'completed');
@@ -283,18 +332,48 @@ function SubtasksSection({
 
   // ── "Last one done. Finish the task too?" ──
   // Asked once, right after the user ticks the last open subtask HERE. It
-  // never ticks the task itself, and a recurring parent (done per day, not
-  // once) is never asked.
+  // never ticks the task itself, and a recurring task (done per day, with
+  // steps that are not) is never asked. A habit's steps ARE per day, so its
+  // last step offers to tick the habit for the day shown (Kirby, 2026-12-09),
+  // and still never does it unasked: the streak is a counter nothing can
+  // recompute, so a tick it did not mean would be hard to take back.
   const [finishOfferFor, setFinishOfferFor] = useState<string | null>(null);
-  const liveParent = items.find((i) => i.id === item.id);
-  const parentOpen =
-    !!liveParent && liveParent.type !== 'habit' && !isRecurring(liveParent as TaskItem) && (liveParent as TaskItem).status !== 'completed';
-  const showFinishOffer = finishOfferFor === item.id && liveOpen.length === 0 && done > 0 && parentOpen;
+  // Per day, the habit must be OWED that day, as its own tick asks
+  // (lib/verb-gates.ts): falls on it, not done or skipped, and not set aside
+  // by a pause, a routine, a season or Away. A step ticked on a day the habit
+  // doesn't fall on is only a step.
+  const parentOccurrence = liveParent && perDay ? occurrenceOn(liveParent, dayStr, todayStr, timezone) : undefined;
+  const parentOpen = !liveParent
+    ? false
+    : perDay
+      ? (parentOccurrence === 'due' || parentOccurrence === 'open') &&
+        !suppressionReason(liveParent, dayStr, { userTimezone: timezone, routines, seasons, away })
+      : liveParent.type !== 'habit' &&
+        !isRecurring(liveParent as TaskItem) &&
+        (liveParent as TaskItem).status !== 'completed';
+  const offerKey = `${item.id}|${dayStr}`;
+  const showFinishOffer = finishOfferFor === offerKey && liveOpen.length === 0 && done > 0 && parentOpen;
+  const finishParent = () => {
+    setFinishOfferFor(null);
+    if (perDay) toggleHabitStatus(item.id, 'done', undefined, day);
+    else toggleTaskStatus(item.id, 'completed');
+  };
+  const earlier = perDay ? nextDay(daysBack, 1) : null;
+  const later = perDay ? nextDay(daysBack, -1) : null;
+  const goBack = (days: number | null) => {
+    if (days === null) return;
+    setBack({ for: item.id, days });
+    setFinishOfferFor(null);
+    setSinking(new Set());
+  };
+  const dayLabel =
+    daysBack === 0 ? STEP_COPY.today : daysBack === 1 ? 'Yesterday' : format(day, 'EEE, MMM d');
 
   const toggleRow = (child: TaskItem, box: HTMLElement | null) => {
     const finishing = child.status !== 'completed';
     if (box) animateItemCheck(box, !finishing);
-    toggleTaskStatus(child.id);
+    if (perDay) toggleTaskStatus(child.id, undefined, day);
+    else toggleTaskStatus(child.id);
     // Unticked from a fold that opened for a landing: keep it open while the
     // row waits out its hold and slides back up, rather than shutting it on
     // a row that is still drawn there.
@@ -305,12 +384,17 @@ function SubtasksSection({
       else next.delete(child.id);
       return next;
     });
-    if (finishing && liveOpen.length === 1 && liveOpen[0].id === child.id) setFinishOfferFor(item.id);
+    if (finishing && liveOpen.length === 1 && liveOpen[0].id === child.id) setFinishOfferFor(offerKey);
   };
 
   /** Out of the list and into the planner as a task of its own: its day if it has one, else the braindump. */
   const promote = (child: TaskItem) => {
-    updateTask(child.id, { parentItemId: undefined }, { label: 'Make this its own task' });
+    // A step's per-day ticks mean nothing on a task of its own: it leaves open.
+    updateTask(
+      child.id,
+      { parentItemId: undefined, ...(perDay ? { completedDates: [] } : {}) },
+      { label: 'Make this its own task' }
+    );
     toast(child.startDate ? SUBTASK_COPY.promoted : SUBTASK_COPY.promotedToBraindump);
   };
 
@@ -336,7 +420,7 @@ function SubtasksSection({
   return (
     <div ref={sectionRef} className="flex flex-col">
       <div className="mb-1.5 flex min-h-4 items-center gap-2">
-        <SectionLabel>Subtasks</SectionLabel>
+        <SectionLabel>{perDay ? STEP_COPY.heading : 'Subtasks'}</SectionLabel>
         {children.length > 0 && (
           <span className="text-muted-foreground font-mono text-[10px] tabular-nums" data-testid="subtask-count">
             {done}/{children.length}
@@ -344,6 +428,36 @@ function SubtasksSection({
         )}
         {/* Where the AI's draft says what it is and what to do with it (drafted-steps.tsx). */}
         <span ref={setDraftHead} className="flex min-w-0 items-center" data-testid="drafted-steps-head" />
+        {perDay && children.length > 0 && (
+          // The day the ticks are for: back through the history, never past today.
+          <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-0.5 text-xs" data-testid="step-day">
+            <button
+              type="button"
+              onClick={() => goBack(earlier)}
+              disabled={earlier === null}
+              aria-label={STEP_COPY.earlier}
+              title={STEP_COPY.earlier}
+              data-testid="step-day-back"
+              className="hover:text-foreground flex size-5 items-center justify-center rounded transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30"
+            >
+              <ChevronLeft className="size-3.5" aria-hidden />
+            </button>
+            <span className="min-w-[4.5rem] text-center tabular-nums" data-testid="step-day-label">
+              {dayLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => goBack(later)}
+              disabled={later === null}
+              aria-label={STEP_COPY.later}
+              title={STEP_COPY.later}
+              data-testid="step-day-forward"
+              className="hover:text-foreground flex size-5 items-center justify-center rounded transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-0"
+            >
+              <ChevronRight className="size-3.5" aria-hidden />
+            </button>
+          </span>
+        )}
       </div>
 
       {/* One parent for every row, the add row and the fold, so a row that
@@ -359,15 +473,15 @@ function SubtasksSection({
           data-sink-row=""
         >
           <QuickAddBox
-            aria-label="Add subtask"
-            title="Add subtask"
+            aria-label={perDay ? STEP_COPY.add : 'Add subtask'}
+            title={perDay ? STEP_COPY.add : 'Add subtask'}
             onClick={() => (title.trim() ? addSubtask() : addInputRef.current?.focus())}
           />
           <input
             ref={addInputRef}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={EDIT_COPY.subtaskPlaceholder}
+            placeholder={perDay ? STEP_COPY.placeholder : EDIT_COPY.subtaskPlaceholder}
             data-sub-input
             data-testid="subtask-add-input"
             className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-sm leading-5')}
@@ -407,7 +521,7 @@ function SubtasksSection({
               setTitle('');
             }}
           />
-          {title.trim() && <QuickAddEnter label="Add subtask" onClick={addSubtask} />}
+          {title.trim() && <QuickAddEnter label={perDay ? STEP_COPY.add : 'Add subtask'} onClick={addSubtask} />}
         </QuickAddRow>
         {doneRows.length > 0 && (
           <button
@@ -491,24 +605,23 @@ function SubtasksSection({
           className="border-border text-muted-foreground mt-2.5 flex items-center gap-2 rounded-lg border py-1.5 pr-1.5 pl-3 text-[13px]"
           data-testid="subtask-finish-offer"
         >
-          <span className="min-w-0 flex-1">{SUBTASK_COPY.finishOffer}</span>
+          <span className="min-w-0 flex-1">
+            {perDay ? STEP_COPY.finishOffer(liveParent?.title ?? item.title, daysBack === 0) : SUBTASK_COPY.finishOffer}
+          </span>
           <button
             type="button"
             onClick={() => setFinishOfferFor(null)}
             className="hover:text-foreground rounded-md px-2 py-1 text-xs font-medium transition-colors"
           >
-            Not yet
+            {perDay ? STEP_COPY.finishNo : 'Not yet'}
           </button>
           <button
             type="button"
             data-testid="subtask-finish-parent"
-            onClick={() => {
-              setFinishOfferFor(null);
-              toggleTaskStatus(item.id, 'completed');
-            }}
+            onClick={finishParent}
             className="bg-foreground text-background rounded-md px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-90"
           >
-            Mark done
+            {perDay ? STEP_COPY.finishYes : 'Mark done'}
           </button>
         </div>
       )}

@@ -170,7 +170,7 @@ public struct ItemCaps: Sendable, Hashable {
     public static let habit = ItemCaps(
         label: "Habit", doneStatus: "done", skipStatus: "skipped", defaultFrequency: "daily", defaultBlockMinutes: 30,
         dateAnchored: false, dateAddressable: false, skippable: true, pausable: true, remindable: true,
-        collectible: true, braindumpEligible: false, subtasks: false, streakCounter: true, dailyCounts: true,
+        collectible: true, braindumpEligible: false, subtasks: true, streakCounter: true, dailyCounts: true,
         hasPriority: false, hasNotes: true, hasDuration: true,
         allowedFrequencies: ["daily", "weekdays", "weekends", "monthly", "custom"],
         containerKind: "projects", containerRequired: false,

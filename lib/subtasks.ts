@@ -69,3 +69,51 @@ export const SUBTASK_COPY = {
   /** The same, for one with no day: it lands in the braindump. */
   promotedToBraindump: 'Now its own task, in the braindump.',
 } as const;
+
+// ── Habit steps ──────────────────────────────────────────────────────────────
+//
+// A habit's children are STEPS (lib/item-registry.ts `subtasksPerDay`): the
+// same task rows, ticked per date into their own `completedDates`, so every
+// day starts with them all open. Their scalar status is never read.
+
+/** A child row, as far as being ticked goes. */
+export interface StepLike {
+  status?: string;
+  completedDates?: string[];
+}
+
+/**
+ * Is this child done, as the parent counts it? Per day under a parent that
+ * ticks per day (`perDay`, asked of `subtaskTicksPerDay`), else its status.
+ */
+export function isSubtaskDone(child: StepLike, perDay: boolean, dateStr: string): boolean {
+  if (perDay) return child.completedDates?.includes(dateStr) ?? false;
+  return child.status === 'completed';
+}
+
+/** How many of a parent's children are done on `dateStr`, and how many there are. */
+export function subtaskProgress(
+  children: readonly StepLike[],
+  perDay: boolean,
+  dateStr: string,
+): { done: number; total: number } {
+  let done = 0;
+  for (const c of children) if (isSubtaskDone(c, perDay, dateStr)) done += 1;
+  return { done, total: children.length };
+}
+
+/** The Steps section's own words, for a habit (web only, like SUBTASK_COPY). */
+export const STEP_COPY = {
+  heading: 'Steps',
+  placeholder: 'Add a step',
+  add: 'Add step',
+  /** After the last open step is ticked in the panel, on the day it shows. */
+  finishOffer: (title: string, today: boolean) =>
+    today ? `Last step done. Tick ${title} for today?` : `Last step done. Tick ${title} for that day?`,
+  finishYes: 'Tick it',
+  finishNo: 'Not now',
+  /** The day switcher's middle, on today. */
+  today: 'Today',
+  earlier: 'Earlier day',
+  later: 'Later day',
+} as const;

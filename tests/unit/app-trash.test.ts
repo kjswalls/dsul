@@ -388,8 +388,10 @@ describe('POST /api/app/trash/restore', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect(row(table, rowId).deleted_at).toBeNull();
-    // One write, to the row asked for, as the caller.
-    expect(writes()).toHaveLength(1);
+    // One write, to the row asked for, as the caller (and for an item, then
+    // the sweep that brings its subtasks back: ITEM(7) is a habit, whose steps
+    // are its subtasks).
+    expect(writes()).toHaveLength(kind === 'item' ? 2 : 1);
     expect(writes()[0]).toMatchObject({ table, payload: { deleted_at: null } });
     expect(writes()[0].filters).toContainEqual(['eq', 'id', rowId]);
   });
@@ -424,7 +426,7 @@ describe('POST /api/app/trash/restore', () => {
     ]);
   });
 
-  it('restores a custom-type item by its slug, and a habit with no subtask cascade', async () => {
+  it('restores a custom-type item by its slug, and a habit with its steps', async () => {
     await restore({ kind: 'item', id: ITEM(6) });
     expect(row('items', ITEM(6)).deleted_at).toBeNull();
     expect(writes()[0].filters).toContainEqual(['eq', 'type', 'book']);
@@ -432,7 +434,8 @@ describe('POST /api/app/trash/restore', () => {
     statements = [];
     await restore({ kind: 'item', id: ITEM(7) });
     expect(row('items', ITEM(7)).deleted_at).toBeNull();
-    expect(writes()).toHaveLength(1);
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1].filters).toContainEqual(['eq', 'parent_item_id', ITEM(7)]);
   });
 
   it('restores a subtask deleted alone under a live parent', async () => {

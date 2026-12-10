@@ -18,6 +18,7 @@ import {
 import { goalProgress, isGoalActive, lastDoneOn, nextMilestone, sortGoalsForDisplay } from './goals';
 import { isCancelled, isDoneOn, occurrenceOn } from './verb-gates';
 import { isRecurring } from './recurrence';
+import { subtaskTicksPerDay } from './item-registry';
 import { accentColorForName, projectColorToken } from './accent-colors';
 import { CONTAINER_KINDS, foldContainerName } from './container-registry';
 import { toDateOnly } from './overdue';
@@ -268,10 +269,14 @@ export function buildAtlasCards(input: AtlasModelInput): AtlasCard[] {
   };
 
   // Subtasks by parent, built once; members are resolved lazily per card.
+  const byIdForSteps = new Map(items.map((i) => [i.id, i] as const));
   const childrenOf = new Map<string, Item[]>();
   for (const item of items) {
     const parent = (item as { parentItemId?: string }).parentItemId;
     if (!parent || item.type === 'habit') continue;
+    // A habit's steps tick per day (lib/item-registry.ts `subtasksPerDay`) and
+    // only in its item panel: a card's subtask rows tick once, by status.
+    if (subtaskTicksPerDay(byIdForSteps.get(parent))) continue;
     const list = childrenOf.get(parent);
     if (list) list.push(item);
     else childrenOf.set(parent, [item]);

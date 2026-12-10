@@ -69,8 +69,8 @@ import { classifyKindForItemType, sameContainerName } from './container-registry
  * project change shares.
  *
  * Two of the sheet's writes are not edits of a field, and have their own rule:
- *  - Add a subtask (`subtaskRefusal`) is refused on a type without subtasks (a
- *    habit) and under a subtask, since one level is all there is. It writes a
+ *  - Add a subtask (`subtaskRefusal`) is refused on a type without subtasks
+ *    and under a subtask, since one level is all there is. It writes a
  *    new row, never this one, so it has no patch: the route creates the task.
  *  - Reset streak (`resetStreakRefusal`, `resetStreakPatch`) is refused on a
  *    type without a streak counter, and writes `streak: 0` alone, never the
@@ -511,8 +511,9 @@ export function editPatch(
  * Why this row won't take a new subtask, or null. The web offers the field
  * only on a type with subtasks (SubtasksSection, components/planner/
  * item-detail-sections.tsx) and only one level deep (lib/db.ts
- * validateParentItemId): a habit is `no_subtasks`, and a subtask, which can't
- * hold one, is `nested`, a 409 since the body is fine and the row said no.
+ * validateParentItemId): a type without them is `no_subtasks` (a habit has
+ * them now, as steps ticked per day), and a subtask, which can't hold one, is
+ * `nested`, a 409 since the body is fine and the row said no.
  */
 export function subtaskRefusal(row: EditShape, config: ItemTypeConfig): EditRefusal | null {
   if (!config.subtasks) return { code: 'no_subtasks', status: 400 };

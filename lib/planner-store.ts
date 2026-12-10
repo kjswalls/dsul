@@ -104,7 +104,7 @@ import { guardPreviewWrites } from './preview-write-guard';
 import { raiseModEvent, raiseModEvents, raiseModOnlyEvents, isModEventsSuppressed, type ModEvent } from './mod-events';
 import { uncompletionsBetween } from './mods/undo-events';
 import type { CommitResult, SeedPlan } from './seed-containers';
-import { ITEM_TYPES, getItemTypeConfig, itemTypeName, isSkippable, isPausable, isCollectible, hydrateCustomTypes } from './item-registry';
+import { ITEM_TYPES, getItemTypeConfig, itemTypeName, isSkippable, isPausable, isCollectible, hydrateCustomTypes, subtaskTicksPerDay } from './item-registry';
 import { ordersFor } from './reorder';
 import {
   isPausedOn,
@@ -3675,7 +3675,10 @@ export const usePlannerStore = create<PlannerStore>()(
         const task = found as TaskItem | undefined;
         if (!task || !found) return;
 
-        if (isRecurring(task)) {
+        // A habit's step ticks per day too (lib/item-registry.ts
+        // `subtasksPerDay`): its own completedDates, never its status.
+        const parent = task.parentItemId ? get().items.find((i) => i.id === task.parentItemId) : undefined;
+        if (isRecurring(task) || subtaskTicksPerDay(parent)) {
           // Per-date completion tracking — never change global status
           const dateStr = resolveDateStr(date);
           const alreadyDone = isCompletedOnDate(task, dateStr);
@@ -4270,17 +4273,15 @@ export const usePlannerStore = create<PlannerStore>()(
         const targets = get().items.filter((i) => idSet.has(i.id));
         if (targets.length === 0) return;
 
-        // Subtasks of any deleted task-like parent (habits carry none). Soft
+        // Subtasks of any deleted parent, a habit's steps included. Soft
         // delete doesn't fire the DB's ON DELETE SET NULL, so an orphaned
         // subtask would be unreachable — cascade explicitly, as deleteTask does.
-        const deletedTaskLike = new Set(
-          targets.filter((i) => i.type !== 'habit').map((i) => i.id)
-        );
+        const deletedParents = new Set(targets.map((i) => i.id));
         const children = get().items.filter(
           (i) =>
             i.type !== 'habit' &&
             i.parentItemId != null &&
-            deletedTaskLike.has(i.parentItemId) &&
+            deletedParents.has(i.parentItemId) &&
             !idSet.has(i.id)
         );
 
@@ -4994,9 +4995,17 @@ export const usePlannerStore = create<PlannerStore>()(
         const habit = findItem(id, 'habit');
         setNextActionLabel(`Delete habit: ${habit?.title || 'Unknown'}`);
         if (!habit) return;
-        set((state) => projectItems(state.items.filter((i) => !(i.id === id && i.type === 'habit'))));
+        // Its steps go with it, as deleteTask's subtasks do: soft delete
+        // doesn't fire the DB's ON DELETE SET NULL, and a step with no live
+        // parent is reachable from nowhere. restoreItem brings them back.
+        const children = get().items.filter((i) => i.type !== 'habit' && i.parentItemId === id);
+        const childIds = new Set(children.map((c) => c.id));
+        set((state) =>
+          projectItems(state.items.filter((i) => !(i.id === id && i.type === 'habit') && !childIds.has(i.id)))
+        );
 
         dbDeleteItem(id, 'habit').catch(console.error);
+        children.forEach((c) => dbDeleteItem(c.id, dbTypeOf(c)).catch(console.error));
         cueSound('remove');
       },
 

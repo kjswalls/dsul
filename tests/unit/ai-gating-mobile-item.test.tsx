@@ -107,7 +107,9 @@ import { useProposalStore } from '@/lib/proposal-store';
 import { useRailStore } from '@/lib/rail-store';
 import { useNudgeStore } from '@/lib/nudge-store';
 import { NUDGE_BREAK_IT_DOWN_OFFER } from '@/lib/nudges/registry';
-import type { TaskItem } from '@/lib/planner-types';
+import type { Item, TaskItem } from '@/lib/planner-types';
+import { toDateStr } from '@/lib/recurrence';
+import { addDays } from 'date-fns';
 import {
   AI_HIDDEN,
   CONNECTED_MODEL,
@@ -777,6 +779,103 @@ describe('the item panel', () => {
     fireEvent.click(screen.getByTestId('subtask-finish-parent'));
     expect(toggleTaskStatus).toHaveBeenLastCalledWith('item-1', 'completed');
     expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
+  });
+
+  it('shows a habit’s steps for one day, ticks them per day, and offers to tick the habit', () => {
+    seed();
+    const today = toDateStr(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const yesterday = toDateStr(addDays(new Date(), -1), Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const habit = {
+      type: 'habit',
+      id: 'habit-1',
+      title: 'Morning stretch',
+      status: 'pending',
+      repeatFrequency: 'daily',
+      completedDates: [],
+      skippedDates: [],
+      streak: 3,
+    } as unknown as Item;
+    // Done yesterday, never by status: a step's status is not read.
+    const step = (id: string, title: string, done: string[]) =>
+      ({ ...TASK, id, title, parentItemId: 'habit-1', status: 'pending', completedDates: done }) as TaskItem;
+    const toggleTaskStatus = vi.fn((id: string, _status?: string, date?: Date) => {
+      const day = toDateStr(date!, Intl.DateTimeFormat().resolvedOptions().timeZone);
+      usePlannerStore.setState({
+        items: usePlannerStore
+          .getState()
+          .items.map((i) => (i.id === id ? ({ ...i, completedDates: [...(i as TaskItem).completedDates!, day] } as TaskItem) : i)),
+      });
+    });
+    const toggleHabitStatus = vi.fn();
+    usePlannerStore.setState({
+      items: [habit, step('s-1', 'Neck rolls', [today]), step('s-2', 'Hip openers', [yesterday])],
+      toggleTaskStatus,
+      toggleHabitStatus,
+    });
+    render(<ItemDetailSections item={habit} conversation="inline" />);
+
+    expect(screen.getByText('Steps')).toBeInTheDocument();
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Today');
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/2');
+
+    // Yesterday's ticks are yesterday's.
+    fireEvent.click(screen.getByTestId('step-day-back'));
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/2');
+    fireEvent.click(screen.getByTestId('step-day-forward'));
+
+    // Ticking the last open step today writes today's date, never the status.
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    expect(toggleTaskStatus).toHaveBeenCalledWith('s-2', undefined, expect.any(Date));
+    expect(toDateStr(toggleTaskStatus.mock.calls[0][2]!, Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(today);
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('2/2');
+    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Last step done. Tick Morning stretch for today?');
+    expect(toggleHabitStatus).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('subtask-finish-parent'));
+    expect(toggleHabitStatus).toHaveBeenCalledWith('habit-1', 'done', undefined, expect.any(Date));
+    expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
+  });
+
+  it('shows a habit’s steps on the days it falls on, opening on its last one', () => {
+    seed();
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const notToday = [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== new Date().getDay());
+    const habit = {
+      type: 'habit',
+      id: 'habit-2',
+      title: 'Long run',
+      status: 'pending',
+      repeatFrequency: 'custom',
+      repeatDays: notToday,
+      completedDates: [],
+      skippedDates: [],
+      streak: 0,
+    } as unknown as Item;
+    const only = { ...TASK, id: 's-9', title: 'Lace up', parentItemId: 'habit-2', completedDates: [] } as TaskItem;
+    const toggleTaskStatus = vi.fn((id: string, _s?: string, date?: Date) => {
+      usePlannerStore.setState({
+        items: usePlannerStore
+          .getState()
+          .items.map((i) => (i.id === id ? ({ ...i, completedDates: [toDateStr(date!, tz)] } as TaskItem) : i)),
+      });
+    });
+    usePlannerStore.setState({ items: [habit, only], toggleTaskStatus, toggleHabitStatus: vi.fn() });
+    render(<ItemDetailSections item={habit} conversation="inline" />);
+    // Not today, which it skips: yesterday, its last day, and nothing later.
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
+    expect(screen.getByTestId('step-day-forward')).toBeDisabled();
+    // Back to the day before, and forward again.
+    fireEvent.click(screen.getByTestId('step-day-back'));
+    expect(screen.getByTestId('step-day-label')).not.toHaveTextContent('Yesterday');
+    fireEvent.click(screen.getByTestId('step-day-forward'));
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    const ticked = toggleTaskStatus.mock.calls[0][2]!;
+    expect(toDateStr(ticked, tz)).toBe(toDateStr(addDays(new Date(), -1), tz));
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/1');
+    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Tick Long run for that day?');
   });
 
   it('reads a stored beacon assignee as AI, in the chip and in the timeline', async () => {
