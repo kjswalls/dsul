@@ -100,6 +100,10 @@ struct ItemDetail: View {
     @State private var confirming = false
     /// The streak chip's popover is up.
     @State private var showingStreak = false
+    /// The day the last step was ticked on, while the offer to tick the
+    /// habit there is up.
+    @State private var finishDay: DayString? = nil
+    @State private var offeringFinish = false
     /// The subtask field is up in place of the "Add a subtask" row, and what
     /// it holds.
     @State private var addingSubtask = false
@@ -112,8 +116,11 @@ struct ItemDetail: View {
     @AccessibilityFocusState private var chipVoiceOver: ChipFocus?
 
     var body: some View {
-        let live = planner.item(id)
-        let liveChildren = planner.subtasks(of: id).filter { !$0.isHabit }
+        // A habit's step is drawn with its tick read off the day the sheet
+        // acts on (`drawn(_:on:)`): it resets on every day the habit falls on.
+        let acting = planner.actingDay(day)
+        let live = planner.item(id).map { planner.drawn($0, on: acting) }
+        let liveChildren = planner.subtasks(of: id).filter { !$0.isHabit }.map { planner.drawn($0, on: acting) }
         let confirmTitle = confirm?.title ?? ""
         Group {
             if let item = live ?? lastShown {
@@ -172,6 +179,19 @@ struct ItemDetail: View {
         } message: { pending in
             Text(pending.message)
         }
+    }
+
+    /// The finish offer's question, for the day it was asked on.
+    private var finishTitle: String {
+        guard let finishDay, let item = planner.item(id) else { return "" }
+        return StepCopy.finishOffer(item.title, today: finishDay == planner.today)
+    }
+
+    /// Ticks the habit on `finishOn`, through the planner, which asks the
+    /// tick's gate again.
+    private func finishHabit(on finishOn: DayString) {
+        guard planner.offersFinish(id, on: finishOn) else { return }
+        withAnimation(.snappy) { planner.toggle(id, on: finishOn) }
     }
 
     /// The page for `item`. `leaving`: its item is gone and this is its last
@@ -336,10 +356,8 @@ struct ItemDetail: View {
 
             chipRow(item, ctx, offered: offered)
 
-            // A habit's steps tick per day on the web (lib/item-registry.ts
-            // `subtasksPerDay`); this sheet ticks a subtask once, so it shows
-            // a habit's only once it ticks them per day too.
-            if typeCaps.subtasks && !item.isHabit {
+            // Under a habit, the steps: ticked per day (`subtasksPerDay`).
+            if typeCaps.subtasks {
                 subtaskSection(item, children: children)
             }
         }
@@ -698,12 +716,15 @@ struct ItemDetail: View {
     @ViewBuilder
     private func subtaskSection(_ item: SampleItem, children: [SampleItem]) -> some View {
         let canAdd = planner.canAddSubtask(to: item)
+        let steps = planner.caps(for: item).subtasksPerDay
         if !children.isEmpty || canAdd {
             let acting = planner.actingDay(day)
+            // The children come drawn for `acting` (`drawn(_:on:)`), so a
+            // step's status already says that day.
             let doneCount = children.filter { isDoneOn($0, on: acting.description) }.count
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("Subtasks")
+                    Text(steps ? StepCopy.heading : "Subtasks")
                         .textCase(.uppercase)
                     Spacer(minLength: 8)
                     if !children.isEmpty {
@@ -722,10 +743,17 @@ struct ItemDetail: View {
                 }
 
                 if canAdd {
-                    addSubtaskRow
+                    addSubtaskRow(steps: steps)
                 }
             }
             .padding(.top, 4)
+            // The habit's last step ticked: offer the habit's own tick, never
+            // take it (its streak is its own). On the day the step was ticked.
+            .confirmationDialog(finishTitle, isPresented: $offeringFinish, titleVisibility: .visible,
+                                presenting: finishDay) { finishOn in
+                Button(StepCopy.finishYes) { finishHabit(on: finishOn) }
+                Button(StepCopy.finishNo, role: .cancel) {}
+            }
         }
     }
 
@@ -734,9 +762,9 @@ struct ItemDetail: View {
     /// clears the draft first, so a late write from the last entry never
     /// shows.
     @ViewBuilder
-    private var addSubtaskRow: some View {
+    private func addSubtaskRow(steps: Bool) -> some View {
         if addingSubtask {
-            SubtaskField(draft: $subtaskDraft, focus: $focus,
+            SubtaskField(draft: $subtaskDraft, focus: $focus, steps: steps,
                          onAdd: { titles, capped in addSubtasks(titles, capped: capped) })
                 .id(SheetField.subtask)
                 .accessibilityFocused($subtaskVoiceOver, equals: .field)
@@ -746,7 +774,7 @@ struct ItemDetail: View {
                 subtaskDraft = ""
                 addingSubtask = true
             } label: {
-                AddSubtaskLabel()
+                AddSubtaskLabel(steps: steps)
             }
             // The label is the row's height, so the fill bleeds no further.
             .buttonStyle(RowPressStyle(verticalBleed: 0))
@@ -834,10 +862,17 @@ struct ItemDetail: View {
         }
     }
 
+    /// Ticks a subtask on the sheet's day. Under a habit, ticking its last
+    /// open step there offers to tick the habit too (`offersFinish`).
     private func tickSubtask(_ childID: UUID) {
         let acting = planner.actingDay(day)
+        let wasDone = planner.item(childID).map { isDoneOn(planner.drawn($0, on: acting), on: acting.description) } ?? true
         withAnimation(.snappy) {
             planner.toggle(childID, on: acting)
+        }
+        if !wasDone && planner.offersFinish(id, on: acting) {
+            finishDay = acting
+            offeringFinish = true
         }
     }
 

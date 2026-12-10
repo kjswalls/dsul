@@ -291,8 +291,8 @@ import Testing
     }
 
     /// The sample adds a subtask and resets a streak too, sending nothing: a
-    /// subtask under a task that had none (but not under it in turn, nor
-    /// under a habit), and Meds' 41 days to 0 with the days ticked kept.
+    /// subtask under a task that had none (but not under it in turn; a
+    /// habit takes one too, as a step), and Meds' 41 days to 0 with the days ticked kept.
     @Test func theSampleAddsASubtaskAndResetsAStreakWithoutSending() throws {
         let planner = makePlanner()
         #expect(planner.sync == nil)
@@ -311,7 +311,7 @@ import Testing
 
         let meds = first(planner, "Meds")
         #expect(planner.showsStreak(for: meds))
-        #expect(!planner.canAddSubtask(to: meds))
+        #expect(planner.canAddSubtask(to: meds))
         #expect(planner.offeredVerbs(for: meds, day: .selected).contains(.resetStreak))
         planner.resetStreak(meds.id)
         let reset = try #require(planner.item(meds.id))

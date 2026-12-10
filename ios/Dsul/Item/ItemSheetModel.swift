@@ -677,6 +677,12 @@ enum ItemSheetModel {
     /// The subtask field's name to VoiceOver.
     static let subtaskFieldLabel = "New subtask"
 
+    /// The step field's name to VoiceOver, under a habit.
+    static let stepFieldLabel = "New step"
+
+    /// The step field's placeholder, under a habit.
+    static let stepPlaceholder = "Add step\u{2026}"
+
     /// The subtask field's placeholder: the web's ("Add subtask…",
     /// `EDIT_COPY.subtaskPlaceholder`).
     static let subtaskPlaceholder = EditCopy.subtaskPlaceholder

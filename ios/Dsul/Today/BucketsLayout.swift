@@ -64,6 +64,7 @@ private struct BucketCard: View {
                                                                        durationMin: item.durationMin,
                                                                        nowMin: nowMin),
                         streaksEnabled: planner.settings.streaksEnabled,
+                        steps: planner.stepProgress(of: item, on: planner.selectedDay),
                         onToggle: {
                             withAnimation(.snappy) { planner.toggle(item.id) }
                         },

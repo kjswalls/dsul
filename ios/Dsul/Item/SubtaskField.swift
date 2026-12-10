@@ -24,6 +24,8 @@ import SwiftUI
 struct SubtaskField: View {
     @Binding var draft: String
     var focus: FocusState<SheetField?>.Binding
+    /// Under a habit: its words are a step's.
+    var steps: Bool = false
     /// The subtasks to add, in order, and whether a paste held more lines
     /// than one paste adds.
     let onAdd: (_ titles: [String], _ capped: Bool) -> Void
@@ -33,8 +35,9 @@ struct SubtaskField: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             AddSubtaskLabel.plus
-            TextField(ItemSheetModel.subtaskFieldLabel, text: $draft,
-                      prompt: Text(ItemSheetModel.subtaskPlaceholder), axis: .vertical)
+            TextField(steps ? ItemSheetModel.stepFieldLabel : ItemSheetModel.subtaskFieldLabel, text: $draft,
+                      prompt: Text(steps ? ItemSheetModel.stepPlaceholder : ItemSheetModel.subtaskPlaceholder),
+                      axis: .vertical)
                 .focused(focus, equals: .subtask)
                 .submitLabel(.next)
                 .tint(Color.primary)
@@ -78,6 +81,9 @@ struct SubtaskField: View {
 /// as a placeholder is; the full width, at least 44pt tall, so a tap right
 /// of the words still lands. VoiceOver reads the words alone.
 struct AddSubtaskLabel: View {
+    /// Under a habit: "Add a step".
+    var steps: Bool = false
+
     /// The plus, as wide as a subtask's circle (22pt), hidden from VoiceOver.
     static var plus: some View {
         Image(systemName: "plus")
@@ -89,7 +95,7 @@ struct AddSubtaskLabel: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Self.plus
-            Text(ItemSheetModel.subtaskRowTitle)
+            Text(steps ? StepCopy.add : ItemSheetModel.subtaskRowTitle)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

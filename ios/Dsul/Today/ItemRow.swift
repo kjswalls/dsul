@@ -23,6 +23,10 @@ struct ItemRow: View {
     var isNow: Bool = false
     /// The Streaks extension is on: a habit shows its flame and count.
     var streaksEnabled: Bool = true
+    /// A habit's steps ticked on the row's day, and how many there are
+    /// (`SamplePlanner.stepProgress`): "2/4" and a dash a step. Nil draws
+    /// nothing.
+    var steps: StepCount? = nil
     var onToggle: () -> Void
     var onOpen: () -> Void
 
@@ -94,6 +98,9 @@ struct ItemRow: View {
 
                     Spacer(minLength: 8)
 
+                    if let steps {
+                        StepProgressLabel(steps: steps)
+                    }
                     if let time = PlannerFormat.rowTime(startMin: item.startMin, durationMin: item.durationMin) {
                         // "Now" is ink with a 6pt lime dot before it: lime is
                         // a mark, never text.
@@ -122,7 +129,8 @@ struct ItemRow: View {
             .buttonStyle(RowPressStyle())
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(PlannerFormat.rowLabel(item, isNow: isNow, streaksEnabled: streaksEnabled)))
+        .accessibilityLabel(Text(PlannerFormat.rowLabel(item, isNow: isNow, streaksEnabled: streaksEnabled,
+                                                                 steps: steps)))
         .accessibilityValue(Text(done ? "Done" : ""))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details")
@@ -197,6 +205,37 @@ struct ItemTickShape: Shape {
     }
 }
 
+/// A habit's steps on a day: how many are ticked, and how many there are.
+struct StepCount: Equatable {
+    var done: Int
+    var total: Int
+}
+
+/// "2/4" and, for eight steps or fewer, one dash a step, the ticked ones
+/// darker: the web's row mark (components/primitives/step-progress.tsx).
+/// In the secondary ink, never lime. VoiceOver hears it in the row's label.
+struct StepProgressLabel: View {
+    var steps: StepCount
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("\(steps.done)/\(steps.total)")
+                .font(.caption.monospacedDigit())
+            if steps.total <= 8 {
+                HStack(spacing: 3) {
+                    ForEach(0..<steps.total, id: \.self) { n in
+                        Capsule()
+                            .fill(Color.primary.opacity(n < steps.done ? 0.6 : 0.15))
+                            .frame(width: 10, height: 3)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+}
+
 /// A flame and the stored streak. Lit once today is done.
 struct StreakLabel: View {
     var streak: Int
@@ -259,11 +298,16 @@ extension PlannerFormat {
     }
 
     /// The row as one VoiceOver label: "Draft Q4 roadmap, 9 to 11 AM", with
-    /// "now" while the block runs and a habit's "streak 41", unless Streaks
+    /// a habit's "2 of 4 steps done", "now" while the block runs and a
+    /// habit's "streak 41", unless Streaks
     /// is off (`streaksEnabled`), which hides the streak the row draws too.
     /// Done is the element's value, not part of this.
-    static func rowLabel(_ item: SampleItem, isNow: Bool, streaksEnabled: Bool = true) -> String {
+    static func rowLabel(_ item: SampleItem, isNow: Bool, streaksEnabled: Bool = true,
+                         steps: StepCount? = nil) -> String {
         var parts = [item.title]
+        if let steps {
+            parts.append("\(steps.done) of \(steps.total) steps done")
+        }
         if let time = spokenRowTime(startMin: item.startMin, durationMin: item.durationMin) {
             parts.append(isNow ? "now, \(time)" : time)
         }
