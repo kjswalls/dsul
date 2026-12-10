@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { InlineAddRow } from '@/components/primitives/organizer-chips';
 import { useWeekDotsFor, TodayGlyph } from '@/components/planner/schedule/schedule-views';
-import { ItemMemberList, MEMBER_ROW_TRAILING_PAD_WITH_MENU } from '@/components/planner/organize/member-list';
+import { ItemMemberList, MEMBER_ROW_TRAILING_PAD_ROOMY } from '@/components/planner/organize/member-list';
 import { useMemberActions, useVerbs } from '@/components/planner/organize/member-row-actions';
 import { ROUTINE_TODAY_NEXT } from '@/lib/organize-copy';
 import type { OccurrenceState } from '@/lib/container-schedule';
@@ -106,7 +106,7 @@ export function RoutineHabits({
                 />
               </div>
             )}
-            {week.header(MEMBER_ROW_TRAILING_PAD_WITH_MENU)}
+            {week.header(MEMBER_ROW_TRAILING_PAD_ROOMY)}
           </>
         ) : undefined
       }
@@ -128,6 +128,7 @@ export function RoutineHabits({
           ) : null,
         trailing: week.trailing,
         metaInTooltip: true,
+        roomy: true,
         done: (item) => week.todayState(item.id) === 'done',
         ...controls,
       }}

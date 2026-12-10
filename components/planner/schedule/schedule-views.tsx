@@ -229,13 +229,23 @@ export function WeekDots({
 }
 
 /** The day letters over a column of WeekDots. `trailingPad` clears the row's control rail. */
-export function WeekDotsHeader({ dates, todayStr, trailingPad }: { dates: readonly string[]; todayStr: string; trailingPad: number }) {
+export function WeekDotsHeader({
+  dates,
+  todayStr,
+  trailingPad,
+}: {
+  dates: readonly string[];
+  todayStr: string;
+  /** A number, or a pad that changes at md (a roomy member list's floating rail). */
+  trailingPad: number | { base: number; md: number };
+}) {
+  const pad = typeof trailingPad === 'number' ? { base: trailingPad, md: trailingPad } : trailingPad;
   return (
     // The member list scrolls past six rows, and a classic scrollbar narrows the
     // rows under it; reserving the same gutter here keeps letters over dots.
     <div
-      className="hidden justify-end overflow-hidden [scrollbar-gutter:stable] sm:flex"
-      style={{ paddingRight: trailingPad }}
+      className="hidden justify-end overflow-hidden pr-[var(--dots-pad)] [scrollbar-gutter:stable] sm:flex md:pr-[var(--dots-pad-md)]"
+      style={{ '--dots-pad': `${pad.base}px`, '--dots-pad-md': `${pad.md}px` } as React.CSSProperties}
       aria-hidden
     >
       <span className="flex items-center gap-[3px]">
@@ -273,7 +283,7 @@ export function useWeekDotsFor(
   return {
     /** Today's occurrence for a member — what the row controls gate ticks and skips on. */
     todayState,
-    header: (trailingPad: number) => <WeekDotsHeader dates={dates} todayStr={todayStr} trailingPad={trailingPad} />,
+    header: (trailingPad: number | { base: number; md: number }) => <WeekDotsHeader dates={dates} todayStr={todayStr} trailingPad={trailingPad} />,
     trailing: (item: Item) => (
       <WeekDots row={byItem.get(item.id)} dates={dates} todayStr={todayStr} title={item.title} />
     ),
