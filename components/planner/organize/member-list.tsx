@@ -67,7 +67,7 @@ function ControlRail({
         // A roomy row (row.roomy) holds no column for it above md: it shows
         // over the row's right end on hover or focus, on the row's own wash.
         float &&
-          'md:bg-accent md:pointer-events-none md:absolute md:top-1/2 md:right-[7px] md:w-auto md:-translate-y-1/2 md:rounded-[5px] md:pl-1 md:group-hover:pointer-events-auto md:group-focus-within:pointer-events-auto'
+          'md:bg-accent md:pointer-events-none md:absolute md:top-1/2 md:right-[7px] md:w-auto md:-translate-y-1/2 md:gap-1 md:rounded-[5px] md:pl-1 md:group-hover:pointer-events-auto md:group-focus-within:pointer-events-auto'
       )}
     >
       {children}
@@ -542,10 +542,19 @@ export function ItemMemberList({
                     {meta.text}
                   </span>
 
-                  {row?.trailing?.(item)}
-                  {row?.capsule?.(item)}
+                  {row?.roomy ? (
+                    // The floating rail covers the dots on hover; hide them
+                    // under it, so nothing shows through.
+                    <span className="flex shrink-0 md:group-focus-within:invisible md:group-hover:invisible">
+                      {row.trailing?.(item)}
+                    </span>
+                  ) : (
+                    row?.trailing?.(item)
+                  )}
+                  {!row?.roomy && row?.capsule?.(item)}
 
                   <ControlRail wide={!!row?.menu} float={row?.roomy}>
+                    {row?.roomy && row.capsule?.(item)}
                     {(removable?.(item) ?? true) && <RailButton
                       onClick={() => onChange(memberIds.filter((m) => m !== item.id))}
                       label={`Remove ${item.title} from ${ownerName}`}

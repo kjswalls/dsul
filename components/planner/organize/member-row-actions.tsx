@@ -74,9 +74,15 @@ export interface MemberActionOptions {
   removable?: (item: Item) => boolean;
   /** Today's occurrence per item, from the row's week schedule (useWeekDotsFor). */
   todayState: (itemId: string) => OccurrenceState | undefined;
+  /**
+   * A roomy list (ItemMemberList's `row.roomy`): the capsule sits in the
+   * floating control rail beside the bin and ⋯, rather than on its own over
+   * the meta column, so the row's hover controls are one cluster at its end.
+   */
+  inline?: boolean;
 }
 
-export function useMemberActions({ ownerName, onRemove, removable, todayState }: MemberActionOptions) {
+export function useMemberActions({ ownerName, onRemove, removable, todayState, inline }: MemberActionOptions) {
   const goals = usePlannerStore((s) => s.goals);
   const weekStartDay = usePlannerStore((s) => s.weekStartDay);
   const milestoneIds = useMemo(() => milestoneItemIds(goals ?? []), [goals]);
@@ -84,7 +90,13 @@ export function useMemberActions({ ownerName, onRemove, removable, todayState }:
 
   return {
     capsule: (item: Item) => (
-      <MemberCapsule item={item} todayState={todayState(item.id)} todayStr={todayStr} milestoneIds={milestoneIds} />
+      <MemberCapsule
+        item={item}
+        todayState={todayState(item.id)}
+        todayStr={todayStr}
+        milestoneIds={milestoneIds}
+        inline={inline}
+      />
     ),
     menu: (item: Item) => (
       <MemberMenu
@@ -210,11 +222,13 @@ function MemberCapsule({
   todayState,
   todayStr,
   milestoneIds,
+  inline = false,
 }: {
   item: Item;
   todayState: OccurrenceState | undefined;
   todayStr: string;
   milestoneIds: ReadonlySet<string>;
+  inline?: boolean;
 }) {
   const v = useVerbs(item, todayState, todayStr, milestoneIds);
   const [picking, setPicking] = useState(false);
@@ -226,7 +240,9 @@ function MemberCapsule({
     // above md only (below it the ⋯ menu carries everything).
     <span
       className={cn(
-        'pointer-events-none absolute top-1/2 right-[110px] hidden -translate-y-1/2 opacity-0 transition-opacity md:flex',
+        'pointer-events-none hidden opacity-0 transition-opacity md:flex',
+        // Inline: a child of the floating rail, which places it.
+        !inline && 'absolute top-1/2 right-[110px] -translate-y-1/2',
         'group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
         picking && 'pointer-events-auto opacity-100'
       )}
