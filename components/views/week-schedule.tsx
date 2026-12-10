@@ -8,6 +8,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import {
   DAY_FIELD_LEFT,
   DAY_GUTTER_INSET,
@@ -182,6 +183,7 @@ function WeekScheduleColumn({
 }) {
   const setSelectedDate = usePlannerStore((s) => s.setSelectedDate);
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const canvasGroupBy = useCanvasGroupBy();
@@ -438,7 +440,7 @@ function WeekScheduleColumn({
               ) : (
                 // A routine folds here too, compact and one day open at a time
                 // (lib/routine-fold.ts); its timed steps stay on the grid.
-                foldRoutines(g.rows, routines, col.dateStr, completedAs).map((e) =>
+                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
                   ) : (

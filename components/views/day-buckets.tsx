@@ -1,6 +1,7 @@
 'use client';
 
 import { GhostFold } from '@/components/planner/ghost-fold';
+import { PlannerBands } from '@/components/planner/planner-bands';
 import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { BUCKET_META, BucketCard, bucketGap } from '@/components/primitives/bucket-card';
@@ -24,6 +25,7 @@ import { groupBySupport } from '@/lib/view-options';
 import { sinkCompleted } from '@/lib/sort-rows';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Routine } from '@/lib/planner-types';
 import { reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
@@ -199,6 +201,7 @@ function defaultBucketGroups(rows: GroupableRow[], routines: readonly Routine[])
 function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurrent, variant, dateStr }: DayBucketProps) {
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const dragging = !!activeId;
@@ -270,7 +273,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
   const untimedGroups = (
     defaultLook
-      ? defaultBucketGroups(untimedRows, routines)
+      ? defaultBucketGroups(untimedRows, foldingRoutines)
       : groupRows(untimedRows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({ ...g, rows: sinkCompleted(g.rows, dateStr, completedAs) }));
 
@@ -327,7 +330,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
               // DayBuckets has already gathered each one into its usual time's card.
               const entries =
                 defaultLook && g.key === 'Habits'
-                  ? foldRoutines(g.rows, routines, dateStr, completedAs)
+                  ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
                   : g.rows.map((row) => ({ kind: 'row' as const, row }));
               const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
               return (
@@ -440,14 +443,14 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
   const day = useDayItems();
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
-  const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   // In the default look a routine folds once, in its usual time's card, so
   // its untimed steps are gathered there from wherever they are filed
   // (lib/routine-fold.ts). A grouping the user picked draws its own sections.
   const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
   const { tasksByBucket, habitsByBucket } = useMemo(
-    () => (defaultLook ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, routines) : day),
-    [defaultLook, day, routines]
+    () => (defaultLook ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines) : day),
+    [defaultLook, day, foldingRoutines]
   );
   const { selectedDate, navDirection, userTimezone } = usePlannerStore();
   // Resolved once for all four cards — see the note on DayBucketProps.dateStr.
@@ -481,6 +484,8 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* Seasons on today and goals due this week, when switched on. */}
+        <PlannerBands dateStr={dateStr} className="mb-4" />
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         <GhostFold dateStr={dateStr} />
         {BUCKET_ORDER.map((bucket) => (

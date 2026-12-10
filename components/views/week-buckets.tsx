@@ -9,6 +9,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -56,12 +57,13 @@ function WeekBucketCell({
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   // Ungrouped, a routine folds once a day, in its usual time's cell, so its
   // untimed steps are gathered there (lib/routine-fold.ts), as on Day × Buckets.
   const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
   const { tasksByBucket, habitsByBucket } = useMemo(
-    () => (foldHere ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, routines) : day),
-    [foldHere, day, routines]
+    () => (foldHere ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines) : day),
+    [foldHere, day, foldingRoutines]
   );
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
@@ -201,7 +203,7 @@ function WeekBucketCell({
                     ))}
                   </GroupSection>
                 ))
-              : foldRoutines(flatRows!, routines, completionDateStr, completedAs).map((e) =>
+              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
                   ) : (

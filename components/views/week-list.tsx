@@ -8,6 +8,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import { useDayItems } from '@/hooks/use-day-items';
 import { usePlannerStore } from '@/lib/planner-store';
 import { flattenDayRows } from '@/lib/day-items';
@@ -38,6 +39,7 @@ function DaySection({ date }: { date: Date }) {
   const day = useDayItems(date);
   const { selectedDate, setSelectedDate, routines, seasons, goals, userTimezone } =
     usePlannerStore();
+  const foldingRoutines = useFoldingRoutines();
   const groupBy = useCanvasGroupBy();
   const sortBy = useViewStore((s) => s.canvasSortBy);
   const selected = isSameDay(date, selectedDate);
@@ -145,7 +147,7 @@ function DaySection({ date }: { date: Date }) {
                 // Ungrouped, a routine folds into one row (lib/routine-fold.ts),
                 // one day open at a time; only loose rows are put in order here.
                 (() => {
-                  const entries = foldRoutines(g.rows, routines, dateStr, completedAs);
+                  const entries = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs);
                   return (
                     <ReorderSection
                       key={g.key || 'all'}
