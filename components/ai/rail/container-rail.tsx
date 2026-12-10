@@ -22,7 +22,7 @@ import { usePlannerSettled } from '@/lib/planner-ready';
 import { openEditFor } from '@/lib/ui-store';
 import { useViewStore } from '@/lib/view-store';
 import { useOpenConsole } from '@/lib/console-door';
-import { useOrganizeEnabled } from '@/lib/extension-gates';
+import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
 import { containerHref } from '@/lib/open-container';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { formatDay } from '@/lib/active';
@@ -102,11 +102,13 @@ export function ContainerRail({
   const onAtlas = useViewStore((s) => s.scope === 'atlas');
 
   // Gone: deleted, or its kind's extension switched off.
+  const goalsOn = useGoalsEnabled();
+  const kindShown = panelRef.kind === 'project' || (organizeOn && (panelRef.kind !== 'goal' || goalsOn));
   useEffect(() => {
-    if (!settled || card) return;
+    if (!settled || (card && kindShown)) return;
     const open = useRailStore.getState().containerPanel;
     if (open && open.kind === panelRef.kind && open.id === panelRef.id) close();
-  }, [settled, card, panelRef.kind, panelRef.id]);
+  }, [settled, card, kindShown, panelRef.kind, panelRef.id]);
 
   // Escape gives an overlay back, as a mod's panel does; a docked panel rests.
   useEffect(() => {

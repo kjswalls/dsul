@@ -309,6 +309,9 @@ function SheetBody({
   useLayoutEffect(() => {
     keepFocus();
   });
+  // The tick hold lives here, so "Put on today" acts on the Next up row shown.
+  const held = useSheetHold();
+  const sections = useMemo(() => held.apply(atlasSheetSections(card), card), [card, held]);
 
   const touch = touchLine(card, timeFormat);
   const chips = [
@@ -317,7 +320,7 @@ function SheetBody({
     touch || (card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : null),
   ].filter((c): c is string => !!c);
 
-  const next = card.next;
+  const next = sections.next;
   const offerToday = !!next && card.nextOffersToday && canPutOnToday(next, todayStr, milestoneIds);
 
   return (
@@ -367,7 +370,7 @@ function SheetBody({
 
       {card.kind !== 'goal' && <AtlasTileStrip card={card} reduced={prefersReducedMotion()} />}
 
-      <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} keepFocus={keepFocus} />
+      <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} hold={held} />
 
       <div className="mt-1 flex flex-wrap gap-2" data-testid="atlas-sheet-actions">
         {offerToday && next && (
@@ -420,25 +423,23 @@ function SheetBody({
  * A container's members in the sheet's groups (Next up, Later, Milestones,
  * Done), each row the card's own AtlasRow. Atlas's focus sheet and the right
  * rail's container panel (components/ai/rail/container-rail.tsx) both draw
- * this, so a container reads the same in both places. `keepFocus` runs after
- * every commit, for a sheet whose focused row just left.
+ * this, so a container reads the same in both places.
  */
 export function ContainerSections({
   card,
   todayStr,
   milestoneIds,
-  keepFocus,
+  hold,
 }: {
   card: AtlasCard;
   todayStr: string;
   milestoneIds: ReadonlySet<string>;
-  keepFocus?: () => void;
+  /** The sheet's own tick hold, when it needs the sections too; else this keeps one. */
+  hold?: SheetHold;
 }) {
   const [allDone, setAllDone] = useState(false);
-  const held = useSheetHold();
-  useLayoutEffect(() => {
-    keepFocus?.();
-  });
+  const own = useSheetHold();
+  const held = hold ?? own;
 
   const sections = useMemo(() => held.apply(atlasSheetSections(card), card), [card, held]);
   const doneShown = allDone ? sections.done : sections.done.slice(0, DONE_CAP);
@@ -570,6 +571,8 @@ function SheetGroup({ title, testId, children }: { title: string; testId: string
  * TICK_HOLD_MS, so the row below never slides under a second click. The row
  * draws its new state from the card meanwhile.
  */
+type SheetHold = ReturnType<typeof useSheetHold>;
+
 function useSheetHold() {
   const [held, setHeld] = useState<{ id: string; group: Group; index: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

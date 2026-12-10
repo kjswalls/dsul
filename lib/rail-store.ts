@@ -617,12 +617,14 @@ export const useRailStore = create<RailState>()((set, get) => {
     },
 
     closeContainerPanel: () => {
-      if (!get().containerPanel) return;
+      const was = get().containerPanel;
+      if (!was) return;
       const handBack = focusIsInRail();
       set({ containerPanel: null });
       if (railModeNow() !== 'hidden') return;
       const el = takeFocusRecord();
-      if (handBack) restoreFocus(el, '[data-container-opener]');
+      // The fallback is THIS container's opener, never another's.
+      if (handBack) restoreFocus(el, `[data-container-opener="${was.kind}:${was.id}"]`);
     },
 
     closeModPanel: () => {
