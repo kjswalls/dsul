@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { ExternalLink, LayoutGrid, MoreHorizontal } from 'lucide-react';
+import { CalendarCheck, ExternalLink, LayoutGrid, MoreHorizontal } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +10,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RailHeader } from '@/components/ai/rail/rail-header';
-import { ContainerSections } from '@/components/views/atlas/atlas-focus-sheet';
+import { ContainerSections, SHEET_BUTTON, useSheetHold } from '@/components/views/atlas/container-sections';
+import { AtlasTileStrip } from '@/components/views/atlas/atlas-tile-strip';
+import { atlasSheetSections, type AtlasCard } from '@/lib/atlas-model';
+import { canPutOnToday, putNextOnToday } from '@/lib/atlas-verbs';
+import { prefersReducedMotion } from '@/lib/zen-transition';
 import { touchLine } from '@/components/views/atlas/atlas-card';
 import { useAtlasCards } from '@/components/views/atlas/use-atlas-cards';
 import { RoutineHabits } from '@/components/planner/routine-habits';
@@ -153,6 +157,7 @@ export function ContainerRail({
   return (
     <aside
       data-container-rail=""
+      tabIndex={-1}
       data-container-kind={panelRef.kind}
       aria-label={card ? `${card.kindLabel}: ${card.name}` : 'Container'}
       hidden={!visible && !leaving}
@@ -239,10 +244,55 @@ export function ContainerRail({
           {routine ? (
             <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={openItemHere} />
           ) : (
-            <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
+            <ContainerBody card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
           )}
         </div>
       )}
     </aside>
+  );
+}
+
+/**
+ * A project, season or goal's body: what Atlas's focus sheet showed, now that
+ * the rail is where a container opens (Kirby, 2026-12-09). The week's tiles
+ * (not for a goal), the Next up / Later / Milestones / Done groups, and "Put on
+ * today" for the Next up row. The tick hold lives here, so that button acts on
+ * the row shown while a ticked one is still on its way out.
+ */
+function ContainerBody({
+  card,
+  todayStr,
+  milestoneIds,
+}: {
+  card: AtlasCard;
+  todayStr: string;
+  milestoneIds: ReadonlySet<string>;
+}) {
+  const held = useSheetHold();
+  const next = useMemo(() => held.apply(atlasSheetSections(card), card).next, [card, held]);
+  const offerToday = !!next && card.nextOffersToday && canPutOnToday(next, todayStr, milestoneIds);
+  return (
+    <>
+      {card.kind !== 'goal' && <AtlasTileStrip card={card} reduced={prefersReducedMotion()} />}
+      <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} hold={held} />
+      {offerToday && next && (
+        <div className="flex">
+          <button
+            type="button"
+            data-testid="container-rail-today"
+            onClick={(e) => {
+              // The button hides itself once the step is on Today: hand focus
+              // to the panel so it never drops to <body>.
+              e.currentTarget.closest<HTMLElement>('[data-container-rail]')?.focus({ preventScroll: true });
+              putNextOnToday(next.item.id, todayStr, milestoneIds);
+            }}
+            className={SHEET_BUTTON}
+          >
+            <CalendarCheck className="size-3.5" aria-hidden />
+            {ATLAS_COPY.putOnToday}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

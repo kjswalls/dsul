@@ -100,7 +100,7 @@ export const AtlasCard = memo(function AtlasCard({
   onMove: (key: string, to: Point) => void;
   onToggleExpanded: (key: string) => void;
   onCenter: (rect: Rect) => void;
-  /** Grow this card into the focus sheet (double-click, Enter, or Focus). */
+  /** Open this card in the right rail (double-click, Enter, or Focus). */
   onOpenSheet: (key: string, el: HTMLElement) => void;
   /** Glide to a new place (a layout switch, a spring back). */
   glide?: boolean;

@@ -101,7 +101,7 @@ beforeEach(() => {
     seasons: [],
     goals: [],
   } as never);
-  useAtlasUiStore.setState({ sheet: null, camera: { x: 0, y: 0, z: 1 } });
+  useAtlasUiStore.setState({ camera: { x: 0, y: 0, z: 1 } });
   useSelectionStore.getState().clear();
 });
 afterEach(cleanup);
@@ -154,12 +154,6 @@ describe('AtlasCardDrop', () => {
     expect(zone().dataset.dndActs).toBe('true');
   });
 
-  it('is disabled while the focus sheet is open', () => {
-    useAtlasUiStore.setState({ sheet: { kind: 'routine', id: R, from: null } } as never);
-    mount();
-    expect(drop.disabled.at(-1)).toBe(true);
-  });
-
   it('draws the ring on its own element, with no opacity anywhere (the accent rule)', () => {
     const src = readFileSync('components/views/atlas/atlas-card-drop.tsx', 'utf8');
     expect(src).not.toMatch(/opacity-|opacity:|opacity\s*\}/);
@@ -179,14 +173,14 @@ describe('which rows drag', () => {
   );
   const rowEl = () => document.querySelector<HTMLElement>('[data-testid="atlas-row"]')!;
 
-  it("a card's row registers its card's `atlasrow:` id; a row with no card (the focus sheet's) registers none", () => {
+  it("a card's row registers its card's `atlasrow:` id; a row with no card (the rail's container panel's) registers none", () => {
     render(row({ drag: 'routine', containerId: 'r2' }));
     expect(drop.dragIds).toEqual([atlasRowDragId('routine', 'r2', 'a')]);
     cleanup();
     drop.dragIds = [];
     render(row());
     expect(drop.dragIds).toEqual([]);
-    expect(readFileSync('components/views/atlas/atlas-focus-sheet.tsx', 'utf8')).not.toMatch(/\bdrag=/);
+    expect(readFileSync('components/views/atlas/container-sections.tsx', 'utf8')).not.toMatch(/\bdrag=/);
   });
 
   it('the click a drop leaves behind does not open the item; the next click does', async () => {
@@ -246,10 +240,7 @@ describe('a release on the board with no card under it', () => {
     expect(atlasMissMessage()).toBe(ATLAS_COPY.zoomInToFile);
   });
 
-  it('says nothing under the focus sheet or while previewing (every card is off then)', () => {
-    useAtlasUiStore.setState({ sheet: { kind: 'routine', id: R, from: null } } as never);
-    expect(atlasMissMessage()).toBeNull();
-    useAtlasUiStore.setState({ sheet: null });
+  it('says nothing while previewing (every card is off then)', () => {
     usePlannerStore.setState({ isPreview: true } as never);
     try {
       expect(atlasMissMessage()).toBeNull();

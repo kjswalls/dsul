@@ -9,6 +9,8 @@ import { useViewStore } from '@/lib/view-store';
 import { seasonSuppressionOn } from '@/lib/season-boundaries';
 import { toDateStr } from '@/lib/recurrence';
 import { cn } from '@/lib/utils';
+import { isSheetHosted } from '@/lib/mods/ui/open-panel';
+import { openContainer } from '@/lib/open-container';
 
 /**
  * The day's suppression, or null when there is nothing to say: no season off
@@ -107,11 +109,16 @@ export function SeasonNotice({
       // still REPORTS the suppression — which is the part that matters, since
       // rows are hidden either way — and simply stops being a button. The
       // season is unpaused from its own scope-rail entry meanwhile.
-      onClick={() =>
-        organizeOn
-          ? openDialog({ type: 'organize', section: 'seasons', focusId: off[0]?.id })
-          : undefined
-      }
+      //
+      // On the desktop it opens that season in the right rail (Kirby,
+      // 2026-12-09: Organize is the backup), whose ⋯ still reaches the console;
+      // the phone keeps the console for now.
+      onClick={() => {
+        if (!organizeOn || !off[0]) return;
+        if (isSheetHosted()) openDialog({ type: 'organize', section: 'seasons', focusId: off[0].id });
+        else openContainer({ kind: 'season', id: off[0].id });
+      }}
+      data-container-opener={off[0] ? `season:${off[0].id}` : undefined}
       disabled={!organizeOn}
       data-testid="season-notice"
       data-date={dateStr}

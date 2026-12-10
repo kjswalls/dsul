@@ -315,12 +315,10 @@ describe('the cut-out', () => {
 });
 
 describe('the walk state', () => {
-  it('starts from the camera as it is, closes the sheet, and Escape asks to go back there', () => {
+  it('starts from the camera as it is, and Escape asks to go back there', () => {
     const ui = useAtlasUiStore.getState();
     ui.setCamera({ x: 12, y: 34, z: 0.8 });
-    ui.openSheet('project', 'p1', { x: 0, y: 0, width: 1, height: 1 });
     ui.startWalk();
-    expect(useAtlasUiStore.getState().sheet).toBeNull();
     expect(useAtlasUiStore.getState().walk).toMatchObject({ step: 0, key: null, returnTo: { x: 12, y: 34, z: 0.8 } });
     ui.walkTo(1, 'project:p2');
     ui.setCamera({ x: 900, y: 900, z: 1 });

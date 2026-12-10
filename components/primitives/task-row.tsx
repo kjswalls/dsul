@@ -12,6 +12,8 @@ import { isApplePlatform } from '@/lib/commands/keys';
 import { DoStuffMark } from '@/components/sidebar/do-stuff-mark';
 import { Button } from '@/components/ui/button';
 import { usePlannerStore } from '@/lib/planner-store';
+import { openContainer } from '@/lib/open-container';
+import { sameContainerName } from '@/lib/container-registry';
 import { useAwayStore } from '@/lib/away-store';
 import { goalRolesByItem, milestoneItemIds } from '@/lib/goals';
 import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindump, formatTargetDay, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
@@ -305,6 +307,11 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
   // rendered as a color dot + name in the trailing rail.
   const tagName = item.project;
   const tagColor = tagName ? getProjectColor(tagName) : undefined;
+  // The tag opens its project in the right rail (lib/open-container.ts), on
+  // the desktop, where the rail is. Resolved by name, case folded.
+  const tagProjectId = usePlannerStore((s) =>
+    tagName && !isMobile ? s.projects.find((p) => sameContainerName('project', p.name, tagName))?.id : undefined
+  );
 
   // Both tasks and habits are drag sources now (habits can be dropped onto
   // the schedule grid / buckets — see lib/dnd/CONTRACT.md).
@@ -1163,6 +1170,8 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
                   label={typeConfig.form.containerLabel}
                   className="w-1.5 lg:@min-[540px]/canvas:w-24"
                   nameClassName="hidden lg:@min-[540px]/canvas:block"
+                  onOpen={tagProjectId ? () => openContainer({ kind: 'project', id: tagProjectId }) : undefined}
+                  openerKey={tagProjectId ? `project:${tagProjectId}` : undefined}
                 />
               ) : (
                 <span aria-hidden className="w-1.5 flex-shrink-0 lg:@min-[540px]/canvas:w-24" />

@@ -125,14 +125,12 @@ const mount = (ui: React.ReactElement) => render(<DndContext>{ui}</DndContext>);
 /**
  * GroupSection headings, and only those.
  *
- * Matched on `group/heading` rather than on `button[aria-expanded]`, because
- * BucketCard's own collapse toggle carries that attribute too — it is what makes
- * a week cell answer ['Morning'] before any grouping happens.
+ * Matched on `data-group-heading` rather than on `button[aria-expanded]`,
+ * because BucketCard's own collapse toggle carries that attribute too, and a
+ * container's heading splits into a name that opens it and a chevron that folds.
  */
 const sectionHeadings = (root: ParentNode): string[] =>
-  [...root.querySelectorAll('button[aria-expanded]')]
-    .filter((el) => el.className.includes('group/heading'))
-    .map((el) => el.textContent?.trim() ?? '');
+  [...root.querySelectorAll<HTMLElement>('[data-group-heading]')].map((el) => el.dataset.groupHeading ?? '');
 
 /** Section headings inside one droppable, by its contract id. */
 function headingsIn(dndId: string): string[] {

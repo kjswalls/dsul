@@ -7,8 +7,9 @@ import { ATLAS_COPY } from './atlas-copy';
 import type { AtlasMember } from './atlas-model';
 
 /**
- * The card-level verbs Atlas offers on a card's next step, shared by the focus
- * sheet (atlas-focus-sheet.tsx) and Walk (atlas-walk.tsx), so the two ask the
+ * The card-level verbs Atlas offers on a card's next step, shared by the right
+ * rail's container panel (components/ai/rail/container-rail.tsx) and Walk
+ * (atlas-walk.tsx), so the two ask the
  * same gates (design rule 4). Every write is an ITEM_VERBS verb, re-read and
  * re-checked at click time: the button may have been painted from a snapshot.
  *

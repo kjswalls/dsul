@@ -30,7 +30,7 @@ import {
 import { ATLAS_CARD_H, ATLAS_CARD_W } from '@/lib/atlas-seed';
 import { ATLAS_EASE_EXIT, ATLAS_EASE_OUT, ATLAS_MOTION, easeInOutCubic } from '@/lib/atlas-motion';
 import { useOpenConsole } from '@/lib/console-door';
-import { CONSOLE_SECTION } from '@/components/views/atlas/atlas-focus-sheet';
+import { CONSOLE_SECTION } from '@/components/views/atlas/container-sections';
 import { panBy, type AtlasCamera, type Point, type Rect, type Viewport } from '@/lib/atlas-camera';
 import type { AtlasCard } from '@/lib/atlas-model';
 import type { AtlasLayout } from '@/lib/view-store';
@@ -127,7 +127,6 @@ function WalkOn({
   reduced,
   previewing,
 }: WalkProps & { walk: AtlasWalkState; leaving: boolean }) {
-  const sheetOpen = useAtlasUiStore((s) => s.sheet !== null);
   const openConsole = useOpenConsole();
   const titleId = useId();
   const questionId = useId();
@@ -268,14 +267,13 @@ function WalkOn({
 
   // Escape ends the walk and takes the camera back, from the panel, the card
   // in the cut-out, the bare map or <body>. Capture phase, and it claims the
-  // key, so an open item's panel leaves the item alone; it yields to the
-  // focus sheet (whose Escape is the root's), to an open menu, to a text
+  // key, so an open item's panel leaves the item alone; it yields to an
+  // open menu, to a text
   // field, and to focus anywhere outside Atlas (the item rail's own keys).
   useEffect(() => {
     if (leaving) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      if (useAtlasUiStore.getState().sheet) return;
       if (document.querySelector('[data-radix-popper-content-wrapper]')) return;
       const active = document.activeElement as HTMLElement | null;
       const root = rootRef.current;
@@ -345,17 +343,12 @@ function WalkOn({
     const raf = requestAnimationFrame(() => setSpoken(leaving ? '' : announce));
     return () => cancelAnimationFrame(raf);
   }, [announce, leaving]);
-  // While the focus sheet is up (a double-click on the card in the cut-out),
-  // the walk waits under it, unseen, and comes back as the sheet closes.
-  const hidden = sheetOpen;
-
   return (
     <>
       <WalkVeil
         holeKey={finished ? null : key}
         at={at ?? null}
         up={veil}
-        hidden={hidden}
         reduced={reduced}
         rootRef={rootRef}
       />
@@ -380,7 +373,6 @@ function WalkOn({
           'rounded-[20px] border border-border bg-card px-4 pb-3.5 pt-3 text-card-foreground shadow-[var(--shadow-elev-panel)] outline-none'
         )}
         style={{
-          visibility: hidden ? 'hidden' : undefined,
           transform: leaving ? 'translateY(14px) scale(0.98)' : undefined,
           transition: reduced ? 'none' : `transform ${ATLAS_MOTION.walkPanelMs}ms ${leaving ? ATLAS_EASE_EXIT : ATLAS_EASE_OUT}`,
           pointerEvents: leaving ? 'none' : undefined,
@@ -524,14 +516,12 @@ function WalkVeil({
   holeKey,
   at,
   up,
-  hidden,
   reduced,
   rootRef,
 }: {
   holeKey: string | null;
   at: Point | null;
   up: boolean;
-  hidden: boolean;
   reduced: boolean;
   rootRef: RefObject<HTMLDivElement | null>;
 }) {
@@ -678,7 +668,6 @@ function WalkVeil({
       data-testid="atlas-walk-scrim"
       data-click-away-ignore=""
       className="pointer-events-none absolute inset-0 z-[18] size-full overflow-visible"
-      style={{ visibility: hidden ? 'hidden' : undefined }}
     >
       <path
         ref={pathRef}

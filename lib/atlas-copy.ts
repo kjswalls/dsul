@@ -92,18 +92,15 @@ export const ATLAS_COPY = {
   /** In a computed layout the name says the column or lane (the lanes layer is aria-hidden). */
   cardInLane: (label: string, lane: string) => `${label}, in ${lane}`,
   canvasLabel: 'Atlas map',
-  /** The focus sheet (PR1c). */
+  /** A card's Focus: opens it in the right rail. */
   focus: 'Focus',
   focusLabel: (name: string) => `Focus on ${name}`,
-  back: '‹ Atlas',
-  backLabel: 'Back to Atlas',
   /** The item rail's back control on Atlas ("‹ Atlas"): Back closes the item onto the map. */
   railBack: 'Atlas',
   nextUp: 'Next up',
   later: 'Later',
   done: 'Done',
   milestonesHeading: 'Milestones',
-  closeSheet: 'Done',
   escKey: 'esc',
   putOnToday: 'Put next step on Today',
   putOnTodayDone: (title: string) => `"${title}" is on Today`,

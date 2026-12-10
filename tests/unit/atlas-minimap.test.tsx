@@ -155,10 +155,6 @@ describe('the atlas minimap', () => {
     fireEvent.keyUp(input, { key: 'm' });
     expect(pinned()).toBe(true);
     input.remove();
-    // Behind the focus sheet M is gated like Atlas's other keys.
-    act(() => useAtlasUiStore.getState().openSheet('project', 'p1', { x: 0, y: 0, width: 10, height: 10 }));
-    expect(toggle.availableWhen!(ctx)).toBe(false);
-    act(() => useAtlasUiStore.getState().closeSheet());
     fireEvent.keyDown(root, { key: 'm' });
     expect(pinned()).toBe(false);
   });

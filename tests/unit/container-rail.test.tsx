@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 /**
  * A container in the right rail (components/ai/rail/container-rail.tsx,
@@ -19,7 +19,7 @@ import { ContainerRail } from '@/components/ai/rail/container-rail';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
-import { EXT_ORGANIZE } from '@/lib/extension-registry';
+import { EXT_GOALS, EXT_ORGANIZE } from '@/lib/extension-registry';
 import { disableExtensions, enableExtensions } from './support/extensions';
 import type { Item } from '@/lib/planner-types';
 
@@ -120,5 +120,65 @@ describe('ContainerRail', () => {
     useRailStore.getState().openContainerPanel({ kind: 'project', id: 'gone' });
     render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'gone' }} />);
     expect(useRailStore.getState().containerPanel).toBeNull();
+  });
+
+  const rowsIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[data-testid="atlas-row"]')];
+  const ids = (testId: string) => rowsIn(screen.getByTestId(testId)).map((r) => r.dataset.itemId);
+  const undated = (id: string, title: string, extra: Partial<Item> = {}): Item =>
+    ({ ...task(id, title, 'Work'), startDate: undefined, ...extra }) as unknown as Item;
+
+  it('holds Next up, Later and Done, with a subtask under its parent', () => {
+    seed([
+      task('a', 'First', 'Work'),
+      undated('b', 'Second'),
+      undated('c', 'Old', { status: 'completed' } as Partial<Item>),
+      undated('s', 'Sub', { parentItemId: 'a' } as Partial<Item>),
+    ]);
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    expect(ids('atlas-sheet-next')).toEqual(['a', 's']);
+    expect(ids('atlas-sheet-later')).toEqual(['b']);
+    expect(ids('atlas-sheet-done')).toEqual(['c']);
+    const sub = document.querySelector<HTMLElement>('[data-atlas-subtask-of="a"] [data-testid="atlas-row"]');
+    expect(sub?.dataset.itemId).toBe('s');
+  });
+
+  it('puts an undated next step on Today, and then stops offering it', () => {
+    seed([undated('a', 'First')]);
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    fireEvent.click(screen.getByTestId('container-rail-today'));
+    const a = usePlannerStore.getState().items.find((i) => i.id === 'a') as { startDate?: string };
+    expect(a.startDate?.slice(0, 10)).toBe(TODAY);
+    expect(screen.queryByTestId('container-rail-today')).toBeNull();
+  });
+
+  it('never offers Put on Today for a milestone', () => {
+    enableExtensions(EXT_GOALS);
+    try {
+      seed([undated('m', 'Launch', { project: undefined } as Partial<Item>)]);
+      usePlannerStore.setState({
+        goals: [{ id: 'g1', name: 'Ship', state: 'active', memberIds: [], milestoneIds: ['m'], checkinIds: [] }],
+        goalsAvailable: true,
+      } as never);
+      render(<ContainerRail visible overlays={false} panelRef={{ kind: 'goal', id: 'g1' }} />);
+      expect(ids('atlas-sheet-milestones')).toEqual(['m']);
+      expect(screen.queryByTestId('container-rail-today')).toBeNull();
+    } finally {
+      disableExtensions(EXT_GOALS);
+    }
+  });
+
+  it('holds a ticked next step in place for a moment, then moves it to Done', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+    seed([task('a', 'First', 'Work'), { ...task('b', 'Second', 'Work'), order: 1 } as Item]);
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    expect(ids('atlas-sheet-next')).toEqual(['a']);
+    fireEvent.click(within(rowsIn(screen.getByTestId('atlas-sheet-next'))[0]).getByTestId('atlas-row-check'));
+    expect(ids('atlas-sheet-next')).toEqual(['a']);
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(ids('atlas-sheet-next')).toEqual(['b']);
+    expect(ids('atlas-sheet-done')).toEqual(['a']);
   });
 });

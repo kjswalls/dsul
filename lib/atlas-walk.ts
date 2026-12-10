@@ -105,7 +105,7 @@ export interface WalkStop {
  * - otherwise: "Still the right next step?", naming it, with Put on Today and
  *   Mark the step done when their gates allow.
  *
- * Every verb is gated as the focus sheet gates it (lib/atlas-verbs.ts): no
+ * Every verb is gated as the rail's container panel gates it (lib/atlas-verbs.ts): no
  * Put on Today for a milestone or a recurring step, ever.
  */
 export function walkStopOf(card: AtlasCard, todayStr: string, milestoneIds: ReadonlySet<string>): WalkStop {
