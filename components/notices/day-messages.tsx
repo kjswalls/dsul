@@ -1,11 +1,10 @@
 'use client';
 
 import { useRef, useState, type ComponentType, type MouseEvent } from 'react';
-import { Moon, Palmtree, Sunrise } from 'lucide-react';
+import { Palmtree, Sunrise } from 'lucide-react';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { DayHeaderNotice, useDayHeaderNotices } from '@/components/notices/notice-slot';
-import { SeasonNotice, useSeasonSuppression } from '@/components/views/season-notice';
 import { AwayNotice, useAwayLine } from '@/components/views/away-notice';
 import { BackNotice, useBackToday } from '@/components/notices/back-notice';
 import { cn } from '@/lib/utils';
@@ -22,6 +21,11 @@ import { cn } from '@/lib/utils';
  * the sentences in a popover on click. At rest the canvas says nothing; the
  * glyphs are the only sign. A fourth joined on 2026-10-23: "Back today", what
  * a pause hands back on this day (components/notices/back-notice.tsx).
+ *
+ * The season's line and its moon left on 2026-12-10 (Kirby's pick B for
+ * paused things): a season that is off now stays in the planner's season band
+ * as a dashed chip saying what it hides (components/planner/planner-bands.tsx),
+ * so the capsule no longer repeats it.
  *
  * The split it keeps: what is about THIS DAY lives here; everything else (the
  * waiting pile, sync and AI failures, undo and History) stays in the sidebar's
@@ -66,17 +70,14 @@ export function DayMessages({
     setOpen(next);
   };
   const dayNotices = useDayHeaderNotices(scope);
-  const season = useSeasonSuppression(scope);
   const away = useAwayLine();
   const back = useBackToday(scope);
 
-  // Most pressing first: an answerable anchored notice, then the day's
-  // statement, then the trip, which is about you rather than the day.
+  // Most pressing first: an answerable anchored notice, then what comes
+  // back today, then the trip, which is about you rather than the day.
   const glyphs: { key: string; Icon: ComponentType<{ className?: string }>; className?: string }[] = [
     ...dayNotices.map((n) => ({ key: n.id, Icon: n.icon, className: n.iconClassName })),
-    ...(season ? [{ key: 'season', Icon: Moon }] : []),
-    // What a pause hands back on this day (Kirby, 2026-10-23). After the
-    // season, which is the day's other statement about what is (not) here.
+    // What a pause hands back on this day (Kirby, 2026-10-23).
     ...(back ? [{ key: 'back', Icon: Sunrise }] : []),
     ...(away ? [{ key: 'away', Icon: Palmtree }] : []),
   ];
@@ -137,10 +138,6 @@ export function DayMessages({
           />
         )}
         <DayHeaderNotice scope={scope} />
-        <SeasonNotice
-          scope={scope}
-          className="hover-wash min-h-[26px] w-full rounded-[6px] px-2 py-1.5 text-left"
-        />
         <BackNotice scope={scope} className="min-h-[26px] px-2 py-1.5" />
         <AwayNotice className="h-[26px] px-2" />
       </PopoverContent>

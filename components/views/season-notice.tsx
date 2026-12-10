@@ -11,6 +11,11 @@ import { cn } from '@/lib/utils';
 import { openContainer } from '@/lib/open-container';
 
 /**
+ * NOT MOUNTED since 2026-12-10: the date capsule dropped the season's line
+ * (Kirby's pick B for paused things) and an off season now shows as a dashed
+ * chip in the planner's season band (components/planner/planner-bands.tsx).
+ * Kept, with its tests, until the band has been lived with.
+ *
  * The day's suppression, or null when there is nothing to say: no season off
  * that hides anything on the selected date, or not in day scope. Shared by the
  * line below and by the date capsule's icon (components/notices/day-messages.tsx),

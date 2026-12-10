@@ -8,7 +8,7 @@ import { BucketCard, bucketGap } from '@/components/primitives/bucket-card';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { foldBucket, foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
@@ -84,7 +84,9 @@ function WeekBucketCell({
   // Placeholder only when there is genuinely nothing — a bucket whose only
   // content is a project block still renders the block (day-buckets guards its
   // empty copy with `bucketProjects.length === 0` for the same reason).
-  const isEmpty = looseTasks.length === 0 && habits.length === 0 && bucketProjects.length === 0;
+  // Paused routines asleep in this cell: those whose usual time falls in it.
+  const asleep = foldHere ? (day.asleepRoutines ?? []).filter((r) => foldBucket(r) === bucket) : [];
+  const isEmpty = looseTasks.length === 0 && habits.length === 0 && bucketProjects.length === 0 && asleep.length === 0;
 
   /**
    * ALL of the cell's rows, unlike Day × Buckets, which hands over its untimed
@@ -203,7 +205,7 @@ function WeekBucketCell({
                     ))}
                   </GroupSection>
                 ))
-              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs).map((e) =>
+              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs, asleep).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
                   ) : (

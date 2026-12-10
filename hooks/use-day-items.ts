@@ -5,7 +5,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useViewStore } from '@/lib/view-store';
 import { toDateStr } from '@/lib/recurrence';
-import { deriveDayItems, type DayItems } from '@/lib/day-items';
+import { asleepRoutinesOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { useGoalFilterIds } from '@/lib/extension-gates';
 
@@ -39,6 +39,9 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
   const typeFilter = useViewStore((s) => s.typeFilter);
   const away = useAwayStore((s) => s.periods);
   const canvasFilters = useViewStore((s) => s.canvasFilters);
+  // Display › On the planner › Routines: off, a routine never folds, so a
+  // paused one has no place to keep either.
+  const routinesShown = useViewStore((s) => s.plannerShows.routines);
 
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -86,7 +89,8 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
   return useMemo(
     () =>
       dateStrs.map((dateStr) => {
-        return deriveDayItems({
+        const ctx = { userTimezone: timezone, routines, seasons, away };
+        const input: DayItemsInput = {
           tasks,
           habits,
           projects,
@@ -106,21 +110,20 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
           // re-ask the resolver at their own rendered date (see task-row.tsx). One
           // shared set threaded through here would be resolved at whichever column
           // built it, which is the wrong-date bug Phases 1 and 3 each shipped once.
-          inactiveItemIds: showPausedOnGrid
-            ? undefined
-            : inactiveItemIdsOn(items, dateStr, {
-                userTimezone: timezone,
-                routines,
-                seasons,
-                away,
-              }),
-        });
+          inactiveItemIds: showPausedOnGrid ? undefined : inactiveItemIdsOn(items, dateStr, ctx),
+        };
+        const day = deriveDayItems(input);
+        // With Show paused on, a paused routine's members are on the day
+        // (greyed) and fold as usual, so it needs no row of its own.
+        if (showPausedOnGrid || !routinesShown) return day;
+        const asleep = asleepRoutinesOn(input, items, ctx);
+        return asleep.length > 0 ? { ...day, asleepRoutines: asleep } : day;
       }),
     // `dateKey` stands in for `dateStrs` — see the note above it. Listing the
     // array as well would re-derive on every render for the array-literal
     // callers, which is every caller.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dateKey, tasks, habits, projects, items, routines, seasons, away, timezone, typeFilter, showCompletedTasks, showPausedOnGrid, canvasFilters, goalMemberIds]
+    [dateKey, tasks, habits, projects, items, routines, seasons, away, timezone, typeFilter, showCompletedTasks, showPausedOnGrid, canvasFilters, goalMemberIds, routinesShown]
   );
 }
 
@@ -134,3 +137,4 @@ export function useDayItems(date?: Date): DayItems {
   // inside keys on the resolved dates, not on this array's identity.
   return useDayItemsForDates([date ?? selectedDate])[0];
 }
+

@@ -1604,7 +1604,7 @@ export function DaySchedule({
         {/* ANYTIME — untimed items; drop here to keep something time-free.
             On desktop it is always there, even empty, because its last row is
             where you add one (the phone keeps its own capture bar). */}
-        {(dragging || (!hideAnytime && (untimed.length > 0 || addHere))) && (
+        {(dragging || (!hideAnytime && (untimed.length > 0 || addHere || (!grouped && !!day.asleepRoutines?.length)))) && (
           <div
             ref={anytimeRootRef}
             data-dnd-id="unscheduled:anytime"
@@ -1641,7 +1641,7 @@ export function DaySchedule({
                 {/* groupRows returns [] for an empty strip, which renders while dragging. */}
                 {/* A routine with two or more steps here folds into one row
                     (lib/routine-fold.ts); its timed steps stay on the grid. */}
-                {foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs).map((e) =>
+                {foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs, day.asleepRoutines).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} />
                   ) : (
