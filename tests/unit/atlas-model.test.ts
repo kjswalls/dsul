@@ -462,6 +462,15 @@ describe('the focus sheet (PR1c)', () => {
     expect(card.subtasks?.p.map((m) => m.item.id)).toEqual(['s1', 's2']);
   });
 
+  it('leaves a habit’s steps to its item panel, where they tick per day', () => {
+    const items = [
+      habit({ id: 'h', project: 'Work' }),
+      task({ id: 'st', project: 'Work', parentItemId: 'h' } as Partial<Item> & { id: string }),
+    ];
+    const card = cardOf(buildAtlasCards(input({ items, projects: [project('Work')] })), 'project:p-Work');
+    expect(card.subtasks).toBeUndefined();
+  });
+
   it('has no subtasks field when no member has one', () => {
     const card = cardOf(
       buildAtlasCards(input({ items: [task({ id: 'a', project: 'Work' })], projects: [project('Work')] })),

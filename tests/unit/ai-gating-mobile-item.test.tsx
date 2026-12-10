@@ -837,6 +837,36 @@ describe('the item panel', () => {
     expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
   });
 
+  it('never offers to tick a habit on a day it does not fall on', () => {
+    seed();
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const notToday = [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== new Date().getDay());
+    const habit = {
+      type: 'habit',
+      id: 'habit-2',
+      title: 'Long run',
+      status: 'pending',
+      repeatFrequency: 'custom',
+      repeatDays: notToday,
+      completedDates: [],
+      skippedDates: [],
+      streak: 0,
+    } as unknown as Item;
+    const only = { ...TASK, id: 's-9', title: 'Lace up', parentItemId: 'habit-2', completedDates: [] } as TaskItem;
+    const toggleTaskStatus = vi.fn((id: string, _s?: string, date?: Date) => {
+      usePlannerStore.setState({
+        items: usePlannerStore
+          .getState()
+          .items.map((i) => (i.id === id ? ({ ...i, completedDates: [toDateStr(date!, tz)] } as TaskItem) : i)),
+      });
+    });
+    usePlannerStore.setState({ items: [habit, only], toggleTaskStatus, toggleHabitStatus: vi.fn() });
+    render(<ItemDetailSections item={habit} conversation="inline" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/1');
+    expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
+  });
+
   it('reads a stored beacon assignee as AI, in the chip and in the timeline', async () => {
     seed();
     events.rows = [

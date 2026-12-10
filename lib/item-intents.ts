@@ -224,6 +224,17 @@ export async function isStepOfPerDayParent(ctx: WriteContext): Promise<boolean> 
 }
 
 /**
+ * The context with a habit's step read as recurring (`recurring: true`), so a
+ * caller that branches on `recurring` around a tick (its event, its undo, its
+ * snooze) treats the step as per day, as applyComplete does. One parent read,
+ * and none for a row that is recurring already or has no parent.
+ */
+export async function withStepDays(ctx: WriteContext): Promise<WriteContext> {
+  if (ctx.recurring || !ctx.row.parent_item_id) return ctx;
+  return (await isStepOfPerDayParent(ctx)) ? { ...ctx, recurring: true } : ctx;
+}
+
+/**
  * `skip`: Skip today and Unskip today, the store's setItemSkipped, which
  * splits on whether the type's status vocabulary has a skip in it.
  *

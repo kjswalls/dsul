@@ -793,11 +793,12 @@ function describeDeleteOp(op: ProposalDeleteOp, ctx: ProposalContext): string {
   if (op.what === 'item') {
     const item = ctx.items.find((i) => i.id === op.id)
     if (!item) return `Delete this item. ${trash}`
+    const steps = ctx.items.filter((i) => 'parentItemId' in i && i.parentItemId === item.id).length
     if (item.type === 'habit') {
       const streak = item.streak ? `, its ${item.streak}-day streak` : ''
-      return `Delete the habit "${item.title}"${streak} and its history. ${trash}`
+      const withSteps = steps ? `, its ${count(steps, 'step')}` : ''
+      return `Delete the habit "${item.title}"${streak}${withSteps} and its history. ${trash}`
     }
-    const steps = ctx.items.filter((i) => 'parentItemId' in i && i.parentItemId === item.id).length
     return `Delete "${item.title}"${steps ? ` and its ${count(steps, 'step')}` : ''}. ${trash}`
   }
   const container = containerNamed(op.what, op.id, ctx)

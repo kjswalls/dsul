@@ -23,6 +23,7 @@
  */
 
 import type { Goal, Item, Project, Routine, Season } from '@/lib/planner-types';
+import { subtaskTicksPerDay } from '@/lib/item-registry';
 import type { ItemEvent } from '@/lib/db';
 import type { ProposalDraft } from '@/lib/planner-types';
 import { PROPOSE_TOOL, makeChangeOffer } from './chat-changes';
@@ -153,7 +154,11 @@ function itemLine(item: Item, byId: Map<string, Item>): string {
   if (day) parts.push(item.type !== 'habit' && item.startTime ? `${day} ${item.startTime}` : day);
   else if (item.type !== 'habit') parts.push('no day (braindump)');
   if (item.project) parts.push(`project: ${item.project}`);
-  parts.push(item.type === 'habit' ? `streak ${item.streak}` : item.status);
+  // A habit's step has no status of its own (lib/item-registry.ts
+  // `subtasksPerDay`): it is ticked per day, and this lookup has no day.
+  const parent = item.type !== 'habit' && item.parentItemId ? byId.get(item.parentItemId) : undefined;
+  if (subtaskTicksPerDay(parent)) parts.push('a step of a habit, ticked per day');
+  else parts.push(item.type === 'habit' ? `streak ${item.streak}` : item.status);
   if (item.type !== 'habit' && item.repeatFrequency && item.repeatFrequency !== 'none') {
     parts.push(`repeats ${item.repeatFrequency}`);
   }

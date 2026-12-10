@@ -43,7 +43,7 @@ import {
   completedOn,
   nextTaskOrder,
   writeContextFor,
-  isStepOfPerDayParent,
+  withStepDays,
   WRITE_ROW_COLUMNS,
   type IntentResult,
   type WriteContext,
@@ -1094,8 +1094,7 @@ async function complete(
 ): Promise<Response> {
   // A habit's step ticks per day like a recurring row (lib/item-registry.ts
   // `subtasksPerDay`), so every read below treats it as one.
-  const ctx =
-    !rowCtx.recurring && (await isStepOfPerDayParent(rowCtx)) ? { ...rowCtx, recurring: true } : rowCtx;
+  const ctx = await withStepDays(rowCtx);
   let wasDone: boolean | undefined;
   const result = await applyComplete(ctx, body, {
     onStake: (itemId, date, done) => reportStake(ctx.userId, itemId, date, done),

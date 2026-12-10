@@ -38,7 +38,10 @@ import { EDIT_COPY } from '@/lib/item-edit';
 import { toast } from 'sonner';
 import type { Item, TaskItem } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
-import { isCompletedOnDate, isRecurring, isSkippedOnDate, toDateStr } from '@/lib/recurrence';
+import { isRecurring, toDateStr } from '@/lib/recurrence';
+import { occurrenceOn } from '@/lib/verb-gates';
+import { suppressionReason } from '@/lib/active';
+import { useAwayStore } from '@/lib/away-store';
 import { animateItemCheck } from '@/components/primitives/item-check';
 import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/components/primitives/quick-add-row';
 import { hoveredItem, setHoveredItemRef } from '@/lib/hovered-item';
@@ -71,6 +74,9 @@ const SectionLabel = BandLabel;
 
 // ── Subtasks ─────────────────────────────────────────────────────────────────
 
+/** How far back a habit's Steps go: a month of history. */
+const STEP_DAYS_BACK = 30;
+
 function SubtasksSection({
   item,
   offerSetup,
@@ -81,8 +87,20 @@ function SubtasksSection({
   /** "Break it down" is a chip above the item's box instead (components/planner/item-box-asks.tsx). */
   asksElsewhere: boolean;
 }) {
-  const { items, addTask, addTasksBulk, deleteTask, toggleTaskStatus, toggleHabitStatus, updateTask, reorderItems, userTimezone } =
-    usePlannerStore();
+  const {
+    items,
+    addTask,
+    addTasksBulk,
+    deleteTask,
+    toggleTaskStatus,
+    toggleHabitStatus,
+    updateTask,
+    reorderItems,
+    userTimezone,
+    routines,
+    seasons,
+  } = usePlannerStore();
+  const away = useAwayStore((s) => s.periods);
   const [title, setTitle] = useState('');
   const addInputRef = useRef<HTMLInputElement>(null);
   // The finished ones fold under "N done" (the panel tidy, round 3), held per
@@ -129,6 +147,7 @@ function SubtasksSection({
   const daysBack = back.for === item.id ? back.days : 0;
   const day = addDays(new Date(), -daysBack);
   const dayStr = toDateStr(day, timezone);
+  const todayStr = toDateStr(new Date(), timezone);
 
   // Live children — the edit dialog holds a SNAPSHOT of the parent, but the
   // subtask list must reflect toggles immediately.
@@ -308,10 +327,16 @@ function SubtasksSection({
   // and still never does it unasked: the streak is a counter nothing can
   // recompute, so a tick it did not mean would be hard to take back.
   const [finishOfferFor, setFinishOfferFor] = useState<string | null>(null);
+  // Per day, the habit must be OWED that day, as its own tick asks
+  // (lib/verb-gates.ts): falls on it, not done or skipped, and not set aside
+  // by a pause, a routine, a season or Away. A step ticked on a day the habit
+  // doesn't fall on is only a step.
+  const parentOccurrence = liveParent && perDay ? occurrenceOn(liveParent, dayStr, todayStr, timezone) : undefined;
   const parentOpen = !liveParent
     ? false
     : perDay
-      ? !isCompletedOnDate(liveParent, dayStr) && !isSkippedOnDate(liveParent, dayStr)
+      ? (parentOccurrence === 'due' || parentOccurrence === 'open') &&
+        !suppressionReason(liveParent, dayStr, { userTimezone: timezone, routines, seasons, away })
       : liveParent.type !== 'habit' &&
         !isRecurring(liveParent as TaskItem) &&
         (liveParent as TaskItem).status !== 'completed';
@@ -350,7 +375,12 @@ function SubtasksSection({
 
   /** Out of the list and into the planner as a task of its own: its day if it has one, else the braindump. */
   const promote = (child: TaskItem) => {
-    updateTask(child.id, { parentItemId: undefined }, { label: 'Make this its own task' });
+    // A step's per-day ticks mean nothing on a task of its own: it leaves open.
+    updateTask(
+      child.id,
+      { parentItemId: undefined, ...(perDay ? { completedDates: [] } : {}) },
+      { label: 'Make this its own task' }
+    );
     toast(child.startDate ? SUBTASK_COPY.promoted : SUBTASK_COPY.promotedToBraindump);
   };
 
@@ -390,10 +420,11 @@ function SubtasksSection({
             <button
               type="button"
               onClick={() => goBack(daysBack + 1)}
+              disabled={daysBack >= STEP_DAYS_BACK}
               aria-label={STEP_COPY.earlier}
               title={STEP_COPY.earlier}
               data-testid="step-day-back"
-              className="hover:text-foreground flex size-5 items-center justify-center rounded transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+              className="hover:text-foreground flex size-5 items-center justify-center rounded transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30"
             >
               <ChevronLeft className="size-3.5" aria-hidden />
             </button>

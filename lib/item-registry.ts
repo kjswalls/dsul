@@ -157,7 +157,8 @@ export interface ItemTypeConfig {
    * tick is written per date into its own `completed_dates` (the same RPC a
    * recurring task's tick uses) and its scalar `status` is never read, so
    * Tuesday's ticks are history and Wednesday starts with every step open.
-   * Ask {@link subtaskTicksPerDay} with the parent, never the flag.
+   * With the parent item in hand, ask {@link subtaskTicksPerDay}; read the
+   * flag only off a config already resolved for the parent's type.
    */
   subtasksPerDay: boolean
   /** May be handed to OpenClaw/Beacon (assignee / ai_status / ai_result). */
