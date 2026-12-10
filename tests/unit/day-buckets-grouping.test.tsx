@@ -145,9 +145,7 @@ const morning = () => document.querySelector('[data-dnd-bucket="morning"]') as H
  * read "Morning" at the front of every answer.
  */
 const headings = (root: HTMLElement) =>
-  [...root.querySelectorAll('button[aria-expanded]')]
-    .filter((el) => el.className.includes('group/heading'))
-    .map((el) => el.textContent?.trim());
+  [...root.querySelectorAll<HTMLElement>('[data-group-heading]')].map((el) => el.dataset.groupHeading);
 
 /** Row titles inside the card, in DOM order. */
 const rowOrder = (root: HTMLElement) =>

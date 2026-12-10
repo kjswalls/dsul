@@ -32,8 +32,8 @@ interface AtlasRowProps {
   /**
    * The card's kind and id: the row is a drag source, `atlasrow:{kind}:{id}:{item}`
    * (lib/dnd/atlas-ids.ts), dropped on another card or on the braindump. The
-   * focus sheet's rows leave it out: the card under the sheet already owns
-   * that id, and dnd-kit keys its registry by id.
+   * right rail's container rows leave it out: the card on the map already
+   * owns that id, and dnd-kit keys its registry by id.
    */
   drag?: AtlasDropKind;
   containerId?: string;

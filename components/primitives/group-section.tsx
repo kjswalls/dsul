@@ -8,6 +8,9 @@ import { ContainerContextMenu, type ContainerMenuKind } from '@/components/plann
 import { CategoryIcon } from '@/lib/category-icons';
 import { containerKindOf, containerName, sameContainerName } from '@/lib/container-registry';
 import { usePlannerStore } from '@/lib/planner-store';
+import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
+import { isSheetHosted } from '@/lib/mods/ui/open-panel';
+import { openContainer } from '@/lib/open-container';
 import { cn } from '@/lib/utils';
 
 /**
@@ -17,7 +20,8 @@ import { cn } from '@/lib/utils';
  * icon — resolved from the live store so editing a project's icon updates the
  * heading; otherwise the icon derives from the label name. Icon matches the
  * label's font color.
- * The whole heading row is the hit target — hovering anywhere reveals the
+ * The whole heading row is the hit target (a canvas container heading's name
+ * opens the container in the right rail instead) — hovering anywhere reveals the
  * chevron and a subtle highlight, Linear-style. Collapse state is local.
  *
  * `variant` picks the surface. 'sidebar' (default, the Braindump) keeps the
@@ -79,8 +83,76 @@ export function GroupSection({
     ? projects.find((p) => sameContainerName('project', p.name, name))?.emoji
     : undefined;
 
-  const heading = (
+  // The container this heading names, for its right-click menu and its Open
+  // door: a gate carries its id; a project heading only its name, resolved the
+  // way the glyph is; a goal section's key is the goal's own id.
+  const goals = usePlannerStore((s) => s.goals);
+  const organizeOn = useOrganizeEnabled();
+  const goalsOn = useGoalsEnabled();
+  const projectId =
+    kind === 'project' ? projects.find((p) => sameContainerName('project', p.name, name))?.id : undefined;
+  const goalId = !kind && !gate && groupKey && goals.some((g) => g.id === groupKey) ? groupKey : undefined;
+  const menuTarget: { kind: ContainerMenuKind; id: string } | undefined =
+    gate ?? (projectId ? { kind: 'project', id: projectId } : goalId ? { kind: 'goal', id: goalId } : undefined);
+  // The canvas heading's name opens its container in the right rail (Kirby,
+  // 2026-12-09), the same gates as the right-click menu's Open; the chevron
+  // still folds. The braindump's headings keep the one fold target the whole
+  // row has always been, and on the phone (asked at click time, as the routine
+  // fold does) the name folds too.
+  const openTarget: { kind: ContainerMenuKind; id: string } | undefined =
+    !isCanvas
+      ? undefined
+      : projectId
+        ? { kind: 'project', id: projectId }
+        : gate && organizeOn
+          ? gate
+          : goalId && organizeOn && goalsOn
+            ? { kind: 'goal', id: goalId }
+            : undefined;
+
+  // data-group-heading names the section for tests and tools alike, whichever
+  // of the two shapes the heading takes.
+  const heading = openTarget ? (
+    <div
+      data-group-heading={label}
+      // The row's blank stretch still folds, as the whole row always did.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setCollapsed((c) => !c);
+      }}
+      className={cn(
+        'group/heading flex items-center gap-1 rounded-[5px] py-1 text-xs font-medium px-2',
+        gate ? 'min-w-0 flex-1' : 'w-full hover:bg-accent',
+        BUCKET_LABEL_INK
+      )}
+    >
+      <button
+        type="button"
+        data-testid="group-heading-open"
+        data-container-opener={`${openTarget.kind}:${openTarget.id}`}
+        onClick={() => (isSheetHosted() ? setCollapsed((c) => !c) : openContainer(openTarget))}
+        className="min-w-0 truncate rounded-sm text-left underline-offset-2 decoration-muted-foreground/40 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {label}
+      </button>
+      <button
+        type="button"
+        data-testid="group-heading-toggle"
+        onClick={() => setCollapsed((c) => !c)}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? `Unfold ${label}` : `Fold ${label}`}
+        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ChevronDown
+          className={cn(
+            'h-3 w-3 shrink-0 text-muted-foreground transition-transform',
+            collapsed && '-rotate-90'
+          )}
+        />
+      </button>
+    </div>
+  ) : (
     <button
+      data-group-heading={label}
       onClick={() => setCollapsed((c) => !c)}
       aria-expanded={!collapsed}
       className={cn(
@@ -116,13 +188,6 @@ export function GroupSection({
       />
     </button>
   );
-
-  // The container this heading names, for its right-click menu: a gate carries
-  // its id; a project heading only its name, resolved the way the glyph is.
-  const projectId =
-    kind === 'project' ? projects.find((p) => sameContainerName('project', p.name, name))?.id : undefined;
-  const menuTarget: { kind: ContainerMenuKind; id: string } | undefined =
-    gate ?? (projectId ? { kind: 'project', id: projectId } : undefined);
 
   const head = gate ? (
     // A gate section pairs the collapse control with a pause switch. The

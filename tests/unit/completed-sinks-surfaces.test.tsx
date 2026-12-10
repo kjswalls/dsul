@@ -342,9 +342,7 @@ describe('Day × Buckets', () => {
     mount(<DayBuckets activeId={null} />);
 
     const card = document.querySelector('[data-dnd-bucket="morning"]') as HTMLElement;
-    const headings = [...card.querySelectorAll('button[aria-expanded]')]
-      .filter((el) => el.className.includes('group/heading'))
-      .map((el) => el.textContent?.trim());
+    const headings = [...card.querySelectorAll<HTMLElement>('[data-group-heading]')].map((el) => el.dataset.groupHeading);
 
     expect(headings).toEqual(['Work', 'Home']);
     expect(rowTitles(card, NAMES)).toEqual(['Bravo', 'Alpha', 'Charlie']);
@@ -402,9 +400,7 @@ describe('Week × Buckets', () => {
     mount(<WeekBuckets activeId={null} />);
 
     const cell = droppable(`week:${THURSDAY}:morning`);
-    const headings = [...cell.querySelectorAll('button[aria-expanded]')]
-      .filter((el) => el.className.includes('group/heading'))
-      .map((el) => el.textContent?.trim());
+    const headings = [...cell.querySelectorAll<HTMLElement>('[data-group-heading]')].map((el) => el.dataset.groupHeading);
 
     expect(headings).toEqual(['Work', 'Home']);
     expect(rowTitles(cell, NAMES)).toEqual(['Bravo', 'Alpha', 'Charlie']);
@@ -457,9 +453,7 @@ describe('sinking composes with GROUP BY GOAL', () => {
     mount(<DayBuckets activeId={null} />);
 
     const card = document.querySelector('[data-dnd-bucket="morning"]') as HTMLElement;
-    const headings = [...card.querySelectorAll('button[aria-expanded]')]
-      .filter((el) => el.className.includes('group/heading'))
-      .map((el) => el.textContent?.trim());
+    const headings = [...card.querySelectorAll<HTMLElement>('[data-group-heading]')].map((el) => el.dataset.groupHeading);
 
     expect(headings).toEqual(['Learn Chinese', 'Get Fit']);
     // Chinese holds Charlie then Alpha (sunk); Fitness holds only Bravo,

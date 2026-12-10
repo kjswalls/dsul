@@ -415,6 +415,8 @@ export function TagDot({
   label,
   className,
   nameClassName,
+  onOpen,
+  openerKey,
 }: {
   name: string;
   color?: string;
@@ -427,16 +429,55 @@ export function TagDot({
   label?: string;
   className?: string;
   nameClassName?: string;
+  /**
+   * Opens the container this names (lib/open-container.ts): the tag becomes a
+   * button of its own, whose click and keys never reach the row under it.
+   */
+  onOpen?: () => void;
+  /** `kind:id`, so closing the panel hands focus back to this tag. */
+  openerKey?: string;
 }) {
-  const tag = (
-    <span className={cn('flex min-w-0 flex-shrink-0 items-center gap-1.5', className)}>
+  const inner = (
+    <>
       <span
         aria-hidden
         className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
         style={{ backgroundColor: color ?? 'var(--muted-foreground)' }}
       />
-      <span className={cn('truncate text-2xs font-medium text-muted-foreground', nameClassName)}>{name}</span>
-    </span>
+      <span
+        className={cn(
+          'truncate text-2xs font-medium text-muted-foreground',
+          onOpen && 'underline-offset-2 decoration-muted-foreground/40 group-hover/tag:text-foreground group-hover/tag:underline',
+          nameClassName
+        )}
+      >
+        {name}
+      </span>
+    </>
+  );
+  const tag = onOpen ? (
+    <button
+      type="button"
+      data-testid="row-container-tag"
+      data-container-opener={openerKey ?? ''}
+      aria-label={label ? `Open ${label.toLowerCase()} ${name}` : `Open ${name}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      }}
+      className={cn(
+        'group/tag flex min-w-0 flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        className
+      )}
+    >
+      {inner}
+    </button>
+  ) : (
+    <span className={cn('flex min-w-0 flex-shrink-0 items-center gap-1.5', className)}>{inner}</span>
   );
   if (!label) return tag;
   return (

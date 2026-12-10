@@ -304,14 +304,14 @@ export function fileSelectionOnAtlas(
 
 /**
  * What to say when a drag is let go on Atlas's board with no card under it.
- * Nothing while the focus sheet is open or the planner is previewing (every
- * card is off then, so even a drop right on one finds none; the sheet is the
- * card at full size); in the far zoom the cards are clusters, so zoom in.
+ * Nothing while the planner is previewing (every card is off then, so even a
+ * drop right on one finds none); in the far zoom the cards are clusters, so
+ * zoom in.
  * Exported for tests/unit/atlas-card-drop.test.tsx.
  */
 export function atlasMissMessage(): string | null {
-  const { sheet, camera } = useAtlasUiStore.getState();
-  if (sheet !== null || isPlannerPreviewing()) return null;
+  const { camera } = useAtlasUiStore.getState();
+  if (isPlannerPreviewing()) return null;
   return camera.z < ATLAS_FAR_ZOOM ? ATLAS_COPY.zoomInToFile : ATLAS_COPY.dropOnCard;
 }
 

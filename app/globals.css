@@ -4583,32 +4583,6 @@ button[data-ai-chip]:focus-visible {
   visibility: hidden;
 }
 
-/* The focus sheet's blocks rise a few pixels into place as it opens,
-   staggered, by transform only (atlas-focus-sheet.tsx). Only while it opens
-   (data-rising, ATLAS_SHEET_RISE_TOTAL_MS), so a block that mounts later
-   never rises. The duration and delays are ATLAS_MOTION.sheetRiseMs and
-   ATLAS_SHEET_RISE_DELAYS (a test pins them). */
-.atlas-sheet-body[data-rising] > * {
-  animation: atlas-sheet-rise 260ms var(--ease-out-soft) backwards;
-}
-.atlas-sheet-body[data-rising] > :nth-child(2) { animation-delay: 30ms; }
-.atlas-sheet-body[data-rising] > :nth-child(3) { animation-delay: 55ms; }
-.atlas-sheet-body[data-rising] > :nth-child(4) { animation-delay: 80ms; }
-.atlas-sheet-body[data-rising] > :nth-child(5) { animation-delay: 100ms; }
-.atlas-sheet-body[data-rising] > :nth-child(n + 6) { animation-delay: 120ms; }
-@keyframes atlas-sheet-rise {
-  from {
-    transform: translateY(8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .atlas-sheet-body[data-rising] > * {
-    animation: none;
-  }
-}
-[data-reduce-motion='true'] .atlas-sheet-body[data-rising] > * {
-  animation: none;
-}
 
 /* Walk Atlas (atlas-walk.tsx): the panel rises into place as a walk starts,
    and each stop's question rises a few pixels as it arrives. Transform only,
