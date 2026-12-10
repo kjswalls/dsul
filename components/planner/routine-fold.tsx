@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import { ChevronRight } from 'lucide-react';
+import { openContainer } from '@/lib/open-container';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { TaskRow } from '@/components/primitives/task-row';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
@@ -117,14 +118,30 @@ export function RoutineFold({
 
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <RoutineGlyph routine={routine} color={color} compact={compact} />
-                <p
+                {/* The name opens the routine in the right rail (Kirby's pick,
+                    2026-12-09); the rest of the row, chevron included, still
+                    folds it. Its own button, so Tab reaches it. */}
+                <button
+                  type="button"
+                  data-testid="routine-fold-open"
+                  data-container-opener=""
+                  title={`Open ${routine.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPeeking(false);
+                    openContainer({ kind: 'routine', id: routine.id });
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter and Space are this button's, not the row's fold.
+                    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+                  }}
                   className={cn(
-                    'min-w-0 truncate font-content text-content font-medium',
+                    'min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline',
                     finished ? 'text-muted-foreground' : 'text-foreground',
                   )}
                 >
                   {routine.name}
-                </p>
+                </button>
                 <span data-testid="routine-fold-count" className="shrink-0 text-xs text-muted-foreground">
                   {countShown}
                 </span>

@@ -115,6 +115,17 @@ export function toggleRail(): void {
 function closeModMode(): boolean {
   const mode = railModeNow();
   const rail = useRailStore.getState();
+  // A container panel goes the same way as a mod's (rail-store's 'container').
+  if (mode === 'container') {
+    rail.closeContainerPanel();
+    return true;
+  }
+  if (mode === 'item' && rail.containerPanel) {
+    closeItemPanel();
+    rail.closeContainerPanel();
+    if (getAICapabilities().canChat) useRailStore.getState().closeRail();
+    return true;
+  }
   if (mode === 'mod') {
     rail.closeModPanel();
     return true;

@@ -62,7 +62,18 @@ export const PANEL_OVERLAY_QUERY = 'not all and (min-width: 1180px)';
  */
 export const RAIL_RESERVE_PX = 432;
 
-export type RailMode = 'item' | 'mod' | 'ask' | 'setup' | 'hidden';
+export type RailMode = 'item' | 'container' | 'mod' | 'ask' | 'setup' | 'hidden';
+
+/**
+ * A container shown in the column (railMode's 'container'): a project,
+ * routine, season or goal, by id. `returnTo`: opened from an item's panel,
+ * whose Back re-opens that item.
+ */
+export interface ContainerPanelRef {
+  kind: 'project' | 'routine' | 'season' | 'goal';
+  id: string;
+  returnTo?: { itemId: string };
+}
 
 /** One of a mod's declared panels: which mod, and the panel's id in its manifest. */
 export interface ModPanelRef {
@@ -73,6 +84,10 @@ export interface ModPanelRef {
 /**
  * THE visibility rule, pure.
  *   item    an item is open: the column is its panel, with or without AI
+ *   container  a project, routine, season or goal was opened
+ *           (`containerOpen`, components/ai/rail/container-rail.tsx): like a
+ *           mod's panel, its own summon at any width, with or without AI;
+ *           an item opened from it shows over it
  *   mod     a mod's panel was opened (`modOpen`): at any width, docked or as
  *           an overlay, with or without AI, and over a kept-open Ask
  *   ask     Ask shows: kept open (or summoned), something answers, and either
@@ -95,6 +110,7 @@ export interface ModPanelRef {
  */
 export function railMode(i: {
   itemOpen: boolean;
+  containerOpen?: boolean;
   modOpen?: boolean;
   askOpen: boolean;
   canChat: boolean;
@@ -103,6 +119,7 @@ export function railMode(i: {
   invite?: boolean;
 }): RailMode {
   if (i.itemOpen) return 'item';
+  if (i.containerOpen) return 'container';
   if (i.modOpen) return 'mod';
   if ((i.askOpen || i.summoned) && i.canChat && (!i.overlays || i.summoned)) return 'ask';
   if (i.summoned && i.invite && !i.canChat) return 'setup';
@@ -188,6 +205,13 @@ interface RailState {
    * one back. Never touches `summoned` or `askOpen`.
    */
   modPanel: ModPanelRef | null;
+  /**
+   * The container the column shows (railMode's 'container'), under an item
+   * opened from it. Set only by an explicit open (lib/open-container.ts),
+   * memory only, and like a mod's panel never touches `summoned` or
+   * `askOpen`. Opening one replaces a mod's panel and the other way round.
+   */
+  containerPanel: ContainerPanelRef | null;
   pendingFocus: FocusRequest | null;
   /**
    * An item opened FOR its conversation (a History or activity row): its
@@ -302,6 +326,13 @@ interface RailState {
    */
   closeModPanel(): void;
   /**
+   * Show a container in the column (lib/open-container.ts, after closing an
+   * open item and leaving Zen). Replaces a mod's panel.
+   */
+  openContainerPanel(ref: ContainerPanelRef): void;
+  /** Close the container panel, handing focus back as closeModPanel does. */
+  closeContainerPanel(): void;
+  /**
    * An overlay given back (its click-away, Escape there, a window narrowing
    * into one): the mod panel closes, then `park`. `overlays` is the caller's
    * PANEL_OVERLAY_QUERY reading, read here when not given.
@@ -399,6 +430,7 @@ export const useRailStore = create<RailState>()((set, get) => {
     stacks: EMPTY_STACKS,
     summoned: false,
     modPanel: null,
+    containerPanel: null,
     pendingFocus: null,
     pendingReveal: null,
     drafts: {},
@@ -539,8 +571,8 @@ export const useRailStore = create<RailState>()((set, get) => {
       // ⌘K's ask) then finds Ask showing after its summon.
       set(
         o.focus
-          ? { summoned: true, modPanel: null, pendingFocus: desktopFieldRequest(get().stacks) }
-          : { summoned: true, modPanel: null }
+          ? { summoned: true, modPanel: null, containerPanel: null, pendingFocus: desktopFieldRequest(get().stacks) }
+          : { summoned: true, modPanel: null, containerPanel: null }
       );
     },
 
@@ -569,7 +601,28 @@ export const useRailStore = create<RailState>()((set, get) => {
       if (railModeNow() === 'hidden') rememberFocus();
       const was = get().modPanel;
       if (was && was.modId === ref.modId && was.panelId === ref.panelId) return;
-      set({ modPanel: { modId: ref.modId, panelId: ref.panelId } });
+      set({ modPanel: { modId: ref.modId, panelId: ref.panelId }, containerPanel: null });
+    },
+
+    openContainerPanel: (ref) => {
+      if (railModeNow() === 'hidden') rememberFocus();
+      const was = get().containerPanel;
+      if (was && was.kind === ref.kind && was.id === ref.id && was.returnTo?.itemId === ref.returnTo?.itemId) return;
+      set({
+        containerPanel: ref.returnTo
+          ? { kind: ref.kind, id: ref.id, returnTo: { itemId: ref.returnTo.itemId } }
+          : { kind: ref.kind, id: ref.id },
+        modPanel: null,
+      });
+    },
+
+    closeContainerPanel: () => {
+      if (!get().containerPanel) return;
+      const handBack = focusIsInRail();
+      set({ containerPanel: null });
+      if (railModeNow() !== 'hidden') return;
+      const el = takeFocusRecord();
+      if (handBack) restoreFocus(el, '[data-container-opener]');
     },
 
     closeModPanel: () => {
@@ -583,7 +636,10 @@ export const useRailStore = create<RailState>()((set, get) => {
     },
 
     parkOverlay: (overlays = overlaysNow()) => {
-      if (overlays) get().closeModPanel();
+      if (overlays) {
+        get().closeModPanel();
+        get().closeContainerPanel();
+      }
       get().park();
     },
 
@@ -628,6 +684,7 @@ export const useRailStore = create<RailState>()((set, get) => {
         stacks: EMPTY_STACKS,
         summoned: false,
         modPanel: null,
+        containerPanel: null,
         pendingFocus: null,
         pendingReveal: null,
         drafts: {},
@@ -911,6 +968,7 @@ function modeFromStores(overlays: boolean): RailMode {
   const ai = getAICapabilities();
   return railMode({
     itemOpen: useUIStore.getState().activeDialog?.type === 'edit-item',
+    containerOpen: !!useRailStore.getState().containerPanel,
     modOpen: !!useRailStore.getState().modPanel,
     askOpen: askOpenOf(useSidebarStore.getState()),
     canChat: ai.canChat,

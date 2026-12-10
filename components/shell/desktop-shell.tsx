@@ -31,6 +31,8 @@ import { AskOpener } from '@/components/ai/rail/ask-opener';
 import { NeedsYouBadge, useNeedsYouShown } from '@/components/ai/needs-you/needs-you-badge';
 import { useBackLabel } from '@/components/ai/rail/rail-header';
 import { ModOpener } from '@/components/mods/mod-opener';
+import { ContainerRail } from '@/components/ai/rail/container-rail';
+import { usePlannerStore } from '@/lib/planner-store';
 import { ModRail } from '@/components/mods/mod-rail';
 import { useModsStore } from '@/lib/mods-store';
 import { modSurfaceLabel } from '@/lib/mods/labels';
@@ -460,9 +462,11 @@ export const RailColumn = memo(function RailColumn({
   const summoned = useRailStore((s) => s.summoned);
   const askTop = useRailStore((s) => s.stacks.desktop.at(-1));
   const modPanel = useRailStore((s) => s.modPanel);
+  const containerPanel = useRailStore((s) => s.containerPanel);
   const { canChat, askInvite, askFix } = useAICapabilities();
   const mode = railMode({
     itemOpen: !!panelState,
+    containerOpen: !!containerPanel,
     modOpen: !!modPanel,
     askOpen,
     canChat,
@@ -492,24 +496,30 @@ export const RailColumn = memo(function RailColumn({
   const [modLeaving, setModLeaving] = useState(false);
   const [lastModRef, setLastModRef] = useState(modPanel);
   if (modPanel && modPanel !== lastModRef) setLastModRef(modPanel);
+  // A container panel, the same way.
+  const [containerLeaving, setContainerLeaving] = useState(false);
+  const [lastContainerRef, setLastContainerRef] = useState(containerPanel);
+  if (containerPanel && containerPanel !== lastContainerRef) setLastContainerRef(containerPanel);
   if (shownMode !== mode) {
     setShownMode(mode);
     const eases = mode === 'hidden' && !overlays && !prefersReducedMotion();
     setLeaving(shownMode === 'ask' && eases);
     setSetupLeaving(shownMode === 'setup' && eases);
     setModLeaving(shownMode === 'mod' && eases);
+    setContainerLeaving(shownMode === 'container' && eases);
   }
   // The fallback for an ease that never reports its end (a tab in the
   // background, a width interrupted at the same value).
   useEffect(() => {
-    if (!leaving && !setupLeaving && !modLeaving) return;
+    if (!leaving && !setupLeaving && !modLeaving && !containerLeaving) return;
     const timer = setTimeout(() => {
       setLeaving(false);
       setSetupLeaving(false);
       setModLeaving(false);
+      setContainerLeaving(false);
     }, LEAVE_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [leaving, setupLeaving, modLeaving]);
+  }, [leaving, setupLeaving, modLeaving, containerLeaving]);
 
   // Ask stays mounted under an item, so Back finds it as it was.
   const askMounted = canChat && (askOpen || summoned || leaving);
@@ -522,6 +532,24 @@ export const RailColumn = memo(function RailColumn({
   // inert (ModRail's `visible`), so Back finds it as it was.
   const modMounted = !!modPanel || modLeaving;
   const modRef = modPanel ?? lastModRef;
+  // A container panel stays mounted under an item opened from it, hidden and
+  // inert, so Back finds it as it was (its scroll, an add row half-typed).
+  const containerMounted = !!containerPanel || containerLeaving;
+  const containerRef = containerPanel ?? lastContainerRef;
+  // The name an item opened over a container goes back to: the container's own.
+  const containerBackLabel = usePlannerStore((s) => {
+    if (!containerPanel) return null;
+    const { kind, id } = containerPanel;
+    const found =
+      kind === 'project'
+        ? s.projects.find((p) => p.id === id)
+        : kind === 'routine'
+          ? s.routines.find((r) => r.id === id)
+          : kind === 'season'
+            ? s.seasons.find((p) => p.id === id)
+            : (s.goals ?? []).find((g) => g.id === id);
+    return found ? found.name : null;
+  });
   // The name an item opened over a mod's panel goes back to: the host's
   // chrome ("Your mod · Water"), never the panel's own words.
   const modBackLabel = useModsStore((s) => {
@@ -572,7 +600,7 @@ export const RailColumn = memo(function RailColumn({
   // not with `shown`: Ask leaving is still painted for the whole ease, and
   // undressed it sat bare on the desk, the grey chrome or the backdrop for
   // 300ms. The width eases on `shown`, so the close still starts at once.
-  const dressed = shown || leaving || setupLeaving || modLeaving;
+  const dressed = shown || leaving || setupLeaving || modLeaving || containerLeaving;
 
   // The rail's focus record (lib/rail-store.ts) is per showing: a close takes
   // it, and the column hiding any other way (the item's Done or Escape with
@@ -612,6 +640,15 @@ export const RailColumn = memo(function RailColumn({
   // Ask's view and goes there, as on every other view, so "Atlas" never
   // lands on a conversation. ✕ still closes the whole rail.
   const railChrome = useMemo(() => {
+    // An item over a container: Back closes the item (RailHeader closes it
+    // first), which shows the container again; ✕ closes both.
+    if (containerBackLabel) {
+      return {
+        backLabel: containerBackLabel,
+        onBack: undefined,
+        onCloseRail: () => useRailStore.getState().closeContainerPanel(),
+      };
+    }
     if (modBackLabel) {
       return {
         backLabel: modBackLabel,
@@ -629,7 +666,7 @@ export const RailColumn = memo(function RailColumn({
       onBack: () => useRailStore.getState().summon(),
       onCloseRail,
     };
-  }, [askOpen, canChat, itemBack, modBackLabel, onAtlas, overlays, summoned]);
+  }, [askOpen, canChat, containerBackLabel, itemBack, modBackLabel, onAtlas, overlays, summoned]);
 
   return (
     <div
@@ -648,6 +685,7 @@ export const RailColumn = memo(function RailColumn({
         if (leaving) setLeaving(false);
         if (setupLeaving) setSetupLeaving(false);
         if (modLeaving) setModLeaving(false);
+        if (containerLeaving) setContainerLeaving(false);
       }}
       className={cn(
         // titlebar-hole: the item panel scrolls (surface.tsx), and so does Ask,
@@ -715,6 +753,16 @@ export const RailColumn = memo(function RailColumn({
       {setupMounted && (
         <SectionBoundary label="AI setup" className="w-[360px] flex-none">
           <AskSetup visible={mode === 'setup'} leaving={setupLeaving} />
+        </SectionBoundary>
+      )}
+      {containerMounted && containerRef && (
+        <SectionBoundary label="container panel" className="w-[360px] flex-none">
+          <ContainerRail
+            visible={mode === 'container'}
+            leaving={containerLeaving}
+            overlays={overlays}
+            panelRef={containerRef}
+          />
         </SectionBoundary>
       )}
       {modMounted && modRef && (

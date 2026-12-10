@@ -33,7 +33,16 @@ import type { Item, Routine } from '@/lib/planner-types';
  * side of the divider: two rows either side of it are not stored neighbours,
  * so swapping them would move each the wrong way once the list re-splits.
  */
-export function RoutineHabits({ routine, testPrefix = 'routine' }: { routine: Routine; testPrefix?: string }) {
+export function RoutineHabits({
+  routine,
+  testPrefix = 'routine',
+  onOpenItem,
+}: {
+  routine: Routine;
+  testPrefix?: string;
+  /** Where a title's plain click opens the habit (the rail's container panel); else its page. */
+  onOpenItem?: (item: Item) => void;
+}) {
   const items = usePlannerStore((s) => s.items);
   const routines = usePlannerStore((s) => s.routines);
   const seasons = usePlannerStore((s) => s.seasons);
@@ -72,6 +81,7 @@ export function RoutineHabits({ routine, testPrefix = 'routine' }: { routine: Ro
   return (
     <ItemMemberList
       openItems
+      onOpenItem={onOpenItem}
       capped={false}
       label="Habits"
       ownerId={routine.id}

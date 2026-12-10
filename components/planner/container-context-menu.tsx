@@ -3,7 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Link2, Maximize2, MessageSquare, PanelRight, Power, PowerOff, Split, Sprout } from 'lucide-react';
+import { LayoutGrid, Link2, Maximize2, MessageSquare, PanelRight, Power, PowerOff, Split, Sprout } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -16,6 +16,7 @@ import { PANEL } from '@/components/shell/bulk-edit-menu';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOpenConsole } from '@/lib/console-door';
+import { openContainer } from '@/lib/open-container';
 import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
 import { isSeasonActiveOn, routineStandingOn } from '@/lib/active';
 import { setGateOn } from '@/lib/gate-toggle';
@@ -133,15 +134,27 @@ function Body({
   // The console's own gates: goals ride a second switch on top of Organize.
   const consoleDoor = !inConsole && organizeOn && (kind !== 'goal' || goalsOn);
   const href = `/${kind}/${id}`;
+  // The right rail (lib/open-container.ts): what the panel can show is what
+  // Atlas can, so routines and seasons need Organize and goals need Goals too.
+  // Never from inside the console, a modal the rail would open behind.
+  const railDoor = !inConsole && (kind === 'project' || (organizeOn && (kind !== 'goal' || goalsOn)));
 
   return (
     <>
       <ContextMenuLabel className="text-muted-foreground max-w-60 truncate px-2 py-1 text-2xs font-normal">
         {container.name}
       </ContextMenuLabel>
-      {consoleDoor && (
+      {railDoor && (
         <Row
           icon={<PanelRight className="size-3.5" />}
+          label="Open"
+          testId="container-menu-open-rail"
+          onSelect={() => openContainer({ kind, id }, (h) => router.push(h))}
+        />
+      )}
+      {consoleDoor && (
+        <Row
+          icon={<LayoutGrid className="size-3.5" />}
           label="Open in Organize"
           testId="container-menu-open"
           onSelect={() => openConsole({ section: SECTION[kind], focusId: id })}
