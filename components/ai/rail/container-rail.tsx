@@ -32,7 +32,7 @@ import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { formatDay } from '@/lib/active';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { isPopperUp } from '@/lib/popper-up';
-import type { Item, Task } from '@/lib/planner-types';
+import type { Item, Routine, Task } from '@/lib/planner-types';
 
 /** Organize's section for each kind (lib/console-door.ts opens it). */
 const SECTION: Record<ContainerPanelRef['kind'], string> = {
@@ -85,18 +85,10 @@ export function ContainerRail({
   overlays: boolean;
   panelRef: ContainerPanelRef;
 }) {
-  const { cards, todayStr, milestoneIds } = useAtlasCards();
-  const card = useMemo(
-    () => cards.find((c) => c.kind === panelRef.kind && c.id === panelRef.id),
-    [cards, panelRef.kind, panelRef.id]
-  );
-  const routine = usePlannerStore((s) =>
-    panelRef.kind === 'routine' ? s.routines.find((r) => r.id === panelRef.id) : undefined
-  );
+  const { card, routine, todayStr, milestoneIds, kindShown } = useContainerView(panelRef);
   const returnItem = usePlannerStore((s) =>
     panelRef.returnTo ? s.items.find((i) => i.id === panelRef.returnTo?.itemId) : undefined
   );
-  const timeFormat = usePlannerStore((s) => s.timeFormat);
   const settled = usePlannerSettled();
   const organizeOn = useOrganizeEnabled();
   const openConsole = useOpenConsole();
@@ -106,8 +98,6 @@ export function ContainerRail({
   const onAtlas = useViewStore((s) => s.scope === 'atlas');
 
   // Gone: deleted, or its kind's extension switched off.
-  const goalsOn = useGoalsEnabled();
-  const kindShown = panelRef.kind === 'project' || (organizeOn && (panelRef.kind !== 'goal' || goalsOn));
   useEffect(() => {
     if (!settled || (card && kindShown)) return;
     const open = useRailStore.getState().containerPanel;
@@ -145,13 +135,6 @@ export function ContainerRail({
         ? { label: ATLAS_COPY.railBack, onBack: close }
         : undefined;
 
-  const touch = card ? touchLine(card, timeFormat) : '';
-  const chips = card
-    ? [
-        card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
-        touch || (card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : null),
-      ].filter((c): c is string => !!c)
-    : [];
   const canOrganize = panelRef.kind === 'project' || organizeOn;
 
   return (
@@ -218,37 +201,85 @@ export function ContainerRail({
       />
       {card && (
         <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 pb-6 pt-2" data-testid="container-rail-body">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden
-              className="size-3 flex-none rounded-[4px]"
-              style={
-                card.resting
-                  ? { boxShadow: `inset 0 0 0 1.5px ${card.color}`, background: 'var(--card)' }
-                  : { background: card.color }
-              }
-            />
-            <h2 data-testid="container-rail-title" className="font-content m-0 min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.01em]">
-              {card.name}
-            </h2>
-          </div>
-          {chips.length > 0 && (
-            <div className="flex flex-wrap gap-1.5" data-testid="container-rail-props">
-              {chips.map((c) => (
-                <span key={c} className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">
-                  {c}
-                </span>
-              ))}
-            </div>
-          )}
-          {routine ? (
-            <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={openItemHere} />
-          ) : (
-            <ContainerBody card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
-          )}
+          <ContainerViewBody card={card} routine={routine} todayStr={todayStr} milestoneIds={milestoneIds} onOpenItem={openItemHere} />
         </div>
       )}
     </aside>
+  );
+}
+
+/**
+ * What a container panel shows, wherever it opens (the desktop's rail, the
+ * phone's sheet): the card Atlas draws for it, its routine when it is one, and
+ * whether its kind is switched on (routines and seasons need Organize, goals
+ * Goals too). No card means gone, or not loaded yet.
+ */
+export function useContainerView(panelRef: Pick<ContainerPanelRef, 'kind' | 'id'>) {
+  const { cards, todayStr, milestoneIds } = useAtlasCards();
+  const card = useMemo(
+    () => cards.find((c) => c.kind === panelRef.kind && c.id === panelRef.id),
+    [cards, panelRef.kind, panelRef.id]
+  );
+  const routine = usePlannerStore((s) =>
+    panelRef.kind === 'routine' ? s.routines.find((r) => r.id === panelRef.id) : undefined
+  );
+  const organizeOn = useOrganizeEnabled();
+  const goalsOn = useGoalsEnabled();
+  const kindShown = panelRef.kind === 'project' || (organizeOn && (panelRef.kind !== 'goal' || goalsOn));
+  return { card, routine, todayStr, milestoneIds, kindShown };
+}
+
+/** The panel's body: the name, a line of what it is, then its members. */
+export function ContainerViewBody({
+  card,
+  routine,
+  todayStr,
+  milestoneIds,
+  onOpenItem,
+}: {
+  card: AtlasCard;
+  routine: Routine | undefined;
+  todayStr: string;
+  milestoneIds: ReadonlySet<string>;
+  onOpenItem: (item: Item) => void;
+}) {
+  const timeFormat = usePlannerStore((s) => s.timeFormat);
+  const touch = touchLine(card, timeFormat);
+  const chips = [
+    card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
+    touch || (card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : null),
+  ].filter((c): c is string => !!c);
+  return (
+    <>
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden
+          className="size-3 flex-none rounded-[4px]"
+          style={
+            card.resting
+              ? { boxShadow: `inset 0 0 0 1.5px ${card.color}`, background: 'var(--card)' }
+              : { background: card.color }
+          }
+        />
+        <h2 data-testid="container-rail-title" className="font-content m-0 min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.01em]">
+          {card.name}
+        </h2>
+      </div>
+      {chips.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" data-testid="container-rail-props">
+          {chips.map((c) => (
+            <span key={c} className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">
+              {c}
+            </span>
+          ))}
+        </div>
+      )}
+      {routine ? (
+        <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} />
+      ) : (
+        <ContainerBody card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
+      )}
+    </>
   );
 }
 

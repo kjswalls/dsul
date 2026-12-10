@@ -503,7 +503,7 @@ function SingleBody({
             icon={<ContainerSwatch color={c.color ?? accentColorForName(c.name)} />}
             label={`Open ${c.name}`}
             testId="item-menu-open-container"
-            onSelect={() => openContainer({ kind: c.kind, id: c.id }, (h) => router.push(h))}
+            onSelect={() => openContainer({ kind: c.kind, id: c.id })}
           />
         ))}
       {!openHref && containers.length > 2 && (
@@ -521,7 +521,7 @@ function SingleBody({
                 icon={<ContainerSwatch color={c.color ?? accentColorForName(c.name)} />}
                 label={c.name}
                 testId="item-menu-open-container"
-                onSelect={() => openContainer({ kind: c.kind, id: c.id }, (h) => router.push(h))}
+                onSelect={() => openContainer({ kind: c.kind, id: c.id })}
               />
             ))}
           </ContextMenuSubContent>

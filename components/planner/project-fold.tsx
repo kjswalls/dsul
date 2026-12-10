@@ -1,21 +1,20 @@
-"use client";
+'use client';
 
-import { useEffect, useRef } from "react";
-import { ChevronRight } from "lucide-react";
-import { ReorderSection } from "@/components/primitives/reorder-section";
-import { openContainer } from "@/lib/open-container";
-import { isSheetHosted } from "@/lib/mods/ui/open-panel";
-import { ContainerContextMenu } from "@/components/planner/container-context-menu";
-import { ProgressBox } from "@/components/planner/routine-fold";
-import { TaskRow } from "@/components/primitives/task-row";
-import { MetaText, formatDuration } from "@/components/primitives/pills";
-import { CategoryIcon } from "@/lib/category-icons";
-import { foldProgress } from "@/lib/routine-fold";
-import { usePlannerStore } from "@/lib/planner-store";
-import { useViewStore } from "@/lib/view-store";
-import { cn } from "@/lib/utils";
-import type { Project } from "@/lib/planner-types";
-import type { CompletedAs, SortableRow } from "@/lib/sort-rows";
+import { useEffect, useRef } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { ReorderSection } from '@/components/primitives/reorder-section';
+import { openContainer } from '@/lib/open-container';
+import { ContainerContextMenu } from '@/components/planner/container-context-menu';
+import { ProgressBox } from '@/components/planner/routine-fold';
+import { TaskRow } from '@/components/primitives/task-row';
+import { MetaText, formatDuration } from '@/components/primitives/pills';
+import { CategoryIcon } from '@/lib/category-icons';
+import { foldProgress } from '@/lib/routine-fold';
+import { usePlannerStore } from '@/lib/planner-store';
+import { useViewStore } from '@/lib/view-store';
+import { cn } from '@/lib/utils';
+import type { Project } from '@/lib/planner-types';
+import type { CompletedAs, SortableRow } from '@/lib/sort-rows';
 
 /**
  * A project's rows on Day × List folded into one row (lib/project-fold.ts;
@@ -45,10 +44,7 @@ export function ProjectFold({
   const open = useViewStore((s) => s.openRoutineFolds.includes(key));
   const setFoldOpen = useViewStore((s) => s.setRoutineFoldOpen);
   const color = usePlannerStore((s) => s.getProjectColor(project.name));
-  const { done, skipped, total, next, finished, minutesLeft } = foldProgress(
-    rows,
-    dateStr,
-  );
+  const { done, skipped, total, next, finished, minutesLeft } = foldProgress(rows, dateStr);
   const through = done + skipped;
   const toggle = () => setFoldOpen(key, !open);
   // Folds itself on the tick that finishes it, as a routine's fold does.
@@ -60,11 +56,7 @@ export function ProjectFold({
   const countText = `${through} of ${total}`;
 
   return (
-    <div
-      data-testid="project-fold"
-      data-project-id={project.id}
-      data-open={open ? "true" : "false"}
-    >
+    <div data-testid="project-fold" data-project-id={project.id} data-open={open ? 'true' : 'false'}>
       <ContainerContextMenu kind="project" id={project.id}>
         {/* As the routine fold: a click anywhere on the row folds it; the
             keyboard has the two real buttons inside. */}
@@ -83,11 +75,7 @@ export function ProjectFold({
                 backgroundColor: `color-mix(in oklab, ${color} 20%, transparent)`,
               }}
             >
-              <CategoryIcon
-                glyph={project.emoji}
-                name={project.name}
-                className="h-3 w-3 text-current"
-              />
+              <CategoryIcon glyph={project.emoji} name={project.name} className="h-3 w-3 text-current" />
             </span>
             <button
               type="button"
@@ -95,28 +83,23 @@ export function ProjectFold({
               data-container-opener={`project:${project.id}`}
               onClick={(e) => {
                 e.stopPropagation();
-                // The phone has no rail yet: there the name folds.
-                if (isSheetHosted()) toggle();
-                else openContainer({ kind: "project", id: project.id });
+                openContainer({ kind: 'project', id: project.id });
               }}
               className={cn(
-                "min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline",
-                finished ? "text-muted-foreground" : "text-foreground",
+                'min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline',
+                finished ? 'text-muted-foreground' : 'text-foreground',
               )}
             >
               {project.name}
             </button>
-            <span
-              data-testid="project-fold-count"
-              className="shrink-0 text-xs text-muted-foreground"
-            >
+            <span data-testid="project-fold-count" className="shrink-0 text-xs text-muted-foreground">
               {countText}
             </span>
             <button
               type="button"
               data-testid="project-fold-toggle"
               aria-expanded={open}
-              aria-label={`${open ? "Fold" : "Unfold"} ${project.name}, ${countText} done`}
+              aria-label={`${open ? 'Fold' : 'Unfold'} ${project.name}, ${countText} done`}
               onClick={(e) => {
                 e.stopPropagation();
                 toggle();
@@ -125,31 +108,18 @@ export function ProjectFold({
             >
               <ChevronRight
                 aria-hidden
-                className={cn(
-                  "h-3 w-3 shrink-0 text-muted-foreground transition-transform",
-                  open && "rotate-90",
-                )}
+                className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
               />
             </button>
             {!open && next && (
-              <span
-                data-testid="project-fold-next"
-                className="min-w-0 truncate text-xs text-muted-foreground/70"
-              >
-                Next{" "}
-                <span className="font-medium text-muted-foreground">
-                  {next.item.title}
-                </span>
+              <span data-testid="project-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
+                Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
               </span>
             )}
           </div>
           <span className="ml-auto flex w-12 flex-shrink-0 justify-end whitespace-nowrap">
             <MetaText testId="project-fold-left" className="text-right">
-              {finished
-                ? "done"
-                : minutesLeft
-                  ? `${formatDuration(minutesLeft)} left`
-                  : ""}
+              {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
             </MetaText>
           </span>
         </div>

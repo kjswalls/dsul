@@ -9,7 +9,6 @@ import { CategoryIcon } from '@/lib/category-icons';
 import { containerKindOf, containerName, sameContainerName } from '@/lib/container-registry';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
-import { isSheetHosted } from '@/lib/mods/ui/open-panel';
 import { openContainer } from '@/lib/open-container';
 import { cn } from '@/lib/utils';
 
@@ -97,8 +96,7 @@ export function GroupSection({
   // The canvas heading's name opens its container in the right rail (Kirby,
   // 2026-12-09), the same gates as the right-click menu's Open; the chevron
   // still folds. The braindump's headings keep the one fold target the whole
-  // row has always been, and on the phone (asked at click time, as the routine
-  // fold does) the name folds too.
+  // row has always been. On the phone the name opens the container sheet.
   const openTarget: { kind: ContainerMenuKind; id: string } | undefined =
     !isCanvas
       ? undefined
@@ -129,7 +127,7 @@ export function GroupSection({
         type="button"
         data-testid="group-heading-open"
         data-container-opener={`${openTarget.kind}:${openTarget.id}`}
-        onClick={() => (isSheetHosted() ? setCollapsed((c) => !c) : openContainer(openTarget))}
+        onClick={() => openContainer(openTarget)}
         className="min-w-0 truncate rounded-sm text-left underline-offset-2 decoration-muted-foreground/40 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
       >
         {label}

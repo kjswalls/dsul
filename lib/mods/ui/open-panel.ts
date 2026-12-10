@@ -1,4 +1,5 @@
 import { leaveZen } from '../../open-chat';
+import { useContainerSheet } from '../../container-sheet-store';
 import { useRailStore, type ModPanelRef } from '../../rail-store';
 import { closeItemPanel, letGoHeldItem, useUIStore } from '../../ui-store';
 import { useModSheet } from './sheet-store';
@@ -54,6 +55,8 @@ export function isSheetHosted(): boolean {
 export function openModPanel(ref: ModPanelRef): void {
   letGoHeldItem();
   if (isSheetHosted()) {
+    // One sheet at a time: the phone's container sheet gives way.
+    useContainerSheet.getState().close();
     useModSheet.getState().show(ref);
     return;
   }

@@ -3680,7 +3680,7 @@ function ItemDialogInner({
                 type="button"
                 data-testid="item-dialog-container-link"
                 data-container-kind={c.kind}
-                onClick={() => openContainer({ kind: c.kind, id: c.id, returnTo: { itemId: editItem.id } }, (h) => router.push(h))}
+                onClick={() => openContainer({ kind: c.kind, id: c.id, returnTo: { itemId: editItem.id } })}
                 className="hover:text-foreground focus-visible:text-foreground inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-sm underline-offset-[3px] decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline"
               >
                 <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: c.color ?? accentColorForName(c.name) }} />

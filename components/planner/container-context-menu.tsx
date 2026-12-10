@@ -149,7 +149,7 @@ function Body({
           icon={<PanelRight className="size-3.5" />}
           label="Open"
           testId="container-menu-open-rail"
-          onSelect={() => openContainer({ kind, id }, (h) => router.push(h))}
+          onSelect={() => openContainer({ kind, id })}
         />
       )}
       {consoleDoor && (
