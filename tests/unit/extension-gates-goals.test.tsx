@@ -62,10 +62,8 @@ vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }
 vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 
-/** The goal page reads useParams and pushes with useRouter. */
-const routeParams = vi.hoisted(() => ({ current: { id: 'g1' } as Record<string, string> }));
+/** The goal page reads its id from the path (lib/use-detail-id.ts) and pushes with useRouter. */
 vi.mock('next/navigation', () => ({
-  useParams: () => routeParams.current,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/goal/g1',
   useSearchParams: () => new URLSearchParams(),

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import { useDetailId } from '@/lib/use-detail-id';
 import Link from 'next/link';
 import { ChevronLeft, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -62,8 +63,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function GoalPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id;
+  const id = useDetailId();
   const goals = usePlannerStore((s) => s.goals);
   const items = usePlannerStore((s) => s.items);
   const userId = usePlannerStore((s) => s.userId);

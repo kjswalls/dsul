@@ -66,8 +66,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/',
   useSearchParams: () => new URLSearchParams(),
-  useParams: () => ({ id: 'item-1' }),
 }));
+// The item page reads its id from the address (lib/use-detail-id.ts); the rest
+// of this file wants the planner's '/'.
+vi.mock('@/lib/use-detail-id', () => ({ useDetailId: () => 'item-1' }));
 // The item page's editor is a dynamic chunk; the gate is about the columns
 // beside it, so it stands in as nothing.
 vi.mock('next/dynamic', () => ({
