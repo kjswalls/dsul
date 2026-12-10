@@ -1384,8 +1384,12 @@ final class SamplePlanner {
     /// `canAddSubtask`, lib/item-edit.ts `subtaskRefusal`): its type grows
     /// subtasks and it isn't a subtask itself; and the server takes the write
     /// (`canWrite`). The sheet's "Add a subtask" row shows only then.
+    ///
+    /// Not under a habit, for now: the server takes a habit's steps (they tick
+    /// per day on the web, lib/item-registry.ts `subtasksPerDay`), but this app
+    /// ticks a subtask once, so it adds none until it ticks them per day too.
     func canAddSubtask(to item: SampleItem) -> Bool {
-        return DsulCore.canAddSubtask(under: item, caps: caps(for: item)) && canWrite("addSubtask")
+        return DsulCore.canAddSubtask(under: item, caps: caps(for: item)) && !item.isHabit && canWrite("addSubtask")
     }
 
     /// Does `item`'s sheet show the streak chip? Its type keeps a streak

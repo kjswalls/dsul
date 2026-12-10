@@ -295,7 +295,8 @@ import Testing
     }
 
     /// The server's gate, asked again whatever the sheet drew: a habit grows
-    /// no subtasks (`no_subtasks`), a subtask none of its own (`nested`), and
+    /// none here yet (its steps tick per day, which this app doesn't), a
+    /// subtask none of its own (`nested`), and
     /// a server that doesn't list `addSubtask` (2a's) takes none. Each returns
     /// nil, changes nothing and sends nothing. A custom item takes one, as its
     /// template, a task, does.
