@@ -5,7 +5,8 @@ import { StepProgress } from '@/components/primitives/step-progress';
 import { usePlannerStore } from '@/lib/planner-store';
 import type { Item } from '@/lib/planner-types';
 
-// A habit row's steps (Kirby's pick B): the day's count and one dash a step.
+// A habit row's steps: one dash a step, no "1/3" text (Kirby, 2026-12-10)
+// unless there are too many steps for dashes.
 
 const DAY = '2026-12-09';
 const step = (id: string, done: string[], parent = 'h-1'): Item =>
@@ -40,13 +41,24 @@ describe('StepProgress', () => {
     const el = screen.getByTestId('habit-step-progress');
     expect(el).toHaveAttribute('data-done', '1');
     expect(el).toHaveAttribute('data-total', '3');
-    expect(el).toHaveTextContent('1/3');
+    expect(el).not.toHaveTextContent('1/3');
+    expect(el).toHaveTextContent('1 of 3 steps done'); // screen readers only
     expect(el.querySelectorAll('[aria-hidden] > span')).toHaveLength(3);
   });
 
-  it('drops the dashes on the week views’ narrow rows', () => {
+  it('keeps the dashes, shorter, on the week views’ narrow rows', () => {
     draw(true);
-    expect(screen.getByTestId('habit-step-progress').querySelector('[aria-hidden]')).toBeNull();
+    const el = screen.getByTestId('habit-step-progress');
+    expect(el).not.toHaveTextContent('1/3');
+    expect(el.querySelectorAll('[aria-hidden] > span')).toHaveLength(3);
+  });
+
+  it('says the count instead past eight steps', () => {
+    usePlannerStore.setState({ items: Array.from({ length: 9 }, (_, n) => step(`s${n}`, n < 2 ? [DAY] : [])) });
+    draw();
+    const el = screen.getByTestId('habit-step-progress');
+    expect(el).toHaveTextContent('2/9');
+    expect(el.querySelectorAll('[aria-hidden] > span')).toHaveLength(0);
   });
 
   it('draws nothing for a habit with no steps', () => {

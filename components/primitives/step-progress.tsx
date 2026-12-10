@@ -5,12 +5,14 @@ import { isSubtaskDone } from '@/lib/subtasks';
 import { RailTooltip } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 
-/** Past this many steps the dashes stop helping; the count says it alone. */
+/** Past this many steps the dashes stop helping, and "9/12" stands in for them. */
 const MAX_DASHES = 8;
 
 /**
- * A habit's steps on its row, for the day the row is drawn for: "2/4" and one
- * dash per step (Kirby's pick B, 2026-12-09, habit-steps mock r1). Never a way
+ * A habit's steps on its row, for the day the row is drawn for: one dash per
+ * step, the ticked ones darker. No "2/4" beside them (Kirby, 2026-12-10: the
+ * dashes are enough); the count shows only past MAX_DASHES, where dashes stop
+ * reading, and screen readers always hear it. Never a way
  * to tick them: steps are ticked in the item panel, so the planner never folds
  * a second level inside a routine's open fold.
  *
@@ -25,7 +27,7 @@ export function StepProgress({
 }: {
   habitId: string;
   dateStr: string;
-  /** The week views' narrow rows: the count alone. */
+  /** The week views' narrow rows and blocks: shorter dashes. */
   compact: boolean;
   className?: string;
 }) {
@@ -42,7 +44,7 @@ export function StepProgress({
   const [done, total] = key.split('/').map(Number);
   if (total === 0) return null;
 
-  const dashes = !compact && total <= MAX_DASHES;
+  const dashes = total <= MAX_DASHES;
   return (
     <RailTooltip label="Steps" detail={`${done} of ${total} done`}>
       <span
@@ -51,15 +53,22 @@ export function StepProgress({
         data-done={done}
         data-total={total}
       >
-        <span className="font-mono text-[11px] leading-none tabular-nums">{key}</span>
-        {dashes && (
-          <span className="flex items-center gap-[3px]" aria-hidden>
+        {dashes ? (
+          <span className={cn('flex items-center', compact ? 'gap-[2px]' : 'gap-[3px]')} aria-hidden>
             {Array.from({ length: total }, (_, n) => (
               <span
                 key={n}
-                className={cn('h-[3px] w-2.5 rounded-full', n < done ? 'bg-foreground/60' : 'bg-foreground/15')}
+                className={cn(
+                  'h-[3px] rounded-full',
+                  compact ? 'w-1.5' : 'w-2.5',
+                  n < done ? 'bg-foreground/60' : 'bg-foreground/15'
+                )}
               />
             ))}
+          </span>
+        ) : (
+          <span className="font-mono text-[11px] leading-none tabular-nums" aria-hidden>
+            {key}
           </span>
         )}
         <span className="sr-only">{`, ${done} of ${total} steps done`}</span>
