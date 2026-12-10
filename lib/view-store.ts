@@ -146,6 +146,22 @@ export type CanvasFilters = ViewFilters;
 /** The phone's row height (see `phoneDensity`). */
 export type PhoneDensity = 'comfortable' | 'compact';
 
+/**
+ * Which containers the planner draws as structure of their own (Display ›
+ * On the planner; Kirby, 2026-12-09): routines as folds, projects as folds in
+ * Day × List's Projects, seasons as a band over the day, goals as a row there
+ * while something of theirs is due this week. Routines and projects start on,
+ * goals and seasons off. Device-local, like the rest of this store.
+ */
+export type PlannerShows = { routines: boolean; projects: boolean; goals: boolean; seasons: boolean };
+export const PLANNER_SHOWS_DEFAULT: PlannerShows = { routines: true, projects: true, goals: false, seasons: false };
+/** Coerce a persisted value: every key a boolean, a missing one its default. */
+export function plannerShowsOf(v: unknown): PlannerShows {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const pick = (k: keyof PlannerShows) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : PLANNER_SHOWS_DEFAULT[k]);
+  return { routines: pick('routines'), projects: pick('projects'), goals: pick('goals'), seasons: pick('seasons') };
+}
+
 interface ViewStore {
   scope: ViewScope;
   layout: ViewLayout;
@@ -194,12 +210,15 @@ interface ViewStore {
    */
   collapsedBuckets: TimeBucket[];
   /**
-   * Routines unfolded on the day list (lib/routine-fold.ts), by routine id.
+   * Routines unfolded on the day list (lib/routine-fold.ts), by routine id,
+   * and projects unfolded there (lib/project-fold.ts) as `project:<id>`.
    * Folded is the default, so only an open one is stored. Routine ids name
    * the account's own containers, so this is disclosive and is cleared under
    * both scopes, like the filters.
    */
   openRoutineFolds: string[];
+  /** Display › On the planner (see PlannerShows). */
+  plannerShows: PlannerShows;
   /**
    * Zen — the distraction-free room. True means the whole shell is replaced by
    * the Zen surface (components/zen/zen-room.tsx).
@@ -292,6 +311,7 @@ interface ViewStore {
   /** Unfold or fold one routine on the day list. */
   /** `key` is a routine id, or `<routine id>@<date>` for a week view's per-day fold. */
   setRoutineFoldOpen: (key: string, open: boolean) => void;
+  setPlannerShows: (kind: keyof PlannerShows, on: boolean) => void;
   /** Drop this account's view preferences — see lib/local-state.ts. */
   clearUserScopedState: (scope: ClearScope) => void;
 }
@@ -359,6 +379,7 @@ const INERT_DEFAULTS = {
   phoneDensity: 'comfortable',
   zenOpen: false,
   zenMoving: false,
+  plannerShows: PLANNER_SHOWS_DEFAULT,
 } satisfies Partial<ViewStore>;
 
 const USER_SCOPED_DEFAULTS = { ...INERT_DEFAULTS, ...DISCLOSIVE_DEFAULTS };
@@ -481,6 +502,8 @@ export const useViewStore = create<ViewStore>()(
               : s.openRoutineFolds.filter((id) => id !== routineId),
           };
         }),
+      setPlannerShows: (kind, on) =>
+        set((s) => (s.plannerShows[kind] === on ? s : { plannerShows: { ...s.plannerShows, [kind]: on } })),
       expandBucket: (bucket) =>
         set((s) =>
           s.collapsedBuckets.includes(bucket)
@@ -558,6 +581,9 @@ export const useViewStore = create<ViewStore>()(
           // makes every non-boolean read as closed; a blob that predates the field
           // is `undefined` and lands on the same answer.
           zenOpen: p.zenOpen === true,
+          // Nested, so the shallow spread would let an older or hand-edited
+          // blob replace it whole and leave a key undefined.
+          plannerShows: plannerShowsOf(p.plannerShows),
           // A closed pair, coerced like the enums above: anything else reads
           // as the default rows.
           phoneDensity: p.phoneDensity === 'compact' ? 'compact' : 'comfortable',

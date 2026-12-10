@@ -255,6 +255,8 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       // Whether the Zen switch animation is mid-flight. Persisted only because
       // the store persists every field; the merge forces it off on load.
       'zenMoving',
+      // Display › On the planner: four booleans about what the screen draws.
+      'plannerShows',
     ],
     clear: ({ scope }) => useViewStore.getState().clearUserScopedState(scope),
   },

@@ -349,7 +349,7 @@ const EDGE =
  * last tick turns it into the checkbox's done look and draws the tick in
  * (animateItemCheck), on its own element so nothing dims it.
  */
-function ProgressBox({ done, total, finished }: { done: number; total: number; finished: boolean }) {
+export function ProgressBox({ done, total, finished }: { done: number; total: number; finished: boolean }) {
   const boxRef = useRef<HTMLSpanElement>(null);
   const wasFinished = useRef(finished);
   // Before paint, so the tick never shows a frame ahead of its own draw-in.

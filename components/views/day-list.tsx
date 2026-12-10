@@ -25,6 +25,10 @@ import { cn } from '@/lib/utils';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines, foldedItemIds } from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
+import { ProjectFold } from '@/components/planner/project-fold';
+import { PlannerBands } from '@/components/planner/planner-bands';
+import { foldProjects } from '@/lib/project-fold';
+import { useFoldingRoutines, usePlannerShows } from '@/lib/planner-shows';
 
 /**
  * Day × List (P5c): one flat, full-width list in slash-label groups (see
@@ -60,8 +64,12 @@ function defaultListGroups(rows: ListRow[], routines: readonly Routine[]): RowGr
 
 export function DayList() {
   const day = useDayItems();
-  const { selectedDate, navDirection, routines, seasons, goals, userTimezone } =
+  const { selectedDate, navDirection, routines, seasons, goals, projects, userTimezone } =
     usePlannerStore();
+  // Display › On the planner: routines fold only while Routines is on, and
+  // the Projects section folds by project while Projects is.
+  const foldingRoutines = useFoldingRoutines();
+  const shows = usePlannerShows();
   const canvasGroupBy = useCanvasGroupBy();
   // None, picked on purpose: one flat list instead of Habits / Tasks / Projects.
   const ungrouped = useCanvasUngrouped();
@@ -95,7 +103,7 @@ export function DayList() {
   const defaultLook = canvasGroupBy === 'none' && !ungrouped;
   const groups = (
     defaultLook
-      ? defaultListGroups(rows, routines)
+      ? defaultListGroups(rows, foldingRoutines)
       : groupRows(rows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({
     ...g,
@@ -112,6 +120,8 @@ export function DayList() {
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* Seasons on today and goals due this week, when switched on. */}
+        <PlannerBands dateStr={dateStr} />
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         <GhostFold dateStr={dateStr} />
         {/* The floor gives an empty or short day a target worth aiming at;
@@ -132,10 +142,14 @@ export function DayList() {
                 // Routines fold in the Habits section of the default look only:
                 // a grouping the user picked (by routine among them) draws its
                 // own sections, and a flat list asked for no structure.
-                const entries =
+                const entries:
+                  | ReturnType<typeof foldRoutines<ListRow>>
+                  | ReturnType<typeof foldProjects<ListRow>> =
                   defaultLook && g.key === 'Habits'
-                    ? foldRoutines(g.rows, routines, dateStr, completedAs)
-                    : g.rows.map((row) => ({ kind: 'row' as const, row }));
+                    ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
+                    : defaultLook && g.key === 'Projects' && shows.projects
+                      ? foldProjects(g.rows, projects, dateStr, completedAs)
+                      : g.rows.map((row) => ({ kind: 'row' as const, row }));
                 // Only loose rows are put in order by hand: a folded member's
                 // order is its routine's, set in the routine.
                 const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
@@ -151,8 +165,17 @@ export function DayList() {
                       {entries.map((e) =>
                         e.kind === 'row' ? (
                           <TaskRow key={e.row.item.id} row={e.row as never} />
-                        ) : (
+                        ) : e.kind === 'routine' ? (
                           <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={dateStr} />
+                        ) : (
+                          <ProjectFold
+                            key={`project:${e.project.id}`}
+                            project={e.project}
+                            rows={e.rows}
+                            dateStr={dateStr}
+                            canReorder={canReorder}
+                            completedAs={completedAs}
+                          />
                         )
                       )}
                     </ReorderSection>

@@ -1,6 +1,7 @@
 'use client';
 
 import { GhostFold } from '@/components/planner/ghost-fold';
+import { PlannerBands } from '@/components/planner/planner-bands';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
@@ -10,6 +11,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import { RowTitleText } from '@/components/primitives/row-title-text';
 import { AgentPill, PriorityGlyph, MetaText, RollingMetaText, formatDuration } from '@/components/primitives/pills';
 import { PrepWorking } from '@/components/ai/ai-work-badge';
@@ -1442,6 +1444,7 @@ export function DaySchedule({
   // single unlabelled group, which renders as today's flat strip.
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const untimedGroups = useMemo(
@@ -1581,6 +1584,8 @@ export function DaySchedule({
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* Seasons on today and goals due this week, when switched on. */}
+        {!hideAnytime && <PlannerBands dateStr={dayStr} />}
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         {!hideAnytime && <GhostFold dateStr={dayStr} />}
         {/* ANYTIME — untimed items; drop here to keep something time-free.
@@ -1623,7 +1628,7 @@ export function DaySchedule({
                 {/* groupRows returns [] for an empty strip, which renders while dragging. */}
                 {/* A routine with two or more steps here folds into one row
                     (lib/routine-fold.ts); its timed steps stay on the grid. */}
-                {foldRoutines(untimedGroups[0]?.rows ?? [], routines, completionDateStr, completedAs).map((e) =>
+                {foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} />
                   ) : (
