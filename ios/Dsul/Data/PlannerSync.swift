@@ -115,7 +115,7 @@ import Foundation
 ///   new subtask answered 404 failed like any refusal: the 404 is its
 ///   parent's, and it was never made.
 /// - **Delete cascades on the server, so its replay does too.** A landed
-///   delete of anything but a habit also removes any subject whose replayed
+///   delete, a habit's included, also removes any subject whose replayed
 ///   state is one of its subtasks, matched as it replays rather than from the
 ///   list the delete recorded: the server deletes every live subtask it finds,
 ///   one the phone had already taken out on its own included. A delete
@@ -170,8 +170,8 @@ final class PlannerSync {
         case edit(id: UUID, ItemEdit)
         /// Delete. `removed` is what the planner's step took out (DsulCore
         /// `deleting`): the item, then its subtasks, each with its place,
-        /// recorded at enqueue. `cascades` is true unless the item is a habit:
-        /// the server then deletes every live subtask it finds as well.
+        /// recorded at enqueue. `cascades` is true (a habit's steps go with it
+        /// too): the server then deletes every live subtask it finds as well.
         case delete(id: UUID, removed: [PlacedItem], cascades: Bool)
         /// Add a subtask: `id` is the new subtask, made by the phone, sent to
         /// its `parent`'s route with `title`, already cleaned.
@@ -1070,7 +1070,8 @@ final class PlannerSync {
         for write in later {
             guard let current = state else { break }
             if write.subjects.contains(subject) {
-                state = replaying(write.write, on: current, at: write.sentAt, timeZone: zone, today: today)
+                state = replaying(write.write, on: current, at: write.sentAt, timeZone: zone, today: today,
+                                  perDay: planner.ticksPerDay(current))
             } else if case .delete(let parent, _, true) = write.write, isDeletedWith(current, parent: parent) {
                 // The server's cascade: a subtask the phone had already taken
                 // out of the list, so the delete doesn't name it.
@@ -1261,12 +1262,15 @@ final class PlannerSync {
     /// `item`, as the server resolved it against its row, at `sentAt`, on the
     /// day that instant falls on in the write's zone (or `timeZone`); one
     /// already satisfied, or refused, changes nothing. `today` stands in for a
-    /// zone that can't be read.
+    /// zone that can't be read. `perDay`: `item` is a habit's step
+    /// (`SamplePlanner.ticksPerDay`), whose tick is its date.
     private func replaying(_ write: Write, on item: Item, at sentAt: Date, timeZone: String,
-                           today: String) -> Item? {
+                           today: String, perDay: Bool = false) -> Item? {
         switch write {
         case .complete(_, let date, let done, let count):
             guard let day = DayString(date) else { return item }
+            // A habit's step (`perDay`) flips its date, as the planner's tick did.
+            if perDay { return applyingStep(TickIntent(done: done, count: count), to: item, on: day) }
             return applying(TickIntent(done: done, count: count), to: item, on: day)
         case .schedule(_, let date, let startTime):
             // The phone sent the time as `minutesToTime` wrote it.

@@ -107,6 +107,7 @@ struct WeekList: View {
                                                                   durationMin: item.durationMin,
                                                                   nowMin: nowMin),
                 streaksEnabled: planner.settings.streaksEnabled,
+                steps: planner.stepProgress(of: item, on: day),
                 onToggle: {
                     withAnimation(.snappy) { planner.toggleRow(item.id, on: day) }
                 },

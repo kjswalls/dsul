@@ -294,9 +294,8 @@ import Testing
         #expect(titles == ["Eggs and milk", String(repeating: "x", count: 500), cutTitle])
     }
 
-    /// The server's gate, asked again whatever the sheet drew: a habit grows
-    /// none here yet (its steps tick per day, which this app doesn't), a
-    /// subtask none of its own (`nested`), and
+    /// The server's gate, asked again whatever the sheet drew: a subtask
+    /// none of its own (`nested`), and
     /// a server that doesn't list `addSubtask` (2a's) takes none. Each returns
     /// nil, changes nothing and sends nothing. A custom item takes one, as its
     /// template, a task, does.
@@ -310,12 +309,11 @@ import Testing
         let bags = try #require(planner.item(PlannerJSON.bags))
         let groceries = try #require(planner.item(PlannerJSON.groceries))
         let book = try #require(planner.item(PlannerJSON.book))
-        #expect(!planner.canAddSubtask(to: water))
+        #expect(planner.canAddSubtask(to: water))   // a habit's steps
         #expect(!planner.canAddSubtask(to: bags))
         #expect(planner.canAddSubtask(to: groceries))
         #expect(planner.canAddSubtask(to: book))
 
-        #expect(planner.addSubtask(PlannerJSON.water, title: "A glass by the bed") == nil)   // a habit
         #expect(planner.addSubtask(PlannerJSON.bags, title: "The big ones") == nil)         // a subtask
         #expect(planner.addSubtask(PlannerJSON.plants, title: "The ferns") == nil)          // no such item here
         #expect(planner.items == before)

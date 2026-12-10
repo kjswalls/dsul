@@ -1625,6 +1625,8 @@ type TypeCaps = {
   collectible: boolean;
   braindumpEligible: boolean;
   subtasks: boolean;
+  /** `subtasksPerDay`: a subtask's tick is per date (a habit's steps). */
+  subtasksPerDay: boolean;
   /** `counters.streak`. */
   streakCounter: boolean;
   /** `counters.dailyCounts`. */
@@ -1717,6 +1719,7 @@ function buildCaps(): CapsFixture {
       collectible: c.collectible,
       braindumpEligible: c.braindumpEligible,
       subtasks: c.subtasks,
+      subtasksPerDay: c.subtasksPerDay,
       streakCounter: c.counters.streak,
       dailyCounts: c.counters.dailyCounts,
       hasPriority: c.fields.includes('priority'),

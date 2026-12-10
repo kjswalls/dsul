@@ -157,7 +157,7 @@ final class APIClient {
     }
 
     /// POST /api/app/items/:id `delete`: the item to the Trash, with its
-    /// subtasks unless it is a habit. A 404 `not_found` is thrown like any
+    /// subtasks (a habit's steps too). A 404 `not_found` is thrown like any
     /// refusal; PlannerSync reads it as landed.
     func delete(id: UUID) async throws {
         _ = try await send("POST", Self.itemPath(id), body: try Self.encode(ItemWriteBody.delete))

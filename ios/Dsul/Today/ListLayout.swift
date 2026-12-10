@@ -49,6 +49,7 @@ struct ListLayout: View {
                                                                                    durationMin: item.durationMin,
                                                                                    nowMin: nowMin),
                                     streaksEnabled: planner.settings.streaksEnabled,
+                                    steps: planner.stepProgress(of: item, on: planner.selectedDay),
                                     onToggle: { toggle(item.id) },
                                     onOpen: { planner.open(item.id, day: .selected) })
                         }

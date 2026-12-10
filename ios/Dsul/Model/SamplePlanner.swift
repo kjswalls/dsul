@@ -482,8 +482,11 @@ final class SamplePlanner {
     private func tick(_ id: UUID, on day: DayString) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         let before = items[i]
-        guard let intent = tickIntent(before, on: day) else { return }
-        items[i] = applying(intent, to: before, on: day)
+        // A habit's step flips its date (DsulCore `stepTickIntent`), as the
+        // store's per-date branch does; the server reads the date the same way.
+        let perDay = ticksPerDay(before)
+        guard let intent = perDay ? stepTickIntent(before, on: day) : tickIntent(before, on: day) else { return }
+        items[i] = perDay ? applyingStep(intent, to: before, on: day) : applying(intent, to: before, on: day)
         sync?.enqueue(.complete(id: id, date: day.description, done: intent.done, count: intent.count),
                       snapshot: before)
     }
@@ -1303,7 +1306,7 @@ final class SamplePlanner {
         }
     }
 
-    /// Delete: takes `id` out, and, unless it is a habit, its subtasks with it
+    /// Delete: takes `id` out, and its subtasks (a habit's steps) with it
     /// (the store's `deleteTask` / `deleteHabit`, DsulCore `deleting`), as the
     /// server's `delete` does, to the Trash. The web's gate is always yes, so
     /// what refuses is the server's list. Each removed item's place goes with
@@ -1319,7 +1322,7 @@ final class SamplePlanner {
         for placed in removed {
             snapshots[.item(placed.item.id)] = .item(placed.item, placed.place)
         }
-        sync?.enqueue(.delete(id: id, removed: removed, cascades: !before.isHabit), before: snapshots)
+        sync?.enqueue(.delete(id: id, removed: removed, cascades: true), before: snapshots)
         closeSheetIfItsItemIsGone()
     }
 
@@ -1385,11 +1388,57 @@ final class SamplePlanner {
     /// subtasks and it isn't a subtask itself; and the server takes the write
     /// (`canWrite`). The sheet's "Add a subtask" row shows only then.
     ///
-    /// Not under a habit, for now: the server takes a habit's steps (they tick
-    /// per day on the web, lib/item-registry.ts `subtasksPerDay`), but this app
-    /// ticks a subtask once, so it adds none until it ticks them per day too.
+    /// Under a habit, a subtask is a step, ticked per day (`ticksPerDay`).
     func canAddSubtask(to item: SampleItem) -> Bool {
-        return DsulCore.canAddSubtask(under: item, caps: caps(for: item)) && !item.isHabit && canWrite("addSubtask")
+        return DsulCore.canAddSubtask(under: item, caps: caps(for: item)) && canWrite("addSubtask")
+    }
+
+    /// Is `item` a step whose tick is per date: a subtask of a habit
+    /// (DsulCore `subtaskTicksPerDay`, lib/item-registry.ts)? Its tick writes
+    /// the day into its own `completedDates`, never its status.
+    func ticksPerDay(_ item: SampleItem) -> Bool {
+        guard let parent = item.parentItemId, !parent.isEmpty,
+              let parentID = UUID(uuidString: parent) else { return false }
+        return subtaskTicksPerDay(self.item(parentID))
+    }
+
+    /// `item` as a page acting on `day` draws it: a habit's step with its
+    /// status read off that day (done when the date is in its
+    /// `completedDates`), as the web's Steps section projects its children,
+    /// so every done read, the verb bar's words included, asks the day. Any
+    /// other item as stored. A read only: nothing writes the projection.
+    func drawn(_ item: SampleItem, on day: DayString) -> SampleItem {
+        guard ticksPerDay(item) else { return item }
+        var shown = item
+        shown.status = isCompletedOnDate(item.completedDates, day) ? "completed" : "pending"
+        return shown
+    }
+
+    /// "2 of 4": how many of a habit's steps are ticked on `day`, and how
+    /// many there are (DsulCore `subtaskProgress`). Nil for an item that
+    /// isn't a habit or has no steps, so a row draws nothing.
+    func stepProgress(of item: SampleItem, on day: DayString) -> StepCount? {
+        guard caps(for: item).subtasksPerDay else { return nil }
+        let steps = subtasks(of: item.id)
+        guard !steps.isEmpty else { return nil }
+        let progress = subtaskProgress(steps, perDay: true, on: day.description)
+        return StepCount(done: progress.done, total: progress.total)
+    }
+
+    /// Should ticking `parentID`'s last open step on `day` offer to tick the
+    /// habit too (lib/subtasks.ts `STEP_COPY.finishOffer`)? Only a habit
+    /// whose every step is done that day, that is owed there (due or open,
+    /// not done, skipped or absent), not held by a pause, a trip, a routine
+    /// or a season (DsulCore `suppressionReason`), and that the sheet may
+    /// tick. Never ticks it: the streak is the habit's own.
+    func offersFinish(_ parentID: UUID, on day: DayString) -> Bool {
+        guard let parent = item(parentID), caps(for: parent).subtasksPerDay,
+              let progress = stepProgress(of: parent, on: day), progress.done == progress.total
+        else { return false }
+        let ctx = verbContext(for: parent, on: day)
+        guard ctx.occurrence == .due || ctx.occurrence == .open, offers(.tick, parent, ctx) else { return false }
+        return suppressionReason(parent, on: day, timeZone: timeZoneID, routines: routines, seasons: seasons,
+                                 away: awayPeriods) == nil
     }
 
     /// Does `item`'s sheet show the streak chip? Its type keeps a streak
