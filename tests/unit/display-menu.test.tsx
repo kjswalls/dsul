@@ -1070,6 +1070,19 @@ describe('the touch shell', () => {
     );
   });
 
+  it('draws one Show section: Hide finished and Show paused first, then the containers', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    openSheet();
+    const rows = (await screen.findAllByRole('menuitemcheckbox')).map((r) => r.textContent ?? '');
+    const at = (label: string) => rows.findIndex((t) => t.startsWith(label));
+    expect(at('Hide finished')).toBeGreaterThanOrEqual(0);
+    expect(at('Show paused')).toBe(at('Hide finished') + 1);
+    expect(at('Routines')).toBe(at('Show paused') + 1);
+    expect(at('Projects')).toBe(at('Routines') + 1);
+    expect(screen.queryByText('On the planner')).toBeNull();
+    expect(screen.queryByText('Everywhere')).toBeNull();
+  });
+
   it('writes the flat Show rows, which only the sheet root ever draws', async () => {
     // These two live below the sections rather than inside one, so nothing above
     // covers them: the pointer cases reach them through MenuEntries.
