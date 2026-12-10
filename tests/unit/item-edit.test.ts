@@ -557,8 +557,12 @@ describe('Add a subtask', () => {
     expect(subtaskRefusal(shape({ type: 'errand' }), getItemTypeConfig('errand'))).toBeNull();
   });
 
-  it('is refused on a habit, which holds no subtasks', () => {
-    expect(subtaskRefusal(shape({ type: 'habit' }), habit)).toEqual({ code: 'no_subtasks', status: 400 });
+  it('goes under a habit too, as one of its steps', () => {
+    expect(subtaskRefusal(shape({ type: 'habit' }), habit)).toBeNull();
+  });
+
+  it('is refused on a type without subtasks', () => {
+    expect(subtaskRefusal(shape(), { ...task, subtasks: false })).toEqual({ code: 'no_subtasks', status: 400 });
   });
 
   it('is refused under a subtask, as a 409: one level is all there is', () => {

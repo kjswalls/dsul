@@ -18,6 +18,7 @@ import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindum
 import { RowControl, RowControlDivider, RowControlGroup } from '@/components/primitives/row-control';
 import { RescheduleControl } from '@/components/primitives/reschedule-control';
 import { RowTitleText } from '@/components/primitives/row-title-text';
+import { StepProgress } from '@/components/primitives/step-progress';
 import { RowRenameInput } from '@/components/primitives/row-rename-input';
 import { isRenaming, startRename, useRenameStore } from '@/lib/item-rename';
 import { useGoalsForDisplay, useStreaksEnabled } from '@/lib/extension-gates';
@@ -832,6 +833,12 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
               </span>
             </span>
           </RailTooltip>
+        )}
+
+        {/* A habit's steps for this row's day (components/primitives/step-progress.tsx),
+            a sibling of the title for the goal role's reasons. */}
+        {habit && typeConfig.subtasksPerDay && (
+          <StepProgress habitId={habit.id} dateStr={dateStr} compact={compact} />
         )}
 
         {/* What the agent is doing with this, and for how long — a sibling of the

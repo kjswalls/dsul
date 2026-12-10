@@ -196,6 +196,7 @@ import { heldByTrash, useTrashedNames } from '@/components/planner/organize/use-
 import { useEscapeLadder } from '@/components/planner/organize/escape-ladder';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { isSubtaskDone } from '@/lib/subtasks';
 import { isPopperUp } from '@/lib/popper-up';
 
 /**
@@ -3751,7 +3752,10 @@ function ItemDialogInner({
         (i): i is TaskItem => i.type !== 'habit' && i.parentItemId === editItemId
       );
       if (steps.length > 0) {
-        const done = steps.filter((st) => st.status === 'completed').length;
+        // A habit's steps count today's ticks (lib/item-registry.ts `subtasksPerDay`).
+        const perDay = config.subtasksPerDay;
+        const today = toDateStr(new Date(), activationTz);
+        const done = steps.filter((st) => isSubtaskDone(st, perDay, today)).length;
         railChips.push({ kind: 'steps', label: `${done}/${steps.length}` });
       }
     }

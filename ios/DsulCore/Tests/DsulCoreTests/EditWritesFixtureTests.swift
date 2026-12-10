@@ -711,7 +711,7 @@ private func fits(_ edit: ItemEdit, on item: Item) -> Bool {
         #expect(cases.contains { $0.newSubtask != nil && $0.refusal == nil }, "a new subtask")
         #expect(cases.contains { $0.newSubtask != nil && $0.refusal == nil && $0.item.type == "custom" },
                 "a new subtask under a custom type")
-        #expect(cases.contains { $0.newSubtask != nil && $0.refusal?.code == "no_subtasks" }, "a habit's subtask")
+        #expect(cases.contains { $0.newSubtask != nil && $0.refusal == nil && $0.item.isHabit }, "a habit's step")
         #expect(cases.contains { $0.newSubtask != nil && $0.refusal?.code == "nested" }, "a subtask's subtask")
         #expect(cases.contains { $0.isReset && $0.refusal == nil && $0.after != $0.item }, "a reset that writes")
         #expect(cases.contains { $0.isReset && $0.refusal == nil && $0.after == $0.item }, "a reset at 0")
@@ -1012,8 +1012,8 @@ private func fits(_ edit: ItemEdit, on item: Item) -> Bool {
         }
     }
 
-    /// Delete takes what the store takes, in its order: the item, then (unless
-    /// it is a habit) its subtasks. Put back, the list is as it was.
+    /// Delete takes what the store takes, in its order: the item, then its
+    /// subtasks (a habit's steps too). Put back, the list is as it was.
     @Test func deletingTakesWhatTheStoreDeletes() throws {
         for c in try loadEditWrites().cases where c.isDelete {
             let store = [c.item] + (c.children ?? [])

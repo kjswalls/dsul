@@ -190,9 +190,10 @@ export async function applyComplete(
   if (count !== undefined) return { invalid: { count: ['only a habit takes a count'] } };
   if (skipped) return refuse('skipped', 409);
 
-  if (ctx.recurring) {
+  if (ctx.recurring || (await isStepOfPerDayParent(ctx))) {
     // toggleTaskStatus's recurring branch: the per-date RPC and nothing
-    // else. No status write and no event, as on the web.
+    // else. No status write and no event, as on the web. A habit's step
+    // takes it too (`subtasksPerDay`): its status is never read.
     await hooks.beforeWrite?.();
     await setItemCompletion(id, type, date, done, true, client);
     hooks.onStake?.(id, date, done);
@@ -203,6 +204,23 @@ export async function applyComplete(
   await hooks.beforeWrite?.();
   await update(ctx, { status: done ? config.doneStatus : 'pending' } as Partial<Task>);
   return OK;
+}
+
+/**
+ * Is this row a step of a parent whose children tick per day (a habit)? Read
+ * only for a one-off child, so every other tick costs no extra query. A parent
+ * not found (gone, not this user's) answers false: the row ticks as it always
+ * did, once.
+ */
+export async function isStepOfPerDayParent(ctx: WriteContext): Promise<boolean> {
+  const parentId = ctx.row.parent_item_id;
+  if (!parentId) return false;
+  let query = ctx.client.from('items').select('type').eq('id', parentId);
+  if (ctx.ownerScoped) query = query.eq('user_id', ctx.userId);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
+  const type = (data as { type?: string } | null)?.type;
+  return !!type && getItemTypeConfig(type).subtasksPerDay;
 }
 
 /**

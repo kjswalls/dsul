@@ -5,6 +5,7 @@ import { toDateStr } from './recurrence'
 import { goalProgress, goalRolesByItem, nextMilestoneVisible } from './goals'
 import type { AwayPeriod } from './away'
 import type { Item, Project, Routine, Season, Goal } from './planner-types'
+import { isSubtaskDone } from './subtasks'
 
 /** Per cause, before the list collapses to a count. */
 const MAX_PAUSED_TITLES = 5
@@ -103,7 +104,7 @@ function contextSections(state: DsulContextState): { head: string[]; beyond: str
         'This conversation is about ONE item. Prioritize it; the rest of the ' +
           'context is background.'
       )
-      lines.push(...itemDetail(focus, state))
+      lines.push(...itemDetail(focus, state, todayStr))
       lines.push('')
       if (state.focusAgentLines?.length) {
         lines.push('### Said between the user and the agent holding this item')
@@ -126,7 +127,7 @@ function contextSections(state: DsulContextState): { head: string[]; beyond: str
   if (mentioned.length > 0) {
     lines.push('### Items named in this message')
     lines.push('The user picked these with @ just now; "@<title>" in their message means this item.')
-    for (const item of mentioned) lines.push(...itemDetail(item, state))
+    for (const item of mentioned) lines.push(...itemDetail(item, state, todayStr))
     lines.push('')
   }
 
@@ -330,7 +331,7 @@ function shortDate(day: string): string {
  * One item's detail lines: the focused item's, and each item a message names
  * with @. Byte-identical to what the focused-item section always printed.
  */
-function itemDetail(focus: Item, state: { items: Item[]; goals?: Goal[] }): string[] {
+function itemDetail(focus: Item, state: { items: Item[]; goals?: Goal[] }, todayStr: string): string[] {
   const lines: string[] = []
   const config = getItemTypeConfig(itemTypeName(focus))
   const subtasks = state.items.filter((i) => i.type !== 'habit' && i.parentItemId === focus.id)
@@ -366,8 +367,12 @@ function itemDetail(focus: Item, state: { items: Item[]; goals?: Goal[] }): stri
     lines.push(`- Serves: ${said}`)
   }
   if (subtasks.length > 0) {
-    lines.push('- Subtasks:')
-    subtasks.forEach((s) => lines.push(`  - [${s.status === 'completed' ? 'x' : ' '}] ${s.title} [id: ${s.id}]`))
+    // A habit's steps start open every day: today's ticks, never a status.
+    const perDay = config.subtasksPerDay
+    lines.push(perDay ? '- Steps (done today marked x):' : '- Subtasks:')
+    subtasks.forEach((s) =>
+      lines.push(`  - [${isSubtaskDone(s, perDay, todayStr) ? 'x' : ' '}] ${s.title} [id: ${s.id}]`)
+    )
   }
   return lines
 }

@@ -232,10 +232,12 @@ export function validateProposalOperations(
           reject(operation, 'the item to break down no longer exists')
           continue
         }
-        if (!getItemTypeConfig(itemTypeName(parent)).subtasks) {
-          // Registry-derived, never a type check: habits set `subtasks: false`
-          // because a recurring commitment has no defined pieces, and any
-          // future type that says the same is excluded for the same reason.
+        const parentConfig = getItemTypeConfig(itemTypeName(parent))
+        if (!parentConfig.subtasks || parentConfig.subtasksPerDay) {
+          // Registry-derived, never a type check: a type that sets
+          // `subtasks: false` has no defined pieces, and a habit's steps
+          // (`subtasksPerDay`) are the user's own checklist, written by hand,
+          // as lib/item-asks.ts never offers a habit the breakdown.
           reject(operation, `${itemTypeName(parent)} items cannot have subtasks`)
           continue
         }

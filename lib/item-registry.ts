@@ -151,6 +151,15 @@ export interface ItemTypeConfig {
   }
   /** May carry child items (items.parent_item_id) — the panel's Subtasks section. */
   subtasks: boolean
+  /**
+   * Are those children STEPS that start open every day? True for a type done
+   * per day (habits): a child is still an ordinary one-off task row, but its
+   * tick is written per date into its own `completed_dates` (the same RPC a
+   * recurring task's tick uses) and its scalar `status` is never read, so
+   * Tuesday's ticks are history and Wednesday starts with every step open.
+   * Ask {@link subtaskTicksPerDay} with the parent, never the flag.
+   */
+  subtasksPerDay: boolean
   /** May be handed to OpenClaw/Beacon (assignee / ai_status / ai_result). */
   agentAssignable: boolean
   schedule: {
@@ -260,6 +269,7 @@ export const ITEM_TYPES: Record<KnownItemType, ItemTypeConfig> = {
     orphanContainerFallback: null,
     counters: { streak: false, dailyCounts: false },
     subtasks: true,
+    subtasksPerDay: false,
     agentAssignable: true,
     // 30, not the 60 this said before it was consumed anywhere: the ItemDialog
     // seeds a new item's duration at '30' and the grid has always rendered a
@@ -408,8 +418,12 @@ export const ITEM_TYPES: Record<KnownItemType, ItemTypeConfig> = {
     containerRequired: false,
     orphanContainerFallback: null,
     counters: { streak: true, dailyCounts: true },
-    // Habits recur; a habit "subtask" or agent handoff has no defined meaning.
-    subtasks: false,
+    // Steps (Kirby, 2026-12-09): a habit's children are a checklist that
+    // starts open every day, ticked per date (`subtasksPerDay`). Ticking the
+    // last one OFFERS to tick the habit, never does it: the streak is an opaque
+    // counter nothing can recompute. An agent handoff still has no meaning.
+    subtasks: true,
+    subtasksPerDay: true,
     agentAssignable: false,
     // Habits carry a real length now (`duration` joined habitShape), so their
     // blocks resize like any other — "30 minutes of reading a day" is the habit
@@ -525,6 +539,7 @@ export function buildCustomTypeConfig(
     counters: { streak: false, dailyCounts: false },
     // Custom types are task-shaped (v1 template) — they grow the same way.
     subtasks: true,
+    subtasksPerDay: false,
     /**
      * FALSE, unlike every other task-shaped capability here, and not by
      * oversight: the agent write API does not expose custom types at all (a
@@ -661,6 +676,16 @@ export function isPausable(item: Item): boolean {
 export function isRemindable(item: Item): boolean {
   if ('parentItemId' in item && item.parentItemId) return false
   return getItemTypeConfig(itemTypeName(item)).remindable
+}
+
+/**
+ * Is a tick on a child of `parent` a tick for one DAY (habit steps), rather
+ * than the child's one-time status? Asked with the parent, since the child is
+ * an ordinary task row either way. False for no parent.
+ */
+export function subtaskTicksPerDay(parent: Item | null | undefined): boolean {
+  if (!parent) return false
+  return getItemTypeConfig(itemTypeName(parent)).subtasksPerDay
 }
 
 /** May this item join routines, seasons and goals? Same subtask rule as isPausable. */

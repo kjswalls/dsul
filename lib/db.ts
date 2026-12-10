@@ -1547,7 +1547,8 @@ export async function deleteItem(id: string, type: string, userId?: string, clie
   // child with their own instant, which is harmless because NOTHING keys on the
   // two stamps agreeing. Phase 4's restore cascade tried to and had to stop —
   // see restoreItem.
-  if (type !== 'habit') {
+  // Every type, habits included: a habit's steps are subtasks too.
+  {
     const { error: childError } = await supabase
       .from('items')
       .update({ deleted_at: deletedAt })
@@ -1561,8 +1562,8 @@ export async function deleteItem(id: string, type: string, userId?: string, clie
 
 /**
  * Referential guard for parentItemId writes (agent API): the parent must be
- * the caller's own live task-like item that is not itself a subtask — the
- * single-level rule is what makes cycles impossible — and an item can never
+ * the caller's own live item whose type grows subtasks (a habit's are its
+ * steps) and that is not itself a subtask — the single-level rule is what makes cycles impossible — and an item can never
  * be its own parent. Returns a human-readable problem, or null when valid.
  */
 export async function validateParentItemId(
@@ -1579,7 +1580,7 @@ export async function validateParentItemId(
     .eq('user_id', userId)
     .maybeSingle();
   if (error || !data || data.deleted_at) return 'parent item not found';
-  if (data.type === 'habit') return 'a habit cannot have subtasks';
+  if (!getItemTypeConfig(data.type).subtasks) return `${data.type} items cannot have subtasks`;
   if (data.parent_item_id) return 'subtasks cannot be nested';
   return null;
 }
@@ -1623,7 +1624,8 @@ export async function restoreItem(id: string, type: string, client?: DbClient): 
     .eq('type', type);
   if (error) throw error;
 
-  if (type !== 'habit') {
+  // Every type, habits included (deleteItem's cascade, mirrored).
+  {
     const { error: childError } = await supabase
       .from('items')
       .update({ deleted_at: null })

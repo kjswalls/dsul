@@ -1,0 +1,57 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup } from '@testing-library/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { StepProgress } from '@/components/primitives/step-progress';
+import { usePlannerStore } from '@/lib/planner-store';
+import type { Item } from '@/lib/planner-types';
+
+// A habit row's steps (Kirby's pick B): the day's count and one dash a step.
+
+const DAY = '2026-12-09';
+const step = (id: string, done: string[], parent = 'h-1'): Item =>
+  ({
+    type: 'task',
+    id,
+    title: id,
+    status: 'completed', // never read for a step
+    isScheduled: false,
+    order: 0,
+    completedDates: done,
+    parentItemId: parent,
+  }) as Item;
+
+const draw = (compact = false) =>
+  render(
+    <TooltipProvider>
+      <StepProgress habitId="h-1" dateStr={DAY} compact={compact} />
+    </TooltipProvider>
+  );
+
+beforeEach(() => {
+  usePlannerStore.setState({
+    items: [step('a', [DAY]), step('b', []), step('c', ['2026-12-08']), step('d', [], 'other')],
+  });
+});
+afterEach(cleanup);
+
+describe('StepProgress', () => {
+  it('counts the row’s day, by date and never by status', () => {
+    draw();
+    const el = screen.getByTestId('habit-step-progress');
+    expect(el).toHaveAttribute('data-done', '1');
+    expect(el).toHaveAttribute('data-total', '3');
+    expect(el).toHaveTextContent('1/3');
+    expect(el.querySelectorAll('[aria-hidden] > span')).toHaveLength(3);
+  });
+
+  it('drops the dashes on the week views’ narrow rows', () => {
+    draw(true);
+    expect(screen.getByTestId('habit-step-progress').querySelector('[aria-hidden]')).toBeNull();
+  });
+
+  it('draws nothing for a habit with no steps', () => {
+    usePlannerStore.setState({ items: [] });
+    draw();
+    expect(screen.queryByTestId('habit-step-progress')).toBeNull();
+  });
+});

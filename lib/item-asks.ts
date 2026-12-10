@@ -102,7 +102,10 @@ export function canOfferBreakDown(item: Item, askInvite: boolean): boolean {
 }
 
 function breakable(item: Item): boolean {
-  return getItemTypeConfig(itemTypeName(item)).subtasks && !isSubtask(item) && !isFinished(item);
+  const config = getItemTypeConfig(itemTypeName(item));
+  // A habit's steps (`subtasksPerDay`) are written by hand: a streak-counting
+  // type keeps its own one ask (`keepsStreak` below), never the task's breakdown.
+  return config.subtasks && !config.subtasksPerDay && !isSubtask(item) && !isFinished(item);
 }
 
 /** A streak-counting type (habits) gets "Make this easier to do consistently" instead of the task-shaped asks. */

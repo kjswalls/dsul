@@ -319,12 +319,14 @@ describe('restoreItem', () => {
     expect(tables.items.find((r) => r.id === 'kid')!.deleted_at).toBeNull();
   });
 
-  it('does not cascade for a habit', async () => {
-    // Habits cannot have subtasks — deleteItem guards the same way, and a
-    // parent_item_id sweep here would be a query against nothing.
-    tables.items = [item({ id: 'h1', type: 'habit', deleted_at: T2 })];
+  it('cascades for a habit too: its steps are its subtasks', async () => {
+    tables.items = [
+      item({ id: 'h1', type: 'habit', deleted_at: T2 }),
+      item({ id: 's1', type: 'task', parent_item_id: 'h1', deleted_at: T2 }),
+    ];
     await restoreItem('h1', 'habit');
-    expect(updates.filter((u) => u.table === 'items')).toHaveLength(1);
+    expect(updates.filter((u) => u.table === 'items')).toHaveLength(2);
+    expect(tables.items.find((i) => i.id === 's1')!.deleted_at).toBeNull();
   });
 });
 
