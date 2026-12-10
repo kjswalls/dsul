@@ -59,6 +59,7 @@ export function RoutineHabits({
     ownerName: routine.name,
     onRemove: (id) => updateRoutine(routine.id, { itemIds: routine.itemIds.filter((m) => m !== id) }),
     todayState: week.todayState,
+    inline: true,
   });
 
   const byId = new Map(items.map((i) => [i.id, i]));
