@@ -122,6 +122,8 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useGoalsEnabled, useOrganizeEnabled, useStreaksEnabled } from '@/lib/extension-gates';
 import { accentColorForName } from '@/lib/accent-colors';
+import { openContainer } from '@/lib/open-container';
+import { useItemContainers } from '@/lib/use-item-containers';
 import { goalItemIds, milestoneItemIds, nextMilestone } from '@/lib/goals';
 import { formatShort } from '@/lib/collections';
 import { useUIStore, openBulkAdd, openNewContainer, registerItemPanelFlush } from '@/lib/ui-store';
@@ -1027,6 +1029,7 @@ function ItemDialogInner({
   const editItem = latched
     ? (items.find((i) => i.id === latched.id) ?? latched)
     : null;
+  const itemContainerLinks = useItemContainers(editItem);
   const editConfig = editItem ? getItemTypeConfig(itemTypeName(editItem)) : null;
   // The delete confirm draws the item it takes, as the shared confirm does.
   const deletePreview = editItem ? deleteConfirmPreview(editItem, itemTypeName(editItem)) : null;
@@ -3651,7 +3654,7 @@ function ItemDialogInner({
       )}
     />
   ) : null;
-  const titleInput =
+  const titleBox =
     titleField && mode === 'edit' ? (
       <div className="group/title relative" data-testid="item-dialog-title">
         {titleField}
@@ -3662,6 +3665,34 @@ function ItemDialogInner({
       </div>
     ) : (
       titleField
+    );
+  // The containers it is in, as a quiet line of links over the title (Kirby's
+  // pick, 2026-12-09): each opens in the rail over this item, whose Back comes
+  // back here. Only in the desktop rail, where the container panel lives.
+  const titleInput =
+    titleBox && mode === 'edit' && presentation === 'panel' && editItem && itemContainerLinks.length > 0 ? (
+      <div className="flex flex-col gap-1">
+        <nav aria-label="In" data-testid="item-dialog-containers" className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+          {itemContainerLinks.map((c, i) => (
+            <Fragment key={`${c.kind}:${c.id}`}>
+              {i > 0 && <span aria-hidden>·</span>}
+              <button
+                type="button"
+                data-testid="item-dialog-container-link"
+                data-container-kind={c.kind}
+                onClick={() => openContainer({ kind: c.kind, id: c.id, returnTo: { itemId: editItem.id } }, (h) => router.push(h))}
+                className="hover:text-foreground focus-visible:text-foreground inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-sm underline-offset-[3px] decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline"
+              >
+                <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: c.color ?? accentColorForName(c.name) }} />
+                <span className="truncate">{c.name}</span>
+              </button>
+            </Fragment>
+          ))}
+        </nav>
+        {titleBox}
+      </div>
+    ) : (
+      titleBox
     );
 
   // The item's one conversation, as the pinned box sends into it (rail only).

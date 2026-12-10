@@ -304,31 +304,14 @@ function SheetBody({
     return () => clearTimeout(t);
   }, []);
   const openConsole = useOpenConsole();
-  const [allDone, setAllDone] = useState(false);
-  const held = useSheetHold();
   const close = useCallback(() => useAtlasUiStore.getState().closeSheet(), []);
   // After every commit: if what had focus is gone, put focus back (see keepFocus).
   useLayoutEffect(() => {
     keepFocus();
   });
-
+  // The tick hold lives here, so "Put on today" acts on the Next up row shown.
+  const held = useSheetHold();
   const sections = useMemo(() => held.apply(atlasSheetSections(card), card), [card, held]);
-  const doneShown = allDone ? sections.done : sections.done.slice(0, DONE_CAP);
-  const doneMore = sections.done.length - doneShown.length;
-
-  // Every row in the sheet, in DOM order, subtasks under their parent, for Shift's range.
-  const rowIds = useMemo(() => {
-    const ids: string[] = [];
-    const add = (m: AtlasMember) => {
-      ids.push(m.item.id);
-      for (const s of card.subtasks?.[m.item.id] ?? []) ids.push(s.item.id);
-    };
-    if (sections.next) add(sections.next);
-    sections.later.forEach(add);
-    sections.milestones.forEach(add);
-    doneShown.forEach(add);
-    return ids;
-  }, [sections, doneShown, card.subtasks]);
 
   const touch = touchLine(card, timeFormat);
   const chips = [
@@ -339,31 +322,6 @@ function SheetBody({
 
   const next = sections.next;
   const offerToday = !!next && card.nextOffersToday && canPutOnToday(next, todayStr, milestoneIds);
-
-  const rows = (list: readonly AtlasMember[], group: Group) =>
-    list.map((m) => (
-      <div key={m.item.id} className="flex flex-col">
-        <AtlasRow
-          member={m}
-          cardKey={card.key}
-          cardRowIds={rowIds}
-          todayStr={todayStr}
-          milestoneIds={milestoneIds}
-          onTicked={(id) => held.hold(id, group, list.findIndex((x) => x.item.id === id))}
-        />
-        {(card.subtasks?.[m.item.id] ?? []).map((s) => (
-          <div key={s.item.id} className="pl-6" data-atlas-subtask-of={m.item.id}>
-            <AtlasRow
-              member={s}
-              cardKey={card.key}
-              cardRowIds={rowIds}
-              todayStr={todayStr}
-              milestoneIds={milestoneIds}
-            />
-          </div>
-        ))}
-      </div>
-    ));
 
   return (
     // atlas-sheet-body: each block rises a few pixels into place as the sheet
@@ -412,47 +370,7 @@ function SheetBody({
 
       {card.kind !== 'goal' && <AtlasTileStrip card={card} reduced={prefersReducedMotion()} />}
 
-      {/* No next step and nothing to say about it (an ended goal, a paused
-          gate): no Next up at all; its members are in Later. */}
-      {(next || card.allDone || card.members.length === 0) && (
-        <SheetGroup title={ATLAS_COPY.nextUp} testId="atlas-sheet-next">
-          {next ? (
-            rows([next], 'next')
-          ) : (
-            <p className="px-[7px] py-1 text-xs text-muted-foreground">
-              {card.allDone ? ATLAS_COPY.allDone : ATLAS_COPY.noMembers}
-            </p>
-          )}
-        </SheetGroup>
-      )}
-
-      {sections.later.length > 0 && (
-        <SheetGroup title={ATLAS_COPY.later} testId="atlas-sheet-later">
-          {rows(sections.later, 'later')}
-        </SheetGroup>
-      )}
-
-      {sections.milestones.length > 0 && (
-        <SheetGroup title={ATLAS_COPY.milestonesHeading} testId="atlas-sheet-milestones">
-          {rows(sections.milestones, 'milestones')}
-        </SheetGroup>
-      )}
-
-      {sections.done.length > 0 && (
-        <SheetGroup title={ATLAS_COPY.done} testId="atlas-sheet-done">
-          {rows(doneShown, 'done')}
-          {doneMore > 0 && (
-            <button
-              type="button"
-              data-testid="atlas-sheet-more-done"
-              onClick={() => setAllDone(true)}
-              className="self-start rounded-md px-[7px] py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              {ATLAS_COPY.showMoreDone(doneMore)}
-            </button>
-          )}
-        </SheetGroup>
-      )}
+      <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} hold={held} />
 
       <div className="mt-1 flex flex-wrap gap-2" data-testid="atlas-sheet-actions">
         {offerToday && next && (
@@ -501,6 +419,120 @@ function SheetBody({
   );
 }
 
+/**
+ * A container's members in the sheet's groups (Next up, Later, Milestones,
+ * Done), each row the card's own AtlasRow. Atlas's focus sheet and the right
+ * rail's container panel (components/ai/rail/container-rail.tsx) both draw
+ * this, so a container reads the same in both places.
+ */
+export function ContainerSections({
+  card,
+  todayStr,
+  milestoneIds,
+  hold,
+}: {
+  card: AtlasCard;
+  todayStr: string;
+  milestoneIds: ReadonlySet<string>;
+  /** The sheet's own tick hold, when it needs the sections too; else this keeps one. */
+  hold?: SheetHold;
+}) {
+  const [allDone, setAllDone] = useState(false);
+  const own = useSheetHold();
+  const held = hold ?? own;
+
+  const sections = useMemo(() => held.apply(atlasSheetSections(card), card), [card, held]);
+  const doneShown = allDone ? sections.done : sections.done.slice(0, DONE_CAP);
+  const doneMore = sections.done.length - doneShown.length;
+
+  // Every row in the sheet, in DOM order, subtasks under their parent, for Shift's range.
+  const rowIds = useMemo(() => {
+    const ids: string[] = [];
+    const add = (m: AtlasMember) => {
+      ids.push(m.item.id);
+      for (const s of card.subtasks?.[m.item.id] ?? []) ids.push(s.item.id);
+    };
+    if (sections.next) add(sections.next);
+    sections.later.forEach(add);
+    sections.milestones.forEach(add);
+    doneShown.forEach(add);
+    return ids;
+  }, [sections, doneShown, card.subtasks]);
+
+  const next = sections.next;
+  const rows = (list: readonly AtlasMember[], group: Group) =>
+    list.map((m) => (
+      <div key={m.item.id} className="flex flex-col">
+        <AtlasRow
+          member={m}
+          cardKey={card.key}
+          cardRowIds={rowIds}
+          todayStr={todayStr}
+          milestoneIds={milestoneIds}
+          onTicked={(id) => held.hold(id, group, list.findIndex((x) => x.item.id === id))}
+        />
+        {(card.subtasks?.[m.item.id] ?? []).map((s) => (
+          <div key={s.item.id} className="pl-6" data-atlas-subtask-of={m.item.id}>
+            <AtlasRow
+              member={s}
+              cardKey={card.key}
+              cardRowIds={rowIds}
+              todayStr={todayStr}
+              milestoneIds={milestoneIds}
+            />
+          </div>
+        ))}
+      </div>
+    ));
+
+  return (
+    <>
+      {/* No next step and nothing to say about it (an ended goal, a paused
+          gate): no Next up at all; its members are in Later. */}
+      {(next || card.allDone || card.members.length === 0) && (
+        <SheetGroup title={ATLAS_COPY.nextUp} testId="atlas-sheet-next">
+          {next ? (
+            rows([next], 'next')
+          ) : (
+            <p className="px-[7px] py-1 text-xs text-muted-foreground">
+              {card.allDone ? ATLAS_COPY.allDone : ATLAS_COPY.noMembers}
+            </p>
+          )}
+        </SheetGroup>
+      )}
+
+      {sections.later.length > 0 && (
+        <SheetGroup title={ATLAS_COPY.later} testId="atlas-sheet-later">
+          {rows(sections.later, 'later')}
+        </SheetGroup>
+      )}
+
+      {sections.milestones.length > 0 && (
+        <SheetGroup title={ATLAS_COPY.milestonesHeading} testId="atlas-sheet-milestones">
+          {rows(sections.milestones, 'milestones')}
+        </SheetGroup>
+      )}
+
+      {sections.done.length > 0 && (
+        <SheetGroup title={ATLAS_COPY.done} testId="atlas-sheet-done">
+          {rows(doneShown, 'done')}
+          {doneMore > 0 && (
+            <button
+              type="button"
+              data-testid="atlas-sheet-more-done"
+              onClick={() => setAllDone(true)}
+              className="self-start rounded-md px-[7px] py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              {ATLAS_COPY.showMoreDone(doneMore)}
+            </button>
+          )}
+        </SheetGroup>
+      )}
+
+    </>
+  );
+}
+
 const SHEET_BUTTON =
   'inline-flex items-center gap-1.5 rounded-[9px] border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent';
 
@@ -539,6 +571,8 @@ function SheetGroup({ title, testId, children }: { title: string; testId: string
  * TICK_HOLD_MS, so the row below never slides under a second click. The row
  * draws its new state from the card meanwhile.
  */
+type SheetHold = ReturnType<typeof useSheetHold>;
+
 function useSheetHold() {
   const [held, setHeld] = useState<{ id: string; group: Group; index: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

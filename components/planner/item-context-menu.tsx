@@ -71,6 +71,9 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useSelectionStore } from '@/lib/selection-store';
 import { openEditFor } from '@/lib/ui-store';
+import { openContainer } from '@/lib/open-container';
+import { useItemContainers } from '@/lib/use-item-containers';
+import { accentColorForName } from '@/lib/accent-colors';
 import { renameInPanel, startRename } from '@/lib/item-rename';
 import { milestoneItemIds } from '@/lib/goals';
 import { membershipSummary } from '@/lib/item-bands';
@@ -328,6 +331,11 @@ function Row({
   );
 }
 
+/** A container's colour as a menu row's icon: a small rounded square, as Atlas draws one. */
+function ContainerSwatch({ color }: { color: string }) {
+  return <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: color }} />;
+}
+
 function SingleBody({
   item,
   date,
@@ -349,6 +357,7 @@ function SingleBody({
 }) {
   const { toBraindump: ToBraindump } = useBraindumpArrows();
   const router = useRouter();
+  const containers = useItemContainers(item);
   const selectedDate = usePlannerStore((s) => s.selectedDate);
   const userTimezone = usePlannerStore((s) => s.userTimezone);
   const goals = usePlannerStore((s) => s.goals);
@@ -483,6 +492,40 @@ function SingleBody({
         <Row icon={<Maximize2 className="size-3.5" />} label="Open item" testId="item-menu-open-page" onSelect={() => router.push(`/item/${item.id}`)} />
       ) : (
         <Row icon={<PanelRight className="size-3.5" />} label="Open" testId="item-menu-open" onSelect={() => openEditFor(item as unknown as Task, itemType)} />
+      )}
+      {/* The containers it is in, each opening in the right rail
+          (lib/open-container.ts). Not on the console's rows, a modal the rail
+          would open behind. Three or more fold under one row. */}
+      {!openHref && containers.length > 0 && containers.length <= 2 &&
+        containers.map((c) => (
+          <Row
+            key={`${c.kind}:${c.id}`}
+            icon={<ContainerSwatch color={c.color ?? accentColorForName(c.name)} />}
+            label={`Open ${c.name}`}
+            testId="item-menu-open-container"
+            onSelect={() => openContainer({ kind: c.kind, id: c.id }, (h) => router.push(h))}
+          />
+        ))}
+      {!openHref && containers.length > 2 && (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger className={ROW} data-testid="item-menu-open-containers">
+            <span className="flex size-3.5 shrink-0 items-center justify-center">
+              <ContainerSwatch color="var(--muted-foreground)" />
+            </span>
+            <span className="flex-1">Open container</span>
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="p-1">
+            {containers.map((c) => (
+              <Row
+                key={`${c.kind}:${c.id}`}
+                icon={<ContainerSwatch color={c.color ?? accentColorForName(c.name)} />}
+                label={c.name}
+                testId="item-menu-open-container"
+                onSelect={() => openContainer({ kind: c.kind, id: c.id }, (h) => router.push(h))}
+              />
+            ))}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
       )}
       {/* Not on the console's rows: it cannot host the panel the fallback opens. */}
       {!openHref && (

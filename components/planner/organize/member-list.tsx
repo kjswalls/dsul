@@ -234,6 +234,7 @@ export function ItemMemberList({
   emptyHint,
   removable,
   openItems = false,
+  onOpenItem,
   picker = 'well',
   removeIcon = 'trash',
   divider,
@@ -284,6 +285,12 @@ export function ItemMemberList({
    * navigate (onNavigate, so a ⌘-click to a new tab keeps this one open).
    */
   openItems?: boolean;
+  /**
+   * With `openItems`, where a plain click on a title goes instead of the
+   * item's page: the right rail's container panel opens the item over itself.
+   * A modified click (new tab, new window) still follows the link.
+   */
+  onOpenItem?: (item: Item) => void;
   /**
    * Which items may be added, when plain collectibility is not the question.
    *
@@ -462,6 +469,15 @@ export function ItemMemberList({
                     <Link
                       href={`/item/${item.id}`}
                       onNavigate={() => useUIStore.getState().closeDialog()}
+                      onClick={
+                        onOpenItem
+                          ? (e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              onOpenItem(item);
+                            }
+                          : undefined
+                      }
                       title={row?.metaInTooltip ? rowTip(item) : item.title}
                       data-testid={`${testPrefix}-member-open`}
                       className={cn(

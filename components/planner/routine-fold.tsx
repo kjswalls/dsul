@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import { ChevronRight } from 'lucide-react';
+import { openContainer } from '@/lib/open-container';
+import { isSheetHosted } from '@/lib/mods/ui/open-panel';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { TaskRow } from '@/components/primitives/task-row';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
@@ -83,6 +85,8 @@ export function RoutineFold({
   const nextMinutes = (next?.item as { duration?: number } | undefined)?.duration;
 
   const toggle = () => setFoldOpen(key, !open);
+  // Where the name opens the routine: the desktop's rail (lib/open-container.ts).
+  const railHere = !isSheetHosted();
   const countText = `${through} of ${total}`;
   // A week column has ~140px for the name; the count takes its short form there.
   const countShown = compact ? `${through}/${total}` : countText;
@@ -94,22 +98,15 @@ export function RoutineFold({
           open, where the members are already on screen, and never mid-drag. */}
       <HoverCard.Root open={peeking && !open && !dragging} onOpenChange={setPeeking} openDelay={500} closeDelay={120}>
         <ContainerContextMenu kind="routine" id={routine.id}>
+          {/* A click anywhere on the row folds it, for the pointer; the
+              keyboard has the two real buttons inside (the name opens, the
+              chevron folds), so the row itself is no button of its own. */}
           <HoverCard.Trigger asChild>
             <div
-              role="button"
-              tabIndex={0}
-              aria-expanded={open}
-              aria-label={`${routine.name}, ${countText} done${open ? '' : ', folded'}`}
               data-testid="routine-fold-head"
               onClick={toggle}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  toggle();
-                }
-              }}
               className={cn(
-                'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-visible:bg-accent',
+                'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
                 compact ? 'py-1' : 'py-1.5',
               )}
             >
@@ -117,21 +114,47 @@ export function RoutineFold({
 
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <RoutineGlyph routine={routine} color={color} compact={compact} />
-                <p
+                {/* The name opens the routine in the right rail (Kirby's pick,
+                    2026-12-09); the rest of the row, chevron included, still
+                    folds it. Its own button, so Tab reaches it. */}
+                <button
+                  type="button"
+                  data-testid="routine-fold-open"
+                  data-container-opener={`routine:${routine.id}`}
+                  title={railHere ? `Open ${routine.name}` : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPeeking(false);
+                    // The phone has no rail yet: there the name folds, as it always has.
+                    if (railHere) openContainer({ kind: 'routine', id: routine.id });
+                    else toggle();
+                  }}
                   className={cn(
-                    'min-w-0 truncate font-content text-content font-medium',
+                    'min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline',
                     finished ? 'text-muted-foreground' : 'text-foreground',
                   )}
                 >
                   {routine.name}
-                </p>
+                </button>
                 <span data-testid="routine-fold-count" className="shrink-0 text-xs text-muted-foreground">
                   {countShown}
                 </span>
-                <ChevronRight
-                  aria-hidden
-                  className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
-                />
+                <button
+                  type="button"
+                  data-testid="routine-fold-toggle"
+                  aria-expanded={open}
+                  aria-label={`${open ? 'Fold' : 'Unfold'} ${routine.name}, ${countText} done`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggle();
+                  }}
+                  className="-m-1 flex shrink-0 items-center justify-center rounded-sm p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ChevronRight
+                    aria-hidden
+                    className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+                  />
+                </button>
                 {!compact && !open && next && (
                   <span data-testid="routine-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
                     Next <span className="font-medium text-muted-foreground">{next.item.title}</span>

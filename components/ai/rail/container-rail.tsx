@@ -1,0 +1,248 @@
+'use client';
+
+import { useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { ExternalLink, LayoutGrid, MoreHorizontal } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { RailHeader } from '@/components/ai/rail/rail-header';
+import { ContainerSections } from '@/components/views/atlas/atlas-focus-sheet';
+import { touchLine } from '@/components/views/atlas/atlas-card';
+import { useAtlasCards } from '@/components/views/atlas/use-atlas-cards';
+import { RoutineHabits } from '@/components/planner/routine-habits';
+import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
+import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
+import { useAICapabilities } from '@/lib/ai-connection-store';
+import { usePlannerStore } from '@/lib/planner-store';
+import { usePlannerSettled } from '@/lib/planner-ready';
+import { openEditFor } from '@/lib/ui-store';
+import { useViewStore } from '@/lib/view-store';
+import { useOpenConsole } from '@/lib/console-door';
+import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
+import { containerHref } from '@/lib/open-container';
+import { ATLAS_COPY } from '@/lib/atlas-copy';
+import { formatDay } from '@/lib/active';
+import { formatCueTime } from '@/lib/reminders/copy';
+import { isPopperUp } from '@/lib/popper-up';
+import type { Item, Task } from '@/lib/planner-types';
+
+/** Organize's section for each kind (lib/console-door.ts opens it). */
+const SECTION: Record<ContainerPanelRef['kind'], string> = {
+  project: 'projects',
+  routine: 'routines',
+  season: 'seasons',
+  goal: 'goals',
+};
+
+const close = () => useRailStore.getState().closeContainerPanel();
+
+function openItemHere(item: Item): void {
+  openEditFor(item as unknown as Task, item.type === 'habit' ? 'habit' : 'task');
+}
+
+/** A field that keeps its own Escape: anything typed into. */
+function ownsEscape(el: HTMLElement): boolean {
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    el.isContentEditable
+  );
+}
+
+/**
+ * A container in the right column (rail-store's 'container' mode, Kirby's pick
+ * A, 2026-12-09): the item panel's header, the container's name and a line of
+ * what it is, then its members. A routine shows RoutineHabits, the list its
+ * page and Organize pane use; a project, goal or season shows the groups of
+ * Atlas's focus sheet (ContainerSections), so a container reads the same
+ * wherever it opens. Opened only through lib/open-container.ts.
+ *
+ * An item opened from it shows over it, mounted beneath as Ask and a mod's
+ * panel are, and the item's Back names this container (DesktopShell's
+ * railChrome). Editing the container's own fields stays on its page and in
+ * Organize, both a click away in the header.
+ *
+ * A container that is gone (deleted, or its extension switched off) closes
+ * the panel once the planner has settled.
+ */
+export function ContainerRail({
+  visible,
+  leaving = false,
+  overlays,
+  panelRef,
+}: {
+  visible: boolean;
+  leaving?: boolean;
+  overlays: boolean;
+  panelRef: ContainerPanelRef;
+}) {
+  const { cards, todayStr, milestoneIds } = useAtlasCards();
+  const card = useMemo(
+    () => cards.find((c) => c.kind === panelRef.kind && c.id === panelRef.id),
+    [cards, panelRef.kind, panelRef.id]
+  );
+  const routine = usePlannerStore((s) =>
+    panelRef.kind === 'routine' ? s.routines.find((r) => r.id === panelRef.id) : undefined
+  );
+  const returnItem = usePlannerStore((s) =>
+    panelRef.returnTo ? s.items.find((i) => i.id === panelRef.returnTo?.itemId) : undefined
+  );
+  const timeFormat = usePlannerStore((s) => s.timeFormat);
+  const settled = usePlannerSettled();
+  const organizeOn = useOrganizeEnabled();
+  const openConsole = useOpenConsole();
+  const { canChat } = useAICapabilities();
+  const askOpen = useSidebarStore(askOpenOf);
+  const summoned = useRailStore((s) => s.summoned);
+  const onAtlas = useViewStore((s) => s.scope === 'atlas');
+
+  // Gone: deleted, or its kind's extension switched off.
+  const goalsOn = useGoalsEnabled();
+  const kindShown = panelRef.kind === 'project' || (organizeOn && (panelRef.kind !== 'goal' || goalsOn));
+  useEffect(() => {
+    if (!settled || (card && kindShown)) return;
+    const open = useRailStore.getState().containerPanel;
+    if (open && open.kind === panelRef.kind && open.id === panelRef.id) close();
+  }, [settled, card, kindShown, panelRef.kind, panelRef.id]);
+
+  // Escape gives an overlay back, as a mod's panel does; a docked panel rests.
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (isPopperUp()) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body && (!el.closest('[data-rail]') || ownsEscape(el))) return;
+      if (overlays) useRailStore.getState().parkOverlay(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible, overlays]);
+
+  // Back: to the item it was opened from, else to Ask showing beneath, else
+  // (on Atlas) to the map. With none of those there is only ✕.
+  const askBeneath = railMode({ itemOpen: false, askOpen, canChat, overlays, summoned }) === 'ask';
+  const back = returnItem
+    ? {
+        label: returnItem.title,
+        onBack: () => {
+          close();
+          openItemHere(returnItem);
+        },
+      }
+    : askBeneath
+      ? { label: 'Ask', onBack: close }
+      : onAtlas
+        ? { label: ATLAS_COPY.railBack, onBack: close }
+        : undefined;
+
+  const touch = card ? touchLine(card, timeFormat) : '';
+  const chips = card
+    ? [
+        card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
+        touch || (card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : null),
+      ].filter((c): c is string => !!c)
+    : [];
+  const canOrganize = panelRef.kind === 'project' || organizeOn;
+
+  return (
+    <aside
+      data-container-rail=""
+      data-container-kind={panelRef.kind}
+      aria-label={card ? `${card.kindLabel}: ${card.name}` : 'Container'}
+      hidden={!visible && !leaving}
+      inert={!visible}
+      className="flex h-full w-[420px] flex-col overflow-hidden outline-none"
+    >
+      <RailHeader
+        back={back}
+        lead={
+          card ? (
+            <span
+              data-testid="container-rail-kind"
+              className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground"
+            >
+              {card.kindLabel}
+            </span>
+          ) : undefined
+        }
+        actions={
+          <>
+            <Link
+              href={containerHref(panelRef.kind, panelRef.id)}
+              data-testid="container-rail-page"
+              aria-label={ATLAS_COPY.open}
+              title={ATLAS_COPY.open}
+              className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-7 items-center justify-center rounded-md transition-colors"
+            >
+              <ExternalLink className="size-3.5" aria-hidden />
+            </Link>
+            {canOrganize && (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="container-rail-more"
+                    aria-label="More"
+                    title="More"
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-7 items-center justify-center rounded-md transition-colors"
+                  >
+                    <MoreHorizontal className="size-4" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    data-testid="container-rail-organize"
+                    onSelect={() => openConsole({ section: SECTION[panelRef.kind], focusId: panelRef.id })}
+                  >
+                    <LayoutGrid className="size-3.5" aria-hidden />
+                    {ATLAS_COPY.openInOrganize}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </>
+        }
+        onClose={close}
+        closeTestId="container-rail-close"
+      />
+      {card && (
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 pb-6 pt-2" data-testid="container-rail-body">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden
+              className="size-3 flex-none rounded-[4px]"
+              style={
+                card.resting
+                  ? { boxShadow: `inset 0 0 0 1.5px ${card.color}`, background: 'var(--card)' }
+                  : { background: card.color }
+              }
+            />
+            <h2 data-testid="container-rail-title" className="font-content m-0 min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.01em]">
+              {card.name}
+            </h2>
+          </div>
+          {chips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" data-testid="container-rail-props">
+              {chips.map((c) => (
+                <span key={c} className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">
+                  {c}
+                </span>
+              ))}
+            </div>
+          )}
+          {routine ? (
+            <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={openItemHere} />
+          ) : (
+            <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}
