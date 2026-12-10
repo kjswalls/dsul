@@ -3,13 +3,11 @@
 import { useMemo } from 'react';
 import { Moon } from 'lucide-react';
 import { usePlannerStore } from '@/lib/planner-store';
-import { useUIStore } from '@/lib/ui-store';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
 import { useViewStore } from '@/lib/view-store';
 import { seasonSuppressionOn } from '@/lib/season-boundaries';
 import { toDateStr } from '@/lib/recurrence';
 import { cn } from '@/lib/utils';
-import { isSheetHosted } from '@/lib/mods/ui/open-panel';
 import { openContainer } from '@/lib/open-container';
 
 /**
@@ -90,7 +88,6 @@ export function SeasonNotice({
   className?: string;
   scope?: 'day' | 'week';
 }) {
-  const openDialog = useUIStore((s) => s.openDialog);
   const organizeOn = useOrganizeEnabled();
   const suppression = useSeasonSuppression(scope);
   if (!suppression) return null;
@@ -110,13 +107,11 @@ export function SeasonNotice({
       // rows are hidden either way — and simply stops being a button. The
       // season is unpaused from its own scope-rail entry meanwhile.
       //
-      // On the desktop it opens that season in the right rail (Kirby,
-      // 2026-12-09: Organize is the backup), whose ⋯ still reaches the console;
-      // the phone keeps the console for now.
+      // It opens that season where containers open (Kirby, 2026-12-09:
+      // Organize is the backup): the desktop's rail, whose ⋯ still reaches the
+      // console, or the phone's container sheet.
       onClick={() => {
-        if (!organizeOn || !off[0]) return;
-        if (isSheetHosted()) openDialog({ type: 'organize', section: 'seasons', focusId: off[0].id });
-        else openContainer({ kind: 'season', id: off[0].id });
+        if (organizeOn && off[0]) openContainer({ kind: 'season', id: off[0].id });
       }}
       data-container-opener={off[0] ? `season:${off[0].id}` : undefined}
       disabled={!organizeOn}

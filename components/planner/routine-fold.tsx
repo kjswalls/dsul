@@ -5,7 +5,6 @@ import Link from 'next/link';
 import * as HoverCard from '@radix-ui/react-hover-card';
 import { ChevronRight } from 'lucide-react';
 import { openContainer } from '@/lib/open-container';
-import { isSheetHosted } from '@/lib/mods/ui/open-panel';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { TaskRow } from '@/components/primitives/task-row';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
@@ -85,8 +84,6 @@ export function RoutineFold({
   const nextMinutes = (next?.item as { duration?: number } | undefined)?.duration;
 
   const toggle = () => setFoldOpen(key, !open);
-  // Where the name opens the routine: the desktop's rail (lib/open-container.ts).
-  const railHere = !isSheetHosted();
   const countText = `${through} of ${total}`;
   // A week column has ~140px for the name; the count takes its short form there.
   const countShown = compact ? `${through}/${total}` : countText;
@@ -121,13 +118,12 @@ export function RoutineFold({
                   type="button"
                   data-testid="routine-fold-open"
                   data-container-opener={`routine:${routine.id}`}
-                  title={railHere ? `Open ${routine.name}` : undefined}
+                  title={`Open ${routine.name}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     setPeeking(false);
-                    // The phone has no rail yet: there the name folds, as it always has.
-                    if (railHere) openContainer({ kind: 'routine', id: routine.id });
-                    else toggle();
+                    // The desktop's rail, or the phone's container sheet.
+                    openContainer({ kind: 'routine', id: routine.id });
                   }}
                   className={cn(
                     'min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline',

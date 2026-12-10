@@ -1,12 +1,7 @@
-import { sameContainerName } from "@/lib/container-registry";
-import { MIN_FOLD } from "@/lib/routine-fold";
-import {
-  isRowCompletedOn,
-  isRowSkippedOn,
-  type CompletedAs,
-  type SortableRow,
-} from "@/lib/sort-rows";
-import type { Project } from "@/lib/planner-types";
+import { sameContainerName } from '@/lib/container-registry';
+import { MIN_FOLD } from '@/lib/routine-fold';
+import { isRowCompletedOn, isRowSkippedOn, type CompletedAs, type SortableRow } from '@/lib/sort-rows';
+import type { Project } from '@/lib/planner-types';
 
 /**
  * Day × List's Projects section with each project's rows folded into one row
@@ -19,33 +14,26 @@ import type { Project } from "@/lib/planner-types";
  * whose every row is settled sinks to the very end, as a finished row does.
  */
 export type ProjectFoldEntry<T extends SortableRow> =
-  | { kind: "row"; row: T }
-  | { kind: "project"; project: Project; rows: T[] };
+  | { kind: 'row'; row: T }
+  | { kind: 'project'; project: Project; rows: T[] };
 
 export function foldProjects<T extends SortableRow>(
   rows: readonly T[],
   projects: readonly Project[],
   dateStr: string | null,
-  completedAs: CompletedAs = (row, d) =>
-    isRowCompletedOn(row, d) || isRowSkippedOn(row, d),
+  completedAs: CompletedAs = (row, d) => isRowCompletedOn(row, d) || isRowSkippedOn(row, d),
 ): ProjectFoldEntry<T>[] {
   const projectOf = (row: T) => {
     const name = (row.item as { project?: string | null }).project;
-    return name
-      ? projects.find((p) => sameContainerName("project", p.name, name))
-      : undefined;
+    return name ? projects.find((p) => sameContainerName('project', p.name, name)) : undefined;
   };
   const members = new Map<string, T[]>();
   for (const row of rows) {
     const p = projectOf(row);
     if (p) members.set(p.id, [...(members.get(p.id) ?? []), row]);
   }
-  const folding = new Set(
-    [...members]
-      .filter(([, list]) => list.length >= MIN_FOLD)
-      .map(([id]) => id),
-  );
-  if (folding.size === 0) return rows.map((row) => ({ kind: "row", row }));
+  const folding = new Set([...members].filter(([, list]) => list.length >= MIN_FOLD).map(([id]) => id));
+  if (folding.size === 0) return rows.map((row) => ({ kind: 'row', row }));
 
   const openLoose: T[] = [];
   const settledLoose: T[] = [];
@@ -60,18 +48,9 @@ export function foldProjects<T extends SortableRow>(
   for (const [id, list] of members) {
     if (!folding.has(id)) continue;
     const project = projects.find((p) => p.id === id)!;
-    const entry: ProjectFoldEntry<T> = { kind: "project", project, rows: list };
-    (list.every((r) => completedAs(r, dateStr))
-      ? settledFolds
-      : openFolds
-    ).push(entry);
+    const entry: ProjectFoldEntry<T> = { kind: 'project', project, rows: list };
+    (list.every((r) => completedAs(r, dateStr)) ? settledFolds : openFolds).push(entry);
   }
-  const asRows = (list: T[]): ProjectFoldEntry<T>[] =>
-    list.map((row) => ({ kind: "row", row }));
-  return [
-    ...asRows(openLoose),
-    ...openFolds,
-    ...asRows(settledLoose),
-    ...settledFolds,
-  ];
+  const asRows = (list: T[]): ProjectFoldEntry<T>[] => list.map((row) => ({ kind: 'row', row }));
+  return [...asRows(openLoose), ...openFolds, ...asRows(settledLoose), ...settledFolds];
 }

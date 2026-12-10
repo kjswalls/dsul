@@ -5,7 +5,6 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { openContainer } from '@/lib/open-container';
-import { isSheetHosted } from '@/lib/mods/ui/open-panel';
 import { GripVertical, ChevronsRight, ArrowRight, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RowTitleText } from '@/components/primitives/row-title-text';
@@ -234,8 +233,7 @@ export function ProjectBlock({
             data-row-title="open"
             onClick={(e) => {
               e.stopPropagation();
-              // The phone keeps its page for now (a later step brings the panel there).
-              if (!isSheetHosted()) openContainer({ kind: 'project', id: project.id });
+              openContainer({ kind: 'project', id: project.id });
             }}
             className="min-w-0 truncate rounded-sm text-left font-content text-content text-foreground underline-offset-2 decoration-muted-foreground/40 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >

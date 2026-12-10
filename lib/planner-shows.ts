@@ -1,17 +1,12 @@
-"use client";
+'use client';
 
-import { usePlannerStore } from "./planner-store";
-import { useGoalsEnabled, useOrganizeEnabled } from "./extension-gates";
-import { useViewStore, type PlannerShows } from "./view-store";
-import {
-  isItemActiveOn,
-  isOpenLoopOn,
-  isSeasonActiveOn,
-  type ActivationContext,
-} from "./active";
-import { addDaysStr, weekStartOf } from "./container-schedule";
-import { isRecurring } from "./recurrence";
-import type { Goal, Item, Routine, Season } from "./planner-types";
+import { usePlannerStore } from './planner-store';
+import { useGoalsEnabled, useOrganizeEnabled } from './extension-gates';
+import { useViewStore, type PlannerShows } from './view-store';
+import { isItemActiveOn, isOpenLoopOn, isSeasonActiveOn, type ActivationContext } from './active';
+import { addDaysStr, weekStartOf } from './container-schedule';
+import { isRecurring } from './recurrence';
+import type { Goal, Item, Routine, Season } from './planner-types';
 
 /**
  * Display › On the planner (Kirby, 2026-12-09), as the planner draws it: the
@@ -48,10 +43,7 @@ export function useFoldingRoutines(): readonly Routine[] {
 }
 
 /** The seasons the band shows on a day: those on that day, in store order. */
-export function seasonsOn(
-  seasons: readonly Season[],
-  dateStr: string,
-): Season[] {
+export function seasonsOn(seasons: readonly Season[], dateStr: string): Season[] {
   return seasons.filter((s) => isSeasonActiveOn(s, dateStr));
 }
 
@@ -62,10 +54,7 @@ export interface GoalDue {
 }
 
 /** The first day of the week holding `dateStr` (yyyy-MM-dd), and its last. */
-export function weekOf(
-  dateStr: string,
-  weekStartDay: "sunday" | "monday" | "saturday",
-): { from: string; to: string } {
+export function weekOf(dateStr: string, weekStartDay: 'sunday' | 'monday' | 'saturday'): { from: string; to: string } {
   const from = weekStartOf(dateStr, weekStartDay);
   return { from, to: addDaysStr(from, 6) };
 }
@@ -84,12 +73,8 @@ export function goalsDueInWeek(
   const byId = new Map(items.map((i) => [i.id, i]));
   const out: GoalDue[] = [];
   for (const goal of goals) {
-    if (goal.state !== "active") continue;
-    const ids = new Set([
-      ...goal.memberIds,
-      ...goal.milestoneIds,
-      ...goal.checkinIds,
-    ]);
+    if (goal.state !== 'active') continue;
+    const ids = new Set([...goal.memberIds, ...goal.milestoneIds, ...goal.checkinIds]);
     const due: Item[] = [];
     for (const id of ids) {
       const item = byId.get(id);
@@ -104,9 +89,7 @@ export function goalsDueInWeek(
     }
     if (due.length === 0) continue;
     due.sort((a, b) =>
-      ((a as { startDate?: string }).startDate ?? "").localeCompare(
-        (b as { startDate?: string }).startDate ?? "",
-      ),
+      ((a as { startDate?: string }).startDate ?? '').localeCompare((b as { startDate?: string }).startDate ?? ''),
     );
     out.push({ goal, due });
   }

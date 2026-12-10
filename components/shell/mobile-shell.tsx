@@ -12,6 +12,7 @@ import { SetupTab } from '@/components/mobile/setup-tab';
 import { ScheduleSheet } from '@/components/mobile/schedule-sheet';
 import { BraindumpSheet } from '@/components/mobile/braindump-sheet';
 import { ModSheet } from '@/components/mods/mod-sheet';
+import { ContainerSheet } from '@/components/mobile/container-sheet';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import {
@@ -323,6 +324,7 @@ export const MobileShell = memo(function MobileShell() {
 
       <ScheduleSheet />
       <ModSheet />
+      <ContainerSheet />
     </div>
   );
 });
