@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import { useDetailId } from '@/lib/use-detail-id';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -46,8 +47,7 @@ const ItemDialog = dynamic(
 );
 
 export default function ItemPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id;
+  const id = useDetailId();
   const router = useRouter();
   /* Field selectors, not the whole store — `usePlannerStore()` bare
      re-renders on every set() anywhere. Selecting the item itself narrows it

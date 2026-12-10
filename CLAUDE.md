@@ -311,6 +311,12 @@ rather than taking the flag.
 
 ## Conventions and gotchas
 
+- **Detail pages are prerendered shells.** `/routine|season|project|goal|item|chat/<id>` are
+  rewritten (next.config.mjs `beforeFiles`) to one static `/<kind>/_` page each, so opening one
+  costs no serverless render and a `<Link>` can prefetch it. Such a page reads its id with
+  `useDetailId()` ([lib/use-detail-id.ts](lib/use-detail-id.ts)), never `useParams()`, which
+  answers `_`. A new `app/<kind>/[id]` page joins `DETAIL_ROUTES` in
+  [lib/detail-routes.mjs](lib/detail-routes.mjs) (a test holds the list to the folders).
 - **`<ScrollArea>` ignores `max-h`.** The Radix wrapper silently drops the cap; use a
   plain `overflow-y-auto` container when you need a real height limit.
 - **The lime accent never dims in dark mode**, and must never be faded through a parent's
