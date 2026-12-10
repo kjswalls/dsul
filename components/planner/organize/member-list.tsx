@@ -47,7 +47,15 @@ import type { Item, Routine } from '@/lib/planner-types';
  * sub-24px targets are a mis-tap away from swapping in the wrong direction, and
  * the write goes straight to the DB.
  */
-function ControlRail({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+function ControlRail({
+  children,
+  wide = false,
+  float = false,
+}: {
+  children: React.ReactNode;
+  wide?: boolean;
+  float?: boolean;
+}) {
   return (
     <div
       className={cn(
@@ -55,7 +63,11 @@ function ControlRail({ children, wide = false }: { children: React.ReactNode; wi
         // Sized for three 24px boxes (plus the ⋯ menu when wide). Reordering
         // moved to the grip in the left gutter, but the width stays: the week
         // dots' header is padded by MEMBER_ROW_TRAILING_PAD to line up with it.
-        wide ? 'w-[102px]' : 'w-[76px]'
+        wide ? 'w-[102px]' : 'w-[76px]',
+        // A roomy row (row.roomy) holds no column for it above md: it shows
+        // over the row's right end on hover or focus, on the row's own wash.
+        float &&
+          'md:bg-accent md:pointer-events-none md:absolute md:top-1/2 md:right-[7px] md:w-auto md:-translate-y-1/2 md:rounded-[5px] md:pl-1 md:group-hover:pointer-events-auto md:group-focus-within:pointer-events-auto'
       )}
     >
       {children}
@@ -204,6 +216,14 @@ export interface MemberRowParts {
   menu?: (item: Item) => ReactNode;
   /** Wraps the row in its right-click menu (components/planner/item-context-menu.tsx). */
   contextMenu?: (item: Item, row: ReactElement) => ReactElement;
+  /**
+   * For a narrow pane (the right rail's routine panel, Kirby 2026-12-10): the
+   * title wraps to two lines rather than cutting off, and above md the control
+   * rail floats over the row's right end on hover instead of holding an empty
+   * column, so the trailing dots sit at the edge. Header pad:
+   * MEMBER_ROW_TRAILING_PAD_ROOMY.
+   */
+  roomy?: boolean;
 }
 
 /**
@@ -214,6 +234,8 @@ export interface MemberRowParts {
 export const MEMBER_ROW_TRAILING_PAD = 76 + 9 + 7;
 /** The same, for a list whose rail carries a ⋯ menu (`row.menu`). */
 export const MEMBER_ROW_TRAILING_PAD_WITH_MENU = 102 + 9 + 7;
+/** A roomy row (`row.roomy`) with a ⋯ menu: the rail's column below md, the row's padding alone above it. */
+export const MEMBER_ROW_TRAILING_PAD_ROOMY = { base: MEMBER_ROW_TRAILING_PAD_WITH_MENU, md: 7 } as const;
 
 export function ItemMemberList({
   label,
@@ -445,7 +467,10 @@ export function ItemMemberList({
                   data-done={done || undefined}
                   data-dragging={draggingId === item.id || undefined}
                   onKeyDown={orderable ? (e) => onRowKey(e, item.id) : undefined}
-                  className="hover:bg-accent group relative flex h-[30px] items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50"
+                  className={cn(
+                    'hover:bg-accent group relative flex items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50',
+                    row?.roomy ? 'min-h-[30px] py-[5px]' : 'h-[30px]'
+                  )}
                 >
                   {orderable && (
                     <MemberGrip
@@ -481,7 +506,8 @@ export function ItemMemberList({
                       title={row?.metaInTooltip ? rowTip(item) : item.title}
                       data-testid={`${testPrefix}-member-open`}
                       className={cn(
-                        'font-content text-content min-w-0 flex-1 truncate underline-offset-2 hover:underline',
+                        'font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
+                        row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
                         hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
                       )}
                     >
@@ -491,7 +517,8 @@ export function ItemMemberList({
                     <span
                       title={row?.metaInTooltip ? rowTip(item) : item.title}
                       className={cn(
-                        'font-content text-content min-w-0 flex-1 truncate',
+                        'font-content text-content min-w-0 flex-1',
+                        row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
                         hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
                       )}
                     >
@@ -518,7 +545,7 @@ export function ItemMemberList({
                   {row?.trailing?.(item)}
                   {row?.capsule?.(item)}
 
-                  <ControlRail wide={!!row?.menu}>
+                  <ControlRail wide={!!row?.menu} float={row?.roomy}>
                     {(removable?.(item) ?? true) && <RailButton
                       onClick={() => onChange(memberIds.filter((m) => m !== item.id))}
                       label={`Remove ${item.title} from ${ownerName}`}

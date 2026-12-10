@@ -96,6 +96,13 @@ describe('ContainerRail', () => {
     expect(d?.type === 'edit-item' && d.item.id).toBe('h2');
   });
 
+  it("lets a routine's habit names use the panel's width: two lines, no cut-off", () => {
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'routine', id: 'r1' }} />);
+    const name = screen.getByText('Stretch');
+    expect(name.className).toContain('line-clamp-2');
+    expect(name.className).not.toContain('truncate');
+  });
+
   it("shows a project's open work in the Atlas sheet's groups", () => {
     render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
     expect(screen.getByTestId('container-rail-title').textContent).toBe('Work');
