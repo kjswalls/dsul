@@ -15,6 +15,7 @@ import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
 import { addDays, format, parseISO, startOfDay } from 'date-fns';
 import {
   CalendarClock,
+  ArrowUpRight,
   CalendarIcon,
   Check,
   Clock,
@@ -124,6 +125,7 @@ import { useGoalsEnabled, useOrganizeEnabled, useStreaksEnabled } from '@/lib/ex
 import { accentColorForName } from '@/lib/accent-colors';
 import { openContainer } from '@/lib/open-container';
 import { useItemContainers } from '@/lib/use-item-containers';
+import type { ItemContainer } from '@/lib/item-containers';
 import { goalItemIds, milestoneItemIds, nextMilestone } from '@/lib/goals';
 import { formatShort } from '@/lib/collections';
 import { useUIStore, openBulkAdd, openNewContainer, registerItemPanelFlush } from '@/lib/ui-store';
@@ -1030,6 +1032,35 @@ function ItemDialogInner({
     ? (items.find((i) => i.id === latched.id) ?? latched)
     : null;
   const itemContainerLinks = useItemContainers(editItem);
+  // A container chip's picker leads with a row that opens each container of
+  // that kind the item is in (Kirby's pick B, 2026-12-10, in place of the line
+  // of links over the title): in the rail over this item, whose Back comes
+  // back here, or the phone's sheet. Saved memberships only, so an unsaved
+  // pick never opens a container the item is not yet in.
+  const openContainerRows = (kind: ItemContainer['kind'], close: () => void) => {
+    if (!editItem) return null;
+    const mine = itemContainerLinks.filter((c) => c.kind === kind);
+    if (mine.length === 0) return null;
+    return (
+      <div data-testid="item-dialog-container-open-rows" className="border-border mb-1 border-b pb-1">
+        {mine.map((c) => (
+          <ChipOption
+            key={c.id}
+            testId="item-dialog-container-open"
+            value={`${c.kind}:${c.id}`}
+            onSelect={() => {
+              close();
+              openContainer({ kind: c.kind, id: c.id, returnTo: { itemId: editItem.id } });
+            }}
+          >
+            <ColorSquare color={c.color ?? accentColorForName(c.name)} />
+            <span className="truncate">Open {c.name}</span>
+            <ArrowUpRight className="text-muted-foreground ml-auto size-3.5 shrink-0" aria-hidden />
+          </ChipOption>
+        ))}
+      </div>
+    );
+  };
   const editConfig = editItem ? getItemTypeConfig(itemTypeName(editItem)) : null;
   // The delete confirm draws the item it takes, as the shared confirm does.
   const deletePreview = editItem ? deleteConfirmPreview(editItem, itemTypeName(editItem)) : null;
@@ -1786,6 +1817,7 @@ function ItemDialogInner({
             </div>
           ) : (
             <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+              {openContainerRows('project', close)}
               {!config.containerRequired && (
                 <ChipOption
                   selected={d.container === 'none'}
@@ -1882,6 +1914,7 @@ function ItemDialogInner({
       >
         {(close) => (
           <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+            {openContainerRows('routine', close)}
             {routines.map((routine) => {
               const on = memberIds.includes(routine.id);
               return (
@@ -2010,6 +2043,7 @@ function ItemDialogInner({
       >
         {(close) => (
           <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+            {openContainerRows('season', close)}
             {seasons.map((season) => {
               const on = memberSeasonIds.includes(season.id);
               return (
@@ -2115,6 +2149,7 @@ function ItemDialogInner({
       >
         {(close) => (
           <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+            {openContainerRows('goal', close)}
             {activeGoals.map((goal) => {
               const on = memberGoalIds.includes(goal.id);
               const next = nextMilestone(goal, itemsById);
@@ -3666,34 +3701,7 @@ function ItemDialogInner({
     ) : (
       titleField
     );
-  // The containers it is in, as a quiet line of links over the title (Kirby's
-  // pick, 2026-12-09): each opens in the rail over this item, whose Back comes
-  // back here. Only in the desktop rail, where the container panel lives.
-  const titleInput =
-    titleBox && mode === 'edit' && presentation === 'panel' && editItem && itemContainerLinks.length > 0 ? (
-      <div className="flex flex-col gap-1">
-        <nav aria-label="In" data-testid="item-dialog-containers" className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-          {itemContainerLinks.map((c, i) => (
-            <Fragment key={`${c.kind}:${c.id}`}>
-              {i > 0 && <span aria-hidden>·</span>}
-              <button
-                type="button"
-                data-testid="item-dialog-container-link"
-                data-container-kind={c.kind}
-                onClick={() => openContainer({ kind: c.kind, id: c.id, returnTo: { itemId: editItem.id } })}
-                className="hover:text-foreground focus-visible:text-foreground inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-sm underline-offset-[3px] decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline"
-              >
-                <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: c.color ?? accentColorForName(c.name) }} />
-                <span className="truncate">{c.name}</span>
-              </button>
-            </Fragment>
-          ))}
-        </nav>
-        {titleBox}
-      </div>
-    ) : (
-      titleBox
-    );
+  const titleInput = titleBox;
 
   // The item's one conversation, as the pinned box sends into it (rail only).
   const editItemId = editItem?.id;
