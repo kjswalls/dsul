@@ -110,7 +110,6 @@ export function RoutineFold({
               <ProgressBox done={through} total={total} finished={finished} />
 
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                <RoutineGlyph routine={routine} color={color} compact={compact} />
                 {/* The name opens the routine in the right rail (Kirby's pick,
                     2026-12-09); the rest of the row, chevron included, still
                     folds it. Its own button, so Tab reaches it. */}
@@ -228,7 +227,7 @@ export function RoutineFold({
             sideOffset={4}
             collisionPadding={8}
             data-testid="routine-peek"
-            className="glass-surface text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 z-50 w-72 rounded-md border p-3 shadow-md outline-hidden"
+            className="glass-surface text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 z-50 w-80 rounded-lg border p-4 shadow-md outline-hidden"
           >
             <RoutinePeek
               routine={routine}
@@ -392,22 +391,15 @@ export function ProgressBox({ done, total, finished }: { done: number; total: nu
 }
 
 /**
- * The routine's icon beside its name, in the routine's own colour on a faint
- * tile of it (Kirby's pick A, 2026-12-09). A week column's compact fold has
- * ~140px for the name, so there the tile goes and the bare icon stays.
+ * The routine's icon in its own colour on a faint tile of it, at the head of
+ * the peek. Off the row itself since 2026-12-10 (Kirby): the row keeps only
+ * the colour dot in the tag column.
  */
-function RoutineGlyph({ routine, color, compact }: { routine: Routine; color: string; compact: boolean }) {
-  if (compact) {
-    return (
-      <span aria-hidden className="flex shrink-0" style={{ color }}>
-        <CategoryIcon glyph={routine.icon} name={routine.name} className="h-3 w-3 text-current" />
-      </span>
-    );
-  }
+function RoutineGlyph({ routine, color }: { routine: Routine; color: string }) {
   return (
     <span
       aria-hidden
-      data-testid="routine-fold-glyph"
+      data-testid="routine-peek-glyph"
       className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px]"
       style={{
         color,
@@ -442,12 +434,12 @@ function RoutinePeek({
   const count = `${rows.length} ${rows.length === 1 ? 'habit' : 'habits'}`;
   return (
     <div className="text-xs">
-      <div className="flex items-center gap-1.5">
-        <RoutineGlyph routine={routine} color={color} compact={false} />
+      <div className="flex items-center gap-2">
+        <RoutineGlyph routine={routine} color={color} />
         <p className="min-w-0 truncate font-medium text-sm text-foreground">{routine.name}</p>
       </div>
-      <p className="text-muted-foreground mt-0.5 mb-2 text-2xs">{usual ? `${usual} · ${count}` : count}</p>
-      <ol className="space-y-0.5">
+      <p className="text-muted-foreground mt-1 mb-3 text-2xs">{usual ? `${usual} · ${count}` : count}</p>
+      <ol className="space-y-2">
         {rows.map((row) => {
           const done = isRowCompletedOn(row, dateStr);
           const skipped = !done && isRowSkippedOn(row, dateStr);
@@ -457,12 +449,12 @@ function RoutinePeek({
               key={row.item.id}
               data-testid="routine-peek-member"
               data-state={done ? 'done' : skipped ? 'skipped' : row.item.id === nextId ? 'next' : 'open'}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2.5"
             >
               <span
                 aria-hidden
                 className={cn(
-                  'relative flex h-3 w-3 shrink-0 items-center justify-center rounded-[4px] inset-ring',
+                  'relative flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] inset-ring',
                   done ? 'inset-ring-check-fill bg-check-fill' : 'inset-ring-muted-foreground/45',
                 )}
               >
@@ -484,7 +476,7 @@ function RoutinePeek({
           );
         })}
       </ol>
-      <div className="text-muted-foreground mt-2 flex items-center justify-between border-t pt-1.5 text-2xs">
+      <div className="text-muted-foreground mt-3 flex items-center justify-between border-t pt-2.5 text-2xs">
         <span>{minutesLeft ? `${formatDuration(minutesLeft)} left` : rows.length ? 'All done' : ''}</span>
         <Link href={`/routine/${routine.id}`} className="hover:text-foreground underline-offset-2 hover:underline">
           Open routine ›
