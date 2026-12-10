@@ -143,11 +143,22 @@ function SubtasksSection({
   const liveParent = items.find((i) => i.id === item.id);
   const perDay = subtaskTicksPerDay(liveParent ?? item);
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [back, setBack] = useState<{ for: string; days: number }>({ for: item.id, days: 0 });
-  const daysBack = back.for === item.id ? back.days : 0;
+  // Steps reset on each day the habit FALLS ON, not every day: a Mon/Wed/Fri
+  // habit's are fresh on Mon, Wed and Fri. So the arrows step between those
+  // days, and a habit opened on a day it skips shows its last one.
+  const todayStr = toDateStr(new Date(), timezone);
+  const fallsOn = (n: number) =>
+    !liveParent || occurrenceOn(liveParent, toDateStr(addDays(new Date(), -n), timezone), todayStr, timezone) !== 'absent';
+  /** The next day back (dir 1) or forward (dir -1) from `n` that the habit falls on, or null. */
+  const nextDay = (n: number, dir: 1 | -1): number | null => {
+    for (let m = n + dir; m >= 0 && m <= STEP_DAYS_BACK; m += dir) if (fallsOn(m)) return m;
+    return null;
+  };
+  const [back, setBack] = useState<{ for: string; days: number } | null>(null);
+  const daysBack =
+    back?.for === item.id ? back.days : !perDay || fallsOn(0) ? 0 : (nextDay(0, 1) ?? 0);
   const day = addDays(new Date(), -daysBack);
   const dayStr = toDateStr(day, timezone);
-  const todayStr = toDateStr(new Date(), timezone);
 
   // Live children — the edit dialog holds a SNAPSHOT of the parent, but the
   // subtask list must reflect toggles immediately.
@@ -347,8 +358,11 @@ function SubtasksSection({
     if (perDay) toggleHabitStatus(item.id, 'done', undefined, day);
     else toggleTaskStatus(item.id, 'completed');
   };
-  const goBack = (days: number) => {
-    setBack({ for: item.id, days: Math.max(0, days) });
+  const earlier = perDay ? nextDay(daysBack, 1) : null;
+  const later = perDay ? nextDay(daysBack, -1) : null;
+  const goBack = (days: number | null) => {
+    if (days === null) return;
+    setBack({ for: item.id, days });
     setFinishOfferFor(null);
     setSinking(new Set());
   };
@@ -419,8 +433,8 @@ function SubtasksSection({
           <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-0.5 text-xs" data-testid="step-day">
             <button
               type="button"
-              onClick={() => goBack(daysBack + 1)}
-              disabled={daysBack >= STEP_DAYS_BACK}
+              onClick={() => goBack(earlier)}
+              disabled={earlier === null}
               aria-label={STEP_COPY.earlier}
               title={STEP_COPY.earlier}
               data-testid="step-day-back"
@@ -433,8 +447,8 @@ function SubtasksSection({
             </span>
             <button
               type="button"
-              onClick={() => goBack(daysBack - 1)}
-              disabled={daysBack === 0}
+              onClick={() => goBack(later)}
+              disabled={later === null}
               aria-label={STEP_COPY.later}
               title={STEP_COPY.later}
               data-testid="step-day-forward"

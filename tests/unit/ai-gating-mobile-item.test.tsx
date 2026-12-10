@@ -837,7 +837,7 @@ describe('the item panel', () => {
     expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
   });
 
-  it('never offers to tick a habit on a day it does not fall on', () => {
+  it('shows a habit’s steps on the days it falls on, opening on its last one', () => {
     seed();
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const notToday = [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== new Date().getDay());
@@ -862,9 +862,20 @@ describe('the item panel', () => {
     });
     usePlannerStore.setState({ items: [habit, only], toggleTaskStatus, toggleHabitStatus: vi.fn() });
     render(<ItemDetailSections item={habit} conversation="inline" />);
+    // Not today, which it skips: yesterday, its last day, and nothing later.
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
+    expect(screen.getByTestId('step-day-forward')).toBeDisabled();
+    // Back to the day before, and forward again.
+    fireEvent.click(screen.getByTestId('step-day-back'));
+    expect(screen.getByTestId('step-day-label')).not.toHaveTextContent('Yesterday');
+    fireEvent.click(screen.getByTestId('step-day-forward'));
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
+
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    const ticked = toggleTaskStatus.mock.calls[0][2]!;
+    expect(toDateStr(ticked, tz)).toBe(toDateStr(addDays(new Date(), -1), tz));
     expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/1');
-    expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
+    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Tick Long run for that day?');
   });
 
   it('reads a stored beacon assignee as AI, in the chip and in the timeline', async () => {

@@ -21,11 +21,13 @@ export function StepProgress({
   habitId,
   dateStr,
   compact,
+  className,
 }: {
   habitId: string;
   dateStr: string;
   /** The week views' narrow rows: the count alone. */
   compact: boolean;
+  className?: string;
 }) {
   const key = usePlannerStore((s) => {
     let done = 0;
@@ -44,7 +46,7 @@ export function StepProgress({
   return (
     <RailTooltip label="Steps" detail={`${done} of ${total} done`}>
       <span
-        className="text-muted-foreground flex flex-shrink-0 items-center gap-1.5"
+        className={cn('text-muted-foreground flex flex-shrink-0 items-center gap-1.5', className)}
         data-testid="habit-step-progress"
         data-done={done}
         data-total={total}
