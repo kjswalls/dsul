@@ -211,16 +211,16 @@ struct StepCount: Equatable {
     var total: Int
 }
 
-/// "2/4" and, for eight steps or fewer, one dash a step, the ticked ones
-/// darker: the web's row mark (components/primitives/step-progress.tsx).
-/// In the secondary ink, never lime. VoiceOver hears it in the row's label.
+/// One dash a step, the ticked ones darker, with no "2/4" beside them
+/// (Kirby, 2026-12-10); past eight steps, "9/12" alone, as dashes stop
+/// reading. The web's row mark (components/primitives/step-progress.tsx).
+/// In the secondary ink, never lime. VoiceOver hears the count in the row's
+/// label.
 struct StepProgressLabel: View {
     var steps: StepCount
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text("\(steps.done)/\(steps.total)")
-                .font(.caption.monospacedDigit())
+        Group {
             if steps.total <= 8 {
                 HStack(spacing: 3) {
                     ForEach(0..<steps.total, id: \.self) { n in
@@ -229,6 +229,9 @@ struct StepProgressLabel: View {
                             .frame(width: 10, height: 3)
                     }
                 }
+            } else {
+                Text("\(steps.done)/\(steps.total)")
+                    .font(.caption.monospacedDigit())
             }
         }
         .foregroundStyle(.secondary)

@@ -1414,7 +1414,7 @@ final class SamplePlanner {
         return shown
     }
 
-    /// "2 of 4": how many of a habit's steps are ticked on `day`, and how
+    /// How many of a habit's steps are ticked on `day`, and how
     /// many there are (DsulCore `subtaskProgress`). Nil for an item that
     /// isn't a habit or has no steps, so a row draws nothing.
     func stepProgress(of item: SampleItem, on day: DayString) -> StepCount? {
