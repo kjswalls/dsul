@@ -20,7 +20,7 @@ import { useDragStore } from '@/lib/drag-store';
 import { isDropTargetOffered } from '@/lib/dnd/drop-targets';
 import { useViewStore, type BucketStyle } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
-import { openEditFor, openAddDialog } from '@/lib/ui-store';
+import { openAddDialog } from '@/lib/ui-store';
 import { BUCKET_ORDER } from '@/lib/day-items';
 import { groupRows, type GroupableRow, type RowGroup } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
@@ -388,7 +388,6 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, asleep, activeId,
                 key={project.name}
                 project={project}
                 tasks={tasks.filter((t) => t.project === project.name)}
-                onTaskClick={(task) => openEditFor(task, 'task')}
                 activeId={activeId}
               />
             ))}

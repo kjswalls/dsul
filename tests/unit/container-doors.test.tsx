@@ -138,11 +138,10 @@ describe("the Schedule's project block", () => {
         <ProjectBlock
           project={{ id: 'p1', name: 'Work', emoji: '', startTime: '09:00' } as never}
           tasks={[]}
-          onTaskClick={() => {}}
         />
       </DndContext>
     );
-    fireEvent.click(screen.getByTestId('project-block-open'));
+    fireEvent.click(screen.getByTestId('project-fold-open'));
     expect(panel()).toMatchObject({ kind: 'project', id: 'p1' });
   });
 });

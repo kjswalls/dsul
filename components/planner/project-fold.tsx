@@ -52,7 +52,10 @@ export function ProjectFold({
   block = false,
   date,
   perDay = false,
+  density = 'default',
 }: {
+  /** `compact`: a narrow week column's, the box and the name only. */
+  density?: 'default' | 'compact';
   project: Project;
   rows: readonly SortableRow[];
   dateStr: string;
@@ -84,7 +87,8 @@ export function ProjectFold({
     wasFinished.current = finished;
   }, [finished, key, setFoldOpen]);
   const countText = total ? `${through} of ${total}` : 'nothing yet';
-  const hours = block ? blockWhen(project) : null;
+  const compact = density === 'compact';
+  const hours = block && !compact ? blockWhen(project) : null;
 
   return (
     <div
@@ -99,7 +103,10 @@ export function ProjectFold({
         <div
           data-testid="project-fold-head"
           onClick={toggle}
-          className="group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 py-1.5 outline-none hover:bg-accent focus-within:bg-accent"
+          className={cn(
+            'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
+            compact ? 'py-1' : 'py-1.5',
+          )}
         >
           {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
                   edge is the progress, and hovering it says it in words. */}
@@ -154,7 +161,7 @@ export function ProjectFold({
                 className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
               />
             </button>
-            {!open && next && (
+            {!compact && !open && next && (
               <span data-testid="project-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
                 Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
               </span>
@@ -170,11 +177,13 @@ export function ProjectFold({
               {hours}
             </MetaText>
           )}
-          <span className={cn('flex w-12 flex-shrink-0 justify-end whitespace-nowrap', !hours && 'ml-auto')}>
-            <MetaText testId="project-fold-left" className="text-right">
-              {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
-            </MetaText>
-          </span>
+          {!compact && (
+            <span className={cn('flex w-12 flex-shrink-0 justify-end whitespace-nowrap', !hours && 'ml-auto')}>
+              <MetaText testId="project-fold-left" className="text-right">
+                {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
+              </MetaText>
+            </span>
+          )}
         </div>
       </ContainerContextMenu>
       {open && (
@@ -195,7 +204,11 @@ export function ProjectFold({
                   aria-hidden
                   className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
                 />
-                <TaskRow row={row as never} date={date} />
+                {compact ? (
+                  <TaskRow row={row as never} date={date} density="compact" />
+                ) : (
+                  <TaskRow row={row as never} date={date} />
+                )}
               </div>
             ))}
             {/* Skipped today: one row of chips at the foot, as in a routine. */}

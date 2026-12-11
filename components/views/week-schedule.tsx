@@ -11,7 +11,7 @@ import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
-import type { Routine } from '@/lib/planner-types';
+import type { Routine, Task } from '@/lib/planner-types';
 import {
   DAY_FIELD_LEFT,
   DAY_GUTTER_INSET,
@@ -29,7 +29,8 @@ import {
   type TimedEntry,
 } from '@/components/views/day-schedule';
 import { layoutOverlaps } from '@/lib/schedule-overlap';
-import { LANE_CAP_Z, MIN_CHANNEL_PX, WEEK_GUTTER_Z, WEEK_HEAD_Z } from '@/lib/schedule-constants';
+import { LANE_CAP_Z, MIN_CHANNEL_PX, PANE_MIN_H, PANE_OFFSET, PANE_TRIM, WEEK_GUTTER_Z, WEEK_HEAD_Z } from '@/lib/schedule-constants';
+import { ScheduleProjectBlock, deriveGridBlocks, gridBlockId, gridBlockSpan, type GridBlock } from '@/components/views/project-block';
 import { CANVAS_PAD_PX } from '@/lib/week-columns';
 import { useFitHourPx, useResizeScrollCompensation } from '@/lib/use-fit-hour-px';
 import { useWeekColumns } from '@/lib/use-week-columns';
@@ -132,6 +133,8 @@ interface ColumnData {
   date: Date;
   dateStr: string;
   timed: TimedEntry[];
+  /** Project time blocks landing on the day: one card each (components/views/project-block.tsx). */
+  blocks: GridBlock[];
   untimed: RowItem[];
   /** Skipped today, timed and untimed: the strip's Skipped line, off the grid. */
   skipped: RowItem[];
@@ -250,12 +253,12 @@ function WeekScheduleColumn({
   // a wrapping title. No containment vocabulary here at all.
   const overlap = useMemo(
     () =>
-      layoutOverlaps(toOverlapEntries(col.timed), {
+      layoutOverlaps([...toOverlapEntries(col.timed), ...col.blocks.map(gridBlockSpan)], {
         hourPx,
         gridStartMin,
         variant: 'week',
       }),
-    [col.timed, hourPx, gridStartMin]
+    [col.timed, col.blocks, hourPx, gridStartMin]
   );
 
   /*
@@ -533,6 +536,22 @@ function WeekScheduleColumn({
               receded={isReceded(lanePlan, focusedKey, entry.item.id)}
             />
           ))}
+          {col.blocks.map((b) => {
+            const L = overlap.get(gridBlockId(b));
+            return (
+              <ScheduleProjectBlock
+                key={gridBlockId(b)}
+                block={b}
+                date={col.date}
+                top={((b.startMin - gridStartMin) / 60) * hourPx + PANE_OFFSET}
+                height={Math.max((b.duration / 60) * hourPx - PANE_TRIM, PANE_MIN_H)}
+                left={L?.left}
+                right={L?.right}
+                activeId={activeId}
+                variant="week"
+              />
+            );
+          })}
           {nowY !== null && <NowMarker top={nowY} />}
         </div>
       </div>
@@ -580,13 +599,15 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
       const boundary = boundaries.get(dateStr);
       // Skipped today leaves the grid and the strip's rows for the strip's
       // Skipped line (skipped-shelf.tsx); a folding routine's member stays put.
-      const allTimed = deriveTimedEntries(days[i]);
+      // A block's tasks ride on its one card, off the tiling.
+      const allTimed = deriveTimedEntries(days[i]).filter((e) => !(e.item as Task).inProjectBlock);
       const timed = allTimed.filter((e) => !isRowSkippedOn({ itemType: e.itemType, item: e.item }, dateStr));
       const untimedSplit = splitSkipped(deriveUntimedRows(days[i]), dateStr, foldingRoutines);
       return {
         date: d,
         dateStr,
         timed,
+        blocks: deriveGridBlocks(days[i]),
         untimed: untimedSplit.kept,
         skipped: [
           ...untimedSplit.skipped,
@@ -637,7 +658,14 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
 
   const resizing = useScheduleResizeStore((s) => s.resizing);
   const allTimed = perDay.flatMap((c) => c.timed);
-  const contentRange = useMemo(() => deriveGridRange(allTimed, markerMin), [allTimed, markerMin]);
+  const contentRange = useMemo(
+    () =>
+      deriveGridRange(
+        [...allTimed, ...(perDay.flatMap((c) => c.blocks) as unknown as TimedEntry[])],
+        markerMin
+      ),
+    [allTimed, perDay, markerMin]
+  );
   const { gridStartHour, gridEndHour } = activeId || resizing ? FULL_DAY_RANGE : contentRange;
   const hours = Array.from({ length: gridEndHour - gridStartHour }, (_, i) => gridStartHour + i);
   const { hourPx, anchorRef } = useFitHourPx(hours.length, resizing);

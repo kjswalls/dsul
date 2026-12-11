@@ -54,6 +54,10 @@ vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
 
 import { DayList } from '@/components/views/day-list';
 import { WeekList } from '@/components/views/week-list';
+import { DayBuckets } from '@/components/views/day-buckets';
+import { WeekBuckets } from '@/components/views/week-buckets';
+import { DaySchedule } from '@/components/views/day-schedule';
+import { WeekSchedule } from '@/components/views/week-schedule';
 
 
 
@@ -72,7 +76,7 @@ const TZ = 'UTC';
 const THURSDAY = '2026-08-13';
 const THURSDAY_DATE = new Date(`${THURSDAY}T12:00:00Z`);
 
-const task = (over: Partial<Task>): Task =>
+const task = (over: Partial<Task> & { type?: string }): Task =>
   ({
     status: 'pending',
     isScheduled: true,
@@ -242,5 +246,44 @@ describe('Week × List', () => {
     seedStore({ projects: [{ ...WRITING, repeatFrequency: 'weekdays' }], items: [] as never });
     mount(<WeekList />);
     expect(screen.getAllByTestId('project-fold')).toHaveLength(5);
+  });
+});
+
+describe('Buckets', () => {
+  it('Day × Buckets draws the block as its fold row, still a drop target', () => {
+    const inBlock = task({ id: 'b1', title: 'Draft', project: 'Writing', inProjectBlock: true, timeBucket: 'evening' });
+    seedStore({ projects: [WRITING], items: [inBlock] as never, tasks: [inBlock] });
+    mount(<DayBuckets />);
+    const block = screen.getByTestId('project-block');
+    expect(block.dataset.dndId).toBe(`projectblock:${THURSDAY}:Writing`);
+    const fold = within(block).getByTestId('project-fold');
+    expect(fold.dataset.block).toBe('true');
+    expect(within(fold).getByTestId('project-fold-progress').dataset.count).toBe('0 of 1');
+  });
+
+  it('Week × Buckets draws an empty block on each day', () => {
+    seedStore({ projects: [WRITING], items: [] as never });
+    mount(<WeekBuckets />);
+    expect(screen.getAllByTestId('project-fold')).toHaveLength(7);
+  });
+});
+
+describe('Schedule', () => {
+  it('Day × Schedule draws one card at the block, its tasks off the tiling', () => {
+    const inBlock = [
+      task({ id: 'b1', title: 'Draft', project: 'Writing', inProjectBlock: true, timeBucket: 'evening' }),
+      task({ id: 'b2', title: 'Edit', project: 'Writing', inProjectBlock: true, timeBucket: 'evening' }),
+    ];
+    seedStore({ projects: [WRITING], items: inBlock as never, tasks: inBlock });
+    mount(<DaySchedule activeId={null} />);
+    const card = screen.getByTestId('schedule-project-block');
+    expect(within(card).getByTestId('project-fold-progress').dataset.count).toBe('0 of 2');
+    expect(screen.queryAllByTestId('schedule-block').filter((b) => b.dataset.itemId === 'b1')).toHaveLength(0);
+  });
+
+  it('draws an empty block too, on every day in Week × Schedule', () => {
+    seedStore({ projects: [WRITING], items: [] as never });
+    mount(<WeekSchedule activeId={null} />);
+    expect(screen.getAllByTestId('schedule-project-block')).toHaveLength(7);
   });
 });
