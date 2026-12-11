@@ -219,6 +219,13 @@ test.describe('Omnibar launcher (⌘K)', () => {
     await settings.click();
 
     await expect(page).toHaveURL(/\/settings(\/|$)/, { timeout: 5_000 });
+    // Hidden, not gone: the planner is kept alive behind other pages
+    // (components/shell/planner-keeper.tsx), and while it is hidden its effects
+    // are torn down, so the dialog's exit never finishes and its node stays in
+    // the hidden tree until `/` shows again. Going back must not show it.
+    await expect(page.getByTestId('omni-launcher')).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/, { timeout: 5_000 });
     await expect(page.getByTestId('omni-launcher')).toHaveCount(0);
   });
 

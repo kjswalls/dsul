@@ -48,6 +48,14 @@ export function OmniLauncher() {
         // !defaultPrevented), handing Escape to the omnibar, which closes via
         // ui-store when there's nothing left to clear.
         onEscapeKeyDown={(e) => e.preventDefault()}
+        // A command that moved focus on purpose (Walk Atlas onto its Next,
+        // an editor onto its field) keeps it: Radix would otherwise hand focus
+        // back to whatever held it before the summon, a beat later, when the
+        // content unmounts. Only a close that left focus on <body> restores.
+        onCloseAutoFocus={(e) => {
+          const active = document.activeElement;
+          if (active && active !== document.body) e.preventDefault();
+        }}
         // Anchor the bar's top a little above centre so the whole bar + panel
         // ASSEMBLY reads balanced — the panel drops below and its optical centre
         // lands ~mid-viewport (overrides DialogContent's own centering). The

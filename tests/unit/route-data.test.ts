@@ -215,14 +215,20 @@ describe('routeNeedsItems', () => {
     expect(settingsPage).toBeDefined();
     expect(itemReadsUnder(settingsPage!.file).length).toBe(0);
 
-    // The PAGE, explicitly: `pageRoutes` also yields the root layout on '/',
-    // and the layout reads nothing — which is the right answer for it and the
-    // wrong one for this control.
+    // The planner's own page renders nothing: its body is the root layout's
+    // PlannerKeeper (components/shell/planner-keeper.tsx), mounted once `/`
+    // has shown and kept, hidden, behind every page after that. So the walk
+    // must reach the store's reads from the keeper. It never mounts on a page
+    // reached without passing `/`, which is why the root layout's import of it
+    // does not make every lean route an item reader.
     const planner = pageRoutes(APP).find(
       (p) => p.route === '/' && p.file.endsWith('page.tsx')
     );
     expect(readFileSync(planner!.file, 'utf8')).not.toContain('s.items');
-    expect(itemReadsUnder(planner!.file).length).toBeGreaterThan(0);
+    expect(itemReadsUnder(planner!.file).length).toBe(0);
+    const keeper = path.join(APP, '..', 'components', 'shell', 'planner-keeper.tsx');
+    expect(readFileSync(keeper, 'utf8')).not.toContain('s.items');
+    expect(itemReadsUnder(keeper).length).toBeGreaterThan(0);
   });
 
   it('covers every lean route with a page that exists', () => {

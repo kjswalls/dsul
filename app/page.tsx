@@ -1,14 +1,8 @@
-'use client';
-
-import { AppShell } from '@/components/shell/app-shell';
-import { PreviewCrashBoundary } from '@/components/shell/preview-crash-boundary';
-
+/**
+ * The planner's route. Its body lives in the root layout's PlannerKeeper
+ * (components/shell/planner-keeper.tsx), which keeps it alive, hidden, behind
+ * every other page once `/` has shown, so this segment draws nothing itself.
+ */
 export default function PlannerPage() {
-  // A cached planner that throws while rendering drops back to the skeleton
-  // instead of taking the page down (components/shell/preview-crash-boundary.tsx).
-  return (
-    <PreviewCrashBoundary>
-      <AppShell />
-    </PreviewCrashBoundary>
-  );
+  return null;
 }
