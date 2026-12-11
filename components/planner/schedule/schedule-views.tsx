@@ -233,18 +233,30 @@ export function WeekDotsHeader({
   dates,
   todayStr,
   trailingPad,
+  scrolls = true,
 }: {
   dates: readonly string[];
   todayStr: string;
   /** A number, or a pad that changes at md (a roomy member list's floating rail). */
   trailingPad: number | { base: number; md: number };
+  /**
+   * Whether the rows under it sit in a scroll box (a capped member list). Only
+   * then is a scrollbar's gutter reserved here: over an uncapped list (a
+   * routine's habits) the rows have no scrollbar, and a classic one's 10px
+   * gutter here pushed every letter a column-third left of its dots.
+   */
+  scrolls?: boolean;
 }) {
   const pad = typeof trailingPad === 'number' ? { base: trailingPad, md: trailingPad } : trailingPad;
   return (
-    // The member list scrolls past six rows, and a classic scrollbar narrows the
-    // rows under it; reserving the same gutter here keeps letters over dots.
+    // A capped member list scrolls past six rows, and a classic scrollbar
+    // narrows the rows under it; reserving the same gutter here keeps letters
+    // over dots. An uncapped list has no scrollbar, so neither does this.
     <div
-      className="hidden justify-end overflow-hidden pr-[var(--dots-pad)] [scrollbar-gutter:stable] sm:flex md:pr-[var(--dots-pad-md)]"
+      className={cn(
+        'hidden justify-end overflow-hidden pr-[var(--dots-pad)] sm:flex md:pr-[var(--dots-pad-md)]',
+        scrolls && '[scrollbar-gutter:stable]'
+      )}
       style={{ '--dots-pad': `${pad.base}px`, '--dots-pad-md': `${pad.md}px` } as React.CSSProperties}
       aria-hidden
     >
@@ -284,7 +296,9 @@ export function useWeekDotsFor(
   return {
     /** Today's occurrence for a member — what the row controls gate ticks and skips on. */
     todayState,
-    header: (trailingPad: number | { base: number; md: number }) => <WeekDotsHeader dates={dates} todayStr={todayStr} trailingPad={trailingPad} />,
+    header: (trailingPad: number | { base: number; md: number }, opts?: { scrolls?: boolean }) => (
+      <WeekDotsHeader dates={dates} todayStr={todayStr} trailingPad={trailingPad} scrolls={opts?.scrolls} />
+    ),
     trailing: (item: Item) => (
       <WeekDots row={byItem.get(item.id)} dates={dates} todayStr={todayStr} title={item.title} />
     ),
