@@ -465,7 +465,7 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
    * Skipped today leaves the cards for one Skipped line under the last of
    * them (components/planner/skipped-shelf.tsx), timed rows included. A
    * member of a folding routine stays with its fold, which keeps its own
-   * skipped row.
+   * skipped row, and a project block's task stays in its block.
    */
   const { tasksByBucket, habitsByBucket, shelf } = useMemo(() => {
     const gathered = defaultLook
@@ -473,7 +473,7 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
       : { tasksByBucket: day.tasksByBucket, habitsByBucket: day.habitsByBucket };
     const untimed: RowItem[] = BUCKET_ORDER.flatMap((b) => [
       ...gathered.habitsByBucket[b].filter((h) => !h.startTime).map((item) => ({ itemType: 'habit' as const, item })),
-      ...gathered.tasksByBucket[b].filter((t) => !t.startTime).map((item) => ({ itemType: 'task' as const, item })),
+      ...gathered.tasksByBucket[b].filter((t) => !t.startTime && !t.inProjectBlock).map((item) => ({ itemType: 'task' as const, item })),
     ]);
     const folded = defaultLook ? foldedItemIds(untimed, foldingRoutines) : new Set<string>();
     const out: RowItem[] = [];
@@ -489,7 +489,8 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
       });
       tasksBy[b] = gathered.tasksByBucket[b].filter((item) => {
         const row = { itemType: 'task' as const, item };
-        if (!leaves(row)) return true;
+        // A project block's task stays in its block, as in Week x Buckets.
+        if (item.inProjectBlock || !leaves(row)) return true;
         out.push(row);
         return false;
       });
