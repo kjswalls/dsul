@@ -10,6 +10,8 @@ import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { foldBlocks } from '@/lib/project-fold';
+import { ProjectFold } from '@/components/planner/project-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { useDayItems } from '@/hooks/use-day-items';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -39,8 +41,8 @@ import { cn } from '@/lib/utils';
 
 function DaySection({ date }: { date: Date }) {
   const day = useDayItems(date);
-  const { selectedDate, setSelectedDate, routines, seasons, goals, userTimezone } =
-    usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
+  const { selectedDate, setSelectedDate, routines, seasons, goals, projects, userTimezone } =
+    usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects, userTimezone: s.userTimezone })));
   const foldingRoutines = useFoldingRoutines();
   const groupBy = useCanvasGroupBy();
   const sortBy = useViewStore((s) => s.canvasSortBy);
@@ -90,7 +92,9 @@ function DaySection({ date }: { date: Date }) {
   }));
   // A paused routine asleep on a day with nothing else still needs the flat
   // list it sits in (groupRows answers [] for no rows).
-  const asleepAlone = groupBy === 'none' && groups.length === 0 && !!day.asleepRoutines?.length;
+  // So does a time block landing on an otherwise empty day.
+  const asleepAlone =
+    groupBy === 'none' && groups.length === 0 && !!(day.asleepRoutines?.length || day.recurringProjects.length);
   if (asleepAlone) groups.push({ key: '', label: '', rows: [] });
   // Skipped today leaves the day's list for its Skipped line (skipped-shelf.tsx);
   // a folding routine's member stays with its fold.
@@ -105,8 +109,15 @@ function DaySection({ date }: { date: Date }) {
         });
         return { ...g, rows, entries: null };
       }
+      // A project's time block folds its rows here too, empty or not (lib/project-fold.ts).
       const { kept, skipped } = takeSkipped(
-        foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines),
+        foldBlocks(
+          foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines),
+          projects,
+          day.recurringProjects,
+          dateStr,
+          completedAs
+        ),
         dateStr
       );
       shelf.push(...(skipped as RowItem[]));
@@ -188,6 +199,18 @@ function DaySection({ date }: { date: Date }) {
                       {entries.map((e) =>
                         e.kind === 'row' ? (
                           <TaskRow key={e.row.item.id} row={e.row as never} date={date} />
+                        ) : e.kind === 'project' ? (
+                          <ProjectFold
+                            key={`project:${e.project.id}`}
+                            project={e.project}
+                            rows={e.rows}
+                            dateStr={dateStr}
+                            canReorder={canReorder}
+                            completedAs={completedAs}
+                            block={e.block}
+                            date={date}
+                            perDay
+                          />
                         ) : (
                           <RoutineFold
                             key={`routine:${e.routine.id}`}

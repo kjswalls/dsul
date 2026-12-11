@@ -87,6 +87,10 @@ export type SlotTarget =
       dateStr: string;
       bucket: TimeBucket;
       type?: string;
+      /** A project the row adds to: a block's add row (components/planner/project-fold.tsx). */
+      project?: string;
+      /** Put the new task straight into the project's time block on `dateStr`. */
+      inBlock?: boolean;
     };
 
 /**
@@ -152,7 +156,10 @@ export function addAt(target: SlotTarget, typeName: string, rawTitle: string): s
           duration: target.duration,
         }
       : { timeBucket: target.bucket };
-  const project = target.kind === 'grid' ? target.project : undefined;
+  const project = target.project;
+  // A block's add row makes a task already in the block: no time of its own,
+  // the block's bucket, the day the block is drawn on.
+  const inBlock = target.kind === 'row' && !!target.inBlock && !!project && typeName !== 'habit';
   const priority = target.kind === 'grid' && fieldApplies(typeName, 'priority') ? target.priority : undefined;
 
   let id: string | undefined;
@@ -170,7 +177,8 @@ export function addAt(target: SlotTarget, typeName: string, rawTitle: string): s
       project,
       priority,
       ...placement,
-      startDate: config.dateAnchored ? target.dateStr : undefined,
+      startDate: config.dateAnchored || inBlock ? target.dateStr : undefined,
+      ...(inBlock && { inProjectBlock: true }),
     };
     id = typeName === 'task' ? store.addTask(fields) : store.addItem(typeName, fields);
   }

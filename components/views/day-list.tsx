@@ -51,7 +51,12 @@ export type ListRow = { itemType: 'task' | 'habit'; item: Task | HabitItem };
  * flat list, the braindump's is a flat list, and the shared core's `'none'` is
  * one unlabelled section so each surface can render its own.
  */
-function defaultListGroups(rows: ListRow[], routines: readonly Routine[], asleep = false): RowGroup<ListRow>[] {
+function defaultListGroups(
+  rows: ListRow[],
+  routines: readonly Routine[],
+  asleep = false,
+  blocks = false,
+): RowGroup<ListRow>[] {
   // A routine that folds (lib/routine-fold.ts) folds whole into Habits, its
   // tasks included, so one routine is never split across two sections.
   const folded = foldedItemIds(rows, routines);
@@ -61,8 +66,9 @@ function defaultListGroups(rows: ListRow[], routines: readonly Routine[], asleep
     { key: 'Habits', label: 'Habits', rows: habits },
     { key: 'Tasks', label: 'Tasks', rows: tasks.filter((r) => !(r.item as Task).project) },
     { key: 'Projects', label: 'Projects', rows: tasks.filter((r) => (r.item as Task).project) },
-    // Habits stays for a paused routine asleep in it, rows or none.
-  ].filter((g) => g.rows.length > 0 || (asleep && g.key === 'Habits'));
+    // Habits stays for a paused routine asleep in it, rows or none, and
+    // Projects for a time block landing today, empty or not.
+  ].filter((g) => g.rows.length > 0 || (asleep && g.key === 'Habits') || (blocks && g.key === 'Projects'));
 }
 
 export function DayList() {
@@ -106,7 +112,7 @@ export function DayList() {
   const defaultLook = canvasGroupBy === 'none' && !ungrouped;
   const groups = (
     defaultLook
-      ? defaultListGroups(rows, foldingRoutines, !!day.asleepRoutines?.length)
+      ? defaultListGroups(rows, foldingRoutines, !!day.asleepRoutines?.length, day.recurringProjects.length > 0)
       : groupRows(rows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({
     ...g,
@@ -126,8 +132,12 @@ export function DayList() {
         | ReturnType<typeof foldProjects<ListRow>> =
         defaultLook && g.key === 'Habits'
           ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines)
-          : defaultLook && g.key === 'Projects' && shows.projects
-            ? foldProjects(g.rows, projects, dateStr, completedAs)
+          : defaultLook && g.key === 'Projects'
+            ? // A time block folds whatever Projects says (lib/project-fold.ts).
+              foldProjects(g.rows, projects, dateStr, completedAs, {
+                blocks: day.recurringProjects,
+                foldAll: shows.projects,
+              })
             : g.rows.map((row) => ({ kind: 'row' as const, row }));
       const { kept, skipped } = takeSkipped<(typeof folded)[number]>(folded, dateStr);
       shelf.push(...skipped);
@@ -157,7 +167,8 @@ export function DayList() {
               It sits flush under the last row, where the next one will land
               (the quick-add round's one spacing rule). */}
           <div className="space-y-5">
-            {day.totalCount === 0 && !(defaultLook && day.asleepRoutines?.length) ? (
+            {day.totalCount === 0 &&
+            !(defaultLook && (day.asleepRoutines?.length || day.recurringProjects.length)) ? (
               <div className="py-16 text-center">
                 <p className="font-serif text-lg italic text-muted-foreground">
                   Nothing planned for {format(selectedDate, 'EEEE')} yet.
@@ -191,6 +202,7 @@ export function DayList() {
                             dateStr={dateStr}
                             canReorder={canReorder}
                             completedAs={completedAs}
+                            block={e.block}
                           />
                         )
                       )}

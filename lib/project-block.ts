@@ -62,3 +62,75 @@ export function timeBlockSummary(
   const repeat = PROJECT_REPEATS.find((r) => r.value === project.repeatFrequency)?.label ?? project.repeatFrequency;
   return `${repeat} · ${blockWhen(project)}`;
 }
+
+/**
+ * The project's tasks that could be pulled into its block on `dateStr` (the
+ * "more Writing tasks" ghost rows, Kirby's pick T3, 2026-12-10): open,
+ * one-off, of the project, not already in a block, and not already on that
+ * day (those are rows of the day, folded under the block anyway). Undated
+ * tasks qualify, and so do ones dated before the day; a task dated later
+ * stays out until its own day comes.
+ *
+ * Dated ones first, oldest first (they have been waiting longest), then the
+ * undated in their own order.
+ */
+export function blockCandidates<T extends BlockCandidate>(
+  items: readonly T[],
+  project: Pick<Project, 'name'>,
+  dateStr: string,
+  sameProject: (a: string, b: string) => boolean,
+): T[] {
+  return items
+    .filter(
+      (t) =>
+        t.type !== 'habit' &&
+        !!t.project &&
+        sameProject(t.project, project.name) &&
+        t.status === 'pending' &&
+        !t.inProjectBlock &&
+        (!t.repeatFrequency || t.repeatFrequency === 'none') &&
+        (!t.startDate || t.startDate < dateStr),
+    )
+    .sort((a, b) => {
+      if (!!a.startDate !== !!b.startDate) return a.startDate ? -1 : 1;
+      if (a.startDate && b.startDate && a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
+      return (a.order ?? 0) - (b.order ?? 0);
+    });
+}
+
+export interface BlockCandidate {
+  type: string;
+  project?: string;
+  status?: string;
+  inProjectBlock?: boolean;
+  repeatFrequency?: string;
+  startDate?: string;
+  order?: number;
+  duration?: number;
+}
+
+/**
+ * Minutes still free in a block: its length less what its open tasks on the
+ * day add up to (a task with no length counts the registry's default, passed
+ * in). Never below zero.
+ */
+export function blockRoom(
+  block: Pick<Project, 'duration'>,
+  taskMinutes: readonly number[],
+): number {
+  return Math.max(0, (block.duration ?? 60) - taskMinutes.reduce((a, b) => a + b, 0));
+}
+
+/**
+ * The two ghost rows under a block: those that fit the room left first (in
+ * candidate order), then the rest. The picker lists every candidate.
+ */
+export function pickGhosts<T extends { duration?: number }>(
+  candidates: readonly T[],
+  room: number,
+  defaultMinutes: number,
+  n = 2,
+): T[] {
+  const len = (t: T) => t.duration ?? defaultMinutes;
+  return [...candidates.filter((t) => len(t) <= room), ...candidates.filter((t) => len(t) > room)].slice(0, n);
+}
