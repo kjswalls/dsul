@@ -32,25 +32,25 @@ function shell(from: number, to: number) {
   const root = document.createElement('div');
   const main = document.createElement('main');
   const container = document.createElement('div');
-  container.className = 'canvas-container';
-  const wide = document.createElement('div');
-  wide.className = 'canvas-container';
-  wide.dataset.wide = 'true';
-  main.append(container, wide);
+  container.dataset.canvasHold = '';
+  // A canvas-container inside: the box is held whole, never per container.
+  const inner = document.createElement('div');
+  inner.className = 'canvas-container';
+  container.append(inner);
+  main.append(container);
   const column = document.createElement('div');
   root.append(main, column);
   document.body.append(root);
   let width = from;
   container.getBoundingClientRect = () => ({ width }) as DOMRect;
-  wide.getBoundingClientRect = () => ({ width }) as DOMRect;
   const anim = new FakeTransition(column, 'width', (t) => {
     width = from + ((to - from) * t) / 300;
   });
   // The column has already moved a frame when transitionrun is heard.
   anim.currentTime = 16;
-  const inner = new FakeTransition(main, 'width', () => {});
-  root.getAnimations = () => [anim, inner] as unknown as Animation[];
-  return { root, main, container, wide, column, anim };
+  const insideMain = new FakeTransition(main, 'width', () => {});
+  root.getAnimations = () => [anim, insideMain] as unknown as Animation[];
+  return { root, main, container, inner, column, anim };
 }
 
 beforeEach(() => {
@@ -69,18 +69,17 @@ describe('useCanvasEaseHold', () => {
       [996, 656],
       [656, 996],
     ]) {
-      const { root, main, container, wide, column, anim } = shell(from, to);
+      const { root, main, container, inner, column, anim } = shell(from, to);
       const { unmount } = renderHook(() => useCanvasEaseHold({ current: root }, { current: main }));
       column.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'width' }));
       await flush();
-      expect(container.style.maxWidth).toBe(`${Math.min(from, to)}px`);
+      expect(container.style.width).toBe(`${Math.min(from, to)}px`);
       // Seeked back to where it was, so the ease carries on.
       expect(anim.currentTime).toBe(16);
-      // The week columns size themselves; never capped.
-      expect(wide.style.maxWidth).toBe('');
+      expect(inner.style.width).toBe('');
       anim.finish();
       await flush();
-      expect(container.style.maxWidth).toBe('');
+      expect(container.style.width).toBe('');
       unmount();
       document.body.innerHTML = '';
     }
@@ -92,6 +91,6 @@ describe('useCanvasEaseHold', () => {
     main.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'width' }));
     column.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'opacity' }));
     await flush();
-    expect(container.style.maxWidth).toBe('');
+    expect(container.style.width).toBe('');
   });
 });

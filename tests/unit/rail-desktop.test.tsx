@@ -1588,13 +1588,17 @@ describe('the column', () => {
     }
   });
 
-  it('measures what fits in the day by <main>, not the window', () => {
+  it('measures what fits in the day by the canvas in <main>, not the window', () => {
     // The CSS half of the narrow canvas (app/globals.css, task-row.tsx,
     // header-capsule.tsx) keys off a container named `canvas`. Without it on
-    // <main>, every one of those rules silently never matches.
+    // the canvas box, every one of those rules silently never matches. It is
+    // the box the ease hold sizes (use-canvas-ease-hold.ts), not <main>, so
+    // the queries hold with the rows while the column eases.
     renderShell();
-    expect(main()).toHaveClass('@container/canvas');
-    const headerRow = main().querySelector('.canvas-container') as HTMLElement;
+    const canvas = main().querySelector('[data-canvas-hold]') as HTMLElement;
+    expect(canvas).toHaveClass('@container/canvas');
+    expect(main()).not.toHaveClass('@container/canvas');
+    const headerRow = canvas.querySelector('.canvas-container') as HTMLElement;
     expect(headerRow).toHaveClass('@max-[640px]/canvas:flex-wrap');
   });
 
