@@ -97,6 +97,14 @@ describe('ContainerRail', () => {
     expect(d?.type === 'edit-item' && d.item.id).toBe('h2');
   });
 
+  it("reserves no scrollbar gutter over a routine's habits, which never scroll", () => {
+    // A classic 10px scrollbar's gutter on the letters (and none on the rows)
+    // put every day letter a third of a column left of its dots (Kirby, 2026-12-11).
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'routine', id: 'r1' }} />);
+    const header = document.querySelector('[data-week-today]')!.parentElement!.parentElement!;
+    expect(header.className).not.toContain('scrollbar-gutter');
+  });
+
   it("lets a routine's habit names use the panel's width: two lines, no cut-off", () => {
     render(<ContainerRail visible overlays={false} panelRef={{ kind: 'routine', id: 'r1' }} />);
     const name = screen.getByText('Stretch');

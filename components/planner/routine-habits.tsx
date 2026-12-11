@@ -128,7 +128,7 @@ export function RoutineHabits({
                   />
                 </div>
               )}
-              {week.header(MEMBER_ROW_TRAILING_PAD_ROOMY)}
+              {week.header(MEMBER_ROW_TRAILING_PAD_ROOMY, { scrolls: false })}
             </>
           ) : undefined
         }

@@ -211,14 +211,18 @@ test.describe('atlas', () => {
 
     const panel = page.locator('[data-container-rail]');
     await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('container-rail-title')).toHaveText(name);
+    // The project panel's name is an editable field (#762), its tasks one list.
+    await expect(panel.getByTestId('container-rail-title')).toHaveValue(name);
     const rowIds = await panel
-      .locator('[data-testid="atlas-row"]')
+      .locator('[data-testid="container-rail-member"]')
       .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.itemId));
     expect(rowIds).toEqual(expect.arrayContaining([firstId, laterId]));
 
     // A row opens the item over the panel; its Back returns to the container.
-    await panel.locator(`[data-testid="atlas-row"][data-item-id="${laterId}"]`).click();
+    await panel
+      .locator(`[data-testid="container-rail-member"][data-item-id="${laterId}"]`)
+      .getByTestId('container-rail-member-open')
+      .click();
     await expect(page.getByTestId('item-dialog')).toBeVisible();
     await page.getByTestId('rail-back').first().click();
     await expect(panel).toBeVisible();
