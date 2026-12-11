@@ -30,6 +30,7 @@ import { BufferedTextarea, DayChip, TimeChip, TitleRow } from '@/components/plan
 import { ROUTINE_STATES, seasonStates } from '@/components/planner/organize/container-fields';
 import { ChoiceChip, ColorChip, DateRangeChip } from '@/components/primitives/organizer-chips';
 import { RoutineHabits } from '@/components/planner/routine-habits';
+import { RoutineTitle } from '@/components/ai/rail/routine-head';
 import { formatCueTime } from '@/lib/reminders/copy';
 import type { Item, Season, Project, Routine } from '@/lib/planner-types';
 
@@ -370,16 +371,22 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
           <header className="flex flex-col gap-2">
             {/* The title is a field now; the heading stays for the outline. */}
             <h1 className="sr-only">{name}</h1>
-            {title}
+            {/* A routine's title line is the rail's and Organize's (routine-head.tsx,
+                Kirby's pick C, 2026-12-11), so the three surfaces read the same. */}
+            {kind === 'routine' ? (
+              <RoutineTitle routine={container as Routine} testId="container-page-name-input" large />
+            ) : (
+              title
+            )}
             {/* Buffered — committed on blur, one undo per edit, as in the pane.
                 Emptying it removes the note. */}
             <BufferedTextarea
               value={notes ?? ''}
               onCommit={(next) => saveNotes(next.trim() || undefined)}
-              placeholder="Add a note…"
+              placeholder={kind === 'routine' ? 'Notes' : 'Add a note…'}
               ariaLabel={`${NOUN[kind]} note`}
               testId="container-page-notes"
-              className="text-muted-foreground focus:text-foreground"
+              className={kind === 'routine' ? 'text-foreground/80' : 'text-muted-foreground focus:text-foreground'}
             />
           </header>
 
@@ -387,7 +394,7 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
               it from (⌘K "Run …" lands here). The Rhythm below is the week. */}
           {kind === 'routine' && (
             <div data-testid="container-page-today">
-              <RoutineHabits routine={container as Routine} />
+              <RoutineHabits routine={container as Routine} rail />
             </div>
           )}
 

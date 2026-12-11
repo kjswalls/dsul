@@ -147,7 +147,16 @@ export function RoutineHead({ routine }: { routine: Routine }) {
  * habits are done, then the name as the serif title field. Shared by the
  * rail's panel and Organize's routine pane, so the two read the same.
  */
-export function RoutineTitle({ routine, testId }: { routine: Routine; testId: string }) {
+export function RoutineTitle({
+  routine,
+  testId,
+  large = false,
+}: {
+  routine: Routine;
+  testId: string;
+  /** The routine's page: the same line at a page heading's size. */
+  large?: boolean;
+}) {
   const updateRoutine = usePlannerStore((s) => s.updateRoutine);
   const week = useWeekDotsFor(routine.itemIds);
   const onToday = routine.itemIds.filter((id) => week.todayState(id) !== undefined);
@@ -155,7 +164,12 @@ export function RoutineTitle({ routine, testId }: { routine: Routine; testId: st
   return (
     <div className="flex items-center gap-2.5">
       <TodayFill through={through} of={onToday.length} />
-      <NameField routine={routine} testId={testId} onRename={(name) => updateRoutine(routine.id, { name })} />
+      <NameField
+        routine={routine}
+        testId={testId}
+        large={large}
+        onRename={(name) => updateRoutine(routine.id, { name })}
+      />
     </div>
   );
 }
@@ -219,10 +233,12 @@ function TodayFill({ through, of }: { through: number; of: number }) {
 function NameField({
   routine,
   testId,
+  large = false,
   onRename,
 }: {
   routine: Routine;
   testId: string;
+  large?: boolean;
   onRename: (name: string) => void;
 }) {
   const nameDraft = useNameDraft(routine.id, routine.name, onRename);
@@ -249,7 +265,8 @@ function NameField({
         data-testid={testId}
         className={cn(
           SERIF_TITLE_CLASS,
-          'text-foreground block truncate rounded-[4px] pl-1 pr-6 outline-none transition-colors hover:bg-accent focus-visible:bg-transparent'
+          'text-foreground block truncate rounded-[4px] pl-1 pr-6 outline-none transition-colors hover:bg-accent focus-visible:bg-transparent',
+          large && 'text-2xl md:text-2xl'
         )}
       />
       <Pencil
