@@ -1468,7 +1468,12 @@ body {
    1277-wide body, content ~1073 wide). One class on both keeps them aligned
    at every window width. */
 @utility canvas-container {
-  margin-inline: auto;
+  /* Kept to the left edge, not centred (Kirby, 2026-12-11): centred, the
+     whole list slid sideways by half of every width change, so opening the
+     right column dragged the day left as the column came in. The narrow
+     reading measure below stays centred: one column in the middle of the
+     page is its whole look. */
+  margin-inline: 0 auto;
   width: 100%;
   max-width: 1100px;
   /* Mirrored in lib/week-columns.ts as CANVAS_PAD_PX — the week column widths
@@ -5209,6 +5214,7 @@ body {
    canvas-container flips together, as the utility requires. */
 [data-layout-measure='narrow'] .canvas-container:not([data-wide='true']) {
   max-width: 720px;
+  margin-inline: auto;
 }
 
 /* type: 'dm' — DM Mono, Light for the page. The reading size steps up with it;

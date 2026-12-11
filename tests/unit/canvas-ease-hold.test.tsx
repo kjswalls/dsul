@@ -6,7 +6,7 @@ import { useCanvasEaseHold } from '@/hooks/use-canvas-ease-hold';
 // transition, seeked, moves the canvas container between 996px and 656px.
 class FakeTransition {
   transitionProperty: string;
-  effect: { target: Element; getComputedTiming: () => { endTime: number } };
+  effect: { target: Element; getComputedTiming: () => { endTime: number }; getTiming: () => { easing: string } };
   private t = 0;
   finished: Promise<void>;
   finish!: () => void;
@@ -16,7 +16,7 @@ class FakeTransition {
     private onSeek: (t: number) => void
   ) {
     this.transitionProperty = prop;
-    this.effect = { target, getComputedTiming: () => ({ endTime: 300 }) };
+    this.effect = { target, getComputedTiming: () => ({ endTime: 300 }), getTiming: () => ({ easing: 'ease-out' }) };
     this.finished = new Promise((res) => (this.finish = res));
   }
   get currentTime() {
@@ -61,7 +61,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => new Promise((r) => setTimeout(r, 40));
 
 describe('useCanvasEaseHold', () => {
   it('holds the canvas at the narrower end of an ease, and lets go when it ends', async () => {
