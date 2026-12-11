@@ -532,20 +532,22 @@ describe('a new item typed into a routine', () => {
     expect(s.routines[0].itemIds).toEqual([made.id]);
   });
 
-  it('gives the empty table\'s add row room for its words, then joins the columns', () => {
+  it('gives the empty table the quick-add row, then joins the columns', () => {
     seed({ items: [] });
     newContainer('routine');
     click('routine-dialog-adder-items');
     // No rows yet, so the dialog is narrow: the add row is just + and field,
     // never the table's fixed columns (which left the name no width at all).
+    // It is the dialog's ordinary quick-add row, at its size.
     const row = id('routine-dialog-create-item-row');
-    expect(row.className).toContain('grid-cols-[20px_minmax(0,1fr)_auto]');
+    expect(row.querySelector('[data-quick-add]')!.className).toContain('h-[30px]');
     const field = id('routine-dialog-create-item-new-name');
     fireEvent.change(field, { target: { value: 'Floss' } });
-    expect(row.textContent).toContain('Daily · Anytime');
     fireEvent.keyDown(field, { key: 'Enter' });
-    // With a habit in, it lines up under the table's columns again.
-    expect(id('routine-dialog-create-item-row').className).not.toContain('grid-cols-[20px_minmax(0,1fr)_auto]');
+    // With a habit in, it lines up under the table's columns, still typing.
+    const wide = id('routine-dialog-create-item-row');
+    expect(wide.className).toContain('grid-cols-[20px_minmax(0,1fr)_160px');
+    expect(document.activeElement).toBe(id('routine-dialog-create-item-new-name'));
   });
 
   it('is born on the days and part of the day its row chose', () => {

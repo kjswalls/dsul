@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Link2, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ChipOption, ChipSectionLabel } from '@/components/primitives/property-chip';
-import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter } from '@/components/primitives/quick-add-row';
+import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/components/primitives/quick-add-row';
 import { TimeList } from '@/components/ui/time-picker';
 import { useWeekStartDay } from '@/components/planner/schedule/schedule-views';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -264,6 +264,7 @@ export function RoutineHabitTable({
 
   const p = `${testPrefix}-habits`;
   const hasRows = rows.length > 0;
+  const [keepTyping, setKeepTyping] = useState(false);
 
   return (
     <div
@@ -611,7 +612,18 @@ export function RoutineHabitTable({
         </div>
       ))}
 
-      <AddRow onAdd={add} autoFocus={autoFocus} testId={`${testPrefix}-create-item`} withBorder={hasRows} wide={hasRows} />
+      <AddRow
+        // The empty table's row gives way to the table's own once a habit is
+        // in, a new element: keep typing in it, as the one it replaced.
+        onAdd={(titles) => {
+          if (!hasRows) setKeepTyping(true);
+          add(titles);
+        }}
+        autoFocus={autoFocus || keepTyping}
+        testId={`${testPrefix}-create-item`}
+        withBorder={hasRows}
+        wide={hasRows}
+      />
 
       {anyLinkedEdited && (
         <p className="text-muted-foreground mt-1.5 px-2 text-xs" data-testid={`${p}-linked-note`}>
@@ -789,7 +801,7 @@ function RailButton({
  * Until the first habit is in, the dialog keeps its narrow width (it widens
  * only for a row to lay out), and the table's fixed columns would leave the
  * name none at all: a bare + with no words. So the empty table's add row is
- * just the + and the field, with what Enter makes in one hint at its end.
+ * the dialog's ordinary quick-add row (InlineAddRow), sized like every other.
  */
 function AddRow({
   onAdd,
@@ -814,79 +826,84 @@ function AddRow({
     setText('');
   };
   const typing = !!text.trim();
+  const box = (
+    <QuickAddBox
+      aria-label="Add a habit"
+      title="Add a habit"
+      onClick={() => (typing ? submit() : ref.current?.focus())}
+      className={wide ? 'ml-px' : undefined}
+    />
+  );
+  const field = (
+    <input
+      ref={ref}
+      value={text}
+      autoFocus={autoFocus}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          submit();
+        } else if (e.key === 'Escape' && text) {
+          e.preventDefault();
+          e.stopPropagation();
+          setText('');
+        }
+      }}
+      onPaste={(e) => {
+        const pasted = e.clipboardData.getData('text/plain');
+        if (!isBulkPaste(pasted)) return;
+        e.preventDefault();
+        onAdd(splitBulkLinesWithMeta(pasted).titles);
+        setText('');
+      }}
+      placeholder="Add a habit…"
+      aria-label="Add a habit"
+      data-testid={`${testId}-new-name`}
+      className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px]')}
+    />
+  );
+  if (!wide) {
+    // The dialog's ordinary quick-add row (InlineAddRow's look): its 30px, its
+    // type and its raised draft, on the section's own inset. Its own handlers,
+    // not InlineAddRow's: a pasted list must land as one change.
+    return (
+      <div className="px-2" data-testid={`${testId}-row`}>
+        <QuickAddRow className="-mx-1.5 h-[30px] gap-2 px-1.5">
+          {box}
+          {field}
+          {typing && <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />}
+        </QuickAddRow>
+      </div>
+    );
+  }
   return (
     <div
       data-quick-add=""
       className={cn(
         'group/qa hover:bg-accent grid h-10 items-center gap-x-1.5 rounded-[5px] px-2',
         withBorder && 'border-t',
-        wide ? COLS : 'grid-cols-[20px_minmax(0,1fr)_auto]'
+        COLS
       )}
       data-testid={`${testId}-row`}
     >
-      <QuickAddBox
-        aria-label="Add a habit"
-        title="Add a habit"
-        onClick={() => (typing ? submit() : ref.current?.focus())}
-        className="ml-px"
-      />
-      <input
-        ref={ref}
-        value={text}
-        autoFocus={autoFocus}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            e.stopPropagation();
-            submit();
-          } else if (e.key === 'Escape' && text) {
-            e.preventDefault();
-            e.stopPropagation();
-            setText('');
-          }
-        }}
-        onPaste={(e) => {
-          const pasted = e.clipboardData.getData('text/plain');
-          if (!isBulkPaste(pasted)) return;
-          e.preventDefault();
-          onAdd(splitBulkLinesWithMeta(pasted).titles);
-          setText('');
-        }}
-        placeholder="Add a habit…"
-        aria-label="Add a habit"
-        data-testid={`${testId}-new-name`}
-        className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px]')}
-      />
-      {wide ? (
-        <>
-          {/* What a new habit starts as, in the columns it lands in. */}
-          <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
-            Daily
-          </span>
-          <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
-            Anytime
-          </span>
-          <span />
-          <span />
-          <span />
-          <span className="flex justify-end">
-            {typing && <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />}
-          </span>
-        </>
-      ) : (
-        <span className="flex items-center gap-2">
-          {typing && (
-            <>
-              <span aria-hidden className="text-muted-foreground/60 text-xs">
-                Daily · Anytime
-              </span>
-              <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />
-            </>
-          )}
-        </span>
-      )}
+      {box}
+      {field}
+      {/* What a new habit starts as, in the columns it lands in. */}
+      <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
+        Daily
+      </span>
+      <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
+        Anytime
+      </span>
+      <span />
+      <span />
+      <span />
+      <span className="flex justify-end">
+        {typing && <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />}
+      </span>
     </div>
   );
 }
