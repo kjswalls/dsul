@@ -16,6 +16,7 @@ import { openContainer } from '@/lib/open-container';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { useEscapeRung } from '@/components/planner/organize/escape-ladder';
 import { ItemTick } from '@/components/primitives/item-check';
+import { IconPicker } from '@/components/primitives/icon-picker';
 import { cn } from '@/lib/utils';
 import type { Routine } from '@/lib/planner-types';
 
@@ -69,10 +70,6 @@ export function RoutineHead({ routine }: { routine: Routine }) {
   const { todayStr } = useToday();
   const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  const week = useWeekDotsFor(routine.itemIds);
-  const onToday = routine.itemIds.filter((id) => week.todayState(id) !== undefined);
-  const through = onToday.filter((id) => week.todayState(id) !== 'due').length;
-
   const paused = isPausedOn(routine, todayStr, tz);
   const holders = useMemo(() => seasons.filter((p) => p.routineIds.includes(routine.id)), [seasons, routine.id]);
   // pausedUntil is EXCLUSIVE, so the resume picker's floor is tomorrow.
@@ -81,10 +78,7 @@ export function RoutineHead({ routine }: { routine: Routine }) {
 
   return (
     <>
-      <div className="flex items-center gap-2.5">
-        <TodayFill through={through} of={onToday.length} />
-        <NameField routine={routine} onRename={(name) => updateRoutine(routine.id, { name })} />
-      </div>
+      <RoutineTitle routine={routine} testId="container-rail-title" />
       {/* Buffered, committed on blur, one undo per edit, as on the page.
           Emptying it removes the note. */}
       <BufferedTextarea
@@ -124,6 +118,7 @@ export function RoutineHead({ routine }: { routine: Routine }) {
           clearLabel="Clear time"
           onChange={(usualTime) => updateRoutine(routine.id, { usualTime })}
         />
+        <RoutineIconChip routine={routine} />
         {/* The seasons that hold it, each opening in the panel. */}
         {holders.map((p) => (
           <button
@@ -148,18 +143,74 @@ export function RoutineHead({ routine }: { routine: Routine }) {
 }
 
 /**
- * Where an item has its tick: a box that fills from the foot as today's habits
- * are done, the item panel's counted-habit fill, and ticks when all are. It is
- * a reading, not a control (the habits below are ticked one by one). No habit
- * on today: an empty, quieter box.
+ * The routine's title line, the item panel's: the box that fills as today's
+ * habits are done, then the name as the serif title field. Shared by the
+ * rail's panel and Organize's routine pane, so the two read the same.
  */
-function TodayFill({ through, of }: { through: number; of: number }) {
+export function RoutineTitle({
+  routine,
+  testId,
+  large = false,
+}: {
+  routine: Routine;
+  testId: string;
+  /** The routine's page: the same line at a page heading's size. */
+  large?: boolean;
+}) {
+  const updateRoutine = usePlannerStore((s) => s.updateRoutine);
+  const week = useWeekDotsFor(routine.itemIds);
+  const onToday = routine.itemIds.filter((id) => week.todayState(id) !== undefined);
+  const through = onToday.filter((id) => week.todayState(id) !== 'due').length;
+  return (
+    <div className="flex items-center gap-2.5">
+      <FillBox
+        through={through}
+        of={onToday.length}
+        label={onToday.length > 0 ? `${through} of ${onToday.length} done today` : 'Nothing on today'}
+      />
+      <ContainerNameField
+        id={routine.id}
+        name={routine.name}
+        ariaLabel="Routine name"
+        testId={testId}
+        large={large}
+        onRename={(name) => updateRoutine(routine.id, { name })}
+      />
+    </div>
+  );
+}
+
+/** The routine's glyph (the planner's routine row wears it) as a chip-sized key. */
+export function RoutineIconChip({ routine, testId = 'routine-icon' }: { routine: Routine; testId?: string }) {
+  const updateRoutine = usePlannerStore((s) => s.updateRoutine);
+  return (
+    <span data-testid={testId} className="contents">
+      <IconPicker
+        value={routine.icon}
+        name={routine.name}
+        variant="ghost"
+        label="Icon"
+        onSelect={(icon) => updateRoutine(routine.id, { icon })}
+        className="bg-secondary hover-wash size-7 rounded-sm [&_svg]:size-3.5"
+      />
+    </span>
+  );
+}
+
+/**
+ * Where an item has its tick: a box that fills from the foot as a container's
+ * members are done (a routine's habits today, a project's tasks), the item
+ * panel's counted-habit fill, and ticks when all are. It is a reading, not a
+ * control (the rows below are ticked one by one). Nothing to count: an empty,
+ * quieter box.
+ */
+export function FillBox({ through, of, label }: { through: number; of: number; label: string }) {
   const done = of > 0 && through >= of;
   const part = of > 0 && !done ? through / of : 0;
   return (
     <span
       role="img"
-      aria-label={of > 0 ? `${through} of ${of} done today` : 'Nothing on today'}
+      aria-label={label}
       data-testid="container-rail-today-fill"
       data-checked={done ? 'true' : part > 0 ? 'partial' : 'false'}
       className={cn(
@@ -185,12 +236,32 @@ function TodayFill({ through, of }: { through: number; of: number }) {
   );
 }
 
-/** The routine's name as the item panel's serif title: a heading until hovered, a field. */
-function NameField({ routine, onRename }: { routine: Routine; onRename: (name: string) => void }) {
-  const nameDraft = useNameDraft(routine.id, routine.name, onRename);
+/** A container's name as the item panel's serif title: a heading until hovered, a field. */
+export function ContainerNameField({
+  id,
+  name,
+  ariaLabel,
+  testId,
+  large = false,
+  validate,
+  problemTestId,
+  onRename,
+}: {
+  id: string;
+  name: string;
+  ariaLabel: string;
+  testId: string;
+  large?: boolean;
+  /** A sentence when the typed name cannot be used (a project's unique name), else null. */
+  validate?: (next: string) => string | null;
+  /** The refusal's line; defaults to `<testId>-problem`. */
+  problemTestId?: string;
+  onRename: (name: string) => void;
+}) {
+  const nameDraft = useNameDraft(id, name, onRename, validate);
   const ref = useRef<HTMLInputElement>(null);
   useEscapeRung(() => {
-    if (nameDraft.draft === routine.name || document.activeElement !== ref.current) return false;
+    if (nameDraft.draft === name || document.activeElement !== ref.current) return false;
     nameDraft.reset();
     return true;
   });
@@ -207,18 +278,23 @@ function NameField({ routine, onRename }: { routine: Routine; onRename: (name: s
             if (nameDraft.commit()) e.currentTarget.blur();
           }
         }}
-        aria-label="Routine name"
-        data-testid="container-rail-title"
+        aria-label={ariaLabel}
+        data-testid={testId}
         className={cn(
           SERIF_TITLE_CLASS,
-          'text-foreground block truncate rounded-[4px] pl-1 pr-6 outline-none transition-colors hover:bg-accent focus-visible:bg-transparent'
+          'text-foreground block truncate rounded-[4px] pl-1 pr-6 outline-none transition-colors hover:bg-accent focus-visible:bg-transparent',
+          large && 'text-2xl md:text-2xl'
         )}
       />
       <Pencil
         aria-hidden
         className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 size-3.5 -translate-y-1/2 opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-within/title:opacity-0"
       />
-      {nameDraft.problem && <p className="text-destructive mt-1 text-xs">{nameDraft.problem}</p>}
+      {nameDraft.problem && (
+        <p className="text-destructive mt-1 text-xs" data-testid={problemTestId ?? `${testId}-problem`}>
+          {nameDraft.problem}
+        </p>
+      )}
     </div>
   );
 }

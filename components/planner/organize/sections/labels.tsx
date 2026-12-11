@@ -1,28 +1,28 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { TimeBlockChip } from '../project-time-block';
+import { ProjectIconChip, ProjectNotes, ProjectTitle } from '@/components/ai/rail/project-head';
+import { ProjectTasks, useProjectMembers } from '@/components/planner/project-tasks';
 import { Trash2 } from 'lucide-react';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { ColorChip } from '@/components/primitives/organizer-chips';
 import { BUILTIN_ITEM_TYPE_NAMES, ORGANIZER_TYPE_NAMES, usePlannerStore } from '@/lib/planner-store';
 import { useUIStore } from '@/lib/ui-store';
-import { byName, matching, useToday } from '@/lib/collections';
+import { byName, matching } from '@/lib/collections';
 import { makeIconToken } from '@/lib/category-icons';
 import {
   CONTAINER_CREATE_COPY,
   DELETE_CONFIRM_LABELS,
   deleteConsequence,
   deleteTitle,
-  nameTakenSentence,
 } from '@/lib/organize-copy';
 import { ObjectRow, SettingRow } from '../primitives';
-import { heldByTrash, useTrashedNames } from '../use-trashed-names';
+import { heldByTrash, takenBy, useTrashedNames } from '../use-trashed-names';
 import type { TrashedName } from '@/lib/db';
 import {
   BackRow,
   BufferedInput,
-  BufferedTextarea,
   DangerZone,
   CreateForm,
   DetailColumn,
@@ -31,24 +31,10 @@ import {
   ListColumn,
   OpenAsPageLink,
   SectionWelcome,
-  TitleRow,
 } from '../detail-parts';
 import type { Item, ItemTypeDef, Project } from '@/lib/planner-types';
 import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
-import { containerMemberIds } from '@/lib/container-schedule';
-import {
-  UnscheduledTray,
-  useContainerSchedule,
-  useWeekDotsFor,
-  WeekProgress,
-} from '@/components/planner/schedule/schedule-views';
-import { ItemMemberList, MEMBER_ROW_TRAILING_PAD_WITH_MENU } from '../member-list';
-import { useMemberActions } from '../member-row-actions';
 import { ContainerActivity } from '../container-activity';
-import { canBulkClearProject, canBulkSetProject } from '@/lib/bulk-edit';
-
-/** Projects never suppress, so nothing here is dimmed for activation. */
-const NOTHING_HIDDEN: ReadonlySet<string> = new Set();
 
 /**
  * PROJECTS and ITEM TYPES — the half of the console that came from
@@ -198,24 +184,7 @@ function ProjectDetail({
   const confirm = useUIStore((s) => s.confirm);
 
   const n = countProjectItems(items, project.name);
-  // Held BY NAME (items.project), folded as every project lookup is.
-  const projectMembers = useMemo(() => {
-    const ids = new Set(containerMemberIds({ kind: 'project', project }, items, []));
-    // Not subtasks: they carry their parent's project but no scheduling, and
-    // every row verb here would be wrong for one.
-    return items.filter((i) => ids.has(i.id) && !(i as { parentItemId?: string }).parentItemId);
-  }, [project, items]);
-  const memberIds = projectMembers.map((i) => i.id);
-  const setItemsProject = usePlannerStore((s) => s.setItemsProject);
-  const week = useWeekDotsFor(memberIds, undefined, { block: project });
-  const { todayStr } = useToday();
-  const { unscheduled } = useContainerSchedule(memberIds, todayStr, 1);
-  const controls = useMemberActions({
-    ownerName: project.name,
-    onRemove: (id) => setItemsProject([id], undefined),
-    removable: canBulkClearProject,
-    todayState: week.todayState,
-  });
+  const projectMembers = useProjectMembers(project);
 
   // THE SENTENCE MIRRORS `unfiled`, which is what removeProject actually runs.
   // Most items are simply unfiled; a type whose container is REQUIRED (a habit)
@@ -265,98 +234,33 @@ function ProjectDetail({
         ]}
       />
 
-      <TitleRow
-        id={project.id}
-        name={project.name}
-        icon={project.emoji}
-        label="Project"
-        testPrefix="project"
-        // Unparked by migration 027: items point at this project by ID now, and
-        // updateProject fans the new name out to every member in the same set().
-        //
-        // The TRASH half was the deferred piece and it needed the Trash's data:
-        // the unique index spans soft-deleted rows, so renaming onto a name a
-        // deleted project still holds passed `takenBy` and produced exactly the
-        // split write it exists to prevent.
-        validate={(next) =>
-          takenBy(projects, project.id, next, 'project') ??
-          heldByTrash(trashed, next, 'project')
-        }
-        // The persisted canvas/braindump filters hold `project:<NAME>` and a
-        // stale ref empties the view rather than degrading — but the remap is
-        // NOT fired here. view-store watches the store for a container whose
-        // name changed under a stable id, so rename, undo and redo are one case
-        // and none of them can leave the refs behind. See remapRefs.
-        onPatch={(patch) =>
-          updateProject(project.id, {
-            ...renameIconKey(patch, 'emoji'),
-            ...('name' in patch && { name: patch.name }),
-          })
-        }
+      {/* The item panel's title line, notes and chips, as the rail's project
+          panel has them (project-head.tsx, Kirby's pick B, 2026-12-11). The
+          rename is refused against siblings and the Trash (takenBy), and
+          updateProject fans the new name out to every member in one set().
+          The persisted `project:<NAME>` filters follow through view-store's
+          remapRefs, which watches for a name changed under a stable id. */}
+      <ProjectTitle
+        project={project}
+        trashed={trashed}
+        testId="project-name-input"
+        problemTestId="project-name-problem"
       />
+      <ProjectNotes project={project} testId="project-notes" />
 
       <div className="flex flex-wrap items-center gap-1.5">
+        <TimeBlockChip project={project} />
         <ColorChip
           value={project.color}
           testId="project-color"
           onChange={(color) => updateProject(project.id, { color })}
         />
-        <TimeBlockChip project={project} />
+        <ProjectIconChip project={project} />
       </div>
 
-      <BufferedTextarea
-        value={project.notes ?? ''}
-        onCommit={(next) => updateProject(project.id, { notes: next.trim() || undefined })}
-        placeholder="Add a note…"
-        ariaLabel="Project note"
-        testId="project-notes"
-      />
-
-      <WeekProgress totals={week.weekTotals(memberIds)} testId="project-progress" />
-
-      <div className="mt-1.5 flex flex-col gap-4">
-        <ItemMemberList
-        openItems
-          label="Items"
-          ownerId={project.id}
-          ownerName={project.name}
-          memberIds={memberIds}
-          members={projectMembers}
-          hiddenIds={NOTHING_HIDDEN}
-          testPrefix="project"
-          lead={
-            projectMembers.length > 0 || week.blockRow(MEMBER_ROW_TRAILING_PAD_WITH_MENU) ? (
-              <>
-                {week.header(MEMBER_ROW_TRAILING_PAD_WITH_MENU)}
-                {week.blockRow(MEMBER_ROW_TRAILING_PAD_WITH_MENU)}
-              </>
-            ) : undefined
-          }
-          count={week.todayCount(memberIds)}
-          row={{ leading: week.leading, trailing: week.trailing, metaInTooltip: true, ...controls }}
-          removable={canBulkClearProject}
-          // What setItemsProject will actually accept, and nothing already
-          // filed elsewhere — linking would re-file it without a word.
-          eligible={(i) =>
-            canBulkSetProject(i) &&
-            !(i as { parentItemId?: string }).parentItemId &&
-            !(i as { project?: string }).project
-          }
-          pickerHint="Items not yet in a project."
-          emptyPoolLabel="Everything is already filed somewhere. Move items from their own project."
-          // Membership is the item's own `project` field, so linking and
-          // removing are re-files — setItemsProject, which also brings a task
-          // out of the old block it was parked in.
-          onChange={(next) => {
-            const before = new Set(memberIds);
-            const after = new Set(next);
-            const added = next.filter((id) => !before.has(id));
-            const removed = memberIds.filter((id) => !after.has(id));
-            if (added.length) setItemsProject(added, project.name);
-            if (removed.length) setItemsProject(removed, undefined);
-          }}
-        />
-        <UnscheduledTray items={unscheduled} testId="project-unscheduled" />
+      <div className="mt-1.5 flex flex-col gap-5">
+        {/* Its tasks, one list (project-tasks.tsx). */}
+        <ProjectTasks project={project} />
         <ContainerActivity members={projectMembers} testId="project-activity" />
       </div>
 
@@ -623,33 +527,8 @@ export function renameIconKey<K extends 'emoji' | 'icon'>(
   return next;
 }
 
-/**
- * Refuse a rename that would collide with a sibling.
- *
- * Both tables carry UNIQUE (user_id, name), and a rename issues TWO writes that
- * do not fail together: the container UPDATE raises 23505 and is swallowed by
- * the store's `.catch(console.error)`, while the id-keyed member fan-out
- * succeeds. The container would keep its old name while every one of its items
- * claimed the new one — which reads as the items having moved into the OTHER
- * project. Nothing downstream can detect that, so it has to be refused here.
- *
- * Case-insensitive, excluding self. Insensitive because the app's own lookups
- * are (getHabitGroupColor normalises, addHabitGroup de-dupes that way) and two
- * containers differing only in case are indistinguishable in a list. Excluding
- * self so that fixing the capitalisation of your own project is still allowed —
- * a rename to a different id is the collision, a rename to your own case is not.
- */
-export function takenBy(
-  siblings: { id: string; name: string }[],
-  selfId: string,
-  next: string,
-  noun: string,
-): string | null {
-  const clash = siblings.find(
-    (s) => s.id !== selfId && s.name.toLowerCase() === next.toLowerCase()
-  );
-  return clash ? nameTakenSentence(noun, clash.name) : null;
-}
+// Moved beside heldByTrash so the rail's project panel can ask it without a cycle.
+export { takenBy };
 
 /* ── counts and slugs ─────────────────────────────────────────────────── */
 

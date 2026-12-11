@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 /**
  * /routine/[id], /season/[id], /project/[id] (Kirby, 2026-09-26) — the goal
@@ -254,7 +254,9 @@ describe('the project page', () => {
   it('holds its items by name, and does not need Organize to be read', () => {
     disableExtensions(EXT_ORGANIZE);
     render(<ContainerPage kind="project" id="pr1" />);
-    expect(screen.getByRole('link', { name: 'Journal' })).toBeTruthy();
+    // In the tasks list (Kirby's pick B, 2026-12-11) and the rhythm grid.
+    expect(screen.getAllByRole('link', { name: 'Journal' }).length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('container-page-tasks')).getByText('Journal')).toBeTruthy();
     expect(screen.queryByTestId('container-page-organize')).toBeNull();
   });
 });

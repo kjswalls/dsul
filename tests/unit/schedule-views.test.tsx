@@ -234,19 +234,20 @@ describe('the create modal previews the DRAFT', () => {
 });
 
 describe('a project', () => {
-  it('lists its items with this week on each row, and its undated work in a tray', () => {
+  it('lists its items as one list, dated first, each opening its item', () => {
+    // One list like an item's subtasks (Kirby's pick B, 2026-12-11): no week
+    // dots and no separate tray; the undated one sorts last with no day.
     seed({
       items: [
+        task('b', 'Paint', { project: 'Home', isScheduled: false, timeBucket: undefined, startDate: undefined }),
         task('a', 'Fix sink', { project: 'Home', startDate: TODAY }),
-        task('b', 'Paint', { project: 'Home', isScheduled: false, timeBucket: undefined }),
       ],
       projects: [{ id: 'pr1', name: 'Home', emoji: '' }],
     });
     render(<OrganizeConsole open onOpenChange={() => {}} section="projects" focusId="pr1" />);
     expect(screen.getAllByTestId('project-member')).toHaveLength(2);
-    expect(screen.getAllByTestId('week-dots')[0].getAttribute('aria-label')).toContain('Fix sink this week: Sat due');
-    expect(id('project-unscheduled').textContent).toContain('Paint');
-    // Each member opens its item.
+    expect(screen.queryByTestId('week-dots')).toBeNull();
+    expect(screen.queryByTestId('project-unscheduled')).toBeNull();
     const links = screen.getAllByTestId('project-member-open');
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/item/a', '/item/b']);
   });
