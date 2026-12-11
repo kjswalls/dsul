@@ -693,8 +693,8 @@ describe('the label sections', () => {
     open('projects');
     expect(within(id('project-row')).getByText('3')).toBeInTheDocument();
     click('project-row');
-    // None of the three lands today, so the heading keeps the plain count.
-    expect(id('project-members')).toHaveTextContent('Items 3');
+    // One list of all three (Kirby's pick B, 2026-12-11), none done yet.
+    expect(id('project-members')).toHaveTextContent(/Tasks\s*0 of 3 done/);
   });
 
   it('says nothing about a destination when no member needs one', () => {

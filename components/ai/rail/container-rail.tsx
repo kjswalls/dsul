@@ -19,6 +19,8 @@ import { touchLine } from '@/components/views/atlas/atlas-card';
 import { useAtlasCards } from '@/components/views/atlas/use-atlas-cards';
 import { RoutineHabits } from '@/components/planner/routine-habits';
 import { RoutineHead, RoutineKindChip } from '@/components/ai/rail/routine-head';
+import { ProjectHead, ProjectKindChip } from '@/components/ai/rail/project-head';
+import { ProjectTasks } from '@/components/planner/project-tasks';
 import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
 import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -88,6 +90,7 @@ export function ContainerRail({
   panelRef: ContainerPanelRef;
 }) {
   const { card, routine, todayStr, milestoneIds, kindShown } = useContainerView(panelRef);
+  const project = useProjectOf(card);
   const returnItem = usePlannerStore((s) =>
     panelRef.returnTo ? s.items.find((i) => i.id === panelRef.returnTo?.itemId) : undefined
   );
@@ -158,6 +161,8 @@ export function ContainerRail({
         lead={
           card && routine ? (
             <RoutineKindChip routine={routine} color={card.color} />
+          ) : card && project ? (
+            <ProjectKindChip project={project} color={card.color} />
           ) : card ? (
             <span
               data-testid="container-rail-kind"
@@ -246,6 +251,13 @@ export function useContainerView(panelRef: Pick<ContainerPanelRef, 'kind' | 'id'
   return { card, routine, todayStr, milestoneIds, kindShown };
 }
 
+/** The project a card stands for, when it is one. */
+function useProjectOf(card: AtlasCard | undefined) {
+  return usePlannerStore((s) =>
+    card?.kind === 'project' ? s.projects.find((p) => p.id === card.id) : undefined
+  );
+}
+
 /** The panel's body: the name, a line of what it is, then its members. */
 export function ContainerViewBody({
   card,
@@ -261,6 +273,7 @@ export function ContainerViewBody({
   onOpenItem: (item: Item) => void;
 }) {
   const timeFormat = usePlannerStore((s) => s.timeFormat);
+  const project = useProjectOf(card);
   const touch = touchLine(card, timeFormat);
   const chips = [
     card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
@@ -272,6 +285,16 @@ export function ContainerViewBody({
         <RoutineHead routine={routine} />
         <div className="mt-2">
           <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} rail />
+        </div>
+      </>
+    );
+  }
+  if (project) {
+    return (
+      <>
+        <ProjectHead project={project} />
+        <div className="mt-2">
+          <ProjectTasks project={project} testPrefix="container-rail" onOpenItem={onOpenItem} />
         </div>
       </>
     );
