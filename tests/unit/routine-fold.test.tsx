@@ -238,42 +238,17 @@ describe('Day × List', () => {
     expect(rowTitles(document)).toEqual(['Gym']);
   });
 
-  it('says the usual time in your clock and the time as left, with no icon on the row', () => {
+  it('says the usual time in your clock and the time as left, ', () => {
     mount(<DayList />);
     expect(screen.getByTestId('routine-fold-usual').textContent).toBe('8:00 AM');
-    expect(screen.queryByTestId('routine-peek-glyph')).toBeNull();
     expect(screen.getByTestId('routine-fold-left').textContent).toMatch(/ left$/);
     act(() => usePlannerStore.setState({ timeFormat: '24h' } as never));
     expect(screen.getByTestId('routine-fold-usual').textContent).toBe('08:00');
   });
 
-  it('peeks at the whole routine on hover while folded, with the next one marked', () => {
+  it('has no hover peek (removed 2026-12-11): hovering the row opens nothing', () => {
     vi.useFakeTimers();
     try {
-      usePlannerStore.setState({
-        habits: [GYM, { ...CHINESE[0], completedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]],
-        items: [GYM, { ...CHINESE[0], completedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]] as never,
-      });
-      mount(<DayList />);
-      fireEvent.pointerEnter(screen.getByTestId('routine-fold-head'), { pointerType: 'mouse' });
-      act(() => vi.advanceTimersByTime(600));
-      const peek = screen.getByTestId('routine-peek');
-      expect(within(peek).getAllByTestId('routine-peek-member').map((el) => el.getAttribute('data-state'))).toEqual([
-        'done',
-        'next',
-        'open',
-      ]);
-      expect(within(peek).getByText('Open routine ›').getAttribute('href')).toBe('/routine/r1');
-      expect(within(peek).getByTestId('routine-peek-glyph')).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('never peeks while the routine is open', () => {
-    vi.useFakeTimers();
-    try {
-      useViewStore.setState({ openRoutineFolds: ['r1'] });
       mount(<DayList />);
       fireEvent.pointerEnter(screen.getByTestId('routine-fold-head'), { pointerType: 'mouse' });
       act(() => vi.advanceTimersByTime(600));
