@@ -289,6 +289,22 @@ describe('Day × List', () => {
     expect(screen.getAllByTestId('routine-fold-step').map((el) => el.textContent)).toEqual(['1', '2', '3']);
   });
 
+  it('gathers a skipped member into one numberless chip row at the foot, the numbers closing up', () => {
+    const habits = [GYM, { ...CHINESE[0], skippedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]];
+    seedStore({ habits, items: habits, routines: [DAILY_CHINESE] });
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    expect(screen.getAllByTestId('routine-fold-step').map((el) => el.textContent)).toEqual(['1', '2']);
+    const row = screen.getByTestId('fold-skipped-row');
+    expect(screen.getByTestId('routine-fold-members').lastElementChild?.contains(row)).toBe(true);
+    const chip = within(row).getByTestId('item-card');
+    expect(chip.getAttribute('data-item-id')).toBe(CHINESE[0].id);
+    expect(chip.getAttribute('data-row-variant')).toBe('skipped');
+    expect(within(row).getByTestId('item-unskip-button')).toBeTruthy();
+    // It still counts toward the routine's progress.
+    expect(screen.getByTestId('routine-fold-count').textContent).toBe('1 of 3');
+  });
+
   it('unfolds on a click, keeps it on this device, and folds itself once all are done', () => {
     mount(<DayList />);
     fireEvent.click(screen.getByTestId('routine-fold-head'));

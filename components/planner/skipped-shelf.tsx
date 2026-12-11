@@ -50,7 +50,7 @@ export function SkippedShelf({
   );
 }
 
-function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: string; date: Date }) {
+export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: string; date: Date }) {
   const { item, itemType } = row;
   const setItemSkipped = usePlannerStore((s) => s.setItemSkipped);
   const selected = useSelectionStore((s) => s.selectedIds.has(item.id));
@@ -104,6 +104,35 @@ function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: string; da
         </button>
       </span>
     </ItemContextMenu>
+  );
+}
+
+/**
+ * A fold's skipped members (Kirby's F3a + K4, 2026-12-11): one ordinary row at
+ * the foot of an open routine or project, on the fold's rail but with no step
+ * number. Its checkbox column holds a calm "skipped" box, the ticked box's own
+ * raised card with a dash where the tick would be, so the column of boxes runs
+ * unbroken; the skipped members sit beside it as the day shelf's chips.
+ * Row padding and gap are TaskRow's, so the line keeps the list's beat however
+ * many chips it holds (a busy routine wraps inside the same row).
+ */
+export function SkippedStepsRow({ rows, dateStr, date }: { rows: RowItem[]; dateStr: string; date: Date }) {
+  if (rows.length === 0) return null;
+  return (
+    <div data-testid="fold-skipped-row" className="flex w-full items-start gap-3 px-2 py-1.5">
+      <span
+        aria-label="Skipped"
+        title="Skipped"
+        className="flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-[var(--check-fill)] shadow-[var(--check-shadow)]"
+      >
+        <span aria-hidden className="bg-muted-foreground h-[1.5px] w-[7px] rounded-full" />
+      </span>
+      <span className="-my-[2.5px] flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+        {rows.map((row) => (
+          <SkippedChip key={row.item.id} row={row} dateStr={dateStr} date={date} />
+        ))}
+      </span>
+    </div>
   );
 }
 
