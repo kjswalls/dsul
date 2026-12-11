@@ -9,6 +9,7 @@ import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
+import type { Routine } from '@/lib/planner-types';
 import {
   DAY_FIELD_LEFT,
   DAY_GUTTER_INSET,
@@ -130,6 +131,8 @@ interface ColumnData {
   dateStr: string;
   timed: TimedEntry[];
   untimed: RowItem[];
+  /** Paused routines asleep in this day's strip (DayItems' `asleepRoutines`). */
+  asleep?: Routine[];
   /** Set only on a column where a season's cover changes hands. */
   boundary?: string;
 }
@@ -440,7 +443,7 @@ function WeekScheduleColumn({
               ) : (
                 // A routine folds here too, compact and one day open at a time
                 // (lib/routine-fold.ts); its timed steps stay on the grid.
-                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map((e) =>
+                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs, col.asleep).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
                   ) : (
@@ -457,7 +460,7 @@ function WeekScheduleColumn({
                 )
               )
             )}
-            {col.untimed.length === 0 && !stripAdding && (
+            {col.untimed.length === 0 && !col.asleep?.length && !stripAdding && (
               <div data-strip-empty="" className="pt-3 text-center text-2xs text-muted-foreground/40">
                 Anytime
               </div>
@@ -574,6 +577,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
         dateStr,
         timed: deriveTimedEntries(days[i]),
         untimed: deriveUntimedRows(days[i]),
+        asleep: days[i].asleepRoutines,
         boundary: boundary ? boundaryLabel(boundary) : undefined,
       };
     });

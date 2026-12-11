@@ -86,6 +86,10 @@ function DaySection({ date }: { date: Date }) {
     ...g,
     rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, sortBy, dateStr, completedAs),
   }));
+  // A paused routine asleep on a day with nothing else still needs the flat
+  // list it sits in (groupRows answers [] for no rows).
+  const asleepAlone = groupBy === 'none' && groups.length === 0 && !!day.asleepRoutines?.length;
+  if (asleepAlone) groups.push({ key: '', label: '', rows: [] });
 
   return (
     // A settle frame (lib/settle.ts): a day whose list changed length moves
@@ -122,7 +126,7 @@ function DaySection({ date }: { date: Date }) {
           )}
         </div>
 
-        {day.totalCount === 0 ? (
+        {day.totalCount === 0 && !asleepAlone ? (
           <p className="px-2 pb-2 font-serif text-sm italic text-muted-foreground/50">Nothing planned.</p>
         ) : (
           <div className="space-y-0 pl-2">
@@ -147,7 +151,7 @@ function DaySection({ date }: { date: Date }) {
                 // Ungrouped, a routine folds into one row (lib/routine-fold.ts),
                 // one day open at a time; only loose rows are put in order here.
                 (() => {
-                  const entries = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs);
+                  const entries = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines);
                   return (
                     <ReorderSection
                       key={g.key || 'all'}

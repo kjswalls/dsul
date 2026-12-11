@@ -3,7 +3,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 
 /**
- * Display › On the planner (lib/planner-shows.ts; Kirby, 2026-12-09): routines
+ * Display › Show (lib/planner-shows.ts; Kirby, 2026-12-09): routines
  * and projects fold, seasons draw a band over the day, goals a row while
  * something of theirs is due this week. The pure parts first, then the views.
  */

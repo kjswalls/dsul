@@ -24,7 +24,7 @@ import { groupRows, type GroupableRow, type RowGroup } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
 import { sinkCompleted } from '@/lib/sort-rows';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { foldBucket, foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Routine } from '@/lib/planner-types';
 import { reorderAllowed } from '@/lib/reorder';
@@ -169,6 +169,8 @@ interface DayBucketProps {
   tasks: Task[];
   habits: HabitItem[];
   recurringProjects: Project[];
+  /** Paused routines asleep in this card: those whose usual time falls in it (foldBucket). */
+  asleep: Routine[];
   activeId: string | null;
   isCurrent: boolean;
   variant: BucketStyle;
@@ -188,17 +190,18 @@ interface DayBucketProps {
  * Local for the same reason Day × List's is — it is what this view renders when
  * nothing is grouped, not an answer to "group by what".
  */
-function defaultBucketGroups(rows: GroupableRow[], routines: readonly Routine[]): RowGroup<GroupableRow>[] {
+function defaultBucketGroups(rows: GroupableRow[], routines: readonly Routine[], asleep = false): RowGroup<GroupableRow>[] {
   // A routine that folds (lib/routine-fold.ts) folds whole into Habits, its
   // tasks included, as on Day × List.
   const folded = foldedItemIds(rows, routines);
   return [
     { key: 'Habits', label: 'Habits', rows: rows.filter((r) => r.itemType === 'habit' || folded.has(r.item.id)) },
     { key: 'Tasks', label: 'Tasks', rows: rows.filter((r) => r.itemType === 'task' && !folded.has(r.item.id)) },
-  ].filter((g) => g.rows.length > 0);
+    // Habits stays for a paused routine asleep in it, rows or none.
+  ].filter((g) => g.rows.length > 0 || (asleep && g.key === 'Habits'));
 }
 
-function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurrent, variant, dateStr }: DayBucketProps) {
+function DayBucket({ bucket, tasks, habits, recurringProjects, asleep, activeId, isCurrent, variant, dateStr }: DayBucketProps) {
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
   const foldingRoutines = useFoldingRoutines();
@@ -222,7 +225,10 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   // round), in place of the caption's +; the phone keeps the + and its
   // capture bar.
   const addHere = !useIsMobile();
-  const hasUntimed = untimedTasks.length > 0 || untimedHabits.length > 0;
+  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
+  // A paused routine asleep here sits in the untimed section, where its fold would.
+  const asleepHere = defaultLook ? asleep : [];
+  const hasUntimed = untimedTasks.length > 0 || untimedHabits.length > 0 || asleepHere.length > 0;
   const hasTimed = timedTasks.length > 0 || timedHabits.length > 0;
   const bucketProjects = recurringProjects.filter((p) => p.timeBucket === bucket);
 
@@ -270,10 +276,9 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   // untimed rows are in the user's own order (lib/reorder.ts). deriveDayItems
   // already sorts them by `order`.
   const canReorder = reorderAllowed('default', canvasGroupBy);
-  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
   const untimedGroups = (
     defaultLook
-      ? defaultBucketGroups(untimedRows, foldingRoutines)
+      ? defaultBucketGroups(untimedRows, foldingRoutines, asleepHere.length > 0)
       : groupRows(untimedRows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({ ...g, rows: sinkCompleted(g.rows, dateStr, completedAs) }));
 
@@ -301,7 +306,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
         isDropTarget={isOver || isOverUnscheduled}
         dragging={dragging}
         // With an add row an empty card is still a card: the row is its body.
-        isEmpty={!addHere && totalItems === 0 && bucketProjects.length === 0}
+        isEmpty={!addHere && totalItems === 0 && bucketProjects.length === 0 && asleepHere.length === 0}
         variant={variant}
         // What a shut card lists in its caption, in the order the open card
         // draws it: untimed rows (grouped and sunk), then project blocks, then
@@ -330,7 +335,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
               // DayBuckets has already gathered each one into its usual time's card.
               const entries =
                 defaultLook && g.key === 'Habits'
-                  ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
+                  ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, asleepHere)
                   : g.rows.map((row) => ({ kind: 'row' as const, row }));
               const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
               return (
@@ -495,6 +500,7 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
             tasks={tasksByBucket[bucket]}
             habits={habitsByBucket[bucket]}
             recurringProjects={recurringProjects}
+            asleep={(day.asleepRoutines ?? []).filter((r) => foldBucket(r) === bucket)}
             activeId={activeId}
             isCurrent={currentBucket === bucket}
             variant={bucketStyle}

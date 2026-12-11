@@ -146,6 +146,8 @@ import {
   placeSubset,
 } from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
+import { asleepRoutinesOn } from '@/lib/day-items';
+import { inactiveItemIdsOn } from '@/lib/active';
 
 
 const routine = (over: Partial<Routine>): Routine =>
@@ -412,6 +414,112 @@ describe('the other views', () => {
     useViewStore.setState({ canvasGroupBy: 'routine' });
     mount(<DayBuckets activeId={null} />);
     expect(screen.queryByTestId('routine-fold')).toBeNull();
+  });
+});
+
+/* ── a paused routine, asleep in its place (Kirby's pick B, 2026-12-10) ─── */
+
+const PAUSED_CHINESE = routine({
+  itemIds: ['c1', 'c2', 'c3'],
+  pausedAt: '2026-08-01T09:00:00Z',
+  pausedUntil: '2026-08-20',
+} as Partial<Routine>);
+
+describe('foldRoutines with routines asleep', () => {
+  it('adds each asleep routine as a fold with no rows, after everything else', () => {
+    const entries = foldRoutines(rowsOf([GYM]), [PAUSED_CHINESE], THURSDAY, undefined, [PAUSED_CHINESE]);
+    expect(entries.map((e) => e.kind)).toEqual(['row', 'routine']);
+    expect(entries[1]).toMatchObject({ kind: 'routine', routine: { id: 'r1' }, rows: [] });
+  });
+
+  it('skips a routine whose members are on the list, or one that does not fold', () => {
+    expect(foldRoutines(rowsOf(CHINESE), [PAUSED_CHINESE], THURSDAY, undefined, [PAUSED_CHINESE])).toHaveLength(1);
+    expect(foldRoutines(rowsOf([GYM]), [], THURSDAY, undefined, [PAUSED_CHINESE])).toHaveLength(1);
+  });
+});
+
+describe('asleepRoutinesOn', () => {
+  const base = {
+    tasks: [],
+    projects: [],
+    dateStr: THURSDAY,
+    timezone: TZ,
+    typeFilter: 'all' as const,
+    showCompletedTasks: true,
+  };
+  it('names a paused routine whose members would be on the day', () => {
+    const habits = [GYM, ...CHINESE];
+    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
+    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
+    expect(asleepRoutinesOn(input, habits as never, ctx).map((r) => r.id)).toEqual(['r1']);
+  });
+
+  it('says nothing for a routine none of whose members are due that day', () => {
+    const habits = CHINESE.map((h) => ({ ...h, repeatFrequency: 'weekends' as const }));
+    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
+    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
+    expect(asleepRoutinesOn(input, habits as never, ctx)).toEqual([]);
+  });
+
+  it('leaves a member the item\'s own pause still holds hidden', () => {
+    const habits = CHINESE.map((h) => ({ ...h, pausedAt: '2026-08-01T09:00:00Z' }));
+    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
+    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
+    expect(asleepRoutinesOn(input, habits as never, ctx)).toEqual([]);
+  });
+});
+
+describe('the views with a routine paused', () => {
+  beforeEach(() => {
+    const habits = [GYM, ...CHINESE];
+    seedStore({ habits, items: habits, routines: [PAUSED_CHINESE], showPausedOnGrid: false });
+    useViewStore.setState({ openRoutineFolds: [] });
+  });
+
+  it('Day × List keeps it in Habits as one quiet row saying when it comes back', () => {
+    mount(<DayList />);
+    const fold = screen.getByTestId('routine-fold');
+    expect(fold.getAttribute('data-asleep')).toBe('true');
+    expect(screen.getByTestId('routine-fold-asleep').textContent).toBe('Paused until Aug 20');
+    expect(screen.queryByTestId('routine-fold-count')).toBeNull();
+    expect(rowTitles(document)).toEqual(['Gym']);
+  });
+
+  it('Day × List keeps Habits for it on a day with nothing else', () => {
+    seedStore({ habits: CHINESE, items: CHINESE, routines: [PAUSED_CHINESE], showPausedOnGrid: false });
+    mount(<DayList />);
+    expect(screen.getByTestId('routine-fold').getAttribute('data-asleep')).toBe('true');
+  });
+
+  it('draws the usual fold, greyed members inside, with Show paused on', () => {
+    usePlannerStore.setState({ showPausedOnGrid: true });
+    mount(<DayList />);
+    expect(screen.getByTestId('routine-fold').getAttribute('data-asleep')).toBeNull();
+    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+  });
+
+  it('draws nothing with Routines switched off in Display', () => {
+    useViewStore.setState({ plannerShows: { ...useViewStore.getState().plannerShows, routines: false } });
+    mount(<DayList />);
+    expect(screen.queryByTestId('routine-fold')).toBeNull();
+    useViewStore.setState({ plannerShows: { ...useViewStore.getState().plannerShows, routines: true } });
+  });
+
+  it('every other view keeps it where its fold would be', () => {
+    mount(<DayBuckets activeId={null} />);
+    const inBucket = screen.getByTestId('routine-fold');
+    expect(inBucket.closest('[data-dnd-bucket]')?.getAttribute('data-dnd-bucket')).toBe('morning');
+    cleanup();
+    mount(<DaySchedule activeId={null} />);
+    expect(screen.getByTestId('routine-fold').closest('[data-dnd-id="unscheduled:anytime"]')).not.toBeNull();
+    cleanup();
+    for (const View of [WeekList, WeekBuckets, WeekSchedule] as React.ComponentType<{ activeId: null }>[]) {
+      mount(<View activeId={null} />);
+      const folds = screen.getAllByTestId('routine-fold');
+      expect(folds).toHaveLength(7);
+      expect(folds.every((f) => f.getAttribute('data-asleep') === 'true')).toBe(true);
+      cleanup();
+    }
   });
 });
 

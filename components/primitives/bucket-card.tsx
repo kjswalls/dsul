@@ -123,7 +123,7 @@ const GEO = {
       gap: 30,
       slotOpen: 'min-h-11',
       slotArmed: 'min-h-[60px]',
-      radius: 'rounded-[14px]',
+      radius: 'rounded-[10px]',
       add: 'md' as const,
     },
     mini: {

@@ -1011,13 +1011,23 @@ export function DisplayMenu({
       keepOpen: true,
       onToggle: () => patch({ hideFinished: !filters.hideFinished }),
     }),
-    // On the planner (Kirby, 2026-12-09): which containers the day views draw
-    // as structure of their own (lib/planner-shows.ts). Routines and projects
-    // fold, seasons a band over the day, goals a row while something is due
-    // this week. Each row under the gate its container already has.
+    // One Show section (Kirby, 2026-12-10): every row answers what appears on
+    // the planner. Hide finished and Show paused first, then the containers
+    // the day views draw as structure of their own (lib/planner-shows.ts):
+    // routines and projects fold, seasons a band over the day, goals a row
+    // while something is due this week. Each under its container's own gate.
     ...(isCanvas
       ? [
-          { kind: 'cap', key: 'planner-cap', label: 'On the planner' } satisfies Entry,
+          // A planner-store setting every canvas surface reads, not a
+          // preference of this one; its behaviour is unchanged here.
+          rowEntry({
+            key: 'show-paused',
+            icon: Moon,
+            label: 'Show paused',
+            checked: showPausedOnGrid,
+            keepOpen: true,
+            onToggle: () => setShowPausedOnGrid(!showPausedOnGrid),
+          }),
           rowEntry({
             key: 'planner-routines',
             icon: ListOrdered,
@@ -1063,17 +1073,6 @@ export function DisplayMenu({
                 }),
               ]
             : []),
-          // Captioned "Everywhere" because it is exactly that: a planner-store
-          // setting every canvas surface reads, not a preference of this one.
-          { kind: 'cap', key: 'everywhere-cap', label: 'Everywhere' } satisfies Entry,
-          rowEntry({
-            key: 'show-paused',
-            icon: Moon,
-            label: 'Show paused',
-            checked: showPausedOnGrid,
-            keepOpen: true,
-            onToggle: () => setShowPausedOnGrid(!showPausedOnGrid),
-          }),
         ]
       : []),
   ];

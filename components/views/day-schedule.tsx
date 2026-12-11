@@ -1604,7 +1604,7 @@ export function DaySchedule({
    * grouping draws no folds), which marks and counts it itself.
    */
   const anytimeFlat = takeSkipped(
-    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs),
+    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs, day.asleepRoutines),
     completionDateStr
   );
   const anytimeGroups = untimedGroups
@@ -1646,7 +1646,7 @@ export function DaySchedule({
         {/* ANYTIME — untimed items; drop here to keep something time-free.
             On desktop it is always there, even empty, because its last row is
             where you add one (the phone keeps its own capture bar). */}
-        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere))) && (
+        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere || (!grouped && !!day.asleepRoutines?.length)))) && (
           <div
             ref={anytimeRootRef}
             data-dnd-id="unscheduled:anytime"
