@@ -29,6 +29,15 @@ import { useEffect, type RefObject } from 'react';
  * and no transition event fires. Arithmetic would have had to know every
  * layout's gaps, margins, borders and the braindump's yield.
  *
+ * And the rows GLIDE to where the new wraps put them (Kirby's pick B,
+ * 2026-12-11, mock https://claude.ai/artifact/MhtW18kmtzCZFSYRGcWVrZ): the
+ * moment a container's width changes (the hold going on as the column opens,
+ * coming off once it has closed), every box in it is measured before and after
+ * and played back from where it was (a FLIP), over the column's own ease. A
+ * row that took a second line grows into it, its new line revealed as the rows
+ * under it slide down; one that lost its line closes up the same way. Vertical
+ * only: what moves sideways (the meta on the right) moves at once, as before.
+ *
  * A container with `data-wide="true"` (the week column views) is left alone:
  * its columns are sized in JS from the scrollport (lib/week-columns.ts), and a
  * cap they do not know about would split the grid from its header. Reduced
@@ -60,6 +69,79 @@ function release(main: HTMLElement) {
   }
 }
 
+/** The glide's animations in flight, cancelled before any new measure. */
+const gliding = new Set<Animation>();
+
+function stopGliding() {
+  for (const a of gliding) a.cancel();
+  gliding.clear();
+}
+
+type Box = { top: number; height: number };
+
+function boxesIn(containers: HTMLElement[]): Map<HTMLElement, Box> {
+  const out = new Map<HTMLElement, Box>();
+  for (const c of containers) {
+    for (const el of [c, ...c.querySelectorAll<HTMLElement>('*')]) {
+      if (!(el instanceof HTMLElement)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      out.set(el, { top: r.top, height: r.height });
+    }
+  }
+  return out;
+}
+
+/**
+ * Makes `change` (a width going on or off the containers) and plays every box
+ * in them back from where it stood before it, over `duration`. Each box is
+ * moved only by what its nearest moved ancestor does not already carry, so a
+ * section that slides takes its rows with it in one animation. A box that grew
+ * is clipped at its old bottom and opened up, so a new second line is revealed
+ * rather than drawn over the row beneath it, which starts where it was.
+ */
+function glide(containers: HTMLElement[], change: () => void, duration: number, easing: string) {
+  if (containers.length === 0 || !(duration > 0) || typeof containers[0].animate !== 'function') return change();
+  const before = boxesIn(containers);
+  change();
+  const after = boxesIn(containers);
+  // How far each box is already carried, by itself and its ancestors.
+  const carried = new Map<Element, number>();
+  for (const [el, now] of after) {
+    const was = before.get(el);
+    const inherited = (el.parentElement && carried.get(el.parentElement)) ?? 0;
+    if (!was) {
+      carried.set(el, inherited);
+      continue;
+    }
+    const total = was.top - now.top;
+    const own = total - inherited;
+    const grew = now.height - was.height;
+    const moves = Math.abs(own) >= 0.5;
+    carried.set(el, moves ? total : inherited);
+    if (moves) {
+      const a = el.animate([{ transform: `translateY(${own}px)` }, { transform: 'translateY(0)' }], {
+        duration,
+        easing,
+        composite: 'add',
+      });
+      gliding.add(a);
+      void a.finished.then(() => gliding.delete(a), () => gliding.delete(a));
+    }
+    if (grew >= 1) {
+      // Only the bottom edge is clipped: grips, focus rings and toolbars
+      // that hang outside a row's sides stay drawn.
+      const out = '-9999px';
+      const a = el.animate(
+        [{ clipPath: `inset(${out} ${out} ${grew}px ${out})` }, { clipPath: `inset(${out} ${out} 0px ${out})` }],
+        { duration, easing }
+      );
+      gliding.add(a);
+      void a.finished.then(() => gliding.delete(a), () => gliding.delete(a));
+    }
+  }
+}
+
 export function useCanvasEaseHold(
   rootRef: RefObject<HTMLElement | null>,
   mainRef: RefObject<HTMLElement | null>
@@ -71,15 +153,20 @@ export function useCanvasEaseHold(
 
     let token = 0;
     let queued = false;
+    const seen = new WeakSet<Animation>();
 
     const hold = () => {
       queued = false;
       const anims = root.getAnimations({ subtree: true }).filter((a) => isLayoutTransition(a, main));
+      if (anims.length === 0 || anims.every((a) => seen.has(a))) return;
+      for (const a of anims) seen.add(a);
       // Measure from the unheld layout, or a hold still in place from an ease
-      // this one reverses would read as where the containers are now.
-      release(main);
-      if (anims.length === 0) return;
+      // this one reverses would read as where the containers are now; and with
+      // no glide running, whose transforms the measure would read.
+      stopGliding();
       const containers = containersOf(main);
+      const heldBefore = containers.map((el) => el.style.maxWidth);
+      release(main);
       if (containers.length === 0) return;
 
       // From the ease's first frame, not from now: transitionrun is heard a
@@ -102,19 +189,55 @@ export function useCanvasEaseHold(
       }
 
       const mine = ++token;
-      containers.forEach((el, i) => {
+      // The column's own ease: how long and on what curve the rows glide.
+      const timing = anims[0].effect?.getComputedTiming();
+      const total = typeof timing?.endTime === 'number' ? timing.endTime : 300;
+      const left = Math.max(...anims.map((a) => {
+        const t = a.effect?.getComputedTiming();
+        return typeof t?.endTime === 'number' ? t.endTime - Number(a.currentTime ?? 0) : 0;
+      }));
+      const easing = anims[0].effect?.getTiming().easing ?? 'ease-out';
+
+      const holds = containers.map((_, i) => {
         const px = Math.min(now[i], end[i]);
         // Already at the narrower end (closing past the 1100px cap, say):
         // nothing would re-wrap, so nothing to hold.
-        if (!(px > 0) || Math.abs(now[i] - end[i]) < 0.5) return;
-        el.style.maxWidth = `${px}px`;
-        el.setAttribute(HELD_ATTR, '');
+        return !(px > 0) || Math.abs(now[i] - end[i]) < 0.5 ? '' : `${px}px`;
       });
-      // Let go once every ease has ended. A reversal cancels the old
-      // transitions (rejecting `finished`) and starts new ones, whose own
-      // transitionrun takes a newer token, so this one stands down.
+      const apply = () =>
+        containers.forEach((el, i) => {
+          if (!holds[i]) return;
+          el.style.maxWidth = holds[i];
+          el.setAttribute(HELD_ATTR, '');
+        });
+      // Glide only where the width the rows lay out at changes: the hold going
+      // on as the column opens. Closing, the hold is the width they are
+      // already at, and they glide when it comes off.
+      const changes = containers.filter((el, i) => holds[i] !== heldBefore[i] && (holds[i] || heldBefore[i]));
+      if (changes.length > 0) {
+        // Back to the unheld layout first: the glide plays from where the
+        // rows stood before this ease, which is the held width if a reversed
+        // ease left one.
+        containers.forEach((el, i) => {
+          if (!heldBefore[i]) return;
+          el.style.maxWidth = heldBefore[i];
+          el.setAttribute(HELD_ATTR, '');
+        });
+        glide(changes, () => {
+          release(main);
+          apply();
+        }, left, easing);
+      } else apply();
+
+      // Let go once every ease has ended, gliding to the free width. A
+      // reversal cancels the old transitions (rejecting `finished`) and starts
+      // new ones, whose own transitionrun takes a newer token, so this one
+      // stands down.
       void Promise.allSettled(anims.map((a) => a.finished)).then(() => {
-        if (token === mine) release(main);
+        if (token !== mine) return;
+        const held = Array.from(main.querySelectorAll<HTMLElement>(`[${HELD_ATTR}]`));
+        stopGliding();
+        glide(held, () => release(main), total, easing);
       });
     };
 
@@ -123,7 +246,13 @@ export function useCanvasEaseHold(
       if (!(target instanceof Element) || main.contains(target)) return;
       if (!LAYOUT_PROPERTY.test(e.propertyName)) return;
       // One ease starts several transitions in the same frame (the column's
-      // width and margin, the braindump's width); one measure covers them all.
+      // width and margin, the braindump's width), and their events are sent
+      // one listener call apart, with microtasks run between them. The first
+      // measure already sees them all (they were made in one style pass), and
+      // `hold` skips a run that finds none it has not seen: a second measure
+      // would take the first's hold for the layout the rows start from, and
+      // lose the glide. A microtask, not a frame callback, which lands a
+      // frame late and paints that frame unheld.
       if (queued) return;
       queued = true;
       queueMicrotask(hold);
@@ -133,6 +262,7 @@ export function useCanvasEaseHold(
     return () => {
       root.removeEventListener('transitionrun', onRun);
       token++;
+      stopGliding();
       release(main);
     };
   }, [rootRef, mainRef]);
