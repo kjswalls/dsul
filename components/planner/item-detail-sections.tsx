@@ -48,6 +48,7 @@ import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/comp
 import { hoveredItem, setHoveredItemRef } from '@/lib/hovered-item';
 import { SubtaskRow, type SubtaskDragHandlers, type SubtaskMove } from '@/components/planner/subtask-row';
 import { isSubtaskDone, moveToSlot, slotAt, sortSubtasks, STEP_COPY, stepTo, SUBTASK_COPY } from '@/lib/subtasks';
+import { InlinePrompt } from '@/components/primitives/inline-prompt';
 
 /**
  * The item detail sections — what the dialog never had room for. One component
@@ -602,29 +603,21 @@ function SubtasksSection({
         </div>
       )}
       {showFinishOffer && (
-        <div
-          className="border-border text-muted-foreground mt-2.5 flex items-center gap-2 rounded-lg border py-1.5 pr-1.5 pl-3 text-[13px]"
-          data-testid="subtask-finish-offer"
-        >
-          <span className="min-w-0 flex-1">
-            {perDay ? STEP_COPY.finishOffer(liveParent?.title ?? item.title, daysBack === 0) : SUBTASK_COPY.finishOffer}
-          </span>
-          <button
-            type="button"
-            onClick={() => setFinishOfferFor(null)}
-            className="hover:text-foreground rounded-md px-2 py-1 text-xs font-medium transition-colors"
-          >
-            {perDay ? STEP_COPY.finishNo : 'Not yet'}
-          </button>
-          <button
-            type="button"
-            data-testid="subtask-finish-parent"
-            onClick={finishParent}
-            className="bg-foreground text-background rounded-md px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-90"
-          >
-            {perDay ? STEP_COPY.finishYes : 'Mark done'}
-          </button>
-        </div>
+        <InlinePrompt
+          className="mt-2.5"
+          testId="subtask-finish-offer"
+          yesTestId="subtask-finish-parent"
+          title={perDay ? STEP_COPY.finishTitle : SUBTASK_COPY.finishTitle}
+          detail={
+            perDay
+              ? STEP_COPY.finishQuestion(liveParent?.title ?? item.title, daysBack === 0)
+              : SUBTASK_COPY.finishQuestion
+          }
+          noLabel={perDay ? STEP_COPY.finishNo : SUBTASK_COPY.finishNo}
+          onNo={() => setFinishOfferFor(null)}
+          yesLabel={perDay ? STEP_COPY.finishYes : SUBTASK_COPY.finishYes}
+          onYes={finishParent}
+        />
       )}
     </div>
   );

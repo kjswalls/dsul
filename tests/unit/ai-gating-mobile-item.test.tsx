@@ -776,7 +776,7 @@ describe('the item panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
     expect(toggleTaskStatus).toHaveBeenCalledTimes(1);
     expect(toggleTaskStatus).toHaveBeenCalledWith('sub-1');
-    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Last one done. Finish the task too?');
+    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Last one doneFinish the task too?');
 
     fireEvent.click(screen.getByTestId('subtask-finish-parent'));
     expect(toggleTaskStatus).toHaveBeenLastCalledWith('item-1', 'completed');
@@ -831,7 +831,7 @@ describe('the item panel', () => {
     expect(toggleTaskStatus).toHaveBeenCalledWith('s-2', undefined, expect.any(Date));
     expect(toDateStr(toggleTaskStatus.mock.calls[0][2]!, Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(today);
     expect(screen.getByTestId('subtask-count')).toHaveTextContent('2/2');
-    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Last step done. Tick Morning stretch for today?');
+    expect(screen.getByTestId('subtask-finish-offer')).toHaveTextContent('Last step doneTick Morning stretch for today?');
     expect(toggleHabitStatus).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('subtask-finish-parent'));

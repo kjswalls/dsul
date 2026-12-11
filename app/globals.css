@@ -5952,3 +5952,21 @@ body {
     transition: none;
   }
 }
+
+/* ─── Inline prompts (Kirby's "B Soft well", 2026-12-11) ───────────────────
+   components/primitives/inline-prompt.tsx: a yes or no asked in place rises
+   4px into view. Opacity and translate only; none under reduced motion. */
+.inline-prompt {
+  animation: inline-prompt-rise 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes inline-prompt-rise {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inline-prompt {
+    animation: none;
+  }
+}

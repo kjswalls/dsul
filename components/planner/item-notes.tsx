@@ -14,6 +14,7 @@ import {
 import { SERIF_NOTES_CLASS } from '@/components/planner/surface';
 import { TimelineAvatar } from '@/components/planner/item-timeline';
 import { useEscapeRung } from '@/components/planner/organize/escape-ladder';
+import { InlinePrompt } from '@/components/primitives/inline-prompt';
 import { NOTE_COPY, cleanNoteBody, noteLength, noteRefusal, type ItemNote } from '@/lib/item-notes';
 import { holdNoteEditor, useItemNotesStore } from '@/lib/item-notes-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -264,13 +265,9 @@ export function NoteEditor({ itemId, note, onDone }: { itemId: string; note: Ite
   );
 }
 
-/** "Delete this note?" Delete · Keep, where the note's foot was. Escape means Keep. */
+/** "Delete this note?" Keep · Delete, where the note's foot was. Escape means Keep. */
 function DeleteConfirm({ itemId, note, onDone }: { itemId: string; note: ItemNote; onDone: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    keepRef.current?.focus({ preventScroll: true });
-  }, []);
   useEscapeRung(() => {
     if (!ref.current?.contains(document.activeElement)) return false;
     onDone();
@@ -279,7 +276,6 @@ function DeleteConfirm({ itemId, note, onDone }: { itemId: string; note: ItemNot
   return (
     <div
       ref={ref}
-      className="flex items-center gap-2 text-xs"
       data-testid="item-note-confirm-row"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -287,27 +283,22 @@ function DeleteConfirm({ itemId, note, onDone }: { itemId: string; note: ItemNot
         onDone();
       }}
     >
-      <span className="text-muted-foreground">Delete this note?</span>
-      <button
-        type="button"
-        className="text-destructive-text hover:underline"
-        data-testid="item-note-confirm"
-        onClick={async () => {
+      <InlinePrompt
+        className="mt-2"
+        tone="danger"
+        title={NOTE_COPY.deleteTitle}
+        detail={NOTE_COPY.deleteDetail}
+        noLabel="Keep"
+        focusNo
+        noTestId="item-note-keep"
+        onNo={onDone}
+        yesLabel="Delete"
+        yesTestId="item-note-confirm"
+        onYes={async () => {
           if (await useItemNotesStore.getState().remove(itemId, note.id)) return;
           onDone();
         }}
-      >
-        Delete
-      </button>
-      <button
-        ref={keepRef}
-        type="button"
-        className="text-muted-foreground hover:text-foreground"
-        data-testid="item-note-keep"
-        onClick={onDone}
-      >
-        Keep
-      </button>
+      />
     </div>
   );
 }
