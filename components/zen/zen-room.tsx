@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { useUIStore } from '@/lib/ui-store';
@@ -23,6 +23,8 @@ import {
   remainingMins,
   zenRows,
   type ZenRow,
+  type ZenEntry,
+  zenEntries,
 } from '@/lib/zen';
 import { toDateStr } from '@/lib/recurrence';
 import { prefersReducedMotion } from '@/lib/zen-transition';
@@ -31,6 +33,10 @@ import { cn } from '@/lib/utils';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import { ZenAdd } from '@/components/zen/zen-add';
+import { ProgressBox } from '@/components/planner/routine-fold';
+import { PlannerBands } from '@/components/planner/planner-bands';
+import { foldProgress } from '@/lib/routine-fold';
+import { useFoldingRoutines, usePlannerShows } from '@/lib/planner-shows';
 
 /**
  * Zen — the room.
@@ -146,9 +152,28 @@ export function ZenSurface() {
    */
   const live = useMemo(() => rows.filter((r) => !isRowSkipped(r, todayStr)), [rows, todayStr]);
   const openRows = useMemo(() => live.filter((r) => !isRowDone(r, todayStr)), [live, todayStr]);
-  const doneRows = useMemo(() => live.filter((r) => isRowDone(r, todayStr)), [live, todayStr]);
   const hero = useMemo(() => pickHero(openRows, nowMin), [openRows, nowMin]);
-  const ledger = useMemo(() => openRows.filter((r) => r !== hero?.row), [openRows, hero]);
+  /*
+   * The ledger with the planner's folds (Display › Show › Routines, Projects;
+   * Kirby, 2026-12-10): a routine or project with two or more rows here is one
+   * line that opens in place. The hero never folds: it is the room's subject.
+   */
+  const foldingRoutines = useFoldingRoutines();
+  const shows = usePlannerShows();
+  const projects = usePlannerStore((s) => s.projects);
+  const { next: nextEntries, earlier: earlierEntries } = useMemo(
+    () =>
+      zenEntries(
+        live.filter((r) => r !== hero?.row),
+        foldingRoutines,
+        shows.projects ? projects : [],
+        todayStr,
+        (r) => isRowDone(r, todayStr),
+      ),
+    [live, hero, foldingRoutines, shows.projects, projects, todayStr],
+  );
+  const openFolds = useViewStore((s) => s.openRoutineFolds);
+  const setFoldOpenFor = useViewStore((s) => s.setRoutineFoldOpen);
 
   /*
    * Escape leaves the room — the same guarded window listener the bulk action
@@ -231,7 +256,12 @@ export function ZenSurface() {
    * something when there was nothing under it, and a two-row ledger read as
    * washed out. The chevron goes with it: nothing to unfold, no control.
    */
-  const foldRowCount = ledger.length + doneRows.length + (doneRows.length > 0 ? 1 : 0);
+  const linesOf = (entries: ZenEntry[]) =>
+    entries.reduce(
+      (n, e) => n + 1 + (e.kind === 'fold' && openFolds.includes(zenFoldKey(e)) ? e.rows.length : 0),
+      0,
+    );
+  const foldRowCount = linesOf(nextEntries) + linesOf(earlierEntries) + (earlierEntries.length > 0 ? 1 : 0);
   const foldable = foldRowCount > FOLDED_ROWS;
   const foldCap = FOLDED_ROWS * ROW_PX;
 
@@ -396,7 +426,10 @@ export function ZenSurface() {
         </section>
 
         {/* ── The ledger ───────────────────────────────────────────────── */}
-        {(ledger.length > 0 || doneRows.length > 0) && (
+        {/* The season band and goal rows, when the Display menu shows them. */}
+        <PlannerBands dateStr={todayStr} className="mt-9" />
+
+        {(nextEntries.length > 0 || earlierEntries.length > 0) && (
           <>
             <div
               data-settle-key="zen:ledger"
@@ -404,7 +437,7 @@ export function ZenSurface() {
               className="mt-11 flex items-center gap-[7px] text-[10.5px] font-medium uppercase leading-[14px] tracking-[0.09em] text-muted-foreground"
             >
               <span className="h-1.5 w-1.5 flex-none rounded-full bg-border" />
-              {ledger.length > 0 ? 'Next' : 'Earlier'}
+              {nextEntries.length > 0 ? 'Next' : 'Earlier'}
             </div>
 
             {/*
@@ -424,36 +457,39 @@ export function ZenSurface() {
                 if (e.target === e.currentTarget && e.propertyName === 'max-height') setFoldMax(null);
               }}
             >
-              {ledger.length > 0 && (
+              {nextEntries.length > 0 && (
                 <ul className="m-0 flex list-none flex-col p-0">
-                  {ledger.map((row) => (
-                    <ZenLedgerRow
-                      key={row.item.id}
-                      row={row}
+                  {nextEntries.map((entry) => (
+                    <ZenEntryLine
+                      key={entryKey(entry)}
+                      entry={entry}
                       dateStr={todayStr}
-                      onTick={() => tick(row)}
+                      open={entry.kind === 'fold' && openFolds.includes(zenFoldKey(entry))}
+                      onToggle={() => entry.kind === 'fold' && setFoldOpenFor(zenFoldKey(entry), !openFolds.includes(zenFoldKey(entry)))}
+                      onTick={tick}
                       streaksOn={streaksOn}
                     />
                   ))}
                 </ul>
               )}
 
-              {doneRows.length > 0 && (
+              {earlierEntries.length > 0 && (
                 <>
-                  {ledger.length > 0 && (
+                  {nextEntries.length > 0 && (
                     <div className="mb-1.5 mt-[18px] flex items-center gap-[7px] text-[10.5px] font-medium uppercase leading-[14px] tracking-[0.09em] text-muted-foreground">
                       <span className="h-1.5 w-1.5 flex-none rounded-full bg-border" />
                       Earlier
                     </div>
                   )}
                   <ul className="m-0 flex list-none flex-col p-0">
-                    {doneRows.map((row) => (
-                      <ZenLedgerRow
-                        key={row.item.id}
-                        row={row}
+                    {earlierEntries.map((entry) => (
+                      <ZenEntryLine
+                        key={entryKey(entry)}
+                        entry={entry}
                         dateStr={todayStr}
-                        done
-                        onTick={() => tick(row)}
+                        open={entry.kind === 'fold' && openFolds.includes(zenFoldKey(entry))}
+                        onToggle={() => entry.kind === 'fold' && setFoldOpenFor(zenFoldKey(entry), !openFolds.includes(zenFoldKey(entry)))}
+                        onTick={tick}
                         streaksOn={streaksOn}
                       />
                     ))}
@@ -491,6 +527,87 @@ export function ZenSurface() {
       {/* The exit, and beside it the one way in to adding (components/zen/zen-add.tsx). */}
       <ZenAdd todayStr={todayStr} previewing={previewing} onLeave={() => setZenOpen(false)} />
     </div>
+  );
+}
+
+/** Zen's own fold state, apart from the planner's: opening one here leaves the grid's alone. */
+function zenFoldKey(entry: Extract<ZenEntry, { kind: 'fold' }>): string {
+  return `zen:${entry.container.kind}:${entry.container.id}`;
+}
+
+function entryKey(entry: ZenEntry): string {
+  return entry.kind === 'row' ? entry.row.item.id : zenFoldKey(entry);
+}
+
+/** A ledger line: a row, or a folded routine or project with its rows under it when open. */
+function ZenEntryLine({
+  entry,
+  dateStr,
+  open,
+  onToggle,
+  onTick,
+  streaksOn,
+}: {
+  entry: ZenEntry;
+  dateStr: string;
+  open: boolean;
+  onToggle: () => void;
+  onTick: (row: ZenRow) => void;
+  streaksOn: boolean;
+}) {
+  if (entry.kind === 'row') {
+    const done = isRowDone(entry.row, dateStr);
+    return (
+      <ZenLedgerRow row={entry.row} dateStr={dateStr} done={done} onTick={() => onTick(entry.row)} streaksOn={streaksOn} />
+    );
+  }
+  const { done, skipped, total, finished } = foldProgress(entry.rows, dateStr);
+  const through = done + skipped;
+  return (
+    <li data-testid="zen-fold" data-container-kind={entry.container.kind} data-open={open ? 'true' : 'false'}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="grid w-full grid-cols-[16px_1fr_auto] items-center gap-x-[19px] rounded-[5px] py-[7px] pl-[3px] pr-2 text-left hover:bg-accent"
+      >
+        <ProgressBox done={through} total={total} finished={finished} />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={cn(
+              'min-w-0 truncate text-[13px]',
+              finished ? 'text-muted-foreground' : 'text-secondary-foreground',
+            )}
+          >
+            {entry.container.name}
+          </span>
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+              open && 'rotate-90',
+            )}
+          />
+        </span>
+        <span className="font-num text-xs text-muted-foreground">
+          {through} of {total}
+        </span>
+      </button>
+      {open && (
+        <ul data-testid="zen-fold-rows" className="m-0 ml-[9px] flex list-none flex-col border-l border-border p-0 pl-[16px]">
+          {entry.rows.map((row) => (
+            <ZenLedgerRow
+              key={row.item.id}
+              row={row}
+              dateStr={dateStr}
+              done={isRowDone(row, dateStr)}
+              onTick={() => onTick(row)}
+              streaksOn={streaksOn}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 
