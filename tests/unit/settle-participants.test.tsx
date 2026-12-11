@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, screen } from '@testing-library/react';
+import { render, cleanup, screen, fireEvent, within } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 
 /**
@@ -77,6 +77,7 @@ import { DaySchedule } from '@/components/views/day-schedule';
 import { WeekSchedule } from '@/components/views/week-schedule';
 import { AddRow } from '@/components/planner/slot-composer';
 import { usePlannerStore } from '@/lib/planner-store';
+import { useUIStore } from '@/lib/ui-store';
 import { useViewStore } from '@/lib/view-store';
 import { EMPTY_VIEW_FILTERS } from '@/lib/filters';
 import type { HabitItem, Project, Task } from '@/lib/planner-types';
@@ -217,7 +218,8 @@ const VIEWS: [name: string, ui: () => React.ReactElement, expected: Expected[]][
       [`add:row:anytime:${D}`, 'frame'],
       ['grid', 'frame'],
       ['hour:9', 'frame'],
-      ['hour:18', 'frame'],
+      // No hour:18: the 6pm habit is skipped, so it left the grid for the
+      // Skipped shelf (h-skip above is its chip) and the hours end earlier.
       ['now', 'frame'],
       ['gutter-now', 'frame'],
     ],
@@ -377,7 +379,7 @@ describe('settle participants', () => {
     expect(transient.hasAttribute('data-settle-role')).toBe(false);
   });
 
-  it('a skipped occurrence keeps its key as it changes shape, row and block alike', () => {
+  it('a skipped occurrence keeps its key in the Skipped shelf, list and schedule alike', () => {
     render(
       <DndContext>
         {inCanvas(
@@ -389,11 +391,31 @@ describe('settle participants', () => {
       </DndContext>
     );
     const skipped = [...document.querySelectorAll(`[data-settle-key="${D}|h-skip"]`)];
-    expect(skipped.map((el) => el.getAttribute('data-testid')).sort()).toEqual(['item-card', 'schedule-block']);
-    for (const el of skipped) expect(el).toHaveAttribute('data-row-variant', 'skipped');
+    // A timed skip leaves the hour grid: both views draw it as a shelf chip.
+    expect(skipped.map((el) => el.getAttribute('data-testid'))).toEqual(['item-card', 'item-card']);
+    for (const el of skipped) {
+      expect(el).toHaveAttribute('data-row-variant', 'skipped');
+      expect(el.closest('[data-testid="skipped-shelf"]')).not.toBeNull();
+    }
   });
 
-  it('a schedule block draws its surface on one plate of its own, live and skipped alike; a list row on itself', () => {
+  it('the Skipped shelf: its chip opens the item, and its arrow unskips that day', () => {
+    const real = usePlannerStore.getState().setItemSkipped;
+    const setItemSkipped = vi.fn();
+    usePlannerStore.setState({ setItemSkipped });
+    render(<DndContext>{inCanvas(<DayList />)}</DndContext>);
+    const shelf = screen.getByTestId('skipped-shelf');
+    // Only the skip is on it; the live rows stay in their sections.
+    expect(within(shelf).getAllByTestId('item-card').map((el) => el.getAttribute('data-item-id'))).toEqual(['h-skip']);
+    fireEvent.click(within(shelf).getByTitle('Open'));
+    expect(useUIStore.getState().activeDialog).toMatchObject({ type: 'edit-item' });
+    fireEvent.click(within(shelf).getByTestId('item-unskip-button'));
+    expect(setItemSkipped).toHaveBeenCalledWith('h-skip', false, expect.any(Date));
+    useUIStore.getState().closeDialog();
+    usePlannerStore.setState({ setItemSkipped: real });
+  });
+
+  it('a schedule block draws its surface on one plate of its own; a list row on itself', () => {
     render(
       <DndContext>
         {inCanvas(
@@ -405,7 +427,9 @@ describe('settle participants', () => {
       </DndContext>
     );
     const blocks = [...document.querySelectorAll<HTMLElement>('[data-testid="schedule-block"]')];
-    expect(blocks.map((b) => b.getAttribute('data-row-variant'))).toEqual(expect.arrayContaining(['default', 'skipped']));
+    expect(blocks.length).toBeGreaterThan(0);
+    // A skipped block is on the shelf, not the grid.
+    expect(blocks.map((b) => b.getAttribute('data-row-variant'))).not.toContain('skipped');
     for (const b of blocks) {
       const plates = [...b.querySelectorAll('[data-settle-plate]')].filter((p) => p.closest(KEY) === b);
       expect(plates, b.getAttribute('data-settle-key')!).toHaveLength(1);
