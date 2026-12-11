@@ -8,6 +8,8 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { openEditFor } from '@/lib/ui-store';
 import { useSelectionStore, rangeIds } from '@/lib/selection-store';
 import { isRowSkippedOn, type SortableRow } from '@/lib/sort-rows';
+import { foldedItemIds } from '@/lib/routine-fold';
+import type { Routine } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
 
 /**
@@ -149,6 +151,26 @@ export function takeSkipped<E extends { kind: string }>(
     const row = e.kind === 'row' ? (e as LooseEntry<E>).row : null;
     if (row && isRowSkippedOn(row, dateStr)) skipped.push(row);
     else kept.push(e);
+  }
+  return { kept, skipped };
+}
+
+/**
+ * Split a flat row list into what stays and what goes to the Skipped line.
+ * With `folding` (the routines that fold here), a member of a routine that
+ * will fold stays with its fold, which draws its own skipped row.
+ */
+export function splitSkipped<R extends SortableRow>(
+  rows: readonly R[],
+  dateStr: string,
+  folding: readonly Routine[] | null
+): { kept: R[]; skipped: R[] } {
+  const folded = folding ? foldedItemIds(rows, folding) : null;
+  const kept: R[] = [];
+  const skipped: R[] = [];
+  for (const r of rows) {
+    if (!folded?.has(r.item.id) && isRowSkippedOn(r, dateStr)) skipped.push(r);
+    else kept.push(r);
   }
   return { kept, skipped };
 }

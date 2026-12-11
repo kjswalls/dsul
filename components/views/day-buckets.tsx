@@ -10,7 +10,8 @@ import { AddRow } from '@/components/planner/slot-composer';
 import { rowScope } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { GroupSection } from '@/components/primitives/group-section';
-import { TaskRow } from '@/components/primitives/task-row';
+import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf } from '@/components/planner/skipped-shelf';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -23,7 +24,7 @@ import { openEditFor, openAddDialog } from '@/lib/ui-store';
 import { BUCKET_ORDER } from '@/lib/day-items';
 import { groupRows, type GroupableRow, type RowGroup } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
-import { sinkCompleted } from '@/lib/sort-rows';
+import { isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldBucket, foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
@@ -454,16 +455,47 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
   // its untimed steps are gathered there from wherever they are filed
   // (lib/routine-fold.ts). A grouping the user picked draws its own sections.
   const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
-  const { tasksByBucket, habitsByBucket } = useMemo(
-    () => (defaultLook ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines) : day),
-    [defaultLook, day, foldingRoutines]
-  );
   const { selectedDate, navDirection, userTimezone } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, userTimezone: s.userTimezone })));
   // Resolved once for all four cards — see the note on DayBucketProps.dateStr.
   const dateStr = toDateStr(
     selectedDate,
     userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   );
+  /**
+   * Skipped today leaves the cards for one Skipped line under the last of
+   * them (components/planner/skipped-shelf.tsx), timed rows included. A
+   * member of a folding routine stays with its fold, which keeps its own
+   * skipped row.
+   */
+  const { tasksByBucket, habitsByBucket, shelf } = useMemo(() => {
+    const gathered = defaultLook
+      ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines)
+      : { tasksByBucket: day.tasksByBucket, habitsByBucket: day.habitsByBucket };
+    const untimed: RowItem[] = BUCKET_ORDER.flatMap((b) => [
+      ...gathered.habitsByBucket[b].filter((h) => !h.startTime).map((item) => ({ itemType: 'habit' as const, item })),
+      ...gathered.tasksByBucket[b].filter((t) => !t.startTime).map((item) => ({ itemType: 'task' as const, item })),
+    ]);
+    const folded = defaultLook ? foldedItemIds(untimed, foldingRoutines) : new Set<string>();
+    const out: RowItem[] = [];
+    const leaves = (row: RowItem) => !folded.has(row.item.id) && isRowSkippedOn(row, dateStr);
+    const tasksBy = {} as Record<TimeBucket, Task[]>;
+    const habitsBy = {} as Record<TimeBucket, HabitItem[]>;
+    for (const b of BUCKET_ORDER) {
+      habitsBy[b] = gathered.habitsByBucket[b].filter((item) => {
+        const row = { itemType: 'habit' as const, item };
+        if (!leaves(row)) return true;
+        out.push(row);
+        return false;
+      });
+      tasksBy[b] = gathered.tasksByBucket[b].filter((item) => {
+        const row = { itemType: 'task' as const, item };
+        if (!leaves(row)) return true;
+        out.push(row);
+        return false;
+      });
+    }
+    return { tasksByBucket: tasksBy, habitsByBucket: habitsBy, shelf: out };
+  }, [defaultLook, day, foldingRoutines, dateStr]);
   // No `mounted` flag — useCurrentBucket answers null on the server pass,
   // which is the hydration guard the flag used to duplicate.
   const currentBucket = useCurrentBucket(selectedDate);
@@ -508,6 +540,7 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
             dateStr={dateStr}
           />
         ))}
+        <SkippedShelf rows={shelf} dateStr={dateStr} date={selectedDate} />
       </div>
     </ScrollArea>
   );

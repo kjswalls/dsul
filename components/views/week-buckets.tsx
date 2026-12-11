@@ -7,7 +7,8 @@ import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { BucketCard, bucketGap } from '@/components/primitives/bucket-card';
 import { GroupSection } from '@/components/primitives/group-section';
-import { TaskRow } from '@/components/primitives/task-row';
+import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldBucket, foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
@@ -73,7 +74,7 @@ function WeekBucketCell({
   const habits = habitsByBucket[bucket];
   // The header count stays "everything in this bucket", project-block tasks
   // included — same as day-buckets' `totalItems`.
-  const count = tasks.length + habits.length;
+  const countAll = tasks.length + habits.length;
 
   // Recurring project time blocks landing on this day, in this bucket — the
   // same selection day-buckets makes. Week used to render every task flat and
@@ -87,7 +88,6 @@ function WeekBucketCell({
   // empty copy with `bucketProjects.length === 0` for the same reason).
   // Paused routines asleep in this cell: those whose usual time falls in it.
   const asleep = foldHere ? (day.asleepRoutines ?? []).filter((r) => foldBucket(r) === bucket) : [];
-  const isEmpty = looseTasks.length === 0 && habits.length === 0 && bucketProjects.length === 0 && asleep.length === 0;
 
   /**
    * ALL of the cell's rows, unlike Day × Buckets, which hands over its untimed
@@ -139,16 +139,21 @@ function WeekBucketCell({
    * every dnd re-render, is the cost the memo above exists to avoid.
    */
   const { completedAs, rootRef } = useSinkHold(setNodeRef);
+  // Skipped today leaves the cell for the column's Skipped line (WeekColumn);
+  // a member of a routine folding here stays with its fold.
+  const liveRows = splitSkipped(allRows, completionDateStr, foldHere ? foldingRoutines : null).kept;
+  const count = countAll - (allRows.length - liveRows.length);
+  const isEmpty = liveRows.length === 0 && bucketProjects.length === 0 && asleep.length === 0;
   const grouped =
     canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured
-      ? groupRows(allRows, canvasGroupBy, { routines, seasons, goals }).map((g) => ({
+      ? groupRows(liveRows, canvasGroupBy, { routines, seasons, goals }).map((g) => ({
           ...g,
           rows: sinkCompleted(g.rows, completionDateStr, completedAs),
         }))
       : null;
   // The ungrouped render's rows, sunk once and shared with the shut caption's
   // peek so the two agree on order. Still skipped entirely on the grouped path.
-  const flatRows = grouped ? null : sinkCompleted(allRows, completionDateStr, completedAs);
+  const flatRows = grouped ? null : sinkCompleted(liveRows, completionDateStr, completedAs);
 
   return (
     <div
@@ -357,8 +362,38 @@ function WeekColumn({
           variant={variant}
         />
       ))}
+      <WeekColumnSkipped date={date} />
     </div>
   );
+}
+
+/**
+ * The day's Skipped line under its four cells: the rows each cell set aside,
+ * gathered the way the cells gather theirs (skipped-shelf.tsx).
+ */
+function WeekColumnSkipped({ date }: { date: Date }) {
+  const day = useDayItems(date);
+  const canvasGroupBy = useCanvasGroupBy();
+  const foldingRoutines = useFoldingRoutines();
+  const userTimezone = usePlannerStore((s) => s.userTimezone);
+  const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
+  const dateStr = useMemo(
+    () => toDateStr(date, userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone),
+    [date, userTimezone]
+  );
+  const rows = useMemo(() => {
+    const { tasksByBucket, habitsByBucket } = foldHere
+      ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines)
+      : day;
+    return BUCKET_ORDER.flatMap((b) => {
+      const cell: RowItem[] = [
+        ...habitsByBucket[b].map((h) => ({ itemType: 'habit' as const, item: h })),
+        ...tasksByBucket[b].filter((t) => !t.inProjectBlock).map((t) => ({ itemType: 'task' as const, item: t })),
+      ];
+      return splitSkipped(cell, dateStr, foldHere ? foldingRoutines : null).skipped;
+    });
+  }, [day, foldHere, foldingRoutines, dateStr]);
+  return <SkippedShelf rows={rows} dateStr={dateStr} date={date} />;
 }
 
 export function WeekBuckets({ activeId }: { activeId: string | null }) {
