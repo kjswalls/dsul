@@ -89,7 +89,8 @@ afterEach(() => {
 describe('ContainerRail', () => {
   it("shows a routine's habits, and a title opens the habit over the panel", () => {
     render(<ContainerRail visible overlays={false} panelRef={{ kind: 'routine', id: 'r1' }} />);
-    expect(screen.getByTestId('container-rail-title').textContent).toBe('Morning');
+    // A routine's name is the item panel's serif title, a field (Kirby's pick C, 2026-12-11).
+    expect((screen.getByTestId('container-rail-title') as HTMLInputElement).value).toBe('Morning');
     expect(screen.getByTestId('container-rail-kind')).toBeTruthy();
     fireEvent.click(screen.getByText('Stretch'));
     const d = useUIStore.getState().activeDialog;
@@ -101,6 +102,33 @@ describe('ContainerRail', () => {
     const name = screen.getByText('Stretch');
     expect(name.className).toContain('line-clamp-2');
     expect(name.className).not.toContain('truncate');
+  });
+
+  it('edits a routine in place: rename on Enter, notes on blur', () => {
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'routine', id: 'r1' }} />);
+    const name = screen.getByTestId('container-rail-title');
+    fireEvent.change(name, { target: { value: 'Morning reset' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(usePlannerStore.getState().routines[0].name).toBe('Morning reset');
+    const notes = screen.getByTestId('container-rail-notes');
+    fireEvent.change(notes, { target: { value: 'no phone' } });
+    fireEvent.blur(notes);
+    expect(usePlannerStore.getState().routines[0].notes).toBe('no phone');
+  });
+
+  it("fills the title's box as today's habits are done", () => {
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'routine', id: 'r1' }} />);
+    const fill = screen.getByTestId('container-rail-today-fill');
+    expect(fill.getAttribute('aria-label')).toBe('0 of 2 done today');
+    expect(fill.getAttribute('data-checked')).toBe('false');
+    act(() => {
+      const items = usePlannerStore
+        .getState()
+        .items.map((i) => (i.id === 'h1' ? ({ ...i, completedDates: [TODAY], status: 'done' } as Item) : i));
+      usePlannerStore.setState({ items, habits: items.filter((i) => i.type === 'habit') } as never);
+    });
+    expect(fill.getAttribute('aria-label')).toBe('1 of 2 done today');
+    expect(fill.getAttribute('data-checked')).toBe('partial');
   });
 
   it("shows a project's open work in the Atlas sheet's groups", () => {

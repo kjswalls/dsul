@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { SkipForward } from 'lucide-react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useToday } from '@/lib/collections';
@@ -37,11 +37,19 @@ export function RoutineHabits({
   routine,
   testPrefix = 'routine',
   onOpenItem,
+  rail = false,
 }: {
   routine: Routine;
   testPrefix?: string;
   /** Where a title's plain click opens the habit (the rail's container panel); else its page. */
   onOpenItem?: (item: Item) => void;
+  /**
+   * The rail's container panel (Kirby's pick C, 2026-12-11): the item panel's
+   * dress. The heading is a band label with "Link existing" as an icon, today's
+   * column of week dots sits in one soft well from the letters down, and there
+   * is no progress bar, since the panel's title box fills as the habits do.
+   */
+  rail?: boolean;
 }) {
   const items = usePlannerStore((s) => s.items);
   const routines = usePlannerStore((s) => s.routines);
@@ -73,6 +81,9 @@ export function RoutineHabits({
   // Greyed: members not on the user's day right now, the resolver's own answer.
   const hiddenIds = inactiveItemIdsOn(items, todayStr, { userTimezone: tz, routines, seasons });
 
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const well = useTodayColumn(wrapRef, rail, `${testPrefix}-member-rows`, members.map((m) => m.id).join(','));
+
   const addNew = (title: string) => {
     const ctx = { container: 'routine' as const, role: 'items' as const };
     const payload = newItemPayload(ctx, title, defaultWhen(ctx), foldBucket(routine), todayStr);
@@ -80,69 +91,129 @@ export function RoutineHabits({
   };
 
   return (
-    <ItemMemberList
-      openItems
-      onOpenItem={onOpenItem}
-      capped={false}
-      label="Habits"
-      ownerId={routine.id}
-      ownerName={routine.name}
-      memberIds={routine.itemIds}
-      members={members}
-      hiddenIds={hiddenIds}
-      testPrefix={testPrefix}
-      orderable
-      count={onToday.length > 0 ? `${through} of ${onToday.length} today` : undefined}
-      lead={
-        members.length > 0 ? (
-          <>
-            {onToday.length > 0 && (
-              // Its own element, never a parent's opacity: the lime fill stays
-              // at full strength (CLAUDE.md, the accent rule).
-              <div className="bg-muted mb-1.5 h-1 overflow-hidden rounded-full" aria-hidden>
-                <div
-                  data-testid={`${testPrefix}-habits-progress`}
-                  className="bg-primary h-full rounded-full transition-[width] duration-200"
-                  style={{ width: `${(through / onToday.length) * 100}%` }}
-                />
-              </div>
-            )}
-            {week.header(MEMBER_ROW_TRAILING_PAD_ROOMY)}
-          </>
-        ) : undefined
-      }
-      divider={onToday.length > 0 && offToday.length > 0 ? { beforeId: offToday[0].id, label: 'Not on today' } : undefined}
-      row={{
-        leading: (item) => {
-          const state = week.todayState(item.id);
-          return state ? (
-            <TodayBox item={item} state={state} todayStr={todayStr} milestoneIds={milestoneIds} testPrefix={testPrefix} />
-          ) : (
-            <TodayGlyph item={item} state={state} todayStr={todayStr} />
-          );
-        },
-        badge: (item) =>
-          item.id === nextId ? (
-            <span data-testid={`${testPrefix}-habit-next`} className="text-muted-foreground shrink-0 text-2xs">
-              {ROUTINE_TODAY_NEXT}
-            </span>
-          ) : null,
-        trailing: week.trailing,
-        metaInTooltip: true,
-        roomy: true,
-        done: (item) => week.todayState(item.id) === 'done',
-        ...controls,
-      }}
-      onChange={(itemIds) => updateRoutine(routine.id, { itemIds })}
-      footer={
-        <InlineAddRow
-          placeholder={`Add a habit to ${routine.name}`}
-          testIdPrefix={`${testPrefix}-new-habit`}
-          onAdd={addNew}
+    <div ref={wrapRef} className="relative isolate">
+      {well && (
+        <div
+          aria-hidden
+          data-testid={`${testPrefix}-today-column`}
+          className="bg-muted pointer-events-none absolute -z-10 rounded-[5px]"
+          style={well}
         />
-      }
-    />
+      )}
+      <ItemMemberList
+        openItems
+        band={rail}
+        onOpenItem={onOpenItem}
+        capped={false}
+        label="Habits"
+        ownerId={routine.id}
+        ownerName={routine.name}
+        memberIds={routine.itemIds}
+        members={members}
+        hiddenIds={hiddenIds}
+        testPrefix={testPrefix}
+        orderable
+        count={onToday.length > 0 ? `${through} of ${onToday.length} today` : undefined}
+        lead={
+          members.length > 0 ? (
+            <>
+              {onToday.length > 0 && !rail && (
+                // Its own element, never a parent's opacity: the lime fill stays
+                // at full strength (CLAUDE.md, the accent rule).
+                <div className="bg-muted mb-1.5 h-1 overflow-hidden rounded-full" aria-hidden>
+                  <div
+                    data-testid={`${testPrefix}-habits-progress`}
+                    className="bg-primary h-full rounded-full transition-[width] duration-200"
+                    style={{ width: `${(through / onToday.length) * 100}%` }}
+                  />
+                </div>
+              )}
+              {week.header(MEMBER_ROW_TRAILING_PAD_ROOMY)}
+            </>
+          ) : undefined
+        }
+        divider={onToday.length > 0 && offToday.length > 0 ? { beforeId: offToday[0].id, label: 'Not on today' } : undefined}
+        row={{
+          leading: (item) => {
+            const state = week.todayState(item.id);
+            return state ? (
+              <TodayBox item={item} state={state} todayStr={todayStr} milestoneIds={milestoneIds} testPrefix={testPrefix} />
+            ) : (
+              <TodayGlyph item={item} state={state} todayStr={todayStr} />
+            );
+          },
+          badge: (item) =>
+            item.id === nextId ? (
+              <span data-testid={`${testPrefix}-habit-next`} className="text-muted-foreground shrink-0 text-2xs">
+                {ROUTINE_TODAY_NEXT}
+              </span>
+            ) : null,
+          trailing: week.trailing,
+          metaInTooltip: true,
+          roomy: true,
+          done: (item) => week.todayState(item.id) === 'done',
+          ...controls,
+        }}
+        onChange={(itemIds) => updateRoutine(routine.id, { itemIds })}
+        footer={
+          <InlineAddRow
+            placeholder={rail ? 'Add habit…' : `Add a habit to ${routine.name}`}
+            testIdPrefix={`${testPrefix}-new-habit`}
+            onAdd={addNew}
+          />
+        }
+      />
+    </div>
   );
+}
+
+/**
+ * Today's column of week dots as one soft well, from the day letters to the
+ * last row (the rail's container panel). Measured, not laid out: the dots ride
+ * each row's end and the letters a padded header, so the column's x is only
+ * known once both are drawn. Nothing when the dots are hidden (a phone's width)
+ * or the list is empty. A plain fill behind the rows, never an opacity over
+ * them: a ticked box and a done dot are lime (CLAUDE.md, the accent rule).
+ */
+function useTodayColumn(
+  wrap: RefObject<HTMLDivElement | null>,
+  on: boolean,
+  rowsTestId: string,
+  rowsKey: string
+): CSSProperties | null {
+  const [style, setStyle] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    const root = wrap.current;
+    if (!on || !root) return;
+    const measure = () => {
+      const letter = root.querySelector<HTMLElement>('[data-week-today]');
+      const rows = root.querySelector<HTMLElement>(`[data-testid="${rowsTestId}"]`);
+      const w = root.getBoundingClientRect();
+      const l = letter?.getBoundingClientRect();
+      const r = rows?.getBoundingClientRect();
+      if (!l || !r || l.width === 0) {
+        setStyle((prev) => (prev ? null : prev));
+        return;
+      }
+      const next = {
+        left: Math.round(l.left - w.left - 2),
+        width: Math.round(l.width + 4),
+        top: Math.round(l.top - w.top - 4),
+        height: Math.round(r.bottom - l.top + 2),
+      };
+      setStyle((prev) =>
+        prev && prev.left === next.left && prev.width === next.width && prev.top === next.top && prev.height === next.height
+          ? prev
+          : next
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [wrap, on, rowsTestId, rowsKey]);
+  return on ? style : null;
 }
 
 /**

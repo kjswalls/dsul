@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ExternalLink, LayoutGrid, MoreHorizontal } from 'lucide-react';
+import { CalendarCheck, ExternalLink, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +18,7 @@ import { prefersReducedMotion } from '@/lib/zen-transition';
 import { touchLine } from '@/components/views/atlas/atlas-card';
 import { useAtlasCards } from '@/components/views/atlas/use-atlas-cards';
 import { RoutineHabits } from '@/components/planner/routine-habits';
+import { RoutineHead, RoutineKindChip } from '@/components/ai/rail/routine-head';
 import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
 import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -29,7 +30,7 @@ import { useOpenConsole } from '@/lib/console-door';
 import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
 import { containerHref } from '@/lib/open-container';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
-import { formatDay } from '@/lib/active';
+import { formatDay, isPausedOn } from '@/lib/active';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { isPopperUp } from '@/lib/popper-up';
 import type { Item, Routine, Task } from '@/lib/planner-types';
@@ -68,8 +69,9 @@ function ownsEscape(el: HTMLElement): boolean {
  *
  * An item opened from it shows over it, mounted beneath as Ask and a mod's
  * panel are, and the item's Back names this container (DesktopShell's
- * railChrome). Editing the container's own fields stays on its page and in
- * Organize, both a click away in the header.
+ * railChrome). A routine edits in place, in the item panel's grammar
+ * (routine-head.tsx, Kirby's pick C, 2026-12-11); the other kinds' own fields
+ * stay on their page and in Organize, both a click away in the header.
  *
  * A container that is gone (deleted, or its extension switched off) closes
  * the panel once the planner has settled.
@@ -136,6 +138,10 @@ export function ContainerRail({
         : undefined;
 
   const canOrganize = panelRef.kind === 'project' || organizeOn;
+  const userTimezone = usePlannerStore((s) => s.userTimezone);
+  const routinePaused = routine
+    ? isPausedOn(routine, todayStr, userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+    : false;
 
   return (
     <aside
@@ -150,7 +156,9 @@ export function ContainerRail({
       <RailHeader
         back={back}
         lead={
-          card ? (
+          card && routine ? (
+            <RoutineKindChip routine={routine} color={card.color} />
+          ) : card ? (
             <span
               data-testid="container-rail-kind"
               className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground"
@@ -184,6 +192,15 @@ export function ContainerRail({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {routine && (
+                    <DropdownMenuItem
+                      data-testid="container-rail-pause"
+                      onSelect={() => usePlannerStore.getState().setRoutinePaused(routine.id, !routinePaused)}
+                    >
+                      {routinePaused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
+                      {routinePaused ? 'Resume routine' : 'Pause routine'}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     data-testid="container-rail-organize"
                     onSelect={() => openConsole({ section: SECTION[panelRef.kind], focusId: panelRef.id })}
@@ -249,6 +266,16 @@ export function ContainerViewBody({
     card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
     touch || (card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : null),
   ].filter((c): c is string => !!c);
+  if (routine) {
+    return (
+      <>
+        <RoutineHead routine={routine} />
+        <div className="mt-2">
+          <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} rail />
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="flex items-center gap-2.5">
@@ -274,11 +301,7 @@ export function ContainerViewBody({
           ))}
         </div>
       )}
-      {routine ? (
-        <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} />
-      ) : (
-        <ContainerBody card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
-      )}
+      <ContainerBody card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
     </>
   );
 }

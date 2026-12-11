@@ -358,6 +358,7 @@ export function OrganizerSection({
   children,
   testId,
   className,
+  band = false,
 }: {
   label: string;
   /** Number or phrase after the dot — `3`, `2 of 5`. Omitted, no dot. */
@@ -370,6 +371,13 @@ export function OrganizerSection({
   children?: ReactNode;
   testId?: string;
   className?: string;
+  /**
+   * The label in the item panel's band dress (BandLabel: small caps), for a
+   * section inside the right rail's container panel, which matches the item
+   * panel's "Subtasks" (Kirby, 2026-12-11). The console and pages keep the
+   * list-heading case below.
+   */
+  band?: boolean;
 }) {
   return (
     <section className={cn('flex flex-col gap-1.5', className)} data-testid={testId}>
@@ -378,12 +386,19 @@ export function OrganizerSection({
             The uppercase eyebrow read as a form's section label; this reads as
             a list's heading, which is what it is. */}
         <p className="text-muted-foreground flex min-w-0 items-baseline gap-2 text-xs font-medium">
-          <span className="shrink-0">
+          <span className={cn('shrink-0', band && 'text-[10px] font-semibold tracking-wider uppercase')}>
             {label}
             {count !== undefined && count !== null && (
               <>
                 {' '}
-                <span className="text-muted-foreground/70 ml-1 font-normal tabular-nums">{count}</span>
+                <span
+                  className={cn(
+                    'text-muted-foreground/70 ml-1 font-normal tabular-nums',
+                    band && 'text-xs tracking-normal normal-case'
+                  )}
+                >
+                  {count}
+                </span>
               </>
             )}
           </span>
@@ -413,26 +428,33 @@ export function LinkExistingPill({
   testId,
   className,
   label = 'Link existing',
+  compact = false,
   ...rest
 }: {
   testId?: string;
   className?: string;
   label?: string;
+  /** Its icon alone in a quiet 24px box, the words in the tooltip (the rail's container panel). */
+  compact?: boolean;
 } & Omit<ComponentProps<'button'>, 'className' | 'children'>) {
   return (
     <button
       type="button"
       {...rest}
       data-testid={testId}
+      aria-label={compact ? label : rest['aria-label']}
+      title={compact ? label : rest.title}
       className={cn(
-        'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+        compact
+          ? 'text-muted-foreground -my-1 flex size-6 shrink-0 items-center justify-center rounded-md'
+          : 'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
         'hover-wash hover:text-foreground transition-colors',
         'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
         className
       )}
     >
-      <Link2 className="size-3" aria-hidden />
-      {label}
+      <Link2 className={compact ? 'size-3.5' : 'size-3'} aria-hidden />
+      {!compact && label}
     </button>
   );
 }
