@@ -10,7 +10,7 @@ import { ContainerContextMenu } from '@/components/planner/container-context-men
 import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
-import { MetaText, formatDuration, formatDurationLong } from '@/components/primitives/pills';
+import { MetaText, RailTooltip, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
 import { foldProgress, placeSubset } from '@/lib/routine-fold';
 import { accentColorForName } from '@/lib/accent-colors';
@@ -103,8 +103,6 @@ function AwakeRoutineFold({
 
   const toggle = () => setFoldOpen(key, !open);
   const countText = `${through} of ${total}`;
-  // A week column has ~140px for the name; the count takes its short form there.
-  const countShown = compact ? `${through}/${total}` : countText;
 
   return (
     <div data-testid="routine-fold" data-routine-id={routine.id} data-open={open ? 'true' : 'false'}>
@@ -125,7 +123,17 @@ function AwakeRoutineFold({
                 compact ? 'py-1' : 'py-1.5',
               )}
             >
-              <ProgressBox done={through} total={total} finished={finished} />
+              {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
+                  edge is the progress, and hovering it says it in words. */}
+              <RailTooltip label="Progress" detail={`${countText} done`}>
+                <span
+                  data-testid="routine-fold-progress"
+                  data-count={countText}
+                  className="flex shrink-0"
+                >
+                  <ProgressBox done={through} total={total} finished={finished} />
+                </span>
+              </RailTooltip>
 
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 {/* The name opens the routine in the right rail (Kirby's pick,
@@ -149,9 +157,6 @@ function AwakeRoutineFold({
                 >
                   {routine.name}
                 </button>
-                <span data-testid="routine-fold-count" className="shrink-0 text-xs text-muted-foreground">
-                  {countShown}
-                </span>
                 <button
                   type="button"
                   data-testid="routine-fold-toggle"

@@ -231,7 +231,7 @@ describe('Day × List', () => {
     mount(<DayList />);
     const fold = screen.getByTestId('routine-fold');
     expect(fold.getAttribute('data-open')).toBe('false');
-    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('0 of 3');
     expect(screen.getByTestId('routine-fold-next').textContent).toBe('Next Pimsleur · 30m');
     expect(screen.getByTestId('routine-fold-mark').getAttribute('data-progress')).toBe('0');
     // Folded members are not drawn; the loose habit is.
@@ -302,7 +302,7 @@ describe('Day × List', () => {
     expect(chip.getAttribute('data-row-variant')).toBe('skipped');
     expect(within(row).getByTestId('item-unskip-button')).toBeTruthy();
     // It still counts toward the routine's progress.
-    expect(screen.getByTestId('routine-fold-count').textContent).toBe('1 of 3');
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('1 of 3');
   });
 
   it('unfolds on a click, keeps it on this device, and folds itself once all are done', () => {
@@ -396,7 +396,7 @@ describe('the other views', () => {
     mount(<DayBuckets activeId={null} />);
     const fold = screen.getByTestId('routine-fold');
     expect(fold.closest('[data-dnd-bucket]')?.getAttribute('data-dnd-bucket')).toBe('morning');
-    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('0 of 3');
   });
 
   it('Day × Schedule folds it in the Anytime strip', () => {
@@ -419,7 +419,7 @@ describe('the other views', () => {
 
   it('Week × Buckets and Week × Schedule draw the compact fold per day', () => {
     mount(<WeekBuckets activeId={null} />);
-    expect(screen.getAllByTestId('routine-fold-count')[0].textContent).toBe('0/3');
+    expect(screen.getAllByTestId('routine-fold-progress')[0].getAttribute('data-count')).toBe('0 of 3');
     expect(screen.queryByTestId('routine-fold-left')).toBeNull();
     cleanup();
     mount(<WeekSchedule activeId={null} />);
@@ -497,7 +497,7 @@ describe('the views with a routine paused', () => {
     const fold = screen.getByTestId('routine-fold');
     expect(fold.getAttribute('data-asleep')).toBe('true');
     expect(screen.getByTestId('routine-fold-asleep').textContent).toBe('Paused until Aug 20');
-    expect(screen.queryByTestId('routine-fold-count')).toBeNull();
+    expect(screen.queryByTestId('routine-fold-progress')).toBeNull();
     expect(rowTitles(document)).toEqual(['Gym']);
   });
 
@@ -511,7 +511,7 @@ describe('the views with a routine paused', () => {
     usePlannerStore.setState({ showPausedOnGrid: true });
     mount(<DayList />);
     expect(screen.getByTestId('routine-fold').getAttribute('data-asleep')).toBeNull();
-    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('0 of 3');
   });
 
   it('draws nothing with Routines switched off in Display', () => {

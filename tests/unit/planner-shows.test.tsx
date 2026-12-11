@@ -230,7 +230,7 @@ describe('Day × List', () => {
     mount(<DayList />);
     const fold = screen.getByTestId('project-fold');
     expect(fold.getAttribute('data-project-id')).toBe('p1');
-    expect(screen.getByTestId('project-fold-count').textContent).toBe('0 of 2');
+    expect(screen.getByTestId('project-fold-progress').getAttribute('data-count')).toBe('0 of 2');
     expect(titlesIn(document)).toEqual(['Hang shelf']);
     fireEvent.click(screen.getByTestId('project-fold-toggle'));
     expect(titlesIn(screen.getByTestId('project-fold-members'))).toEqual(['Alpha', 'Bravo']);
