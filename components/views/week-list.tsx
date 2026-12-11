@@ -6,7 +6,8 @@ import { format, startOfWeek, addDays, isToday, isSameDay } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
-import { TaskRow } from '@/components/primitives/task-row';
+import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
@@ -17,7 +18,7 @@ import { toDateStr } from '@/lib/recurrence';
 import { groupRows } from '@/lib/grouping';
 import { inPlannerOrder, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
-import { orderRows } from '@/lib/sort-rows';
+import { isRowSkippedOn, orderRows } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { useViewStore } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
@@ -91,6 +92,27 @@ function DaySection({ date }: { date: Date }) {
   // list it sits in (groupRows answers [] for no rows).
   const asleepAlone = groupBy === 'none' && groups.length === 0 && !!day.asleepRoutines?.length;
   if (asleepAlone) groups.push({ key: '', label: '', rows: [] });
+  // Skipped today leaves the day's list for its Skipped line (skipped-shelf.tsx);
+  // a folding routine's member stays with its fold.
+  const shelf: RowItem[] = [];
+  const sections = groups
+    .map((g) => {
+      if (g.label) {
+        const rows = g.rows.filter((r) => {
+          if (!isRowSkippedOn(r, dateStr)) return true;
+          shelf.push(r as RowItem);
+          return false;
+        });
+        return { ...g, rows, entries: null };
+      }
+      const { kept, skipped } = takeSkipped(
+        foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines),
+        dateStr
+      );
+      shelf.push(...(skipped as RowItem[]));
+      return { ...g, entries: kept };
+    })
+    .filter((g) => (g.entries ? g.entries.length > 0 || asleepAlone : g.rows.length > 0));
 
   return (
     // A settle frame (lib/settle.ts): a day whose list changed length moves
@@ -131,7 +153,7 @@ function DaySection({ date }: { date: Date }) {
           <p className="px-2 pb-2 font-serif text-sm italic text-muted-foreground/50">Nothing planned.</p>
         ) : (
           <div className="space-y-0 pl-2">
-            {groups.map((g) =>
+            {sections.map((g) =>
               // 'none' comes back as one section with an empty label, which is
               // this view's own default look: a flat list under the date heading.
               g.label ? (
@@ -152,7 +174,7 @@ function DaySection({ date }: { date: Date }) {
                 // Ungrouped, a routine folds into one row (lib/routine-fold.ts),
                 // one day open at a time; only loose rows are put in order here.
                 (() => {
-                  const entries = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines);
+                  const entries = g.entries ?? [];
                   return (
                     <ReorderSection
                       key={g.key || 'all'}
@@ -184,6 +206,7 @@ function DaySection({ date }: { date: Date }) {
             )}
           </div>
         )}
+        <SkippedShelf rows={shelf} dateStr={dateStr} date={date} className="ml-2 mt-1" />
         {adding && <AddRow target={addTarget} placeholder={`Add to ${format(date, 'EEEE')}`} />}
       </ListDropZone>
     </section>

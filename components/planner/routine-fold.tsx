@@ -8,6 +8,7 @@ import { openContainer } from '@/lib/open-container';
 import { suppressionLabel } from '@/lib/active';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { TaskRow } from '@/components/primitives/task-row';
+import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { MetaText, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
@@ -78,6 +79,12 @@ function AwakeRoutineFold({
   const progress = foldProgress(rows, dateStr);
   const { done, skipped, total, next, finished, minutesLeft } = progress;
   const through = done + skipped;
+  // Open, a skipped member leaves the numbered steps for one row of chips at
+  // the foot (Kirby's F3a + K4, 2026-12-11). A week column's compact fold has
+  // no room for chips, so its members keep their own skipped strips.
+  const live = compact ? rows : rows.filter((r) => !isRowSkippedOn(r, dateStr));
+  const skippedRows = compact ? [] : rows.filter((r) => isRowSkippedOn(r, dateStr));
+  const selectedDate = usePlannerStore((s) => s.selectedDate);
 
   // Folds itself on the tick that finishes it, not on every render while
   // finished: someone who opens a finished routine to look keeps it open.
@@ -260,7 +267,7 @@ function AwakeRoutineFold({
         // this order is the routine's and not today's.
         <ReorderSection
           id={`routine:${routine.id}:${dateStr}`}
-          rows={rows}
+          rows={live}
           dateStr={dateStr}
           completedAs={neverSettled}
           enabled
@@ -276,7 +283,7 @@ function AwakeRoutineFold({
             data-testid="routine-fold-members"
             className="[&_[data-testid=reorder-grip]]:-left-[14.5px] [&_[data-testid=reorder-grip]]:pr-0"
           >
-            {rows.map((row, i) => (
+            {live.map((row, i) => (
               <div key={row.item.id} className="group/member relative">
                 {/* Each member's step number sits ON the rail, the line parting
                     round it (a mask, so it parts the same on any surface). The
@@ -311,6 +318,18 @@ function AwakeRoutineFold({
                 )}
               </div>
             ))}
+            {/* Skipped today: one row of chips on the rail, numberless, the
+                numbers above closing up (components/planner/skipped-shelf.tsx). */}
+            {skippedRows.length > 0 && (
+              <div className="group/member relative">
+                <span
+                  aria-hidden
+                  data-fold-rail=""
+                  className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
+                />
+                <SkippedStepsRow rows={skippedRows as never} dateStr={dateStr} date={date ?? selectedDate} />
+              </div>
+            )}
           </div>
         </ReorderSection>
       )}

@@ -7,6 +7,7 @@ import { openContainer } from '@/lib/open-container';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { ProgressBox } from '@/components/planner/routine-fold';
 import { TaskRow } from '@/components/primitives/task-row';
+import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { MetaText, formatDuration } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
 import { foldProgress } from '@/lib/routine-fold';
@@ -14,7 +15,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
 import type { Project } from '@/lib/planner-types';
-import type { CompletedAs, SortableRow } from '@/lib/sort-rows';
+import { isRowSkippedOn, type CompletedAs, type SortableRow } from '@/lib/sort-rows';
 
 /**
  * A project's rows on Day × List folded into one row (lib/project-fold.ts;
@@ -46,6 +47,10 @@ export function ProjectFold({
   const color = usePlannerStore((s) => s.getProjectColor(project.name));
   const { done, skipped, total, next, finished, minutesLeft } = foldProgress(rows, dateStr);
   const through = done + skipped;
+  // A skipped member leaves the list for one row of chips at the foot.
+  const live = rows.filter((r) => !isRowSkippedOn(r, dateStr));
+  const skippedRows = rows.filter((r) => isRowSkippedOn(r, dateStr));
+  const selectedDate = usePlannerStore((s) => s.selectedDate);
   const toggle = () => setFoldOpen(key, !open);
   // Folds itself on the tick that finishes it, as a routine's fold does.
   const wasFinished = useRef(finished);
@@ -129,14 +134,14 @@ export function ProjectFold({
         // own, so a move here writes the items' order as the list does.
         <ReorderSection
           id={`project:${project.id}:${dateStr}`}
-          rows={rows}
+          rows={live}
           dateStr={dateStr}
           completedAs={completedAs}
           enabled={canReorder}
           className="pl-6"
         >
           <div data-testid="project-fold-members">
-            {rows.map((row) => (
+            {live.map((row) => (
               <div key={row.item.id} className="group/member relative">
                 <span
                   aria-hidden
@@ -145,6 +150,16 @@ export function ProjectFold({
                 <TaskRow row={row as never} />
               </div>
             ))}
+            {/* Skipped today: one row of chips at the foot, as in a routine. */}
+            {skippedRows.length > 0 && (
+              <div className="group/member relative">
+                <span
+                  aria-hidden
+                  className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
+                />
+                <SkippedStepsRow rows={skippedRows as never} dateStr={dateStr} date={selectedDate} />
+              </div>
+            )}
           </div>
         </ReorderSection>
       )}

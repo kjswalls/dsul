@@ -7,6 +7,7 @@ import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
@@ -43,7 +44,7 @@ import { groupBySupport } from '@/lib/view-options';
 import { useNowMinutes } from '@/lib/use-now-minutes';
 import { useTimeFormat } from '@/lib/use-time-format';
 import { toDateStr } from '@/lib/recurrence';
-import { sinkCompleted } from '@/lib/sort-rows';
+import { isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { useDayItemsForDates } from '@/hooks/use-day-items';
 import { seasonBoundaries, boundaryLabel } from '@/lib/season-boundaries';
@@ -132,6 +133,8 @@ interface ColumnData {
   dateStr: string;
   timed: TimedEntry[];
   untimed: RowItem[];
+  /** Skipped today, timed and untimed: the strip's Skipped line, off the grid. */
+  skipped: RowItem[];
   /** Paused routines asleep in this day's strip (DayItems' `asleepRoutines`). */
   asleep?: Routine[];
   /** Set only on a column where a season's cover changes hands. */
@@ -433,7 +436,7 @@ function WeekScheduleColumn({
               a grouped strip shows fewer rows at rest — that is the cost of
               having asked. */}
           {/* Rows leave room at the foot for the corner +, so it never sits on the last one. */}
-          <div ref={anytimeContentRef} className={cn(col.untimed.length > 0 && addHere && 'pb-5')}>
+          <div ref={anytimeContentRef} className={cn((col.untimed.length > 0 || col.skipped.length > 0) && addHere && 'pb-5')}>
             {untimedGroups.map((g) =>
               g.label ? (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
@@ -461,7 +464,8 @@ function WeekScheduleColumn({
                 )
               )
             )}
-            {col.untimed.length === 0 && !col.asleep?.length && !stripAdding && (
+            <SkippedShelf rows={col.skipped} dateStr={col.dateStr} date={col.date} className="mt-1 px-1" />
+            {col.untimed.length === 0 && !col.skipped.length && !col.asleep?.length && !stripAdding && (
               <div data-strip-empty="" className="pt-3 text-center text-2xs text-muted-foreground/40">
                 Anytime
               </div>
@@ -566,6 +570,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
   // before it can size any of them, which is why this used to be a verbatim
   // second copy of use-day-items' body.
   const days = useDayItemsForDates(weekDays);
+  const foldingRoutines = useFoldingRoutines();
 
   const perDay: ColumnData[] = useMemo(() => {
     const dateStrs = weekDays.map((d) => toDateStr(d, timezone));
@@ -573,16 +578,27 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
     return weekDays.map((d, i) => {
       const dateStr = dateStrs[i];
       const boundary = boundaries.get(dateStr);
+      // Skipped today leaves the grid and the strip's rows for the strip's
+      // Skipped line (skipped-shelf.tsx); a folding routine's member stays put.
+      const allTimed = deriveTimedEntries(days[i]);
+      const timed = allTimed.filter((e) => !isRowSkippedOn({ itemType: e.itemType, item: e.item }, dateStr));
+      const untimedSplit = splitSkipped(deriveUntimedRows(days[i]), dateStr, foldingRoutines);
       return {
         date: d,
         dateStr,
-        timed: deriveTimedEntries(days[i]),
-        untimed: deriveUntimedRows(days[i]),
+        timed,
+        untimed: untimedSplit.kept,
+        skipped: [
+          ...untimedSplit.skipped,
+          ...allTimed
+            .filter((e) => !timed.includes(e))
+            .map((e) => ({ itemType: e.itemType, item: e.item }) as RowItem),
+        ],
         asleep: days[i].asleepRoutines,
         boundary: boundary ? boundaryLabel(boundary) : undefined,
       };
     });
-  }, [weekDays, days, seasons, timezone]);
+  }, [weekDays, days, seasons, timezone, foldingRoutines]);
 
   /**
    * ONE plan for the whole week — see the prop's note on WeekScheduleColumn.

@@ -399,6 +399,19 @@ describe('settle participants', () => {
     }
   });
 
+  it.each([
+    ['Day × Buckets', () => <DayBuckets activeId={null} />],
+    ['Week × List', () => <WeekList />],
+    ['Week × Buckets', () => <WeekBuckets activeId={null} />],
+    ['Week × Schedule', () => <WeekSchedule activeId={null} />],
+  ])('%s puts a skipped occurrence on its Skipped line, not among the rows', (_name, ui) => {
+    render(<DndContext>{inCanvas(ui())}</DndContext>);
+    const skipped = [...document.querySelectorAll(`[data-settle-key="${D}|h-skip"]`)];
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0].closest('[data-testid="skipped-shelf"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="schedule-block"][data-row-variant="skipped"]')).toBeNull();
+  });
+
   it('the Skipped shelf: its chip opens the item, and its arrow unskips that day', () => {
     const real = usePlannerStore.getState().setItemSkipped;
     const setItemSkipped = vi.fn();
