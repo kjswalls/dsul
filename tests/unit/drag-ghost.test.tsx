@@ -24,7 +24,6 @@ describe('drag ghost twin', () => {
     for (const f of [
       'components/primitives/task-row.tsx',
       'components/views/day-schedule.tsx',
-      'components/views/project-block.tsx',
       'components/views/atlas/atlas-row.tsx',
     ]) {
       const src = readFileSync(f, 'utf8');

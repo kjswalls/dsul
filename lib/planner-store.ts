@@ -563,7 +563,8 @@ interface PlannerStore {
   getProjectColor: (name: string) => string;
   getProject: (name: string) => Project | undefined;
   moveTaskToProjectBlock: (taskId: string) => void;
-  moveTasksToProjectBlock: (taskIds: string[]) => void;
+  /** `dateStr`: the day the block is drawn on (a week column's), else the selected day. */
+  moveTasksToProjectBlock: (taskIds: string[], dateStr?: string) => void;
   moveTaskOutOfProjectBlock: (taskId: string) => void;
 
   // Item type definitions (user-defined types, Phase 6). Hydrated into the
@@ -5493,12 +5494,16 @@ export const usePlannerStore = create<PlannerStore>()(
         if (taskUpdates) dbUpdateItem(taskId, dbType, taskUpdates).catch(console.error);
       },
 
-      moveTasksToProjectBlock: (taskIds) => {
-        setNextActionLabel(`Move ${taskIds.length} tasks into project block`);
+      moveTasksToProjectBlock: (taskIds, dateStr) => {
+        setNextActionLabel(
+          taskIds.length === 1
+            ? `Move task into project block: ${findTaskLike(taskIds[0])?.title || 'Unknown'}`
+            : `Move ${taskIds.length} tasks into project block`
+        );
         // resolveDateStr = toDateStr(selectedDate, userTimezone) — the user-tz
         // day the canvas is derived against, so a machine-tz off-by-one can't
         // file this into a project block on the wrong day.
-        const selectedDateStr = resolveDateStr();
+        const selectedDateStr = dateStr ?? resolveDateStr();
         const updatesMap = new Map<string, Partial<Task>>();
         const dbTypes = new Map<string, string>();
 

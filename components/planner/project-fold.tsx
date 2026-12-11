@@ -1,7 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { AddRow } from '@/components/planner/slot-composer';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { openContainer } from '@/lib/open-container';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
@@ -10,11 +13,16 @@ import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { MetaText, RailTooltip, formatDuration } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
+import { blockCandidates, blockRoom, blockWhen, pickGhosts } from '@/lib/project-block';
+import { sameContainerName } from '@/lib/container-registry';
+import { getItemTypeConfig } from '@/lib/item-registry';
+import { rowScope } from '@/lib/slot-add';
+import { useToday } from '@/lib/collections';
 import { foldProgress } from '@/lib/routine-fold';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
-import type { Project } from '@/lib/planner-types';
+import type { Project, Task } from '@/lib/planner-types';
 import { isRowSkippedOn, type CompletedAs, type SortableRow } from '@/lib/sort-rows';
 
 /**
@@ -25,7 +33,15 @@ import { isRowSkippedOn, type CompletedAs, type SortableRow } from '@/lib/sort-r
  * rows on a rail under it when open. Ticking stays on the rows.
  *
  * Folded until opened, per project, on this device (view-store's
- * `openRoutineFolds`, keyed `project:<id>`).
+ * `openRoutineFolds`, keyed `project:<id>`, or `project:<id>@<date>` in a
+ * week view, one day open at a time).
+ *
+ * A project whose time block lands on the day (`block`) is the same row, with
+ * the block's hours on its rail (Kirby's picks A and E4, 2026-12-10/11): it
+ * shows even with nothing in it ("empty"), and open, under its rows, it offers
+ * the project's other open tasks as two ghost rows and a "+N more" picker
+ * (pick T3), then an add row that makes a task already in the block. Offers
+ * are for today and later only: nobody means to file work into last Tuesday.
  */
 export function ProjectFold({
   project,
@@ -33,15 +49,27 @@ export function ProjectFold({
   dateStr,
   canReorder,
   completedAs,
+  block = false,
+  date,
+  perDay = false,
+  density = 'default',
 }: {
+  /** `compact`: a narrow week column's, the box and the name only. */
+  density?: 'default' | 'compact';
   project: Project;
   rows: readonly SortableRow[];
   dateStr: string;
+  /** The project's time block lands on this day. */
+  block?: boolean;
+  /** The column's day, for a week view's rows (TaskRow's own `date`). */
+  date?: Date;
+  /** Fold state per day: the week views draw a block on every day it lands. */
+  perDay?: boolean;
   /** The list's own answer: the members keep their hand order, by drag or Move up/down. */
   canReorder: boolean;
   completedAs: CompletedAs;
 }) {
-  const key = `project:${project.id}`;
+  const key = perDay ? `project:${project.id}@${dateStr}` : `project:${project.id}`;
   const open = useViewStore((s) => s.openRoutineFolds.includes(key));
   const setFoldOpen = useViewStore((s) => s.setRoutineFoldOpen);
   const color = usePlannerStore((s) => s.getProjectColor(project.name));
@@ -58,17 +86,27 @@ export function ProjectFold({
     if (finished && !wasFinished.current) setFoldOpen(key, false);
     wasFinished.current = finished;
   }, [finished, key, setFoldOpen]);
-  const countText = `${through} of ${total}`;
+  const countText = total ? `${through} of ${total}` : 'nothing yet';
+  const compact = density === 'compact';
+  const hours = block && !compact ? blockWhen(project) : null;
 
   return (
-    <div data-testid="project-fold" data-project-id={project.id} data-open={open ? 'true' : 'false'}>
+    <div
+      data-testid="project-fold"
+      data-project-id={project.id}
+      data-open={open ? 'true' : 'false'}
+      data-block={block ? 'true' : undefined}
+    >
       <ContainerContextMenu kind="project" id={project.id}>
         {/* As the routine fold: a click anywhere on the row folds it; the
             keyboard has the two real buttons inside. */}
         <div
           data-testid="project-fold-head"
           onClick={toggle}
-          className="group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 py-1.5 outline-none hover:bg-accent focus-within:bg-accent"
+          className={cn(
+            'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
+            compact ? 'py-1' : 'py-1.5',
+          )}
         >
           {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
                   edge is the progress, and hovering it says it in words. */}
@@ -123,17 +161,29 @@ export function ProjectFold({
                 className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
               />
             </button>
-            {!open && next && (
+            {!compact && !open && next && (
               <span data-testid="project-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
                 Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
               </span>
             )}
+            {!open && block && total === 0 && (
+              <span data-testid="project-fold-empty" className="min-w-0 truncate text-xs text-muted-foreground/70">
+                empty
+              </span>
+            )}
           </div>
-          <span className="ml-auto flex w-12 flex-shrink-0 justify-end whitespace-nowrap">
-            <MetaText testId="project-fold-left" className="text-right">
-              {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
+          {hours && (
+            <MetaText testId="project-fold-block" className="shrink-0 whitespace-nowrap" tooltip={{ label: 'Time block' }}>
+              {hours}
             </MetaText>
-          </span>
+          )}
+          {!compact && (
+            <span className={cn('flex w-12 flex-shrink-0 justify-end whitespace-nowrap', !hours && 'ml-auto')}>
+              <MetaText testId="project-fold-left" className="text-right">
+                {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
+              </MetaText>
+            </span>
+          )}
         </div>
       </ContainerContextMenu>
       {open && (
@@ -154,7 +204,11 @@ export function ProjectFold({
                   aria-hidden
                   className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
                 />
-                <TaskRow row={row as never} />
+                {compact ? (
+                  <TaskRow row={row as never} date={date} density="compact" />
+                ) : (
+                  <TaskRow row={row as never} date={date} />
+                )}
               </div>
             ))}
             {/* Skipped today: one row of chips at the foot, as in a routine. */}
@@ -164,12 +218,201 @@ export function ProjectFold({
                   aria-hidden
                   className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
                 />
-                <SkippedStepsRow rows={skippedRows as never} dateStr={dateStr} date={selectedDate} />
+                <SkippedStepsRow rows={skippedRows as never} dateStr={dateStr} date={date ?? selectedDate} />
               </div>
             )}
+            {block && <BlockOffers project={project} rows={rows} dateStr={dateStr} />}
           </div>
         </ReorderSection>
       )}
     </div>
+  );
+}
+
+/** A task's length on the grid: its own, or its type's fallback. */
+function minutesOf(item: { type?: string; duration?: number }): number {
+  return item.duration ?? getItemTypeConfig(item.type ?? 'task').schedule.defaultBlockMinutes;
+}
+
+/** One stretch of the fold's rail beside a row, as the members draw theirs. */
+function RailStretch() {
+  return (
+    <span
+      aria-hidden
+      className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
+    />
+  );
+}
+
+/**
+ * Under an open block's rows: the project's other open tasks as two ghost
+ * rows (a hatched box in the checkbox's column, the title muted, "→ in" on
+ * hover), "+N more" for a picker of all of them, and an add row. Lined up
+ * with the rows above, box under box (Kirby, 2026-12-10).
+ */
+function BlockOffers({
+  project,
+  rows,
+  dateStr,
+}: {
+  project: Project;
+  rows: readonly SortableRow[];
+  dateStr: string;
+}) {
+  const { todayStr } = useToday();
+  const { items, moveIn } = usePlannerStore(
+    useShallow((s) => ({ items: s.items, moveIn: s.moveTasksToProjectBlock })),
+  );
+  const candidates = useMemo(
+    () =>
+      blockCandidates(items as unknown as (Task & { type: string })[], project, dateStr, (a, b) =>
+        sameContainerName('project', a, b),
+      ),
+    [items, project, dateStr],
+  );
+  if (dateStr < todayStr) return null;
+
+  const room = blockRoom(
+    project,
+    rows
+      .filter((r) => (r.item as Task).inProjectBlock && !isRowSkippedOn(r, dateStr) && !foldProgress([r], dateStr).done)
+      .map((r) => minutesOf(r.item as never)),
+  );
+  const fallback = getItemTypeConfig('task').schedule.defaultBlockMinutes;
+  const ghosts = pickGhosts(candidates, room, fallback);
+  const more = candidates.length - ghosts.length;
+  const put = (id: string) => moveIn([id], dateStr);
+
+  return (
+    <>
+      {ghosts.map((t) => (
+        <div key={t.id} className="group/member relative">
+          <RailStretch />
+          <div
+            data-testid="block-ghost"
+            data-item-id={t.id}
+            className="group/ghost flex w-full items-center gap-3 rounded-[5px] px-2 py-1.5 hover:bg-accent"
+          >
+            <span
+              aria-hidden
+              className="h-4 w-4 flex-shrink-0 rounded-[5px] inset-ring inset-ring-border bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--border)_3px_4px)]"
+            />
+            <span className="min-w-0 flex-1 truncate font-content text-content text-muted-foreground">{t.title}</span>
+            <button
+              type="button"
+              data-testid="block-ghost-in"
+              onClick={() => put(t.id)}
+              aria-label={`Move ${t.title} into the ${project.name} block`}
+              className="shrink-0 rounded-[5px] px-1.5 py-0.5 text-xs text-muted-foreground inset-ring inset-ring-border outline-none hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/ghost:opacity-100"
+            >
+              → in
+            </button>
+            <span className="flex w-12 flex-shrink-0 justify-end">
+              <MetaText>{formatDuration(minutesOf(t))}</MetaText>
+            </span>
+          </div>
+        </div>
+      ))}
+      {more > 0 && (
+        <div className="group/member relative">
+          <RailStretch />
+          <BlockPicker project={project} candidates={candidates} room={room} fallback={fallback} onPick={put}>
+            <button
+              type="button"
+              data-testid="block-more"
+              className="flex w-full items-center gap-3 rounded-[5px] px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent"
+            >
+              <Plus aria-hidden className="h-4 w-4 flex-shrink-0 p-0.5" />
+              {more} more {project.name} task{more === 1 ? '' : 's'}
+            </button>
+          </BlockPicker>
+        </div>
+      )}
+      <div className="group/member relative">
+        <RailStretch />
+        <AddRow
+          target={{
+            kind: 'row',
+            scope: rowScope(`block:${project.id}`, dateStr),
+            dateStr,
+            bucket: project.timeBucket ?? 'anytime',
+            type: 'task',
+            project: project.name,
+            inBlock: true,
+          }}
+          persistent
+          placeholder="Add a task for this block"
+        />
+      </div>
+    </>
+  );
+}
+
+/** Every candidate, those that fit the room first, with a filter. */
+function BlockPicker({
+  project,
+  candidates,
+  room,
+  fallback,
+  onPick,
+  children,
+}: {
+  project: Project;
+  candidates: readonly (Task & { type: string })[];
+  room: number;
+  fallback: number;
+  onPick: (id: string) => void;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const len = (t: Task) => t.duration ?? fallback;
+  const shown = candidates.filter((t) => t.title.toLowerCase().includes(q.trim().toLowerCase()));
+  const fits = shown.filter((t) => len(t) <= room);
+  const longer = shown.filter((t) => len(t) > room);
+  const pick = (id: string) => {
+    onPick(id);
+    setOpen(false);
+    setQ('');
+  };
+  const list = (label: string, ts: typeof shown) =>
+    ts.length > 0 && (
+      <div>
+        <p className="px-2 pt-1.5 pb-0.5 text-2xs text-muted-foreground/70">{label}</p>
+        {ts.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            data-testid="block-pick"
+            onClick={() => pick(t.id)}
+            className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
+          >
+            <span className="min-w-0 flex-1 truncate">{t.title}</span>
+            <MetaText>{formatDuration(len(t))}</MetaText>
+          </button>
+        ))}
+      </div>
+    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-1.5" data-testid="block-picker">
+        <input
+          autoFocus
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && shown[0]) pick((fits[0] ?? shown[0]).id);
+          }}
+          placeholder={`Find a ${project.name} task`}
+          className="mb-1 w-full rounded-[5px] bg-accent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground/70"
+        />
+        <div className="max-h-72 overflow-y-auto">
+          {list(room ? `Fits the ${formatDuration(room)} left` : 'The block is full', fits)}
+          {list('Longer than the time left', longer)}
+          {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">No match</p>}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -19,7 +19,7 @@ import { useWeekColumns } from '@/lib/use-week-columns';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore, type BucketStyle } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
-import { openAddDialog, openEditFor } from '@/lib/ui-store';
+import { openAddDialog } from '@/lib/ui-store';
 import { BUCKET_ORDER } from '@/lib/day-items';
 import { groupRows, type GroupableRow } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
@@ -197,10 +197,10 @@ function WeekBucketCell({
                 key={project.name}
                 project={project}
                 tasks={tasks.filter((t) => t.project === project.name)}
-                onTaskClick={(task) => openEditFor(task, 'task')}
                 activeId={activeId}
-                variant="week"
                 date={date}
+                perDay
+                compact
               />
             ))}
             {grouped

@@ -65,6 +65,7 @@ import { DoStuffSlot } from '@/components/sidebar/do-stuff-slot';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { suppressionReason } from '@/lib/active';
 import { BUCKET_ORDER } from '@/lib/day-items';
+import { ScheduleProjectBlock, deriveGridBlocks, gridBlockId, gridBlockSpan } from '@/components/views/project-block';
 import { groupRows } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
 import { SlotLayer } from '@/components/planner/slot-layer';
@@ -1451,8 +1452,11 @@ export function DaySchedule({
    * Anytime, so the hour it held reads as free. The Desk's column (hideAnytime)
    * has no shelf, so its skipped blocks keep their collapsed strip on the grid.
    */
+  // A project's time block is one card on the grid (components/views/project-block.tsx),
+  // so the tasks filed into it leave the tiling.
+  const gridBlocks = useMemo(() => deriveGridBlocks(day), [day]);
   const { timed, skippedTimed } = useMemo(() => {
-    const all = deriveTimedEntries(day);
+    const all = deriveTimedEntries(day).filter((e) => !(e.item as Task).inProjectBlock);
     if (hideAnytime) return { timed: all, skippedTimed: [] as RowItem[] };
     const kept: typeof all = [];
     const out: RowItem[] = [];
@@ -1463,7 +1467,10 @@ export function DaySchedule({
     }
     return { timed: kept, skippedTimed: out };
   }, [day, hideAnytime, dayDateStr]);
-  const overlapEntries = useMemo(() => toOverlapEntries(timed), [timed]);
+  const overlapEntries = useMemo(
+    () => [...toOverlapEntries(timed), ...gridBlocks.map(gridBlockSpan)],
+    [timed, gridBlocks]
+  );
 
   /**
    * Finished rows sink to the foot of each Anytime section, held a moment and
@@ -1533,7 +1540,10 @@ export function DaySchedule({
   // channel count and the wrap threshold both degrade gracefully for the length
   // of one gesture.
   const { fieldWidth, fieldRef } = useFieldWidth(dragging || resizing);
-  const contentRange = useMemo(() => deriveGridRange(timed, markerMin), [timed, markerMin]);
+  const contentRange = useMemo(
+    () => deriveGridRange([...timed, ...(gridBlocks as unknown as TimedEntry[])], markerMin),
+    [timed, gridBlocks, markerMin]
+  );
   const { gridStartHour, gridEndHour } = dragging || resizing ? FULL_DAY_RANGE : contentRange;
   const hours = Array.from({ length: gridEndHour - gridStartHour }, (_, i) => gridStartHour + i);
   const { hourPx, anchorRef } = useFitHourPx(hours.length, resizing);
@@ -1799,6 +1809,21 @@ export function DaySchedule({
                 receded={isReceded(lanePlan, focusedKey, entry.item.id)}
               />
             ))}
+            {gridBlocks.map((b) => {
+              const L = overlap.get(gridBlockId(b));
+              return (
+                <ScheduleProjectBlock
+                  key={gridBlockId(b)}
+                  block={b}
+                  date={selectedDate}
+                  top={((b.startMin - gridStartHour * 60) / 60) * hourPx + PANE_OFFSET}
+                  height={Math.max((b.duration / 60) * hourPx - PANE_TRIM, PANE_MIN_H)}
+                  left={L?.left}
+                  right={L?.right}
+                  activeId={activeId}
+                />
+              );
+            })}
             {isToday && nowMin !== null && !dragging && !resizing && (
               <DoStuffSlot
                 blocks={walkBlocks}
