@@ -8,7 +8,7 @@ import { ContainerContextMenu } from '@/components/planner/container-context-men
 import { ProgressBox } from '@/components/planner/routine-fold';
 import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
-import { MetaText, formatDuration } from '@/components/primitives/pills';
+import { MetaText, RailTooltip, formatDuration } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
 import { foldProgress } from '@/lib/routine-fold';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -70,7 +70,17 @@ export function ProjectFold({
           onClick={toggle}
           className="group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 py-1.5 outline-none hover:bg-accent focus-within:bg-accent"
         >
-          <ProgressBox done={through} total={total} finished={finished} />
+          {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
+                  edge is the progress, and hovering it says it in words. */}
+              <RailTooltip label="Progress" detail={`${countText} done`}>
+                <span
+                  data-testid="project-fold-progress"
+                  data-count={countText}
+                  className="flex shrink-0"
+                >
+                  <ProgressBox done={through} total={total} finished={finished} />
+                </span>
+              </RailTooltip>
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <span
               aria-hidden
@@ -97,9 +107,6 @@ export function ProjectFold({
             >
               {project.name}
             </button>
-            <span data-testid="project-fold-count" className="shrink-0 text-xs text-muted-foreground">
-              {countText}
-            </span>
             <button
               type="button"
               data-testid="project-fold-toggle"
