@@ -62,8 +62,15 @@ export function slotAt(middles: readonly number[], y: number): number {
  * shared with the iPhone app, which has no such offer or menu yet).
  */
 export const SUBTASK_COPY = {
-  /** After the last open subtask is ticked in the panel; it never ticks the task itself. */
-  finishOffer: 'Last one done. Finish the task too?',
+  /**
+   * After the last open subtask is ticked in the panel; it never ticks the
+   * task itself. Drawn as two lines (components/primitives/inline-prompt.tsx):
+   * what happened, then the question.
+   */
+  finishTitle: 'Last one done',
+  finishQuestion: 'Finish the task too?',
+  finishYes: 'Mark done',
+  finishNo: 'Not yet',
   /** A subtask made its own task (the subtask menu): it kept its own day. */
   promoted: 'Now its own task.',
   /** The same, for one with no day: it lands in the braindump. */
@@ -102,14 +109,24 @@ export function subtaskProgress(
   return { done, total: children.length };
 }
 
+const STEP_FINISH_TITLE = 'Last step done';
+const stepFinishQuestion = (title: string, today: boolean) =>
+  today ? `Tick ${title} for today?` : `Tick ${title} for that day?`;
+
 /** The Steps section's own words, for a habit (web only, like SUBTASK_COPY). */
 export const STEP_COPY = {
   heading: 'Steps',
   placeholder: 'Add a step',
   add: 'Add step',
-  /** After the last open step is ticked in the panel, on the day it shows. */
-  finishOffer: (title: string, today: boolean) =>
-    today ? `Last step done. Tick ${title} for today?` : `Last step done. Tick ${title} for that day?`,
+  /**
+   * After the last open step is ticked in the panel, on the day it shows.
+   * The web draws it as two lines (finishTitle, then finishQuestion); the
+   * whole sentence is what the iPhone shows (StepCopy.finishOffer in
+   * ios/DsulCore/Sources/DsulCore/Steps.swift mirrors it).
+   */
+  finishTitle: STEP_FINISH_TITLE,
+  finishQuestion: stepFinishQuestion,
+  finishOffer: (title: string, today: boolean) => `${STEP_FINISH_TITLE}. ${stepFinishQuestion(title, today)}`,
   finishYes: 'Tick it',
   finishNo: 'Not now',
   /** The day switcher's middle, on today. */

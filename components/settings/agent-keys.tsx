@@ -8,6 +8,7 @@ import { DANGER_TEXT_ACTION, TEXT_ACTION } from '@/components/ai/connect/connect
 import { cn } from '@/lib/utils';
 import { SETTINGS_CARD_CLASS, SettingsSectionLabel } from './settings-card';
 import { SCOPE_WORDS, type Scope } from '@/lib/mcp-oauth/scopes';
+import { InlinePrompt } from '@/components/primitives/inline-prompt';
 
 /**
  * Settings → AI → Agent keys (lib/agent-keys.ts, migration 072): named keys for
@@ -179,26 +180,7 @@ export function AgentKeysSection() {
                   {k.lastUsedAt ? `, last used ${day(k.lastUsedAt)}` : ', not used yet'}.
                 </p>
               </div>
-              {confirming === k.id ? (
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    className={DANGER_TEXT_ACTION}
-                    disabled={pending === k.id}
-                    onClick={() => revoke(k.id)}
-                    data-testid="agent-key-confirm"
-                  >
-                    {pending === k.id ? 'Revoking…' : `Revoke ${k.name}`}
-                  </button>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground text-xs"
-                    onClick={() => setConfirming(null)}
-                  >
-                    Keep
-                  </button>
-                </div>
-              ) : (
+              {confirming !== k.id && (
                 <button
                   type="button"
                   className={DANGER_TEXT_ACTION}
@@ -207,6 +189,21 @@ export function AgentKeysSection() {
                 >
                   Revoke
                 </button>
+              )}
+              {confirming === k.id && (
+                <InlinePrompt
+                  className="basis-full"
+                  tone="danger"
+                  title={`Revoke ${k.name}?`}
+                  detail="Anything using this key stops working."
+                  noLabel="Keep"
+                  focusNo
+                  onNo={() => setConfirming(null)}
+                  yesLabel={pending === k.id ? 'Revoking…' : 'Revoke'}
+                  yesDisabled={pending === k.id}
+                  yesTestId="agent-key-confirm"
+                  onYes={() => void revoke(k.id)}
+                />
               )}
             </li>
           ))}
