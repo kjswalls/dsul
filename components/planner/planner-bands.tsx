@@ -1,11 +1,13 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Target } from 'lucide-react';
+import { Moon, Target } from 'lucide-react';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { CategoryIcon } from '@/lib/category-icons';
 import { accentColorForName } from '@/lib/accent-colors';
-import { formatDay } from '@/lib/active';
+import { formatDay, inactiveItemIdsOn } from '@/lib/active';
+import { useAwayStore } from '@/lib/away-store';
+import type { Item, Season } from '@/lib/planner-types';
 import { openContainer } from '@/lib/open-container';
 import { usePlannerStore } from '@/lib/planner-store';
 import { goalsDueInWeek, seasonsOn, usePlannerShows, weekOf } from '@/lib/planner-shows';
@@ -16,7 +18,10 @@ import { cn } from '@/lib/utils';
  * Kirby, 2026-12-09), both off until switched on:
  *
  * - Seasons: one quiet band naming the seasons on today, each opening in the
- *   right rail. A statement of where you are, never a count to clear.
+ *   right rail. A statement of where you are, never a count to clear. A season
+ *   that is off and hiding something on this day stays in the band, asleep: a
+ *   dashed chip with a moon and how many things it holds (Kirby's pick B,
+ *   2026-12-10). This replaced the date capsule's moon line for seasons.
  * - Goals: one row per active goal with something of its own due this week
  *   (lib/planner-shows.ts `goalsDueInWeek`), naming the first thing due.
  *
@@ -32,7 +37,20 @@ export function PlannerBands({ dateStr, className }: { dateStr: string; classNam
   const routines = usePlannerStore((s) => s.routines);
   const userTimezone = usePlannerStore((s) => s.userTimezone);
 
+  const away = useAwayStore((s) => s.periods);
   const onToday = useMemo(() => (shows.seasons ? seasonsOn(seasons, dateStr) : []), [shows.seasons, seasons, dateStr]);
+  const asleep = useMemo(
+    () =>
+      shows.seasons
+        ? seasonsAsleepOn(dateStr, items, {
+            userTimezone: userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+            routines,
+            seasons,
+            away,
+          })
+        : [],
+    [shows.seasons, dateStr, items, userTimezone, routines, seasons, away],
+  );
   const due = useMemo(
     () =>
       shows.goals
@@ -44,29 +62,64 @@ export function PlannerBands({ dateStr, className }: { dateStr: string; classNam
         : [],
     [shows.goals, goals, items, dateStr, weekStartDay, userTimezone, routines, seasons],
   );
-  if (onToday.length === 0 && due.length === 0) return null;
-  return <Bands onToday={onToday} due={due} className={className} />;
+  if (onToday.length === 0 && asleep.length === 0 && due.length === 0) return null;
+  return <Bands onToday={onToday} asleep={asleep} due={due} className={className} />;
+}
+
+export interface SeasonAsleep {
+  season: Season;
+  /** Items this season alone is keeping off the planner on this day. */
+  hidden: number;
+}
+
+/**
+ * The seasons off on `dateStr` that are hiding something there, each with how
+ * many items it alone holds: the resolver asked with and without that season,
+ * the same difference lib/season-boundaries.ts `seasonSuppressionOn` takes for
+ * all of them at once. A season that is off and hides nothing has nothing to
+ * say, so it is not drawn.
+ */
+export function seasonsAsleepOn(
+  dateStr: string,
+  items: readonly Item[],
+  ctx: Parameters<typeof inactiveItemIdsOn>[2],
+): SeasonAsleep[] {
+  const all = ctx.seasons ?? [];
+  const off = all.filter((s) => !seasonsOn([s], dateStr).length);
+  if (off.length === 0) return [];
+  const hiddenNow = inactiveItemIdsOn(items, dateStr, ctx);
+  if (hiddenNow.size === 0) return [];
+  const out: SeasonAsleep[] = [];
+  for (const season of off) {
+    const without = inactiveItemIdsOn(items, dateStr, { ...ctx, seasons: all.filter((s) => s.id !== season.id) });
+    let hidden = 0;
+    for (const id of hiddenNow) if (!without.has(id)) hidden += 1;
+    if (hidden > 0) out.push({ season, hidden });
+  }
+  return out;
 }
 
 /** The bands themselves, once there is something to draw. */
 function Bands({
   onToday,
+  asleep,
   due,
   className,
 }: {
   onToday: ReturnType<typeof seasonsOn>;
+  asleep: SeasonAsleep[];
   due: ReturnType<typeof goalsDueInWeek>;
   className?: string;
 }) {
   return (
     <div data-testid="planner-bands" className={cn('space-y-1', className)}>
-      {onToday.length > 0 && (
+      {onToday.length + asleep.length > 0 && (
         <div
           data-testid="season-band"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[8px] bg-surface-2 px-3 py-1.5 text-xs text-muted-foreground"
         >
           <span className="text-2xs font-semibold uppercase tracking-[0.06em]">
-            {onToday.length === 1 ? 'Season' : 'Seasons'}
+            {onToday.length + asleep.length === 1 ? 'Season' : 'Seasons'}
           </span>
           {onToday.map((s) => {
             const color = s.color ?? accentColorForName(s.name);
@@ -86,6 +139,26 @@ function Bands({
                   {s.state === 'auto' && s.endsOn && (
                     <span className="text-muted-foreground/70">until {formatDay(s.endsOn)}</span>
                   )}
+                </button>
+              </ContainerContextMenu>
+            );
+          })}
+          {asleep.map(({ season: s, hidden }) => {
+            const words = `${s.name} is off, so ${hidden} ${hidden === 1 ? 'item is' : 'items are'} hidden`;
+            return (
+              <ContainerContextMenu key={s.id} kind="season" id={s.id}>
+                <button
+                  type="button"
+                  data-testid="season-band-asleep"
+                  data-container-opener={`season:${s.id}`}
+                  title={words}
+                  aria-label={`Open ${s.name}. ${words}`}
+                  onClick={() => openContainer({ kind: 'season', id: s.id })}
+                  className="flex min-w-0 items-center gap-1.5 rounded-full border border-dashed border-muted-foreground/35 px-2 py-px outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Moon aria-hidden className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{s.name}</span>
+                  <span className="shrink-0 text-muted-foreground/70">off · {hidden} hidden</span>
                 </button>
               </ContainerContextMenu>
             );
