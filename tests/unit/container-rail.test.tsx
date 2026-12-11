@@ -175,6 +175,26 @@ describe('ContainerRail', () => {
     expect(made?.project).toBe('Work');
   });
 
+  it("keeps a project's own drag order, placed tasks first, the rest by day", () => {
+    seed([
+      { ...task('x', 'Undated', 'Work'), startDate: undefined } as Item,
+      { ...task('y', 'Dated', 'Work'), startDate: TODAY } as Item,
+      { ...task('z', 'Placed', 'Work'), startDate: '2026-10-30' } as Item,
+    ]);
+    usePlannerStore.setState({ projects: [{ id: 'p1', name: 'Work', emoji: '', taskOrder: ['gone', 'z'] }] } as never);
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    const order = () =>
+      screen.getAllByTestId('container-rail-member').map((r) => ['Undated', 'Dated', 'Placed'].find((n) => r.textContent?.includes(n)));
+    expect(order()).toEqual(['Placed', 'Dated', 'Undated']);
+    // Moving a row writes the whole list, as drawn, to the project (091).
+    const grips = screen.getAllByTestId('container-rail-member-grip');
+    fireEvent.keyDown(grips[2], { key: 'ArrowUp' });
+    expect(usePlannerStore.getState().projects[0].taskOrder).toEqual(['z', 'x', 'y']);
+    expect(order()).toEqual(['Placed', 'Undated', 'Dated']);
+    // The planner's own list order is untouched.
+    expect(usePlannerStore.getState().items.map((i) => i.order)).toEqual([0, 0, 0]);
+  });
+
   it('refuses a project name another project already has', () => {
     usePlannerStore.setState({
       projects: [

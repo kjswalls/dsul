@@ -320,6 +320,8 @@ const MAPPER_OUTPUT_BY_FORMAT: Record<number, string> = {
   3: '0ade6f0f',
   // 4: habits carry `order` (drag to reorder, lib/reorder.ts).
   4: 'de859e33',
+  // 5: projects carry `taskOrder` (a project's own drag order, migration 091).
+  5: 'faccd052',
 };
 
 const T1 = '2026-01-09T12:00:00+00:00';
@@ -357,7 +359,7 @@ const FULL_ROWS = {
   projects: [{
     id: 'f-p', user_id: U, name: 'Full', emoji: '⭐', color: '#123456', repeat_frequency: 'monthly',
     repeat_days: [2], repeat_month_day: 9, time_bucket: 'afternoon', start_time: '14:00', duration: 90,
-    notes: 'n',
+    notes: 'n', task_order: ['f-task'],
   }],
   item_types: [{
     id: 'f-t', name: 'errand', label: 'Errand', label_plural: 'Errands', icon: 'icon:Bag',

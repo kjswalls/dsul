@@ -50,13 +50,16 @@ export function useProjectProgress(project: Project): { done: number; total: num
 
 /**
  * A project's tasks as ONE list, read like an item's subtasks (Kirby's pick
- * B, 2026-12-11): open work first, by its day with undated last, the first
- * one marked "next"; done work ticked at the foot; an "Add task…" row that
- * files a new task straight into the project. The same list in the rail's
- * panel, Organize's pane and the project's page.
+ * B, 2026-12-11): open work first, the first one marked "next"; done work
+ * ticked under a quiet "Done" line; an "Add task…" row that files a new task
+ * straight into the project. The same list in the rail's panel, Organize's
+ * pane and the project's page.
  *
- * Sorted by day, not dragged: items carry no per-project order yet, and an
- * order that only lived in the browser would reshuffle on the next fetch.
+ * Dragged into the project's OWN order (`project.taskOrder`, migration 091),
+ * never `items.order`, which is the planner's and would move the task on
+ * Today. A task the order has not placed yet (new, or filed from elsewhere)
+ * follows the placed ones, by its day with undated last. A drag stays on its
+ * side of the "Done" line, and writes the whole list as drawn.
  */
 export function ProjectTasks({
   project,
@@ -73,6 +76,7 @@ export function ProjectTasks({
 }) {
   const goals = usePlannerStore((s) => s.goals);
   const setItemsProject = usePlannerStore((s) => s.setItemsProject);
+  const updateProject = usePlannerStore((s) => s.updateProject);
   const addTask = usePlannerStore((s) => s.addTask);
   const { todayStr } = useToday();
   const milestoneIds = useMemo(() => milestoneItemIds(goals ?? []), [goals]);
@@ -97,9 +101,20 @@ export function ProjectTasks({
     if (!db) return -1;
     return da < db ? -1 : 1;
   };
-  const open = projectMembers.filter((i) => !finished(i)).sort(byDay);
-  const closed = projectMembers.filter(finished).sort(byDay);
+  const placed = new Map((project.taskOrder ?? []).map((id, n) => [id, n]));
+  const inOrder = (a: Item, b: Item) => {
+    const pa = placed.get(a.id);
+    const pb = placed.get(b.id);
+    if (pa !== undefined && pb !== undefined) return pa - pb;
+    if (pa !== undefined) return -1;
+    if (pb !== undefined) return 1;
+    return byDay(a, b);
+  };
+  const open = projectMembers.filter((i) => !finished(i)).sort(inOrder);
+  const closed = projectMembers.filter(finished).sort(inOrder);
   const members = [...open, ...closed];
+  const drawnIds = members.map((i) => i.id);
+  const placedNow = new Set(drawnIds);
   const nextId = open[0]?.id;
   const live = projectMembers.filter((i) => !isCancelled(i));
   const doneCount = live.filter((i) => isDoneOn(i, todayStr)).length;
@@ -119,10 +134,13 @@ export function ProjectTasks({
       label="Tasks"
       ownerId={project.id}
       ownerName={project.name}
-      memberIds={memberIds}
+      // As drawn, so a drag hands back the list in its new order.
+      memberIds={drawnIds}
       members={members}
       hiddenIds={NOTHING_HIDDEN}
       testPrefix={testPrefix}
+      orderable
+      divider={open.length > 0 && closed.length > 0 ? { beforeId: closed[0].id, label: 'Done' } : undefined}
       count={live.length > 0 ? `${doneCount} of ${live.length} done` : undefined}
       row={{
         leading: (item) => (
@@ -156,10 +174,15 @@ export function ProjectTasks({
       }
       pickerHint="Items not yet in a project."
       emptyPoolLabel="Everything is already filed somewhere. Move items from their own project."
-      // Membership is the item's own `project` field, so linking and removing
-      // are re-files: setItemsProject, which also brings a task out of the old
-      // block it was parked in.
+      // The same ids in a new order is a drag: the project's own order. Any
+      // other change is membership, the item's own `project` field, so linking
+      // and removing are re-files: setItemsProject, which also brings a task
+      // out of the old block it was parked in.
       onChange={(next) => {
+        if (next.length === drawnIds.length && next.every((id) => placedNow.has(id))) {
+          if (next.some((id, n) => id !== drawnIds[n])) updateProject(project.id, { taskOrder: next });
+          return;
+        }
         const before = new Set(memberIds);
         const after = new Set(next);
         const added = next.filter((id) => !before.has(id));
