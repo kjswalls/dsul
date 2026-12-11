@@ -252,6 +252,7 @@ export function WeekDotsHeader({
         {dates.map((d) => (
           <span
             key={d}
+            data-week-today={d === todayStr || undefined}
             className={cn(
               'w-[11px] text-center text-[9px] leading-none',
               d === todayStr ? 'text-foreground font-semibold' : 'text-muted-foreground'

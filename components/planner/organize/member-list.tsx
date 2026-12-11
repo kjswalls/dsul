@@ -261,6 +261,7 @@ export function ItemMemberList({
   removeIcon = 'trash',
   divider,
   capped = true,
+  band = false,
   onChange,
 }: {
   /** The section heading — "Items", "Milestones". */
@@ -365,6 +366,11 @@ export function ItemMemberList({
    * page's own scroll hides the routine's tail.
    */
   capped?: boolean;
+  /**
+   * The rail's container panel: the heading in the item panel's band dress
+   * and "Link existing" as a bare icon beside it (OrganizerSection `band`).
+   */
+  band?: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -411,6 +417,7 @@ export function ItemMemberList({
   const pill = (
     <LinkExistingPill
       testId={`${testPrefix}-member-add`}
+      compact={band}
       aria-expanded={adding}
       onClick={
         picker === 'popover'
@@ -424,6 +431,7 @@ export function ItemMemberList({
     <div ref={rootRef}>
       <OrganizerSection
         label={label}
+        band={band}
         count={members.length > 0 ? (count ?? members.length) : undefined}
         testId={`${testPrefix}-members`}
         hint={members.length === 0 && !adding ? emptyHint : undefined}
