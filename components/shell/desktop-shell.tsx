@@ -14,6 +14,7 @@ import { useCanvasWide, useViewStore, useWeekScaleShown } from '@/lib/view-store
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { useCanvasEaseHold } from '@/hooks/use-canvas-ease-hold';
 import { useFocusOnlyScroll } from '@/hooks/use-focus-only-scroll';
 import { useLayoutDef } from '@/lib/look-store';
 import { canvasHeaderPad, layoutAttributes } from '@/lib/layout-themes';
@@ -130,6 +131,10 @@ export const DesktopShell = memo(function DesktopShell() {
   // back once focus has moved on (the hook has the whole story).
   const mainRef = useRef<HTMLElement>(null);
   useFocusOnlyScroll(mainRef);
+  // While the right column or the braindump eases its width, the rows keep
+  // one wrap instead of re-wrapping a frame at a time (the hook has why).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useCanvasEaseHold(rootRef, mainRef);
 
   // Stable so the panel's Escape listener isn't torn down and re-bound on every
   // store tick.
@@ -362,6 +367,7 @@ export const DesktopShell = memo(function DesktopShell() {
 
   return (
     <div
+      ref={rootRef}
       // Clicks on empty space in here let go of the selection (lib/click-away).
       data-click-away-scope=""
       {...layoutAttributes(layout)}
