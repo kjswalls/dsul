@@ -1,8 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import * as HoverCard from '@radix-ui/react-hover-card';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronRight, Moon } from 'lucide-react';
 import { openContainer } from '@/lib/open-container';
 import { suppressionLabel } from '@/lib/active';
@@ -11,12 +9,10 @@ import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { MetaText, RailTooltip, formatDuration, formatDurationLong } from '@/components/primitives/pills';
-import { CategoryIcon } from '@/lib/category-icons';
 import { foldProgress, placeSubset } from '@/lib/routine-fold';
 import { accentColorForName } from '@/lib/accent-colors';
 import { formatClock } from '@/lib/time-text';
-import { useDragStore } from '@/lib/drag-store';
-import { isRowCompletedOn, isRowSkippedOn } from '@/lib/sort-rows';
+import { isRowSkippedOn } from '@/lib/sort-rows';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
@@ -95,8 +91,6 @@ function AwakeRoutineFold({
   }, [finished, key, setFoldOpen]);
 
   const timeFormat = usePlannerStore((s) => s.timeFormat);
-  const dragging = useDragStore((s) => s.activeId !== null);
-  const [peeking, setPeeking] = useState(false);
   const color = routine.color ?? accentColorForName(routine.name);
   const usual = routine.usualTime ? formatClock(routine.usualTime, timeFormat) : null;
   const nextMinutes = (next?.item as { duration?: number } | undefined)?.duration;
@@ -106,163 +100,136 @@ function AwakeRoutineFold({
 
   return (
     <div data-testid="routine-fold" data-routine-id={routine.id} data-open={open ? 'true' : 'false'}>
-      {/* The peek (Kirby's pick, 2026-12-09): the whole routine on hover,
-          without opening it. Pointer only (Radix ignores touch), never while
-          open, where the members are already on screen, and never mid-drag. */}
-      <HoverCard.Root open={peeking && !open && !dragging} onOpenChange={setPeeking} openDelay={500} closeDelay={120}>
-        <ContainerContextMenu kind="routine" id={routine.id}>
-          {/* A click anywhere on the row folds it, for the pointer; the
-              keyboard has the two real buttons inside (the name opens, the
-              chevron folds), so the row itself is no button of its own. */}
-          <HoverCard.Trigger asChild>
-            <div
-              data-testid="routine-fold-head"
-              onClick={toggle}
+      <ContainerContextMenu kind="routine" id={routine.id}>
+        {/* A click anywhere on the row folds it, for the pointer; the
+            keyboard has the two real buttons inside (the name opens, the
+            chevron folds), so the row itself is no button of its own. */}
+        <div
+          data-testid="routine-fold-head"
+          onClick={toggle}
+          className={cn(
+            'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
+            compact ? 'py-1' : 'py-1.5',
+          )}
+        >
+          {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
+              edge is the progress, and hovering it says it in words. */}
+          <RailTooltip label="Progress" detail={`${countText} done`}>
+            <span
+              data-testid="routine-fold-progress"
+              data-count={countText}
+              className="flex shrink-0"
+            >
+              <ProgressBox done={through} total={total} finished={finished} />
+            </span>
+          </RailTooltip>
+
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {/* The name opens the routine in the right rail (Kirby's pick,
+                2026-12-09); the rest of the row, chevron included, still
+                folds it. Its own button, so Tab reaches it. */}
+            <button
+              type="button"
+              data-testid="routine-fold-open"
+              data-container-opener={`routine:${routine.id}`}
+              title={`Open ${routine.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                // The desktop's rail, or the phone's container sheet.
+                openContainer({ kind: 'routine', id: routine.id });
+              }}
               className={cn(
-                'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
-                compact ? 'py-1' : 'py-1.5',
+                'min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline',
+                finished ? 'text-muted-foreground' : 'text-foreground',
               )}
             >
-              {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
-                  edge is the progress, and hovering it says it in words. */}
-              <RailTooltip label="Progress" detail={`${countText} done`}>
-                <span
-                  data-testid="routine-fold-progress"
-                  data-count={countText}
-                  className="flex shrink-0"
-                >
-                  <ProgressBox done={through} total={total} finished={finished} />
-                </span>
-              </RailTooltip>
+              {routine.name}
+            </button>
+            <button
+              type="button"
+              data-testid="routine-fold-toggle"
+              aria-expanded={open}
+              aria-label={`${open ? 'Fold' : 'Unfold'} ${routine.name}, ${countText} done`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggle();
+              }}
+              className="-m-1 flex shrink-0 items-center justify-center rounded-sm p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronRight
+                aria-hidden
+                className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+              />
+            </button>
+            {!compact && !open && next && (
+              <span data-testid="routine-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
+                Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
+                {nextMinutes ? ` · ${formatDuration(nextMinutes)}` : ''}
+              </span>
+            )}
+          </div>
 
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                {/* The name opens the routine in the right rail (Kirby's pick,
-                    2026-12-09); the rest of the row, chevron included, still
-                    folds it. Its own button, so Tab reaches it. */}
-                <button
-                  type="button"
-                  data-testid="routine-fold-open"
-                  data-container-opener={`routine:${routine.id}`}
-                  title={`Open ${routine.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPeeking(false);
-                    // The desktop's rail, or the phone's container sheet.
-                    openContainer({ kind: 'routine', id: routine.id });
-                  }}
-                  className={cn(
-                    'min-w-0 truncate rounded-sm text-left font-content text-content font-medium underline-offset-4 decoration-muted-foreground/40 outline-none hover:underline focus-visible:underline',
-                    finished ? 'text-muted-foreground' : 'text-foreground',
-                  )}
+          {!compact && (
+            <div className="relative z-10 ml-auto flex flex-shrink-0 items-center gap-3">
+              {usual && (
+                <MetaText
+                  testId="routine-fold-usual"
+                  className="hidden md:inline"
+                  tooltip={{ label: 'Usually at' }}
                 >
-                  {routine.name}
-                </button>
-                <button
-                  type="button"
-                  data-testid="routine-fold-toggle"
-                  aria-expanded={open}
-                  aria-label={`${open ? 'Fold' : 'Unfold'} ${routine.name}, ${countText} done`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggle();
-                  }}
-                  className="-m-1 flex shrink-0 items-center justify-center rounded-sm p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ChevronRight
-                    aria-hidden
-                    className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
-                  />
-                </button>
-                {!compact && !open && next && (
-                  <span data-testid="routine-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
-                    Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
-                    {nextMinutes ? ` · ${formatDuration(nextMinutes)}` : ''}
-                  </span>
-                )}
-              </div>
-
-              {!compact && (
-                <div className="relative z-10 ml-auto flex flex-shrink-0 items-center gap-3">
-                  {usual && (
-                    <MetaText
-                      testId="routine-fold-usual"
-                      className="hidden md:inline"
-                      tooltip={{ label: 'Usually at' }}
-                    >
-                      {usual}
-                    </MetaText>
-                  )}
-                  {/* One mark per member, in the week dots' 59px slot. */}
-                  <span
-                    aria-hidden
-                    className="hidden w-[59px] flex-shrink-0 items-center gap-[3px] lg:@min-[640px]/canvas:flex"
-                  >
-                    {rows.slice(0, 8).map((row) => (
-                      <MemberMark key={row.item.id} row={row} dateStr={dateStr} />
-                    ))}
-                  </span>
-                  {/* TagDot's exact shape (pills.tsx): a 6px mark, a 6px gap, the
-                  name in the same type, so "Routine" lines up with the project
-                  names above it. A dot in the routine's colour, as a project's
-                  is: the icon itself moved beside the name (2026-12-09). */}
-                  <span className="flex w-1.5 min-w-0 flex-shrink-0 items-center gap-1.5 lg:@min-[540px]/canvas:w-24">
-                    <span
-                      aria-hidden
-                      className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
-                      style={{ backgroundColor: color }}
-                    />
-                    <span className="hidden truncate text-2xs font-medium text-muted-foreground lg:@min-[540px]/canvas:block">
-                      Routine
-                    </span>
-                  </span>
-                  <span aria-hidden className="w-9 flex-shrink-0" />
-                  {/* The duration column's 48px, flush right like the members'
-                  lengths below; "left" runs out leftward into the empty 36px
-                  before it (flex-end overflows to the start), so the marks
-                  keep lining up with the week dots. */}
-                  <span className="flex w-12 flex-shrink-0 justify-end whitespace-nowrap">
-                    <MetaText
-                      testId="routine-fold-left"
-                      className="text-right"
-                      tooltip={
-                        finished
-                          ? undefined
-                          : minutesLeft
-                            ? {
-                                label: 'Time left',
-                                detail: formatDurationLong(minutesLeft),
-                              }
-                            : undefined
-                      }
-                    >
-                      {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
-                    </MetaText>
-                  </span>
-                </div>
+                  {usual}
+                </MetaText>
               )}
+              {/* One mark per member, in the week dots' 59px slot. */}
+              <span
+                aria-hidden
+                className="hidden w-[59px] flex-shrink-0 items-center gap-[3px] lg:@min-[640px]/canvas:flex"
+              >
+                {rows.slice(0, 8).map((row) => (
+                  <MemberMark key={row.item.id} row={row} dateStr={dateStr} />
+                ))}
+              </span>
+              {/* TagDot's exact shape (pills.tsx): a 6px mark, a 6px gap, the
+              name in the same type, so "Routine" lines up with the project
+              names above it. A dot in the routine's colour, as a project's
+              is: the icon itself moved beside the name (2026-12-09). */}
+              <span className="flex w-1.5 min-w-0 flex-shrink-0 items-center gap-1.5 lg:@min-[540px]/canvas:w-24">
+                <span
+                  aria-hidden
+                  className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                  style={{ backgroundColor: color }}
+                />
+                <span className="hidden truncate text-2xs font-medium text-muted-foreground lg:@min-[540px]/canvas:block">
+                  Routine
+                </span>
+              </span>
+              <span aria-hidden className="w-9 flex-shrink-0" />
+              {/* The duration column's 48px, flush right like the members'
+              lengths below; "left" runs out leftward into the empty 36px
+              before it (flex-end overflows to the start), so the marks
+              keep lining up with the week dots. */}
+              <span className="flex w-12 flex-shrink-0 justify-end whitespace-nowrap">
+                <MetaText
+                  testId="routine-fold-left"
+                  className="text-right"
+                  tooltip={
+                    finished
+                      ? undefined
+                      : minutesLeft
+                        ? {
+                            label: 'Time left',
+                            detail: formatDurationLong(minutesLeft),
+                          }
+                        : undefined
+                  }
+                >
+                  {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}
+                </MetaText>
+              </span>
             </div>
-          </HoverCard.Trigger>
-        </ContainerContextMenu>
-        <HoverCard.Portal>
-          <HoverCard.Content
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            collisionPadding={8}
-            data-testid="routine-peek"
-            className="glass-surface text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 z-50 w-80 rounded-lg border p-4 shadow-md outline-hidden"
-          >
-            <RoutinePeek
-              routine={routine}
-              rows={rows}
-              dateStr={dateStr}
-              color={color}
-              usual={usual}
-              minutesLeft={finished ? 0 : minutesLeft}
-            />
-          </HoverCard.Content>
-        </HoverCard.Portal>
-      </HoverCard.Root>
+          )}
+        </div>
+      </ContainerContextMenu>
 
       {open && (
         // The members on a thin rail under the box, in the routine's order,
@@ -465,101 +432,5 @@ export function ProgressBox({ done, total, finished }: { done: number; total: nu
         </svg>
       )}
     </span>
-  );
-}
-
-/**
- * The routine's icon in its own colour on a faint tile of it, at the head of
- * the peek. Off the row itself since 2026-12-10 (Kirby): the row keeps only
- * the colour dot in the tag column.
- */
-function RoutineGlyph({ routine, color }: { routine: Routine; color: string }) {
-  return (
-    <span
-      aria-hidden
-      data-testid="routine-peek-glyph"
-      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px]"
-      style={{
-        color,
-        backgroundColor: `color-mix(in oklab, ${color} 20%, transparent)`,
-      }}
-    >
-      <CategoryIcon glyph={routine.icon} name={routine.name} className="h-3 w-3 text-current" />
-    </span>
-  );
-}
-
-/**
- * The peek's body: every member in the routine's order with today's tick and
- * its length, the next one in full ink, and a way to the routine's page.
- */
-function RoutinePeek({
-  routine,
-  rows,
-  dateStr,
-  color,
-  usual,
-  minutesLeft,
-}: {
-  routine: Routine;
-  rows: readonly SortableRow[];
-  dateStr: string;
-  color: string;
-  usual: string | null;
-  minutesLeft: number;
-}) {
-  const nextId = rows.find((r) => !isRowCompletedOn(r, dateStr) && !isRowSkippedOn(r, dateStr))?.item.id;
-  const count = `${rows.length} ${rows.length === 1 ? 'habit' : 'habits'}`;
-  return (
-    <div className="text-xs">
-      <div className="flex items-center gap-2">
-        <RoutineGlyph routine={routine} color={color} />
-        <p className="min-w-0 truncate font-medium text-sm text-foreground">{routine.name}</p>
-      </div>
-      <p className="text-muted-foreground mt-1 mb-3 text-2xs">{usual ? `${usual} · ${count}` : count}</p>
-      <ol className="space-y-2">
-        {rows.map((row) => {
-          const done = isRowCompletedOn(row, dateStr);
-          const skipped = !done && isRowSkippedOn(row, dateStr);
-          const minutes = (row.item as { duration?: number }).duration;
-          return (
-            <li
-              key={row.item.id}
-              data-testid="routine-peek-member"
-              data-state={done ? 'done' : skipped ? 'skipped' : row.item.id === nextId ? 'next' : 'open'}
-              className="flex items-center gap-2.5"
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'relative flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] inset-ring',
-                  done ? 'inset-ring-check-fill bg-check-fill' : 'inset-ring-muted-foreground/45',
-                )}
-              >
-                {done && <ItemTick />}
-              </span>
-              <span
-                className={cn(
-                  'min-w-0 flex-1 truncate',
-                  row.item.id === nextId ? 'font-medium text-foreground' : 'text-muted-foreground',
-                  skipped && 'line-through decoration-muted-foreground/50',
-                )}
-              >
-                {row.item.title}
-              </span>
-              <span className="font-num text-muted-foreground/70 shrink-0 text-2xs">
-                {done ? 'done' : skipped ? 'skipped' : minutes ? formatDuration(minutes) : ''}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <div className="text-muted-foreground mt-3 flex items-center justify-between border-t pt-2.5 text-2xs">
-        <span>{minutesLeft ? `${formatDuration(minutesLeft)} left` : rows.length ? 'All done' : ''}</span>
-        <Link href={`/routine/${routine.id}`} className="hover:text-foreground underline-offset-2 hover:underline">
-          Open routine ›
-        </Link>
-      </div>
-    </div>
   );
 }
