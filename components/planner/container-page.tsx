@@ -24,13 +24,14 @@ import { RhythmGrid, SeasonHeatmap, WeekProgress, useWeekDotsFor } from '@/compo
 import { ContainerActivity } from '@/components/planner/organize/container-activity';
 import { TimeBlockChip } from '@/components/planner/organize/project-time-block';
 import { SeasonStateNote } from '@/components/planner/organize/sections/seasons';
-import { renameIconKey, takenBy } from '@/components/planner/organize/sections/labels';
-import { heldByTrash, useTrashedNames } from '@/components/planner/organize/use-trashed-names';
+import { useTrashedNames } from '@/components/planner/organize/use-trashed-names';
 import { BufferedTextarea, DayChip, TimeChip, TitleRow } from '@/components/planner/organize/detail-parts';
 import { ROUTINE_STATES, seasonStates } from '@/components/planner/organize/container-fields';
 import { ChoiceChip, ColorChip, DateRangeChip } from '@/components/primitives/organizer-chips';
 import { RoutineHabits } from '@/components/planner/routine-habits';
-import { RoutineTitle } from '@/components/ai/rail/routine-head';
+import { RoutineIconChip, RoutineTitle } from '@/components/ai/rail/routine-head';
+import { ProjectIconChip, ProjectTitle } from '@/components/ai/rail/project-head';
+import { ProjectTasks } from '@/components/planner/project-tasks';
 import { formatCueTime } from '@/lib/reminders/copy';
 import type { Item, Season, Project, Routine } from '@/lib/planner-types';
 
@@ -296,6 +297,18 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
     props.push({ label: 'Items', value: plural(countLive(memberIds, liveIds), 'item') });
     props.push({ label: 'Time block', value: <TimeBlockChip project={project} /> });
   }
+  // The glyph, now that the title line is the rail's (no icon beside the name).
+  if (kind === 'routine' || kind === 'project') {
+    props.push({
+      label: 'Icon',
+      value:
+        kind === 'routine' ? (
+          <RoutineIconChip routine={container as Routine} testId="container-page-icon" />
+        ) : (
+          <ProjectIconChip project={container as Project} testId="container-page-icon" />
+        ),
+    });
+  }
   props.push({
     label: 'Color',
     value: <ColorChip value={container.color} testId={`container-page-color`} onChange={saveColor} />,
@@ -303,38 +316,19 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
 
   // The rename, per kind — a project's goes through the pane's collision fence
   // and its emoji column, the others patch straight through.
-  const title =
-    kind === 'project' ? (
-      <TitleRow
-        id={container.id}
-        name={name}
-        icon={icon}
-        label="Project"
-        testPrefix="container-page"
-        size="page"
-        validate={(next) =>
-          takenBy(projects, container.id, next, 'project') ?? heldByTrash(trashed.projects, next, 'project')
-        }
-        onPatch={(patch) =>
-          updateProject(container.id, {
-            ...renameIconKey(patch, 'emoji'),
-            ...('name' in patch && { name: patch.name }),
-          })
-        }
-      />
-    ) : (
-      <TitleRow
-        id={container.id}
-        name={name}
-        icon={icon}
-        label={NOUN[kind]}
-        testPrefix="container-page"
-        size="page"
-        onPatch={(patch) =>
-          kind === 'routine' ? updateRoutine(container.id, patch) : updateSeason(container.id, patch)
-        }
-      />
-    );
+  // The rename for a season, which keeps its TitleRow until its own round;
+  // a routine's and a project's title lines are the rail's (below).
+  const title = (
+    <TitleRow
+      id={container.id}
+      name={name}
+      icon={icon}
+      label={NOUN[kind]}
+      testPrefix="container-page"
+      size="page"
+      onPatch={(patch) => updateSeason(container.id, patch)}
+    />
+  );
   const totals = week.weekTotals(memberIds);
 
   return (
@@ -375,6 +369,14 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
                 Kirby's pick C, 2026-12-11), so the three surfaces read the same. */}
             {kind === 'routine' ? (
               <RoutineTitle routine={container as Routine} testId="container-page-name-input" large />
+            ) : kind === 'project' ? (
+              <ProjectTitle
+                project={container as Project}
+                trashed={trashed.projects}
+                testId="container-page-name-input"
+                problemTestId="container-page-name-problem"
+                large
+              />
             ) : (
               title
             )}
@@ -383,10 +385,10 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
             <BufferedTextarea
               value={notes ?? ''}
               onCommit={(next) => saveNotes(next.trim() || undefined)}
-              placeholder={kind === 'routine' ? 'Notes' : 'Add a note…'}
+              placeholder={kind === 'season' ? 'Add a note…' : 'Notes'}
               ariaLabel={`${NOUN[kind]} note`}
               testId="container-page-notes"
-              className={kind === 'routine' ? 'text-foreground/80' : 'text-muted-foreground focus:text-foreground'}
+              className={kind === 'season' ? 'text-muted-foreground focus:text-foreground' : 'text-foreground/80'}
             />
           </header>
 
@@ -395,6 +397,14 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
           {kind === 'routine' && (
             <div data-testid="container-page-today">
               <RoutineHabits routine={container as Routine} rail />
+            </div>
+          )}
+
+          {/* A project's tasks, one list, as in the rail and Organize
+              (project-tasks.tsx, Kirby's pick B, 2026-12-11). */}
+          {kind === 'project' && (
+            <div data-testid="container-page-tasks">
+              <ProjectTasks project={container as Project} />
             </div>
           )}
 

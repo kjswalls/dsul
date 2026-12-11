@@ -131,10 +131,63 @@ describe('ContainerRail', () => {
     expect(fill.getAttribute('data-checked')).toBe('partial');
   });
 
-  it("shows a project's open work in the Atlas sheet's groups", () => {
+  it("shows a project's tasks as one list, and a title opens the task over the panel", () => {
     render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
-    expect(screen.getByTestId('container-rail-title').textContent).toBe('Work');
-    expect(screen.getByText('Draft the plan')).toBeTruthy();
+    // The item panel's serif title, a field (Kirby's pick B, 2026-12-11).
+    expect((screen.getByTestId('container-rail-title') as HTMLInputElement).value).toBe('Work');
+    expect(screen.getByTestId('container-rail-kind')).toBeTruthy();
+    fireEvent.click(screen.getByText('Draft the plan'));
+    const d = useUIStore.getState().activeDialog;
+    expect(d?.type === 'edit-item' && d.item.id).toBe('t1');
+  });
+
+  it("orders a project's tasks by day, undated last, done at the foot, the first open one next", () => {
+    seed([
+      { ...task('late', 'Later one', 'Work'), startDate: '2026-09-30' } as Item,
+      { ...task('soon', 'Soon one', 'Work'), startDate: TODAY } as Item,
+      { ...task('none', 'Some day', 'Work'), startDate: undefined } as Item,
+      { ...task('done', 'Measured', 'Work'), startDate: '2026-09-20', status: 'completed' } as Item,
+      { ...task('sub', 'A subtask', 'Work'), parentItemId: 'soon' } as Item,
+    ]);
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    const rows = screen.getAllByTestId('container-rail-member').map((r) => r.textContent ?? '');
+    expect(rows.map((t) => ['Soon one', 'Later one', 'Some day', 'Measured'].find((n) => t.includes(n)))).toEqual([
+      'Soon one',
+      'Later one',
+      'Some day',
+      'Measured',
+    ]);
+    expect(rows.some((t) => t.includes('A subtask'))).toBe(false);
+    const next = screen.getByTestId('container-rail-task-next');
+    expect(next.closest('[data-testid="container-rail-member"]')?.textContent).toContain('Soon one');
+    expect(screen.getByTestId('container-rail-today-fill').getAttribute('aria-label')).toBe('1 of 4 done');
+  });
+
+  it('ticks a task from the list, and adds a new one to the project', () => {
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    fireEvent.click(screen.getByTestId('container-rail-task-tick'));
+    expect(usePlannerStore.getState().items.find((i) => i.id === 't1')?.status).toBe('completed');
+    expect(screen.getByTestId('container-rail-today-fill').getAttribute('data-checked')).toBe('true');
+    const add = screen.getByTestId('container-rail-new-task-new-name');
+    fireEvent.change(add, { target: { value: 'Book the plumber' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    const made = usePlannerStore.getState().items.find((i) => i.title === 'Book the plumber') as { project?: string };
+    expect(made?.project).toBe('Work');
+  });
+
+  it('refuses a project name another project already has', () => {
+    usePlannerStore.setState({
+      projects: [
+        { id: 'p1', name: 'Work', emoji: '' },
+        { id: 'p2', name: 'Home', emoji: '' },
+      ],
+    } as never);
+    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    const name = screen.getByTestId('container-rail-title');
+    fireEvent.change(name, { target: { value: 'home' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(screen.getByTestId('container-rail-title-problem').textContent).toContain('already have a project called');
+    expect(usePlannerStore.getState().projects[0].name).toBe('Work');
   });
 
   it('goes back to the item it was opened from', () => {
@@ -161,15 +214,24 @@ describe('ContainerRail', () => {
   const ids = (testId: string) => rowsIn(screen.getByTestId(testId)).map((r) => r.dataset.itemId);
   const undated = (id: string, title: string, extra: Partial<Item> = {}): Item =>
     ({ ...task(id, title, 'Work'), startDate: undefined, ...extra }) as unknown as Item;
+  // A season still opens on the Atlas sheet's groups (a project has its one
+  // list since Kirby's pick B, 2026-12-11).
+  const seedSeason = (items: Item[]) => {
+    seed(items);
+    usePlannerStore.setState({
+      seasons: [{ id: 's1', name: 'Trip', state: 'active', itemIds: items.map((i) => i.id), routineIds: [] }],
+    } as never);
+  };
+  const season = { kind: 'season' as const, id: 's1' };
 
   it('holds Next up, Later and Done, with a subtask under its parent', () => {
-    seed([
+    seedSeason([
       task('a', 'First', 'Work'),
       undated('b', 'Second'),
       undated('c', 'Old', { status: 'completed' } as Partial<Item>),
       undated('s', 'Sub', { parentItemId: 'a' } as Partial<Item>),
     ]);
-    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    render(<ContainerRail visible overlays={false} panelRef={season} />);
     expect(ids('atlas-sheet-next')).toEqual(['a', 's']);
     expect(ids('atlas-sheet-later')).toEqual(['b']);
     expect(ids('atlas-sheet-done')).toEqual(['c']);
@@ -178,8 +240,8 @@ describe('ContainerRail', () => {
   });
 
   it('puts an undated next step on Today, and then stops offering it', () => {
-    seed([undated('a', 'First')]);
-    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    seedSeason([undated('a', 'First')]);
+    render(<ContainerRail visible overlays={false} panelRef={season} />);
     fireEvent.click(screen.getByTestId('container-rail-today'));
     const a = usePlannerStore.getState().items.find((i) => i.id === 'a') as { startDate?: string };
     expect(a.startDate?.slice(0, 10)).toBe(TODAY);
@@ -205,8 +267,8 @@ describe('ContainerRail', () => {
   it('holds a ticked next step in place for a moment, then moves it to Done', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    seed([task('a', 'First', 'Work'), { ...task('b', 'Second', 'Work'), order: 1 } as Item]);
-    render(<ContainerRail visible overlays={false} panelRef={{ kind: 'project', id: 'p1' }} />);
+    seedSeason([task('a', 'First', 'Work'), { ...task('b', 'Second', 'Work'), order: 1 } as Item]);
+    render(<ContainerRail visible overlays={false} panelRef={season} />);
     expect(ids('atlas-sheet-next')).toEqual(['a']);
     fireEvent.click(within(rowsIn(screen.getByTestId('atlas-sheet-next'))[0]).getByTestId('atlas-row-check'));
     expect(ids('atlas-sheet-next')).toEqual(['a']);

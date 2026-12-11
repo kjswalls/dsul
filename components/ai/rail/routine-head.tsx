@@ -163,9 +163,15 @@ export function RoutineTitle({
   const through = onToday.filter((id) => week.todayState(id) !== 'due').length;
   return (
     <div className="flex items-center gap-2.5">
-      <TodayFill through={through} of={onToday.length} />
-      <NameField
-        routine={routine}
+      <FillBox
+        through={through}
+        of={onToday.length}
+        label={onToday.length > 0 ? `${through} of ${onToday.length} done today` : 'Nothing on today'}
+      />
+      <ContainerNameField
+        id={routine.id}
+        name={routine.name}
+        ariaLabel="Routine name"
         testId={testId}
         large={large}
         onRename={(name) => updateRoutine(routine.id, { name })}
@@ -192,18 +198,19 @@ export function RoutineIconChip({ routine, testId = 'routine-icon' }: { routine:
 }
 
 /**
- * Where an item has its tick: a box that fills from the foot as today's habits
- * are done, the item panel's counted-habit fill, and ticks when all are. It is
- * a reading, not a control (the habits below are ticked one by one). No habit
- * on today: an empty, quieter box.
+ * Where an item has its tick: a box that fills from the foot as a container's
+ * members are done (a routine's habits today, a project's tasks), the item
+ * panel's counted-habit fill, and ticks when all are. It is a reading, not a
+ * control (the rows below are ticked one by one). Nothing to count: an empty,
+ * quieter box.
  */
-function TodayFill({ through, of }: { through: number; of: number }) {
+export function FillBox({ through, of, label }: { through: number; of: number; label: string }) {
   const done = of > 0 && through >= of;
   const part = of > 0 && !done ? through / of : 0;
   return (
     <span
       role="img"
-      aria-label={of > 0 ? `${through} of ${of} done today` : 'Nothing on today'}
+      aria-label={label}
       data-testid="container-rail-today-fill"
       data-checked={done ? 'true' : part > 0 ? 'partial' : 'false'}
       className={cn(
@@ -229,22 +236,32 @@ function TodayFill({ through, of }: { through: number; of: number }) {
   );
 }
 
-/** The routine's name as the item panel's serif title: a heading until hovered, a field. */
-function NameField({
-  routine,
+/** A container's name as the item panel's serif title: a heading until hovered, a field. */
+export function ContainerNameField({
+  id,
+  name,
+  ariaLabel,
   testId,
   large = false,
+  validate,
+  problemTestId,
   onRename,
 }: {
-  routine: Routine;
+  id: string;
+  name: string;
+  ariaLabel: string;
   testId: string;
   large?: boolean;
+  /** A sentence when the typed name cannot be used (a project's unique name), else null. */
+  validate?: (next: string) => string | null;
+  /** The refusal's line; defaults to `<testId>-problem`. */
+  problemTestId?: string;
   onRename: (name: string) => void;
 }) {
-  const nameDraft = useNameDraft(routine.id, routine.name, onRename);
+  const nameDraft = useNameDraft(id, name, onRename, validate);
   const ref = useRef<HTMLInputElement>(null);
   useEscapeRung(() => {
-    if (nameDraft.draft === routine.name || document.activeElement !== ref.current) return false;
+    if (nameDraft.draft === name || document.activeElement !== ref.current) return false;
     nameDraft.reset();
     return true;
   });
@@ -261,7 +278,7 @@ function NameField({
             if (nameDraft.commit()) e.currentTarget.blur();
           }
         }}
-        aria-label="Routine name"
+        aria-label={ariaLabel}
         data-testid={testId}
         className={cn(
           SERIF_TITLE_CLASS,
@@ -273,7 +290,11 @@ function NameField({
         aria-hidden
         className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 size-3.5 -translate-y-1/2 opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-within/title:opacity-0"
       />
-      {nameDraft.problem && <p className="text-destructive mt-1 text-xs">{nameDraft.problem}</p>}
+      {nameDraft.problem && (
+        <p className="text-destructive mt-1 text-xs" data-testid={problemTestId ?? `${testId}-problem`}>
+          {nameDraft.problem}
+        </p>
+      )}
     </div>
   );
 }
