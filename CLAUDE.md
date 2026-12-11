@@ -317,6 +317,9 @@ rather than taking the flag.
   `useDetailId()` ([lib/use-detail-id.ts](lib/use-detail-id.ts)), never `useParams()`, which
   answers `_`. A new `app/<kind>/[id]` page joins `DETAIL_ROUTES` in
   [lib/detail-routes.mjs](lib/detail-routes.mjs) (a test holds the list to the folders).
+  `proxy.ts` gates only page LOADS: a fetch from inside the running app (`Sec-Fetch-Dest:
+  empty`, which is every `<Link>`, push and prefetch) skips its `getUser()` round trip, so
+  no page may read auth or account data on the server.
 - **`<ScrollArea>` ignores `max-h`.** The Radix wrapper silently drops the cap; use a
   plain `overflow-y-auto` container when you need a real height limit.
 - **The lime accent never dims in dark mode**, and must never be faded through a parent's
