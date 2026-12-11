@@ -45,7 +45,7 @@ import { useEffect, type RefObject } from 'react';
  *
  * A key moving focus along the row the box slid for keeps the slide too, for a
  * control that shows whole there, even where it would show at rest, for as long
- * as it keeps focus and shows whole. A row is a child of the box, and the one
+ * as it keeps focus and shows whole. A row is a child of the box (of its canvas box, when it has one), and the one
  * that slides is the canvas header's. So Tab from Zen across the Display shelf
  * moves nothing while each of its ✕s shows whole at Zen's slide: they show at
  * rest, and going there would close each one's tooltip, and then bring the
@@ -430,8 +430,17 @@ function measure(box: HTMLElement, el: Element): Span | null {
 
 /** The child of `box` that holds `el`: its row, such as the canvas header's. */
 function rowOf(box: Element, el: Element) {
+  // DesktopShell's rows (the header row, the view) sit in the canvas box
+  // inside <main> (`data-canvas-hold`, the box the ease hold sizes), so a row
+  // is a child of that box when it is there.
+  const rows = box.querySelector(':scope > [data-canvas-hold]') ?? box;
+  if (!rows.contains(el)) return rowOfIn(box, el);
+  return rowOfIn(rows, el);
+}
+
+function rowOfIn(parent: Element, el: Element) {
   let p: Element | null = el;
-  while (p && p.parentElement !== box) p = p.parentElement;
+  while (p && p.parentElement !== parent) p = p.parentElement;
   return p;
 }
 

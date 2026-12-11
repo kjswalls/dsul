@@ -13,13 +13,19 @@ import { useEffect, type RefObject } from 'react';
  * the list jumped several times while the column slid in (Kirby, 2026-12-11).
  * Closing did the same in reverse.
  *
- * So for the length of the ease, each `.canvas-container` in <main> is laid out
- * at the NARROWER of where it is and where the ease will leave it, and the
- * hold lets go when the ease ends. Opening, the rows take their new wraps
- * once, on the first frame, with the click; closing, they keep the narrow
- * wraps until the column is gone and then unwrap once. <main>'s own edge still
- * eases, and the capped container is still centred in it, so the canvas
- * glides; only the reflow is moved to one end of the ease.
+ * So for the length of the ease, the canvas box inside <main> (DesktopShell's
+ * `data-canvas-hold`: the header row and the view, and the @container/canvas
+ * they compress against) is laid out at the NARROWER of where it is and where
+ * the ease will leave it, and the hold lets go when the ease ends. Opening,
+ * the rows take their new wraps once, on the first frame, with the click;
+ * closing, they keep the narrow wraps until the column is gone and then unwrap
+ * once. <main>'s own edge still eases; only the reflow is moved to one end of
+ * the ease. It is the whole box and not each `.canvas-container` because the
+ * rows' trailing rail answers a container query: held per container, the
+ * query still read <main>'s easing width and flipped the rail to its wide
+ * form mid-close, which squeezed the held titles to a sliver (Kirby's
+ * recording, 2026-12-11). The week column views, which size their columns
+ * from the scrollport in JS, are held with everything else.
  *
  * Where the ease ends is read, not worked out: on `transitionrun` from a box
  * outside <main> (the column, the braindump), every layout transition running
@@ -38,10 +44,7 @@ import { useEffect, type RefObject } from 'react';
  * under it slide down; one that lost its line closes up the same way. Vertical
  * only: what moves sideways (the meta on the right) moves at once, as before.
  *
- * A container with `data-wide="true"` (the week column views) is left alone:
- * its columns are sized in JS from the scrollport (lib/week-columns.ts), and a
- * cap they do not know about would split the grid from its header. Reduced
- * motion has no transitions, so it never holds.
+ * Reduced motion has no transitions, so it never holds.
  */
 
 /** The properties whose transitions move <main>'s edge. */
@@ -57,14 +60,12 @@ function isLayoutTransition(anim: Animation, main: HTMLElement): anim is CSSTran
 }
 
 function containersOf(main: HTMLElement): HTMLElement[] {
-  return Array.from(main.querySelectorAll<HTMLElement>('.canvas-container')).filter(
-    (el) => el.dataset.wide !== 'true'
-  );
+  return Array.from(main.querySelectorAll<HTMLElement>('[data-canvas-hold]'));
 }
 
 function release(main: HTMLElement) {
   for (const el of main.querySelectorAll<HTMLElement>(`[${HELD_ATTR}]`)) {
-    el.style.maxWidth = '';
+    el.style.width = '';
     el.removeAttribute(HELD_ATTR);
   }
 }
@@ -165,7 +166,7 @@ export function useCanvasEaseHold(
       // no glide running, whose transforms the measure would read.
       stopGliding();
       const containers = containersOf(main);
-      const heldBefore = containers.map((el) => el.style.maxWidth);
+      const heldBefore = containers.map((el) => el.style.width);
       release(main);
       if (containers.length === 0) return;
 
@@ -200,14 +201,14 @@ export function useCanvasEaseHold(
 
       const holds = containers.map((_, i) => {
         const px = Math.min(now[i], end[i]);
-        // Already at the narrower end (closing past the 1100px cap, say):
-        // nothing would re-wrap, so nothing to hold.
+        // No change in width (a transition that moves nothing here): nothing
+        // would re-wrap, so nothing to hold.
         return !(px > 0) || Math.abs(now[i] - end[i]) < 0.5 ? '' : `${px}px`;
       });
       const apply = () =>
         containers.forEach((el, i) => {
           if (!holds[i]) return;
-          el.style.maxWidth = holds[i];
+          el.style.width = holds[i];
           el.setAttribute(HELD_ATTR, '');
         });
       // Glide only where the width the rows lay out at changes: the hold going
@@ -220,7 +221,7 @@ export function useCanvasEaseHold(
         // ease left one.
         containers.forEach((el, i) => {
           if (!heldBefore[i]) return;
-          el.style.maxWidth = heldBefore[i];
+          el.style.width = heldBefore[i];
           el.setAttribute(HELD_ATTR, '');
         });
         glide(changes, () => {
