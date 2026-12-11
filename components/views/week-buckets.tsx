@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import { format, startOfWeek, addDays, isToday, isSameDay } from 'date-fns';
 import { useDroppable } from '@dnd-kit/core';
@@ -241,7 +242,7 @@ function WeekColumn({
   currentBucket: TimeBucket | null;
   variant: BucketStyle;
 }) {
-  const { selectedDate, setSelectedDate } = usePlannerStore();
+  const { selectedDate, setSelectedDate } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate })));
   const selected = isSameDay(date, selectedDate);
   const today = isToday(date);
 
@@ -361,7 +362,7 @@ function WeekColumn({
 }
 
 export function WeekBuckets({ activeId }: { activeId: string | null }) {
-  const { selectedDate, weekStartDay, navDirection } = usePlannerStore();
+  const { selectedDate, weekStartDay, navDirection } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, weekStartDay: s.weekStartDay, navDirection: s.navDirection })));
   const { colPx, ref: weekColsRef } = useWeekColumns('buckets');
   // ONE clock for the whole grid, unscoped — each column gates it with isToday
   // below. Seven columns × four cells calling this themselves would be 28

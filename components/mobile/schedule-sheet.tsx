@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { ArrowDown, ArrowUp, Clock, Sunrise, Sun, Sunset, ArrowLeftToLine, Redo2, SkipForward, Trash2, Undo2, ListChecks, Pause, Play } from 'lucide-react';
 import {
   Drawer,
@@ -58,7 +59,7 @@ export function ScheduleSheet() {
     routines,
     seasons,
     goals,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ scheduleTask: s.scheduleTask, assignHabitToBucket: s.assignHabitToBucket, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, setItemPaused: s.setItemPaused, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, selectedDate: s.selectedDate, userTimezone: s.userTimezone, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals })));
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
   // Mobile multi-select entry: no long-press (that gesture belongs to dnd-kit's

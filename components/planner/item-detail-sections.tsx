@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, format, isAfter, startOfDay, startOfWeek, subWeeks } from 'date-fns';
 import { ChevronLeft, ChevronRight, Split, X } from 'lucide-react';
@@ -99,7 +100,7 @@ function SubtasksSection({
     userTimezone,
     routines,
     seasons,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, addTask: s.addTask, addTasksBulk: s.addTasksBulk, deleteTask: s.deleteTask, toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, updateTask: s.updateTask, reorderItems: s.reorderItems, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons })));
   const away = useAwayStore((s) => s.periods);
   const [title, setTitle] = useState('');
   const addInputRef = useRef<HTMLInputElement>(null);
@@ -651,7 +652,7 @@ function AgentSection({
   /** The agent's status is drawn under the item's title instead (ItemDialog's `AgentStatus`). */
   statusElsewhere?: boolean;
 }) {
-  const { items, updateTask } = usePlannerStore();
+  const { items, updateTask } = usePlannerStore(useShallow((s) => ({ items: s.items, updateTask: s.updateTask })));
   const { canDelegate } = useAICapabilities();
   const live = (items.find((i) => i.id === item.id) ?? item) as TaskItem;
 
@@ -705,7 +706,7 @@ function AgentSection({
  * title above it. Nothing for an item nobody holds.
  */
 export function AgentStatus({ item }: { item: Item }) {
-  const { items, updateTask } = usePlannerStore();
+  const { items, updateTask } = usePlannerStore(useShallow((s) => ({ items: s.items, updateTask: s.updateTask })));
   const live = (items.find((i) => i.id === item.id) ?? item) as TaskItem;
 
   /**

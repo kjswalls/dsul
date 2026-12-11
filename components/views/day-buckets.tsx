@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
 import { PlannerBands } from '@/components/planner/planner-bands';
 import { useDroppable } from '@dnd-kit/core';
@@ -457,7 +458,7 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
     () => (defaultLook ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines) : day),
     [defaultLook, day, foldingRoutines]
   );
-  const { selectedDate, navDirection, userTimezone } = usePlannerStore();
+  const { selectedDate, navDirection, userTimezone } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, userTimezone: s.userTimezone })));
   // Resolved once for all four cards — see the note on DayBucketProps.dateStr.
   const dateStr = toDateStr(
     selectedDate,

@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import {
   Fragment,
   useCallback,
@@ -897,7 +898,7 @@ function ItemDialogInner({
     addRoutine,
     addSeason,
     addGoal,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal })));
   const away = useAwayStore((s) => s.periods);
   const { toBraindump } = useBraindumpArrows();
   /**

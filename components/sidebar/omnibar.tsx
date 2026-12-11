@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useRouter } from 'next/navigation';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -228,7 +229,7 @@ export function Omnibar({
     seasons,
     goals,
     animationsEnabled,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, tasks: s.tasks, habits: s.habits, userTimezone: s.userTimezone, userId: s.userId, projects: s.projects, routines: s.routines, seasons: s.seasons, goals: s.goals, animationsEnabled: s.animationsEnabled })));
   const away = useAwayStore((s) => s.periods);
   const router = useRouter();
   // Today, not selectedDate — the omnibar carries no date of its own.

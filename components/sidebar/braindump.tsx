@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { FolderOpen, Moon, ChevronRight, Palmtree } from 'lucide-react';
@@ -421,12 +422,12 @@ interface BraindumpProps {
 }
 
 export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpProps = {}) {
-  const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore();
+  const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
   const away = useAwayStore((s) => s.periods);
   // Action selector, not a whole-store destructure: actions are stable, and a
   // bare useUIStore() here re-rendered this whole column on every dialog open.
   const openDialog = useUIStore((s) => s.openDialog);
-  const { braindumpFilters, braindumpSortBy } = useViewStore();
+  const { braindumpFilters, braindumpSortBy } = useViewStore(useShallow((s) => ({ braindumpFilters: s.braindumpFilters, braindumpSortBy: s.braindumpSortBy })));
   // Resolved against what is switched on: 'goal' falls back to 'none' while
   // the Goals extension is off, rather than sectioning the whole list under
   // one "No goal" heading. See lib/extension-gates.ts.

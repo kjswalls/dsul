@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { type MouseEvent as ReactMouseEvent } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
@@ -25,7 +26,7 @@ import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
  */
 
 function BlockTask({ task, onClick, date }: { task: Task; onClick: () => void; date?: Date }) {
-  const { toggleTaskStatus, selectedDate, userTimezone } = usePlannerStore();
+  const { toggleTaskStatus, selectedDate, userTimezone } = usePlannerStore(useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, selectedDate: s.selectedDate, userTimezone: s.userTimezone })));
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Same rule as TaskRow's `date` prop: a block rendered inside a week column
   // belongs to THAT column's day, not the globally selected one. Without it a
@@ -163,7 +164,10 @@ export function ProjectBlock({
     moveTasksToProjectBlock,
     selectedDate,
     userTimezone,
-  } = usePlannerStore();
+  } = usePlannerStore(
+    // getProjectColor reads `projects`, so the pick carries it.
+    useShallow((s) => ({ getProjectColor: s.getProjectColor, tasks: s.tasks, moveTaskToProjectBlock: s.moveTaskToProjectBlock, moveTasksToProjectBlock: s.moveTasksToProjectBlock, selectedDate: s.selectedDate, userTimezone: s.userTimezone, projects: s.projects }))
+  );
 
   const tasksInBlock = tasks.filter((t) => t.inProjectBlock);
   const availableTasks = allTasks.filter(

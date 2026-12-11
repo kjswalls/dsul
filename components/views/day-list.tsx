@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
 import { format } from 'date-fns';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -67,7 +68,7 @@ function defaultListGroups(rows: ListRow[], routines: readonly Routine[], asleep
 export function DayList() {
   const day = useDayItems();
   const { selectedDate, navDirection, routines, seasons, goals, projects, userTimezone } =
-    usePlannerStore();
+    usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects, userTimezone: s.userTimezone })));
   // Display › On the planner: routines fold only while Routines is on, and
   // the Projects section folds by project while Projects is.
   const foldingRoutines = useFoldingRoutines();

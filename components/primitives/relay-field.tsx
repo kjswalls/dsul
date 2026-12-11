@@ -655,7 +655,24 @@ export function RelayField({
     // Re-bake sprites/palette when the theme toggles (class or inline style on <html>).
     // data-user-themes-rev: the user-theme sheet changed (components/providers/
     // theme-injector.tsx), e.g. the relay colours of the theme you are on.
-    const themeObserver = new MutationObserver(rebuildForTheme);
+    // Read after the frame paints, never inside the mutation's own task:
+    // isDarkContext reads computed style, and <html> takes attribute writes as
+    // the planner mounts, so reading there forced a style pass over the whole
+    // new page ahead of the one about to paint it. Coalesced, so a burst of
+    // writes reads once.
+    let themeFrame = 0;
+    let themeTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleThemeRebuild = () => {
+      if (themeFrame || themeTimer !== undefined) return;
+      themeFrame = requestAnimationFrame(() => {
+        themeFrame = 0;
+        themeTimer = setTimeout(() => {
+          themeTimer = undefined;
+          rebuildForTheme();
+        }, 0);
+      });
+    };
+    const themeObserver = new MutationObserver(scheduleThemeRebuild);
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class', 'style', 'data-theme', 'data-look-light', 'data-look-dark', 'data-user-themes-rev'],
@@ -666,6 +683,8 @@ export function RelayField({
       ro.disconnect();
       io.disconnect();
       themeObserver.disconnect();
+      cancelAnimationFrame(themeFrame);
+      if (themeTimer !== undefined) clearTimeout(themeTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
