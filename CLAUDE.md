@@ -384,8 +384,8 @@ rather than taking the flag.
   (`keys.<shortcutId>`), so renaming one breaks two things at once. Tests scope by
   `data-shortcuts-variant`. See [keyboard-shortcuts.md](memory/plans/keyboard-shortcuts.md).
 - **The Organize console is a component, not a route**, mounted once inside `AppShell` —
-  which only `app/page.tsx` renders. So on every other route the console does not
-  exist, and `openDialog({type:'organize'})` there is worse
+  which only `/` shows. So on every other route the console is not there (never mounted,
+  or kept hidden with its effects torn down, see the next bullet), and `openDialog({type:'organize'})` there is worse
   than a no-op: `ui-store` is a module singleton, so the armed slot survives the navigation
   and springs the console open unasked on the next trip home. Open it through
   `useOpenConsole()` ([lib/console-door.ts](lib/console-door.ts)), which arms the slot and
@@ -395,6 +395,16 @@ rather than taking the flag.
   `closeDialog()` on the way out (via `onNavigate`, so a ⌘-click into a new tab
   doesn't shut the one you are looking at), and `ConsoleSlotGuard` in the root
   layout drops a stranded slot when you leave `/` by any other means.
+- **The planner is kept alive behind other pages.** `AppShell` is not app/page.tsx's body
+  (that page renders nothing); it lives in the root layout's
+  [PlannerKeeper](components/shell/planner-keeper.tsx), mounted the first time `/` shows and
+  held in a hidden React `<Activity>` on every other page, so going back re-runs its effects
+  instead of rebuilding every row (Kirby, 2026-12-11). Hidden means `display: none` (portals
+  too) and every effect and ref torn down, so code inside the shell must keep its
+  listeners, observers and registrations in effects, as it would for an unmount; state and
+  DOM survive. A deep link that never passes `/` never mounts it, and a signed-out page
+  drops it. It carries its own copy of app/error.tsx's boundary, since it sits outside the
+  page segment's.
 - **An item verb is declared once, in [lib/item-verbs.ts](lib/item-verbs.ts)** — its gate
   and its write, with the day it acts on passed in by the caller. The ⌘K item commands,
   the Organize console's member rows and the right-click menu
