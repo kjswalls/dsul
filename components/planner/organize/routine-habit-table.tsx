@@ -611,7 +611,7 @@ export function RoutineHabitTable({
         </div>
       ))}
 
-      <AddRow onAdd={add} autoFocus={autoFocus} testId={`${testPrefix}-create-item`} withBorder={hasRows} />
+      <AddRow onAdd={add} autoFocus={autoFocus} testId={`${testPrefix}-create-item`} withBorder={hasRows} wide={hasRows} />
 
       {anyLinkedEdited && (
         <p className="text-muted-foreground mt-1.5 px-2 text-xs" data-testid={`${p}-linked-note`}>
@@ -785,17 +785,25 @@ function RailButton({
  * The add row as a row of the table: the + in the tick column, the words where
  * names start, the same 40px. Flush under the last habit, as quick add is
  * everywhere (#715). While a name is typed it shows what Enter makes.
+ *
+ * Until the first habit is in, the dialog keeps its narrow width (it widens
+ * only for a row to lay out), and the table's fixed columns would leave the
+ * name none at all: a bare + with no words. So the empty table's add row is
+ * just the + and the field, with what Enter makes in one hint at its end.
  */
 function AddRow({
   onAdd,
   autoFocus,
   testId,
   withBorder,
+  wide,
 }: {
   onAdd: (titles: string[]) => void;
   autoFocus?: boolean;
   testId: string;
   withBorder: boolean;
+  /** Lay out in the table's columns (there are rows above to line up with). */
+  wide: boolean;
 }) {
   const [text, setText] = useState('');
   const ref = useRef<HTMLInputElement>(null);
@@ -812,8 +820,9 @@ function AddRow({
       className={cn(
         'group/qa hover:bg-accent grid h-10 items-center gap-x-1.5 rounded-[5px] px-2',
         withBorder && 'border-t',
-        COLS
+        wide ? COLS : 'grid-cols-[20px_minmax(0,1fr)_auto]'
       )}
+      data-testid={`${testId}-row`}
     >
       <QuickAddBox
         aria-label="Add a habit"
@@ -850,19 +859,34 @@ function AddRow({
         data-testid={`${testId}-new-name`}
         className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px]')}
       />
-      {/* What a new habit starts as, in the columns it lands in. */}
-      <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
-        Daily
-      </span>
-      <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
-        Anytime
-      </span>
-      <span />
-      <span />
-      <span />
-      <span className="flex justify-end">
-        {typing && <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />}
-      </span>
+      {wide ? (
+        <>
+          {/* What a new habit starts as, in the columns it lands in. */}
+          <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
+            Daily
+          </span>
+          <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
+            Anytime
+          </span>
+          <span />
+          <span />
+          <span />
+          <span className="flex justify-end">
+            {typing && <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />}
+          </span>
+        </>
+      ) : (
+        <span className="flex items-center gap-2">
+          {typing && (
+            <>
+              <span aria-hidden className="text-muted-foreground/60 text-xs">
+                Daily · Anytime
+              </span>
+              <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />
+            </>
+          )}
+        </span>
+      )}
     </div>
   );
 }
