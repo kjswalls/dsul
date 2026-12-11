@@ -442,3 +442,49 @@ describe('the Zen room', () => {
     });
   });
 });
+
+describe('the Zen room folds containers as the planner does', () => {
+  const habit = (id: string, title: string): Item =>
+    ({ ...HABIT, id, title, project: null, streak: 0 }) as unknown as Item;
+  const task = (id: string, title: string): Item =>
+    ({ ...TIMED_TASK, id, title, project: 'Work', startTime: undefined, timeBucket: 'anytime' }) as unknown as Item;
+
+  function seedFolds() {
+    const items = [
+      habit('r-a', 'Pimsleur'),
+      habit('r-b', 'Hack Chinese'),
+      habit('r-c', 'DuChinese'),
+      task('p-a', 'Draft the plan'),
+      task('p-b', 'Send the deck'),
+      task('p-c', 'Book the room'),
+    ];
+    seed(items);
+    usePlannerStore.setState({
+      routines: [{ id: 'r1', name: 'Learn Chinese', itemIds: ['r-a', 'r-b', 'r-c'] }],
+      projects: [{ id: 'p1', name: 'Work', emoji: '' }],
+    } as never);
+  }
+
+  afterEach(() => {
+    useViewStore.setState({ openRoutineFolds: [], plannerShows: { routines: true, projects: true, goals: false, seasons: false } } as never);
+  });
+
+  it('draws a routine and a project as one line each, opening in place', () => {
+    seedFolds();
+    render(<ZenRoom />);
+    const folds = screen.getAllByTestId('zen-fold');
+    expect(folds.map((f) => f.getAttribute('data-container-kind')).sort()).toEqual(['project', 'routine']);
+    const routine = folds.find((f) => f.getAttribute('data-container-kind') === 'routine')!;
+    expect(routine).toHaveTextContent('Learn Chinese');
+    expect(routine.querySelector('[data-testid="zen-fold-rows"]')).toBeNull();
+    fireEvent.click(routine.querySelector('button')!);
+    expect(routine.querySelector('[data-testid="zen-fold-rows"]')).not.toBeNull();
+  });
+
+  it('leaves the rows loose with Routines and Projects switched off', () => {
+    useViewStore.setState({ plannerShows: { routines: false, projects: false, goals: false, seasons: false } } as never);
+    seedFolds();
+    render(<ZenRoom />);
+    expect(screen.queryAllByTestId('zen-fold')).toHaveLength(0);
+  });
+});
