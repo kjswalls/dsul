@@ -28,6 +28,7 @@ import type { Routine } from '@/lib/planner-types';
 import { ProjectFold } from '@/components/planner/project-fold';
 import { PlannerBands } from '@/components/planner/planner-bands';
 import { foldProjects } from '@/lib/project-fold';
+import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { useFoldingRoutines, usePlannerShows } from '@/lib/planner-shows';
 
 /**
@@ -111,6 +112,29 @@ export function DayList() {
     rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, sortBy, dateStr, completedAs),
   }));
 
+  // Each group's entries, folded, with its skipped loose rows taken out: those
+  // gather in one shelf at the foot of the day (components/planner/skipped-shelf.tsx).
+  const shelf: ListRow[] = [];
+  const sections = groups
+    .map((g) => {
+      // Routines fold in the Habits section of the default look only:
+      // a grouping the user picked (by routine among them) draws its
+      // own sections, and a flat list asked for no structure.
+      const folded:
+        | ReturnType<typeof foldRoutines<ListRow>>
+        | ReturnType<typeof foldProjects<ListRow>> =
+        defaultLook && g.key === 'Habits'
+          ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines)
+          : defaultLook && g.key === 'Projects' && shows.projects
+            ? foldProjects(g.rows, projects, dateStr, completedAs)
+            : g.rows.map((row) => ({ kind: 'row' as const, row }));
+      const { kept, skipped } = takeSkipped<(typeof folded)[number]>(folded, dateStr);
+      shelf.push(...skipped);
+      return { ...g, entries: kept };
+    })
+    // A section left holding only skips says nothing on its own.
+    .filter((g) => g.entries.length > 0);
+
   return (
     <ScrollArea className="h-full flex-1">
       <div
@@ -139,18 +163,8 @@ export function DayList() {
                 </p>
               </div>
             ) : (
-              groups.map((g) => {
-                // Routines fold in the Habits section of the default look only:
-                // a grouping the user picked (by routine among them) draws its
-                // own sections, and a flat list asked for no structure.
-                const entries:
-                  | ReturnType<typeof foldRoutines<ListRow>>
-                  | ReturnType<typeof foldProjects<ListRow>> =
-                  defaultLook && g.key === 'Habits'
-                    ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines)
-                    : defaultLook && g.key === 'Projects' && shows.projects
-                      ? foldProjects(g.rows, projects, dateStr, completedAs)
-                      : g.rows.map((row) => ({ kind: 'row' as const, row }));
+              sections.map((g) => {
+                const entries = g.entries;
                 // Only loose rows are put in order by hand: a folded member's
                 // order is its routine's, set in the routine.
                 const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
@@ -194,6 +208,8 @@ export function DayList() {
               placeholder={`Add to ${format(selectedDate, 'EEEE')}`}
             />
           )}
+          {/* Skipped today: one line of chips at the foot of the day. */}
+          <SkippedShelf rows={shelf as never} dateStr={dateStr} date={selectedDate} className="mt-5" />
         </ListDropZone>
       </div>
     </ScrollArea>

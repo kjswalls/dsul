@@ -58,7 +58,8 @@ import { useSelectionStore, rangeIds } from '@/lib/selection-store';
 import { useNowMinutes } from '@/lib/use-now-minutes';
 import { useTimeFormat } from '@/lib/use-time-format';
 import { isRecurring, isCompletedOnDate, isSkippedOnDate, toDateStr } from '@/lib/recurrence';
-import { isRowCompletedOn, sinkCompleted } from '@/lib/sort-rows';
+import { isRowCompletedOn, isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
+import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { DoStuffSlot } from '@/components/sidebar/do-stuff-slot';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { suppressionReason } from '@/lib/active';
@@ -1440,7 +1441,24 @@ export function DaySchedule({
   });
 
   const untimed = useMemo(() => deriveUntimedRows(day), [day]);
-  const timed = useMemo(() => deriveTimedEntries(day), [day]);
+  const dayDateStr = toDateStr(selectedDate, timezone);
+  /**
+   * A skipped timed occurrence leaves the hour grid for the Skipped shelf under
+   * Anytime, so the hour it held reads as free. The Desk's column (hideAnytime)
+   * has no shelf, so its skipped blocks keep their collapsed strip on the grid.
+   */
+  const { timed, skippedTimed } = useMemo(() => {
+    const all = deriveTimedEntries(day);
+    if (hideAnytime) return { timed: all, skippedTimed: [] as RowItem[] };
+    const kept: typeof all = [];
+    const out: RowItem[] = [];
+    for (const e of all) {
+      const row = { itemType: e.itemType, item: e.item } as RowItem;
+      if (isRowSkippedOn(row, dayDateStr)) out.push(row);
+      else kept.push(e);
+    }
+    return { timed: kept, skippedTimed: out };
+  }, [day, hideAnytime, dayDateStr]);
   const overlapEntries = useMemo(() => toOverlapEntries(timed), [timed]);
 
   /**
@@ -1580,6 +1598,30 @@ export function DaySchedule({
   const addHere = !isMobile;
   const dayStr = completionDateStr;
   useGridTopFade(scrollRootRef, anchorRef, lanePlan.mode === 'lanes' ? LANE_CAP_H : 0, selectedDate.toDateString());
+  /**
+   * The Anytime strip's rows with its skipped loose rows taken out for the
+   * shelf. A routine's skipped step stays in its fold (flat strip only; a
+   * grouping draws no folds), which marks and counts it itself.
+   */
+  const anytimeFlat = takeSkipped(
+    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs, day.asleepRoutines),
+    completionDateStr
+  );
+  const anytimeGroups = untimedGroups
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => !isRowSkippedOn(r, completionDateStr)) }))
+    .filter((g) => g.rows.length > 0);
+  /** Rows the strip still draws once its skips have left for the shelf. */
+  const anytimeShown = grouped
+    ? anytimeGroups.reduce((n, g) => n + g.rows.length, 0)
+    : anytimeFlat.kept.length;
+  const shelf: RowItem[] = hideAnytime
+    ? []
+    : [
+        ...(grouped
+          ? untimedGroups.flatMap((g) => g.rows.filter((r) => isRowSkippedOn(r, completionDateStr)))
+          : anytimeFlat.skipped),
+        ...skippedTimed,
+      ];
   const anytimeAdd = (
     <AddRow
       persistent
@@ -1604,7 +1646,7 @@ export function DaySchedule({
         {/* ANYTIME — untimed items; drop here to keep something time-free.
             On desktop it is always there, even empty, because its last row is
             where you add one (the phone keeps its own capture bar). */}
-        {(dragging || (!hideAnytime && (untimed.length > 0 || addHere || (!grouped && !!day.asleepRoutines?.length)))) && (
+        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere || (!grouped && !!day.asleepRoutines?.length)))) && (
           <div
             ref={anytimeRootRef}
             data-dnd-id="unscheduled:anytime"
@@ -1627,7 +1669,7 @@ export function DaySchedule({
                 its drop target. */}
             {grouped ? (
               <>
-                {untimedGroups.map((g) => (
+                {anytimeGroups.map((g) => (
                   <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
                     {g.rows.map((row) => (
                       <TaskRow key={row.item.id} row={row} />
@@ -1641,7 +1683,7 @@ export function DaySchedule({
                 {/* groupRows returns [] for an empty strip, which renders while dragging. */}
                 {/* A routine with two or more steps here folds into one row
                     (lib/routine-fold.ts); its timed steps stay on the grid. */}
-                {foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs, day.asleepRoutines).map((e) =>
+                {anytimeFlat.kept.map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} />
                   ) : (
@@ -1653,7 +1695,7 @@ export function DaySchedule({
                     />
                   )
                 )}
-                {untimed.length === 0 && dragging && (
+                {anytimeShown === 0 && dragging && (
                   <div className="py-2 text-center text-xs text-muted-foreground/50">
                     Drop here to keep it time-free
                   </div>
@@ -1663,6 +1705,10 @@ export function DaySchedule({
             )}
           </div>
         )}
+
+        {/* Skipped today, untimed and timed alike: one line of chips under
+            Anytime (components/planner/skipped-shelf.tsx). */}
+        <SkippedShelf rows={shelf} dateStr={dayStr} date={selectedDate} className="-mt-4 mb-8" />
 
         {/* The partition's only caption. Above the grid rather than inside it,
             because it names the x axis — and sticky, so it survives a scroll
