@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { useDroppable } from '@dnd-kit/core';
@@ -547,7 +548,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
     seasons,
     userTimezone,
     showCurrentTimeIndicator,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, weekStartDay: s.weekStartDay, navDirection: s.navDirection, seasons: s.seasons, userTimezone: s.userTimezone, showCurrentTimeIndicator: s.showCurrentTimeIndicator })));
   const timeFormatStr = useTimeFormat();
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nowMin = useNowMinutes(timezone);

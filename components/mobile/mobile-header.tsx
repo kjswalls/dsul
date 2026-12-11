@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef } from 'react';
 import { format, isToday, isTomorrow, isYesterday } from 'date-fns';
 import { Rows3, List, Clock, ChevronsUpDown, Check, SlidersHorizontal } from 'lucide-react';
@@ -83,8 +84,8 @@ const DENSITIES: { value: PhoneDensity; label: string }[] = [
  * only the safe-area inset there.
  */
 export function MobileHeader({ settingsHref, onOpenBugReport }: MobileHeaderProps) {
-  const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore();
-  const { layout, setLayout } = useViewStore();
+  const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, weekStartDay: s.weekStartDay })));
+  const { layout, setLayout } = useViewStore(useShallow((s) => ({ layout: s.layout, setLayout: s.setLayout })));
   const density = useViewStore((s) => s.phoneDensity);
   const setDensity = useViewStore((s) => s.setPhoneDensity);
   // The tab on screen, not the stored one: while the gate offers no chat tab

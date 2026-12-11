@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { memo, useState, useEffect, useRef } from 'react';
 import { format, isToday } from 'date-fns';
 import { useTodayDone } from '@/hooks/use-today-done';
@@ -171,7 +172,7 @@ export const HeaderCapsule = memo(function HeaderCapsule() {
   const selectedDate = usePlannerStore((s) => s.selectedDate);
   // Type and the canvas filters left with the popover — DisplayMenu reads them
   // from the store itself rather than taking them through here.
-  const { scope, layout, atlasLayout, setScope, setLayout, setAtlasLayout } = useViewStore();
+  const { scope, layout, atlasLayout, setScope, setLayout, setAtlasLayout } = useViewStore(useShallow((s) => ({ scope: s.scope, layout: s.layout, atlasLayout: s.atlasLayout, setScope: s.setScope, setLayout: s.setLayout, setAtlasLayout: s.setAtlasLayout })));
   const isMobile = useIsMobile();
   // Atlas (components/views/atlas/): no row 1 (its controls are on the board),
   // Show in Display's place, and the shelf and Zen go, since none reach it.

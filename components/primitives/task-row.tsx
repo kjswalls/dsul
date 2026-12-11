@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
 import { ArrowDown, ArrowUp, Trash2, Minus, Plus, SkipForward, Redo2, Undo2, MoreHorizontal,
   Flag,
   Repeat,
 } from 'lucide-react';
-import { useDraggable } from '@dnd-kit/core';
+import { useDraggable, type DraggableAttributes, type DraggableSyntheticListeners } from '@dnd-kit/core';
 import { ItemContextMenu, ItemMenuRow } from '@/components/planner/item-context-menu';
 import { useReorder } from '@/components/primitives/reorder-section';
 import { isApplePlatform } from '@/lib/commands/keys';
@@ -111,7 +112,52 @@ function MoveMenuRows({ up, down }: { up: (() => void) | null; down: (() => void
   );
 }
 
-export function TaskRow({ row, context = 'bucket', density = 'default', date, trailing }: TaskRowProps) {
+type RowDrag = ReturnType<typeof useDraggable>;
+
+/**
+ * The drag source, and nothing else. dnd-kit re-renders every useDraggable
+ * caller whenever its context changes: once more as the planner mounts (the
+ * droppables registering) and at every move of a drag. In the row itself that
+ * re-rendered every row's whole subtree, menus and tooltips included, a second
+ * full pass over the list each time the planner opened (Kirby, 2026-12-11,
+ * "going back to the planner is slow"). Here it costs this shell, and the row
+ * below re-renders only when its own props change: dnd-kit keeps attributes,
+ * listeners and setNodeRef stable, and transform is null until it is dragged.
+ */
+export function TaskRow(props: TaskRowProps) {
+  const drag: RowDrag = useDraggable({ id: props.row.item.id });
+  return (
+    <TaskRowBody
+      {...props}
+      dragAttributes={drag.attributes}
+      dragListeners={drag.listeners}
+      setDragNodeRef={drag.setNodeRef}
+      dragTransform={drag.transform}
+      isDragging={drag.isDragging}
+    />
+  );
+}
+
+type TaskRowDragProps = {
+  dragAttributes: DraggableAttributes;
+  dragListeners: DraggableSyntheticListeners;
+  setDragNodeRef: RowDrag['setNodeRef'];
+  dragTransform: RowDrag['transform'];
+  isDragging: boolean;
+};
+
+const TaskRowBody = memo(function TaskRowBody({
+  row,
+  context = 'bucket',
+  density = 'default',
+  date,
+  trailing,
+  dragAttributes: attributes,
+  dragListeners: listeners,
+  setDragNodeRef: setNodeRef,
+  dragTransform: transform,
+  isDragging,
+}: TaskRowProps & TaskRowDragProps) {
   const {
     toggleTaskStatus,
     toggleHabitStatus,
@@ -126,7 +172,10 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
     routines,
     seasons,
     goals,
-  } = usePlannerStore();
+  } = usePlannerStore(
+    // getProjectColor reads `projects`, so the pick carries it.
+    useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, setItemSkipped: s.setItemSkipped, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects }))
+  );
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
   const isMobile = useIsMobile();
@@ -316,9 +365,7 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
 
   // Both tasks and habits are drag sources now (habits can be dropped onto
   // the schedule grid / buckets — see lib/dnd/CONTRACT.md).
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: item.id,
-  });
+  // useDraggable is the TaskRow shell's (above), passed in.
   const style = transform
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined;
@@ -1236,4 +1283,4 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
     );
   }
   return rowContent;
-}
+});

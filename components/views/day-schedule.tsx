@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
 import { PlannerBands } from '@/components/planner/planner-bands';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -495,7 +496,10 @@ export function ScheduleBlock({
     moveTaskToDate,
     unscheduleTask,
     goals,
-  } = usePlannerStore();
+  } = usePlannerStore(
+    // getProjectColor reads `projects`, so the pick carries it.
+    useShallow((s) => ({ getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, toggleTaskStatus: s.toggleTaskStatus, setItemSkipped: s.setItemSkipped, updateTask: s.updateTask, updateHabit: s.updateHabit, moveTaskToDate: s.moveTaskToDate, unscheduleTask: s.unscheduleTask, goals: s.goals, projects: s.projects }))
+  );
   const away = useAwayStore((s) => s.periods);
   const timeFormatStr = useTimeFormat();
   const isMobile = useIsMobile();
@@ -1430,7 +1434,7 @@ export function DaySchedule({
   hideAnytime?: boolean;
 }) {
   const day = useDayItems();
-  const { selectedDate, navDirection, userTimezone, showCurrentTimeIndicator } = usePlannerStore();
+  const { selectedDate, navDirection, userTimezone, showCurrentTimeIndicator } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, userTimezone: s.userTimezone, showCurrentTimeIndicator: s.showCurrentTimeIndicator })));
   const timeFormatStr = useTimeFormat();
   const dragging = !!activeId;
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -47,7 +48,7 @@ function getInitials(email: string, name?: string | null): string {
  */
 export function UserCard() {
   const router = useRouter();
-  const { habits, actionLog, historyIndex, undo, redo, canUndo, canRedo } = usePlannerStore();
+  const { habits, actionLog, historyIndex, undo, redo, canUndo, canRedo } = usePlannerStore(useShallow((s) => ({ habits: s.habits, actionLog: s.actionLog, historyIndex: s.historyIndex, undo: s.undo, redo: s.redo, canUndo: s.canUndo, canRedo: s.canRedo })));
   const openDialog = useUIStore((s) => s.openDialog);
   const streaksOn = useStreaksEnabled();
 

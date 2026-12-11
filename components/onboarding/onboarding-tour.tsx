@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef, useCallback, useId, useMemo, type CSSProperties } from 'react';
 import { X, ArrowRight, ChevronLeft, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -441,7 +442,7 @@ export function OnboardingTour({ userId, onComplete, onExpandChat, onCollapseCha
   useEffect(() => { onExpandChatRef.current = onExpandChat; }, [onExpandChat]);
   useEffect(() => { onCollapseChatRef.current = onCollapseChat; }, [onCollapseChat]);
   useEffect(() => { onSetActiveTabRef.current = onSetActiveTab; }, [onSetActiveTab]);
-  const { addTask } = usePlannerStore();
+  const { addTask } = usePlannerStore(useShallow((s) => ({ addTask: s.addTask })));
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);

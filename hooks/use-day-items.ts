@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
@@ -35,7 +36,7 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
     showCompletedTasks,
     showPausedOnGrid,
     userTimezone,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, projects: s.projects, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, showCompletedTasks: s.showCompletedTasks, showPausedOnGrid: s.showPausedOnGrid, userTimezone: s.userTimezone })));
   const typeFilter = useViewStore((s) => s.typeFilter);
   const away = useAwayStore((s) => s.periods);
   const canvasFilters = useViewStore((s) => s.canvasFilters);

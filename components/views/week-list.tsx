@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import { format, startOfWeek, addDays, isToday, isSameDay } from 'date-fns';
 import { Plus } from 'lucide-react';
@@ -38,7 +39,7 @@ import { cn } from '@/lib/utils';
 function DaySection({ date }: { date: Date }) {
   const day = useDayItems(date);
   const { selectedDate, setSelectedDate, routines, seasons, goals, userTimezone } =
-    usePlannerStore();
+    usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
   const foldingRoutines = useFoldingRoutines();
   const groupBy = useCanvasGroupBy();
   const sortBy = useViewStore((s) => s.canvasSortBy);
@@ -190,7 +191,7 @@ function DaySection({ date }: { date: Date }) {
 }
 
 export function WeekList() {
-  const { selectedDate, weekStartDay, navDirection } = usePlannerStore();
+  const { selectedDate, weekStartDay, navDirection } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, weekStartDay: s.weekStartDay, navDirection: s.navDirection })));
 
   const weekStartsOn = weekStartDay === 'monday' ? 1 : weekStartDay === 'saturday' ? 6 : 0;
   const weekDays = useMemo(() => {

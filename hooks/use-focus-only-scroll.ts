@@ -139,8 +139,12 @@ export function useFocusOnlyScroll(ref: RefObject<HTMLElement | null>) {
     let frame = 0;
     // How the hook last left the box: its slide, its width, and where the
     // focused element sat at rest. Something else has moved what differs.
-    let placed = box.scrollLeft;
-    let width = box.clientWidth;
+    // Noted at the first pass, not here: reading the box's slide and width as
+    // the planner mounts forced a layout of the whole new page in this effect,
+    // ahead of the browser's own. A fresh box sits at rest, and nothing can
+    // move it before the observers below report it once.
+    let placed = 0;
+    let width = -1;
     let last: Span | null = null;
     // The slide the hook last placed, other than one it held or kept unchanged
     // for a control that stayed put: the row it was placed in, where each
@@ -177,6 +181,10 @@ export function useFocusOnlyScroll(ref: RefObject<HTMLElement | null>) {
     // One pass: place the box for whatever has focus. `keyed` is a key going
     // down on that control now, which draws it.
     const pass = (keyed: boolean) => {
+      if (width < 0) {
+        placed = box.scrollLeft;
+        width = box.clientWidth;
+      }
       handedTo = null;
       const focused = document.activeElement;
       const inside = focused && box.contains(focused) ? focused : null;
