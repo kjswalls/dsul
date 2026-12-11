@@ -16,6 +16,7 @@ import { openContainer } from '@/lib/open-container';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { useEscapeRung } from '@/components/planner/organize/escape-ladder';
 import { ItemTick } from '@/components/primitives/item-check';
+import { IconPicker } from '@/components/primitives/icon-picker';
 import { cn } from '@/lib/utils';
 import type { Routine } from '@/lib/planner-types';
 
@@ -69,10 +70,6 @@ export function RoutineHead({ routine }: { routine: Routine }) {
   const { todayStr } = useToday();
   const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  const week = useWeekDotsFor(routine.itemIds);
-  const onToday = routine.itemIds.filter((id) => week.todayState(id) !== undefined);
-  const through = onToday.filter((id) => week.todayState(id) !== 'due').length;
-
   const paused = isPausedOn(routine, todayStr, tz);
   const holders = useMemo(() => seasons.filter((p) => p.routineIds.includes(routine.id)), [seasons, routine.id]);
   // pausedUntil is EXCLUSIVE, so the resume picker's floor is tomorrow.
@@ -81,10 +78,7 @@ export function RoutineHead({ routine }: { routine: Routine }) {
 
   return (
     <>
-      <div className="flex items-center gap-2.5">
-        <TodayFill through={through} of={onToday.length} />
-        <NameField routine={routine} onRename={(name) => updateRoutine(routine.id, { name })} />
-      </div>
+      <RoutineTitle routine={routine} testId="container-rail-title" />
       {/* Buffered, committed on blur, one undo per edit, as on the page.
           Emptying it removes the note. */}
       <BufferedTextarea
@@ -124,6 +118,7 @@ export function RoutineHead({ routine }: { routine: Routine }) {
           clearLabel="Clear time"
           onChange={(usualTime) => updateRoutine(routine.id, { usualTime })}
         />
+        <RoutineIconChip routine={routine} />
         {/* The seasons that hold it, each opening in the panel. */}
         {holders.map((p) => (
           <button
@@ -144,6 +139,41 @@ export function RoutineHead({ routine }: { routine: Routine }) {
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * The routine's title line, the item panel's: the box that fills as today's
+ * habits are done, then the name as the serif title field. Shared by the
+ * rail's panel and Organize's routine pane, so the two read the same.
+ */
+export function RoutineTitle({ routine, testId }: { routine: Routine; testId: string }) {
+  const updateRoutine = usePlannerStore((s) => s.updateRoutine);
+  const week = useWeekDotsFor(routine.itemIds);
+  const onToday = routine.itemIds.filter((id) => week.todayState(id) !== undefined);
+  const through = onToday.filter((id) => week.todayState(id) !== 'due').length;
+  return (
+    <div className="flex items-center gap-2.5">
+      <TodayFill through={through} of={onToday.length} />
+      <NameField routine={routine} testId={testId} onRename={(name) => updateRoutine(routine.id, { name })} />
+    </div>
+  );
+}
+
+/** The routine's glyph (the planner's routine row wears it) as a chip-sized key. */
+export function RoutineIconChip({ routine, testId = 'routine-icon' }: { routine: Routine; testId?: string }) {
+  const updateRoutine = usePlannerStore((s) => s.updateRoutine);
+  return (
+    <span data-testid={testId} className="contents">
+      <IconPicker
+        value={routine.icon}
+        name={routine.name}
+        variant="ghost"
+        label="Icon"
+        onSelect={(icon) => updateRoutine(routine.id, { icon })}
+        className="bg-secondary hover-wash size-7 rounded-sm [&_svg]:size-3.5"
+      />
+    </span>
   );
 }
 
@@ -186,7 +216,15 @@ function TodayFill({ through, of }: { through: number; of: number }) {
 }
 
 /** The routine's name as the item panel's serif title: a heading until hovered, a field. */
-function NameField({ routine, onRename }: { routine: Routine; onRename: (name: string) => void }) {
+function NameField({
+  routine,
+  testId,
+  onRename,
+}: {
+  routine: Routine;
+  testId: string;
+  onRename: (name: string) => void;
+}) {
   const nameDraft = useNameDraft(routine.id, routine.name, onRename);
   const ref = useRef<HTMLInputElement>(null);
   useEscapeRung(() => {
@@ -208,7 +246,7 @@ function NameField({ routine, onRename }: { routine: Routine; onRename: (name: s
           }
         }}
         aria-label="Routine name"
-        data-testid="container-rail-title"
+        data-testid={testId}
         className={cn(
           SERIF_TITLE_CLASS,
           'text-foreground block truncate rounded-[4px] pl-1 pr-6 outline-none transition-colors hover:bg-accent focus-visible:bg-transparent'

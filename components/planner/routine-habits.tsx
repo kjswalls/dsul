@@ -195,11 +195,14 @@ function useTodayColumn(
         setStyle((prev) => (prev ? null : prev));
         return;
       }
+      // In layout pixels: a surface still scaling in (Organize's zoom) draws
+      // its rects scaled, and the well is laid out unscaled inside it.
+      const k = root.offsetWidth > 0 ? w.width / root.offsetWidth || 1 : 1;
       const next = {
-        left: Math.round(l.left - w.left - 2),
-        width: Math.round(l.width + 4),
-        top: Math.round(l.top - w.top - 4),
-        height: Math.round(r.bottom - l.top + 2),
+        left: Math.round((l.left - w.left) / k - 2),
+        width: Math.round(l.width / k + 4),
+        top: Math.round((l.top - w.top) / k - 4),
+        height: Math.round((r.bottom - l.top) / k + 2),
       };
       setStyle((prev) =>
         prev && prev.left === next.left && prev.width === next.width && prev.top === next.top && prev.height === next.height
