@@ -413,21 +413,12 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
           </div>
         )}
 
-        {/* The add row, where the next row will land. Its space is always
-            kept so nothing moves, but it is drawn only on the card under the
-            pointer, while it has focus or words, and always on an empty card
-            (Kirby's pick B, 2026-11-16). Hidden under a drag, where the card
-            is a drop target. On the phone an empty card still collapses to
-            its caption, whose + is the way in. */}
+        {/* The add row, where the next row will land, drawn on every card
+            all the time (Kirby, 2026-12-12; it used to wait for the pointer).
+            Hidden under a drag, where the card is a drop target. On the phone
+            an empty card still collapses to its caption, whose + is the way in. */}
         {addHere && !dragging && (
-          <div
-            data-bucket-add=""
-            className={cn(
-              'transition-opacity duration-150',
-              (totalItems > 0 || bucketProjects.length > 0) &&
-                'opacity-0 group-hover/bucket:opacity-100 focus-within:opacity-100 focus-within:transition-none has-[input:not(:placeholder-shown)]:opacity-100'
-            )}
-          >
+          <div data-bucket-add="">
             <AddRow
               persistent
               target={{ kind: 'row', scope: rowScope(`bucket-${bucket}`, dateStr), dateStr, bucket }}
