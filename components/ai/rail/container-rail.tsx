@@ -20,6 +20,8 @@ import { GoalPath } from '@/components/planner/goal-path';
 import { GoalHead, GoalKindChip } from '@/components/ai/rail/goal-head';
 import { GOAL_STATES } from '@/components/planner/organize/container-fields';
 import { SeasonPath } from '@/components/planner/season-path';
+import { ContainerActivityOf } from '@/components/planner/organize/container-activity';
+import { containerMemberIds } from '@/lib/container-schedule';
 import { SEASON_STATE_VERBS, SeasonHead, SeasonKindChip } from '@/components/ai/rail/season-head';
 import { goalEndedNote } from '@/lib/organize-copy';
 import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
@@ -329,6 +331,18 @@ export function ContainerViewBody({
   const project = useProjectOf(card);
   const goal = useGoalOf(card);
   const season = useSeasonOf(card);
+  const items = usePlannerStore((s) => s.items);
+  const routines = usePlannerStore((s) => s.routines);
+  // Every kind ends with the same folded Activity line its Organize pane and
+  // page show (Kirby's pick B, 2026-12-12).
+  const activityIds = useMemo(() => {
+    if (routine) return containerMemberIds({ kind: 'routine', routine }, items, routines);
+    if (project) return containerMemberIds({ kind: 'project', project }, items, routines);
+    if (goal) return [...goal.milestoneIds, ...goal.checkinIds, ...goal.memberIds];
+    if (season) return containerMemberIds({ kind: 'season', season }, items, routines);
+    return [];
+  }, [routine, project, goal, season, items, routines]);
+  const activity = <ContainerActivityOf ids={activityIds} testId="container-rail-activity" />;
   if (routine) {
     return (
       <>
@@ -336,6 +350,7 @@ export function ContainerViewBody({
         <div className="mt-2">
           <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} rail />
         </div>
+        {activity}
       </>
     );
   }
@@ -346,6 +361,7 @@ export function ContainerViewBody({
         <div className="mt-2">
           <ProjectTasks project={project} testPrefix="container-rail" onOpenItem={onOpenItem} />
         </div>
+        {activity}
       </>
     );
   }
@@ -361,6 +377,7 @@ export function ContainerViewBody({
         <div className="mt-1">
           <GoalPath goal={goal} testPrefix="container-rail" onOpenItem={onOpenItem} />
         </div>
+        {activity}
       </>
     );
   }
@@ -371,6 +388,7 @@ export function ContainerViewBody({
         <div className="mt-1">
           <SeasonPath season={season} testPrefix="container-rail" onOpenItem={onOpenItem} onOpenRoutine={openRoutineHere} />
         </div>
+        {activity}
       </>
     );
   }
