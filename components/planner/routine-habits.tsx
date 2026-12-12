@@ -8,6 +8,7 @@ import { milestoneItemIds } from '@/lib/goals';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { defaultWhen, newItemPayload } from '@/lib/new-item-shape';
 import { foldBucket } from '@/lib/routine-fold';
+import { ALL_DAYS, DAY_LETTER, DAY_PLURAL, daysLabel, ruleFor, weekOrder } from '@/lib/repeat-days';
 import { cn } from '@/lib/utils';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { InlineAddRow } from '@/components/primitives/organizer-chips';
@@ -84,9 +85,16 @@ export function RoutineHabits({
   const wrapRef = useRef<HTMLDivElement>(null);
   const well = useTodayColumn(wrapRef, rail, `${testPrefix}-member-rows`, members.map((m) => m.id).join(','));
 
+  // The new habit's days (Kirby's pick C, 2026-12-12): daily unless the day
+  // letters on the add row, shown only while it is in use, say otherwise.
+  // Back to daily after each add, so a pick never lingers into the next one.
+  const weekStart = usePlannerStore((s) => s.weekStartDay);
+  const [newDays, setNewDays] = useState<number[]>(ALL_DAYS);
   const addNew = (title: string) => {
     const ctx = { container: 'routine' as const, role: 'items' as const };
-    const payload = newItemPayload(ctx, title, defaultWhen(ctx), foldBucket(routine), todayStr);
+    const daily = newDays.length === 7;
+    const when = daily ? defaultWhen(ctx) : { kind: 'repeat' as const, ...ruleFor(newDays) };
+    const payload = newItemPayload(ctx, title, when, foldBucket(routine), todayStr);
     addHabit(payload.data as never, { routineIds: [routine.id] });
   };
 
@@ -160,6 +168,15 @@ export function RoutineHabits({
             placeholder={rail ? 'Add habit…' : `Add a habit to ${routine.name}`}
             testIdPrefix={`${testPrefix}-new-habit`}
             onAdd={addNew}
+            onCommitted={() => setNewDays(ALL_DAYS)}
+            accessory={
+              <NewHabitDays
+                days={newDays}
+                order={weekOrder(weekStart)}
+                onChange={setNewDays}
+                testId={`${testPrefix}-new-habit-days`}
+              />
+            }
           />
         }
       />
@@ -259,5 +276,64 @@ export function TodayBox({
       {state === 'done' && <ItemTick />}
       {state === 'skipped' && <SkipForward className="text-muted-foreground h-2.5 w-2.5" />}
     </button>
+  );
+}
+
+/**
+ * The add row's day letters: one toggle per weekday in the user's week order,
+ * all on for daily. A word after them says what a pick makes ("Weekdays",
+ * "Thu only"), and nothing at all while it is still daily (Kirby, 2026-12-12:
+ * "Daily" should not sit there every time). The last day on stays on, since a
+ * habit repeats on at least one day. Mousedown keeps the field's focus, so the
+ * letters stay drawn and Enter still adds.
+ */
+function NewHabitDays({
+  days,
+  order,
+  onChange,
+  testId,
+}: {
+  days: number[];
+  order: number[];
+  onChange: (days: number[]) => void;
+  testId: string;
+}) {
+  const daily = days.length === 7;
+  return (
+    <span data-testid={testId} className="flex items-center gap-2">
+      <span role="group" aria-label="Repeats on" className="flex items-center gap-[3px]">
+        {order.map((d) => {
+          const on = days.includes(d);
+          return (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={on}
+              aria-label={DAY_PLURAL[d]}
+              title={`${on ? 'Turn off' : 'Turn on'} ${DAY_PLURAL[d]}`}
+              data-day={d}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (on && days.length === 1) return;
+                onChange(on ? days.filter((x) => x !== d) : [...days, d]);
+              }}
+              className={cn(
+                'flex h-4 w-3.5 items-center justify-center rounded-[4px] text-[10px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                on
+                  ? 'bg-muted text-foreground inset-ring inset-ring-border'
+                  : 'text-muted-foreground/60 hover:text-foreground',
+              )}
+            >
+              {DAY_LETTER[d]}
+            </button>
+          );
+        })}
+      </span>
+      {!daily && (
+        <span data-testid={`${testId}-label`} className="text-muted-foreground whitespace-nowrap text-2xs">
+          {daysLabel(days, order)}
+        </span>
+      )}
+    </span>
   );
 }

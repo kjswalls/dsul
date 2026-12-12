@@ -496,6 +496,8 @@ export function InlineAddRow({
   disabled,
   className,
   autoFocus,
+  accessory,
+  onCommitted,
 }: {
   placeholder: string;
   onAdd: (title: string) => void;
@@ -504,14 +506,25 @@ export function InlineAddRow({
   className?: string;
   /** Focus on mount — a section the user just asked for, by its adder. */
   autoFocus?: boolean;
+  /**
+   * Extra controls at the row's end (the routine's day letters). Quiet until
+   * used: drawn only while the row has focus or the field has text, so at rest
+   * the row is the plain one. Its buttons should keep the field's focus
+   * (preventDefault on mousedown), or a click would blur the row first.
+   */
+  accessory?: ReactNode;
+  /** After a typed add or a pasted list has gone through onAdd. */
+  onCommitted?: () => void;
 }) {
   const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   const submit = () => {
     const title = text.trim();
     if (!title) return;
     onAdd(title);
     setText('');
+    onCommitted?.();
   };
 
   // Inside the Organize console the onKeyDown below is too late for Escape —
@@ -528,7 +541,17 @@ export function InlineAddRow({
     // The shared quick-add row (components/primitives/quick-add-row.tsx), at
     // the member rows' 30px and 13.5px. gap-2 after the box's -ml-px keeps the
     // words on the rows' title column.
-    <QuickAddRow className={cn('-mx-1.5 h-[30px] gap-2 px-1.5', className)}>
+    <QuickAddRow
+      className={cn('-mx-1.5 h-[30px] gap-2 px-1.5', className)}
+      onFocus={accessory ? () => setFocused(true) : undefined}
+      onBlur={
+        accessory
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+            }
+          : undefined
+      }
+    >
       <QuickAddBox
         aria-label={placeholder.replace(/…$/, '')}
         title={placeholder.replace(/…$/, '')}
@@ -560,6 +583,7 @@ export function InlineAddRow({
           e.preventDefault();
           splitBulkLinesWithMeta(pasted).titles.forEach((line) => onAdd(line));
           setText('');
+          onCommitted?.();
         }}
         placeholder={placeholder}
         aria-label={placeholder.replace(/…$/, '')}
@@ -568,6 +592,11 @@ export function InlineAddRow({
         data-testid={`${testIdPrefix}-new-name`}
         className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px] disabled:opacity-50')}
       />
+      {accessory && (focused || text.trim()) && (
+        <span data-testid={`${testIdPrefix}-accessory`} className="flex shrink-0 items-center">
+          {accessory}
+        </span>
+      )}
       {text.trim() && (
         <QuickAddEnter onClick={submit} disabled={disabled} data-testid={`${testIdPrefix}-add`} />
       )}

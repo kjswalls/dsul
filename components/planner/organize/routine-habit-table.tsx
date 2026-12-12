@@ -16,6 +16,7 @@ import { getBucketForTime } from '@/lib/time-bucket';
 import { TIME_BUCKET_RANGES, type HabitItem, type Item, type TimeBucket } from '@/lib/planner-types';
 import { defaultWhen, type NewItemWhen, type RepeatWhen } from '@/lib/new-item-shape';
 import { cn } from '@/lib/utils';
+import { DAY_LETTER, DAY_PLURAL, REPEAT_PRESETS, ruleFor, weekOrder } from '@/lib/repeat-days';
 import {
   routineRowKeys,
   type ContainerDraft,
@@ -40,14 +41,6 @@ import {
  * the create as one ⌘Z.
  */
 
-const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const DAY_PLURAL = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
-const PRESETS: { value: RepeatWhen; label: string; days: number[] }[] = [
-  { value: 'daily', label: 'Daily', days: ALL_DAYS },
-  { value: 'weekdays', label: 'Weekdays', days: [1, 2, 3, 4, 5] },
-  { value: 'weekends', label: 'Weekends', days: [0, 6] },
-];
 const BUCKETS = Object.keys(TIME_BUCKET_RANGES) as TimeBucket[];
 const LENGTHS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 const MAX_PER_DAY = 12;
@@ -55,22 +48,9 @@ const MAX_PER_DAY = 12;
 /** Fixed columns, so a short value never moves the ones after it. */
 const COLS = 'grid-cols-[20px_minmax(0,1fr)_160px_80px_56px_44px_64px_56px]';
 
-/** The week as the user starts it: Sunday, Monday or Saturday first. */
-function weekOrder(start: 'sunday' | 'monday' | 'saturday'): number[] {
-  const first = start === 'monday' ? 1 : start === 'saturday' ? 6 : 0;
-  return ALL_DAYS.map((i) => (first + i) % 7);
-}
-
-/** Days on → the repeat rule the item stores ('custom' only when no preset fits). */
-function ruleFor(days: number[]): { frequency: RepeatWhen; days?: number[] } {
-  const key = [...days].sort((a, b) => a - b).join();
-  const preset = PRESETS.find((p) => p.days.join() === key);
-  return preset ? { frequency: preset.value } : { frequency: 'custom', days: [...days].sort((a, b) => a - b) };
-}
-
 function daysOf(frequency: string | undefined, days: number[] | undefined): number[] {
   if (frequency === 'custom') return days ?? [];
-  return PRESETS.find((p) => p.value === frequency)?.days ?? [];
+  return REPEAT_PRESETS.find((p) => p.value === frequency)?.days ?? [];
 }
 
 function lengthLabel(min: number): string {
@@ -307,7 +287,7 @@ export function RoutineHabitTable({
               {(close) => (
                 <>
                   <ChipSectionLabel>Every habit</ChipSectionLabel>
-                  {PRESETS.map((o) => (
+                  {REPEAT_PRESETS.map((o) => (
                     <ChipOption
                       key={o.value}
                       value={o.value}
@@ -420,7 +400,7 @@ export function RoutineHabitTable({
               >
                 {(close) => (
                   <>
-                    {PRESETS.map((o) => (
+                    {REPEAT_PRESETS.map((o) => (
                       <ChipOption
                         key={o.value}
                         value={o.value}
