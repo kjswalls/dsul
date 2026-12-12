@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ExternalLink, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
+import { CalendarCheck, ExternalLink, Flag, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,6 +21,10 @@ import { RoutineHabits } from '@/components/planner/routine-habits';
 import { RoutineHead, RoutineKindChip } from '@/components/ai/rail/routine-head';
 import { ProjectHead, ProjectKindChip } from '@/components/ai/rail/project-head';
 import { ProjectTasks } from '@/components/planner/project-tasks';
+import { GoalPath } from '@/components/planner/goal-path';
+import { GoalHead, GoalKindChip } from '@/components/ai/rail/goal-head';
+import { GOAL_STATES } from '@/components/planner/organize/container-fields';
+import { goalEndedNote } from '@/lib/organize-copy';
 import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
 import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -35,7 +39,7 @@ import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { formatDay, isPausedOn } from '@/lib/active';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { isPopperUp } from '@/lib/popper-up';
-import type { Item, Routine, Task } from '@/lib/planner-types';
+import type { Goal, Item, Routine, Task } from '@/lib/planner-types';
 
 /** Organize's section for each kind (lib/console-door.ts opens it). */
 const SECTION: Record<ContainerPanelRef['kind'], string> = {
@@ -91,6 +95,8 @@ export function ContainerRail({
 }) {
   const { card, routine, todayStr, milestoneIds, kindShown } = useContainerView(panelRef);
   const project = useProjectOf(card);
+  const goal = useGoalOf(card);
+  const setGoalState = usePlannerStore((s) => s.setGoalState);
   const returnItem = usePlannerStore((s) =>
     panelRef.returnTo ? s.items.find((i) => i.id === panelRef.returnTo?.itemId) : undefined
   );
@@ -163,6 +169,8 @@ export function ContainerRail({
             <RoutineKindChip routine={routine} color={card.color} />
           ) : card && project ? (
             <ProjectKindChip project={project} color={card.color} />
+          ) : card && goal ? (
+            <GoalKindChip goal={goal} color={card.color} />
           ) : card ? (
             <span
               data-testid="container-rail-kind"
@@ -206,6 +214,17 @@ export function ContainerRail({
                       {routinePaused ? 'Resume routine' : 'Pause routine'}
                     </DropdownMenuItem>
                   )}
+                  {goal &&
+                    GOAL_STATES.filter((o) => o.value !== goal.state).map((o) => (
+                      <DropdownMenuItem
+                        key={o.value}
+                        data-testid={`container-rail-goal-${o.value}`}
+                        onSelect={() => setGoalState(goal.id, o.value)}
+                      >
+                        <Flag className="size-3.5" aria-hidden />
+                        {GOAL_STATE_VERBS[o.value]}
+                      </DropdownMenuItem>
+                    ))}
                   <DropdownMenuItem
                     data-testid="container-rail-organize"
                     onSelect={() => openConsole({ section: SECTION[panelRef.kind], focusId: panelRef.id })}
@@ -251,6 +270,18 @@ export function useContainerView(panelRef: Pick<ContainerPanelRef, 'kind' | 'id'
   return { card, routine, todayStr, milestoneIds, kindShown };
 }
 
+/** A goal's status as the ⋯ menu's verbs, as a routine's Pause is there. */
+const GOAL_STATE_VERBS: Record<Goal['state'], string> = {
+  active: 'Make active again',
+  achieved: 'Mark achieved',
+  abandoned: 'Set aside',
+};
+
+/** The goal a card stands for, when it is one. */
+function useGoalOf(card: AtlasCard | undefined) {
+  return usePlannerStore((s) => (card?.kind === 'goal' ? s.goals.find((g) => g.id === card.id) : undefined));
+}
+
 /** The project a card stands for, when it is one. */
 function useProjectOf(card: AtlasCard | undefined) {
   return usePlannerStore((s) =>
@@ -274,6 +305,7 @@ export function ContainerViewBody({
 }) {
   const timeFormat = usePlannerStore((s) => s.timeFormat);
   const project = useProjectOf(card);
+  const goal = useGoalOf(card);
   const touch = touchLine(card, timeFormat);
   const chips = [
     card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
@@ -295,6 +327,21 @@ export function ContainerViewBody({
         <ProjectHead project={project} />
         <div className="mt-2">
           <ProjectTasks project={project} testPrefix="container-rail" onOpenItem={onOpenItem} />
+        </div>
+      </>
+    );
+  }
+  if (goal) {
+    return (
+      <>
+        <GoalHead goal={goal} />
+        {goal.state !== 'active' && (
+          <p data-testid="container-rail-goal-ended" className="text-muted-foreground bg-muted/50 rounded-md px-3 py-2 text-xs">
+            {goalEndedNote(goal)}
+          </p>
+        )}
+        <div className="mt-1">
+          <GoalPath goal={goal} testPrefix="container-rail" onOpenItem={onOpenItem} />
         </div>
       </>
     );

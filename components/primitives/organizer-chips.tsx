@@ -32,6 +32,17 @@ function dayCopy(dateStr: string, today: string): string {
   return dateStr === today ? 'Today' : formatShort(dateStr);
 }
 
+/** "80 days", "1 day", "today", "3 days past": a deadline from today, never an alarm. */
+export function daysToCopy(end: string, today: string): string {
+  const d = Math.round(
+    (Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today.slice(0, 10)}T00:00:00Z`)) / 86_400_000
+  );
+  const n = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
+  if (d > 0) return n(d);
+  if (d === 0) return 'today';
+  return `${n(-d)} past`;
+}
+
 /**
  * Plain-text form of a range: "Sep 20 → Mar 1", "From Sep 20", "Until Mar 1".
  * `today` should be the USER's (useToday) — the browser's is only the fallback
@@ -66,6 +77,7 @@ export function DateRangeChip({
   disabled,
   compactIcon,
   atRest,
+  byTarget,
 }: {
   start?: string;
   end?: string;
@@ -83,6 +95,11 @@ export function DateRangeChip({
   compactIcon?: LucideIcon;
   /** Rests as that icon while the range is only its default. */
   atRest?: boolean;
+  /**
+   * Read as a deadline once there is an end: "By Mar 1 · 80 days" (a goal's
+   * panel). The start is still set inside.
+   */
+  byTarget?: boolean;
 }) {
   // Open on the side that still wants a value: a goal born with today as its
   // start is here to be given a target.
@@ -95,7 +112,13 @@ export function DateRangeChip({
   const endDate = parseDay(end);
   const selected = side === 'start' ? startDate : endDate;
 
-  const display = text ? (
+  const display = byTarget && end ? (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-muted-foreground">By</span>
+      <span>{dayCopy(end, todayStr)}</span>
+      <span className="text-muted-foreground">· {daysToCopy(end, todayStr)}</span>
+    </span>
+  ) : text ? (
     <span className="inline-flex items-center gap-1.5">
       {label && <span className="text-muted-foreground">{label}</span>}
       {start && end ? (

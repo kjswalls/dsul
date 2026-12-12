@@ -142,7 +142,7 @@ describe('the season pane', () => {
 });
 
 describe('the goal pane', () => {
-  it('shows its milestones on a timeline, and the same window as bars', () => {
+  it('shows its milestones on the path, and the window as a time line', () => {
     seed({
       goals: [
         {
@@ -158,10 +158,10 @@ describe('the goal pane', () => {
       ],
     });
     render(<OrganizeConsole open onOpenChange={() => {}} section="goals" focusId="g1" />);
-    expect(id('goal-schedule-timeline-milestone').textContent).toContain('Midterm');
-    expect(screen.getAllByTestId('goal-schedule-timeline-lane')).toHaveLength(1);
-    fireEvent.click(id('goal-schedule-view-bars'));
-    expect(screen.getAllByTestId('goal-schedule-bars-bar').length).toBeGreaterThan(20);
+    expect(id('goal-milestone-member').textContent).toContain('Midterm');
+    expect(id('goal-milestone-member-sub').textContent).toMatch(/next/);
+    expect(id('goal-time').textContent).toContain('0 of 1 milestone');
+    expect(id('goal-time-marker')).toBeInTheDocument();
   });
 });
 
