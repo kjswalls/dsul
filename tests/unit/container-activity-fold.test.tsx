@@ -44,6 +44,14 @@ describe('ContainerActivity, folded two-week strip', () => {
     expect(useViewStore.getState().openRoutineFolds).toContain('activity');
   });
 
+  it('starts a new member set on its own latest busy day, not the last pick', async () => {
+    const { rerender } = render(<ContainerActivity members={[habit('h1', 'Journal', ['2026-09-24', '2026-09-26'])]} testId="act" />);
+    fireEvent.click(await screen.findByTestId('act-toggle'));
+    fireEvent.click(screen.getAllByTestId('act-day').find((d) => d.getAttribute('data-date') === '2026-09-24')!);
+    rerender(<ContainerActivity members={[habit('h9', 'Run', ['2026-09-25'])]} testId="act" />);
+    expect(screen.getAllByTestId('act-entry').map((e) => e.textContent)).toEqual(['Run, done']);
+  });
+
   it('draws nothing when nothing happened', () => {
     const { container } = render(<ContainerActivity members={[habit('h1', 'Journal', [])]} testId="act" />);
     expect(container.innerHTML).toBe('');

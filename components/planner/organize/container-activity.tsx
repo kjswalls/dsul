@@ -87,7 +87,11 @@ export function ContainerActivity({
   const days = useMemo(() => activityDays(entries, todayStr), [entries, todayStr]);
   const open = useViewStore((s) => s.openRoutineFolds.includes(ACTIVITY_FOLD_KEY));
   const setOpen = useViewStore((s) => s.setRoutineFoldOpen);
-  const [picked, setPicked] = useState<string | null>(null);
+  // The pick belongs to this member set: another container (the rail and the
+  // goal page reuse one instance) starts again on its own latest busy day.
+  const [pick, setPick] = useState<{ ids: string; date: string } | null>(null);
+  const picked = pick?.ids === ids ? pick.date : null;
+  const setPicked = (date: string) => setPick({ ids, date });
   if (entries.length === 0) return null;
 
   const done = entries.filter((e) => e.kind === 'completed').length;
