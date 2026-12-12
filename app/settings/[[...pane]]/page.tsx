@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -265,7 +265,22 @@ function SettingsSkeleton({ userId }: { userId: string | null }) {
   );
 }
 
+/**
+ * The page is prerendered per pane (layout.tsx), and a prerendered page that
+ * reads useSearchParams has to sit under a Suspense boundary: the query is not
+ * known at build time, so everything below the boundary renders in the
+ * browser. The fallback is the same skeleton the hydration gate shows, which is
+ * all the build could draw anyway (no account is known on the server).
+ */
 export default function SettingsPage() {
+  return (
+    <Suspense fallback={<SettingsSkeleton userId={null} />}>
+      <SettingsSurface />
+    </Suspense>
+  );
+}
+
+function SettingsSurface() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

@@ -317,6 +317,10 @@ rather than taking the flag.
   `useDetailId()` ([lib/use-detail-id.ts](lib/use-detail-id.ts)), never `useParams()`, which
   answers `_`. A new `app/<kind>/[id]` page joins `DETAIL_ROUTES` in
   [lib/detail-routes.mjs](lib/detail-routes.mjs) (a test holds the list to the folders).
+  Settings is prerendered too, one page per pane with NO rewrite (a rewrite onto its
+  optional catch-all made its own `router.replace` reload the document): a new pane or
+  alias joins [lib/settings/static-panes.ts](lib/settings/static-panes.ts), and a test
+  holds that list to the manifest.
   `proxy.ts` gates only page LOADS: a fetch from inside the running app (`Sec-Fetch-Dest:
   empty`, which is every `<Link>`, push and prefetch) skips its `getUser()` round trip, so
   no page may read auth or account data on the server.
