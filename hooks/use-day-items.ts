@@ -6,7 +6,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useViewStore } from '@/lib/view-store';
 import { toDateStr } from '@/lib/recurrence';
-import { asleepRoutinesOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
+import { pausedRoutinesOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { useGoalFilterIds } from '@/lib/extension-gates';
 
@@ -40,9 +40,6 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
   const typeFilter = useViewStore((s) => s.typeFilter);
   const away = useAwayStore((s) => s.periods);
   const canvasFilters = useViewStore((s) => s.canvasFilters);
-  // Display › On the planner › Routines: off, a routine never folds, so a
-  // paused one has no place to keep either.
-  const routinesShown = useViewStore((s) => s.plannerShows.routines);
 
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -115,16 +112,16 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
         };
         const day = deriveDayItems(input);
         // With Show paused on, a paused routine's members are on the day
-        // (greyed) and fold as usual, so it needs no row of its own.
-        if (showPausedOnGrid || !routinesShown) return day;
-        const asleep = asleepRoutinesOn(input, items, ctx);
-        return asleep.length > 0 ? { ...day, asleepRoutines: asleep } : day;
+        // (greyed) and fold as usual, so it needs no chip of its own.
+        if (showPausedOnGrid) return day;
+        const paused = pausedRoutinesOn(input, items, ctx);
+        return paused.length > 0 ? { ...day, pausedRoutines: paused } : day;
       }),
     // `dateKey` stands in for `dateStrs` — see the note above it. Listing the
     // array as well would re-derive on every render for the array-literal
     // callers, which is every caller.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dateKey, tasks, habits, projects, items, routines, seasons, away, timezone, typeFilter, showCompletedTasks, showPausedOnGrid, canvasFilters, goalMemberIds, routinesShown]
+    [dateKey, tasks, habits, projects, items, routines, seasons, away, timezone, typeFilter, showCompletedTasks, showPausedOnGrid, canvasFilters, goalMemberIds]
   );
 }
 

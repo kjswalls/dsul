@@ -54,7 +54,6 @@ export type ListRow = { itemType: 'task' | 'habit'; item: Task | HabitItem };
 function defaultListGroups(
   rows: ListRow[],
   routines: readonly Routine[],
-  asleep = false,
   blocks = false,
 ): RowGroup<ListRow>[] {
   // A routine that folds (lib/routine-fold.ts) folds whole into Habits, its
@@ -66,9 +65,8 @@ function defaultListGroups(
     { key: 'Habits', label: 'Habits', rows: habits },
     { key: 'Tasks', label: 'Tasks', rows: tasks.filter((r) => !(r.item as Task).project) },
     { key: 'Projects', label: 'Projects', rows: tasks.filter((r) => (r.item as Task).project) },
-    // Habits stays for a paused routine asleep in it, rows or none, and
-    // Projects for a time block landing today, empty or not.
-  ].filter((g) => g.rows.length > 0 || (asleep && g.key === 'Habits') || (blocks && g.key === 'Projects'));
+    // Projects stays for a time block landing today, empty or not.
+  ].filter((g) => g.rows.length > 0 || (blocks && g.key === 'Projects'));
 }
 
 export function DayList() {
@@ -112,7 +110,7 @@ export function DayList() {
   const defaultLook = canvasGroupBy === 'none' && !ungrouped;
   const groups = (
     defaultLook
-      ? defaultListGroups(rows, foldingRoutines, !!day.asleepRoutines?.length, day.recurringProjects.length > 0)
+      ? defaultListGroups(rows, foldingRoutines, day.recurringProjects.length > 0)
       : groupRows(rows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({
     ...g,
@@ -131,7 +129,7 @@ export function DayList() {
         | ReturnType<typeof foldRoutines<ListRow>>
         | ReturnType<typeof foldProjects<ListRow>> =
         defaultLook && g.key === 'Habits'
-          ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines)
+          ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
           : defaultLook && g.key === 'Projects'
             ? // A time block folds whatever Projects says (lib/project-fold.ts).
               foldProjects(g.rows, projects, dateStr, completedAs, {
@@ -168,7 +166,7 @@ export function DayList() {
               (the quick-add round's one spacing rule). */}
           <div className="space-y-5">
             {day.totalCount === 0 &&
-            !(defaultLook && (day.asleepRoutines?.length || day.recurringProjects.length)) ? (
+            !(defaultLook && day.recurringProjects.length) ? (
               <div className="py-16 text-center">
                 <p className="font-serif text-lg italic text-muted-foreground">
                   Nothing planned for {format(selectedDate, 'EEEE')} yet.
@@ -221,8 +219,14 @@ export function DayList() {
               placeholder={`Add to ${format(selectedDate, 'EEEE')}`}
             />
           )}
-          {/* Skipped today: one line of chips at the foot of the day. */}
-          <SkippedShelf rows={shelf as never} dateStr={dateStr} date={selectedDate} className="mt-5" />
+          {/* Skipped today, and paused routines: lines of chips at the foot of the day. */}
+          <SkippedShelf
+            rows={shelf as never}
+            paused={day.pausedRoutines}
+            dateStr={dateStr}
+            date={selectedDate}
+            className="mt-5"
+          />
         </ListDropZone>
       </div>
     </ScrollArea>

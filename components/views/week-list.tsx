@@ -90,12 +90,10 @@ function DaySection({ date }: { date: Date }) {
     ...g,
     rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, sortBy, dateStr, completedAs),
   }));
-  // A paused routine asleep on a day with nothing else still needs the flat
+  // A time block landing on an otherwise empty day still needs the flat
   // list it sits in (groupRows answers [] for no rows).
-  // So does a time block landing on an otherwise empty day.
-  const asleepAlone =
-    groupBy === 'none' && groups.length === 0 && !!(day.asleepRoutines?.length || day.recurringProjects.length);
-  if (asleepAlone) groups.push({ key: '', label: '', rows: [] });
+  const blockAlone = groupBy === 'none' && groups.length === 0 && day.recurringProjects.length > 0;
+  if (blockAlone) groups.push({ key: '', label: '', rows: [] });
   // Skipped today leaves the day's list for its Skipped line (skipped-shelf.tsx);
   // a folding routine's member stays with its fold.
   const shelf: RowItem[] = [];
@@ -112,7 +110,7 @@ function DaySection({ date }: { date: Date }) {
       // A project's time block folds its rows here too, empty or not (lib/project-fold.ts).
       const { kept, skipped } = takeSkipped(
         foldBlocks(
-          foldRoutines(g.rows, foldingRoutines, dateStr, completedAs, day.asleepRoutines),
+          foldRoutines(g.rows, foldingRoutines, dateStr, completedAs),
           projects,
           day.recurringProjects,
           dateStr,
@@ -123,7 +121,7 @@ function DaySection({ date }: { date: Date }) {
       shelf.push(...(skipped as RowItem[]));
       return { ...g, entries: kept };
     })
-    .filter((g) => (g.entries ? g.entries.length > 0 || asleepAlone : g.rows.length > 0));
+    .filter((g) => (g.entries ? g.entries.length > 0 || blockAlone : g.rows.length > 0));
 
   return (
     // A settle frame (lib/settle.ts): a day whose list changed length moves
@@ -160,7 +158,7 @@ function DaySection({ date }: { date: Date }) {
           )}
         </div>
 
-        {day.totalCount === 0 && !asleepAlone ? (
+        {day.totalCount === 0 && !blockAlone ? (
           <p className="px-2 pb-2 font-serif text-sm italic text-muted-foreground/50">Nothing planned.</p>
         ) : (
           <div className="space-y-0 pl-2">
@@ -229,7 +227,7 @@ function DaySection({ date }: { date: Date }) {
             )}
           </div>
         )}
-        <SkippedShelf rows={shelf} dateStr={dateStr} date={date} className="ml-2 mt-1" />
+        <SkippedShelf rows={shelf} paused={day.pausedRoutines} dateStr={dateStr} date={date} className="ml-2 mt-1" />
         {adding && <AddRow target={addTarget} placeholder={`Add to ${format(date, 'EEEE')}`} />}
       </ListDropZone>
     </section>
