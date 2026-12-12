@@ -588,11 +588,11 @@ describe('the seasons section', () => {
   });
 
   it.each([
-    ['active' as const, {}, 'On until you say otherwise'],
-    ['paused' as const, {}, 'Off. Everything it holds is hidden'],
-    ['auto' as const, {}, 'Always on. Give it a start or an end'],
-    ['auto' as const, { startsOn: '2026-06-01', endsOn: '2026-08-31' }, 'Runs Jun 1 to Aug 31, inclusive. On now.'],
-    ['auto' as const, { startsOn: '2026-09-01' }, 'Runs from Sep 1, inclusive. Off right now'],
+    ['active' as const, {}, 'Everything it holds is showing'],
+    ['paused' as const, {}, 'Everything it holds is hidden'],
+    ['auto' as const, {}, 'Give it dates to make it follow the calendar'],
+    ['auto' as const, { startsOn: '2026-06-01', endsOn: '2026-08-31' }, 'Week 11 of 14 · turns off after Aug 31'],
+    ['auto' as const, { startsOn: '2026-09-01' }, 'It turns on by itself on Sep 1'],
   ])('states what %s with %o actually means', (state, dates, expected) => {
     seed({ seasons: [season('p1', 'Term', { state, ...dates })] });
     open('seasons');

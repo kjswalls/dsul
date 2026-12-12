@@ -242,40 +242,6 @@ describe('ContainerRail', () => {
   const ids = (testId: string) => rowsIn(screen.getByTestId(testId)).map((r) => r.dataset.itemId);
   const undated = (id: string, title: string, extra: Partial<Item> = {}): Item =>
     ({ ...task(id, title, 'Work'), startDate: undefined, ...extra }) as unknown as Item;
-  // A season still opens on the Atlas sheet's groups (a project has its one
-  // list since Kirby's pick B, 2026-12-11).
-  const seedSeason = (items: Item[]) => {
-    seed(items);
-    usePlannerStore.setState({
-      seasons: [{ id: 's1', name: 'Trip', state: 'active', itemIds: items.map((i) => i.id), routineIds: [] }],
-    } as never);
-  };
-  const season = { kind: 'season' as const, id: 's1' };
-
-  it('holds Next up, Later and Done, with a subtask under its parent', () => {
-    seedSeason([
-      task('a', 'First', 'Work'),
-      undated('b', 'Second'),
-      undated('c', 'Old', { status: 'completed' } as Partial<Item>),
-      undated('s', 'Sub', { parentItemId: 'a' } as Partial<Item>),
-    ]);
-    render(<ContainerRail visible overlays={false} panelRef={season} />);
-    expect(ids('atlas-sheet-next')).toEqual(['a', 's']);
-    expect(ids('atlas-sheet-later')).toEqual(['b']);
-    expect(ids('atlas-sheet-done')).toEqual(['c']);
-    const sub = document.querySelector<HTMLElement>('[data-atlas-subtask-of="a"] [data-testid="atlas-row"]');
-    expect(sub?.dataset.itemId).toBe('s');
-  });
-
-  it('puts an undated next step on Today, and then stops offering it', () => {
-    seedSeason([undated('a', 'First')]);
-    render(<ContainerRail visible overlays={false} panelRef={season} />);
-    fireEvent.click(screen.getByTestId('container-rail-today'));
-    const a = usePlannerStore.getState().items.find((i) => i.id === 'a') as { startDate?: string };
-    expect(a.startDate?.slice(0, 10)).toBe(TODAY);
-    expect(screen.queryByTestId('container-rail-today')).toBeNull();
-  });
-
   it('never offers Put on Today for a milestone', () => {
     enableExtensions(EXT_GOALS);
     try {
@@ -294,18 +260,80 @@ describe('ContainerRail', () => {
     }
   });
 
-  it('holds a ticked next step in place for a moment, then moves it to Done', () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    seedSeason([task('a', 'First', 'Work'), { ...task('b', 'Second', 'Work'), order: 1 } as Item]);
-    render(<ContainerRail visible overlays={false} panelRef={season} />);
-    expect(ids('atlas-sheet-next')).toEqual(['a']);
-    fireEvent.click(within(rowsIn(screen.getByTestId('atlas-sheet-next'))[0]).getByTestId('atlas-row-check'));
-    expect(ids('atlas-sheet-next')).toEqual(['a']);
-    act(() => {
-      vi.advanceTimersByTime(1600);
-    });
-    expect(ids('atlas-sheet-next')).toEqual(['b']);
-    expect(ids('atlas-sheet-done')).toEqual(['a']);
+});
+
+describe('the season panel', () => {
+  // Kirby's pick A with C's switch card, 2026-12-12.
+  const seedSeason = (extra: Record<string, unknown> = {}) =>
+    usePlannerStore.setState({
+      items: [habit('h1', 'Water'), habit('h2', 'Stretch'), habit('h3', 'Swim')],
+      habits: [habit('h1', 'Water'), habit('h2', 'Stretch'), habit('h3', 'Swim')],
+      seasons: [
+        {
+          id: 's1',
+          name: 'Winter term',
+          state: 'auto',
+          startsOn: '2026-09-01',
+          endsOn: '2026-12-14',
+          itemIds: ['h3'],
+          routineIds: ['r1'],
+          ...extra,
+        },
+      ],
+    } as never);
+  const panel = { kind: 'season' as const, id: 's1' };
+
+  it('heads with its title, dates and a switch card that says where it is', () => {
+    seedSeason();
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    expect(screen.getByTestId('container-rail-title')).toHaveValue('Winter term');
+    expect(screen.getByTestId('container-rail-runs-chip')).toBeInTheDocument();
+    expect(screen.getByTestId('container-rail-season-switch-title')).toHaveTextContent('On now, by its dates');
+    expect(screen.getByTestId('container-rail-season-state-note')).toHaveTextContent('Week 4 of 15 · turns off after Dec 14');
+    expect(screen.getByTestId('container-rail-season-switch')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('turns off from the switch, and back on to its dates', () => {
+    seedSeason();
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    fireEvent.click(screen.getByTestId('container-rail-season-switch'));
+    expect(usePlannerStore.getState().seasons[0].state).toBe('paused');
+    expect(screen.getByTestId('container-rail-season-switch')).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByTestId('container-rail-season-switch'));
+    expect(usePlannerStore.getState().seasons[0].state).toBe('auto');
+  });
+
+  it('holds on by hand when its dates do not cover today', () => {
+    seedSeason({ state: 'paused', startsOn: '2026-10-01', endsOn: '2026-12-14' });
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    fireEvent.click(screen.getByTestId('container-rail-season-switch'));
+    expect(usePlannerStore.getState().seasons[0].state).toBe('active');
+  });
+
+  it('folds a single routine open to its habits, and keeps its own habits below', () => {
+    seedSeason();
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    const routine = screen.getByTestId('container-rail-routine-member');
+    expect(routine).toHaveAttribute('data-open', 'true');
+    const habits = screen.getAllByTestId('container-rail-routine-habit').map((r) => r.dataset.itemId);
+    expect(habits).toEqual(['h1', 'h2']);
+    fireEvent.click(screen.getByTestId('container-rail-routine-fold'));
+    expect(screen.queryAllByTestId('container-rail-routine-habit')).toHaveLength(0);
+    expect(screen.getAllByTestId('container-rail-member').map((r) => r.dataset.itemId)).toEqual(['h3']);
+  });
+
+  it('opens a routine in the panel from its name', () => {
+    seedSeason();
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    fireEvent.click(screen.getByTestId('container-rail-routine-open'));
+    expect(useRailStore.getState().containerPanel).toMatchObject({ kind: 'routine', id: 'r1' });
+  });
+
+  it('takes a routine out without touching its habits', () => {
+    seedSeason();
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    fireEvent.click(screen.getByTestId('container-rail-routine-remove'));
+    expect(usePlannerStore.getState().seasons[0].routineIds).toEqual([]);
+    expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h1', 'h2']);
   });
 });

@@ -224,10 +224,12 @@ describe('editing on the page', () => {
 describe('the season page', () => {
   it('leads with its season, counting its routines\' members', () => {
     render(<ContainerPage kind="season" id="p1" />);
+    // The rail's switch card and body (Kirby's pick A with C's card, 2026-12-12).
     expect(screen.getByTestId('container-page-calendar')).toBeTruthy();
     expect(screen.getByTestId('container-page-summary').textContent).toContain('Runs');
-    expect(screen.getByTestId('container-page-summary').textContent).toContain('On now');
-    expect(screen.getAllByTestId('container-page-rhythm-row')).toHaveLength(1);
+    expect(screen.getByTestId('container-page-season-switch-title')).toHaveTextContent('On now, by its dates');
+    expect(screen.getAllByTestId('container-page-routine-member')).toHaveLength(1);
+    expect(screen.queryByTestId('container-page-rhythm')).toBeNull();
   });
 });
 

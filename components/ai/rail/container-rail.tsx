@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, ExternalLink, Flag, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
+import { CalendarRange, ExternalLink, Flag, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,12 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RailHeader } from '@/components/ai/rail/rail-header';
-import { ContainerSections, SHEET_BUTTON, useSheetHold } from '@/components/views/atlas/container-sections';
-import { AtlasTileStrip } from '@/components/views/atlas/atlas-tile-strip';
-import { atlasSheetSections, type AtlasCard } from '@/lib/atlas-model';
-import { canPutOnToday, putNextOnToday } from '@/lib/atlas-verbs';
-import { prefersReducedMotion } from '@/lib/zen-transition';
-import { touchLine } from '@/components/views/atlas/atlas-card';
+import type { AtlasCard } from '@/lib/atlas-model';
 import { useAtlasCards } from '@/components/views/atlas/use-atlas-cards';
 import { RoutineHabits } from '@/components/planner/routine-habits';
 import { RoutineHead, RoutineKindChip } from '@/components/ai/rail/routine-head';
@@ -24,6 +19,8 @@ import { ProjectTasks } from '@/components/planner/project-tasks';
 import { GoalPath } from '@/components/planner/goal-path';
 import { GoalHead, GoalKindChip } from '@/components/ai/rail/goal-head';
 import { GOAL_STATES } from '@/components/planner/organize/container-fields';
+import { SeasonPath } from '@/components/planner/season-path';
+import { SEASON_STATE_VERBS, SeasonHead, SeasonKindChip } from '@/components/ai/rail/season-head';
 import { goalEndedNote } from '@/lib/organize-copy';
 import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
 import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
@@ -34,12 +31,11 @@ import { openEditFor } from '@/lib/ui-store';
 import { useViewStore } from '@/lib/view-store';
 import { useOpenConsole } from '@/lib/console-door';
 import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
-import { containerHref } from '@/lib/open-container';
+import { containerHref, openContainer } from '@/lib/open-container';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
-import { formatDay, isPausedOn } from '@/lib/active';
-import { formatCueTime } from '@/lib/reminders/copy';
+import { isPausedOn } from '@/lib/active';
 import { isPopperUp } from '@/lib/popper-up';
-import type { Goal, Item, Routine, Task } from '@/lib/planner-types';
+import type { Goal, Item, Routine, Season, Task } from '@/lib/planner-types';
 
 /** Organize's section for each kind (lib/console-door.ts opens it). */
 const SECTION: Record<ContainerPanelRef['kind'], string> = {
@@ -69,15 +65,14 @@ function ownsEscape(el: HTMLElement): boolean {
  * A container in the right column (rail-store's 'container' mode, Kirby's pick
  * A, 2026-12-09): the item panel's header, the container's name and a line of
  * what it is, then its members. A routine shows RoutineHabits, the list its
- * page and Organize pane use; a project, goal or season shows the groups of
- * Atlas's focus sheet (ContainerSections), so a container reads the same
- * wherever it opens. Opened only through lib/open-container.ts.
+ * page and Organize pane use; a project its one task list, a goal its path, a
+ * season its routines and habits (season-path.tsx), so a container reads the
+ * same wherever it opens. Opened only through lib/open-container.ts.
  *
  * An item opened from it shows over it, mounted beneath as Ask and a mod's
  * panel are, and the item's Back names this container (DesktopShell's
- * railChrome). A routine edits in place, in the item panel's grammar
- * (routine-head.tsx, Kirby's pick C, 2026-12-11); the other kinds' own fields
- * stay on their page and in Organize, both a click away in the header.
+ * railChrome). Every kind edits in place, in the item panel's grammar
+ * (routine-head.tsx, project-head.tsx, goal-head.tsx, season-head.tsx).
  *
  * A container that is gone (deleted, or its extension switched off) closes
  * the panel once the planner has settled.
@@ -96,7 +91,9 @@ export function ContainerRail({
   const { card, routine, todayStr, milestoneIds, kindShown } = useContainerView(panelRef);
   const project = useProjectOf(card);
   const goal = useGoalOf(card);
+  const season = useSeasonOf(card);
   const setGoalState = usePlannerStore((s) => s.setGoalState);
+  const setSeasonState = usePlannerStore((s) => s.setSeasonState);
   const returnItem = usePlannerStore((s) =>
     panelRef.returnTo ? s.items.find((i) => i.id === panelRef.returnTo?.itemId) : undefined
   );
@@ -171,6 +168,8 @@ export function ContainerRail({
             <ProjectKindChip project={project} color={card.color} />
           ) : card && goal ? (
             <GoalKindChip goal={goal} color={card.color} />
+          ) : card && season ? (
+            <SeasonKindChip season={season} color={card.color} />
           ) : card ? (
             <span
               data-testid="container-rail-kind"
@@ -223,6 +222,17 @@ export function ContainerRail({
                       >
                         <Flag className="size-3.5" aria-hidden />
                         {GOAL_STATE_VERBS[o.value]}
+                      </DropdownMenuItem>
+                    ))}
+                  {season &&
+                    SEASON_STATES_ORDER.filter((st) => st !== season.state).map((st) => (
+                      <DropdownMenuItem
+                        key={st}
+                        data-testid={`container-rail-season-${st}`}
+                        onSelect={() => setSeasonState(season.id, st)}
+                      >
+                        <CalendarRange className="size-3.5" aria-hidden />
+                        {SEASON_STATE_VERBS[st]}
                       </DropdownMenuItem>
                     ))}
                   <DropdownMenuItem
@@ -282,6 +292,16 @@ function useGoalOf(card: AtlasCard | undefined) {
   return usePlannerStore((s) => (card?.kind === 'goal' ? s.goals.find((g) => g.id === card.id) : undefined));
 }
 
+/** A season's states in the ⋯ menu's order. */
+const SEASON_STATES_ORDER: Season['state'][] = ['auto', 'active', 'paused'];
+
+/** The season a card stands for, when it is one. */
+function useSeasonOf(card: AtlasCard | undefined) {
+  return usePlannerStore((s) => (card?.kind === 'season' ? s.seasons.find((p) => p.id === card.id) : undefined));
+}
+
+const openRoutineHere = (routine: Routine) => openContainer({ kind: 'routine', id: routine.id });
+
 /** The project a card stands for, when it is one. */
 function useProjectOf(card: AtlasCard | undefined) {
   return usePlannerStore((s) =>
@@ -289,12 +309,15 @@ function useProjectOf(card: AtlasCard | undefined) {
   );
 }
 
-/** The panel's body: the name, a line of what it is, then its members. */
+/**
+ * The panel's body, per kind, each in the item panel's grammar: its head
+ * (title, notes, chips) and then its members, the same body its Organize pane
+ * and page draw. `todayStr` and `milestoneIds` are the callers' shared view,
+ * kept for the phone's sheet.
+ */
 export function ContainerViewBody({
   card,
   routine,
-  todayStr,
-  milestoneIds,
   onOpenItem,
 }: {
   card: AtlasCard;
@@ -303,14 +326,9 @@ export function ContainerViewBody({
   milestoneIds: ReadonlySet<string>;
   onOpenItem: (item: Item) => void;
 }) {
-  const timeFormat = usePlannerStore((s) => s.timeFormat);
   const project = useProjectOf(card);
   const goal = useGoalOf(card);
-  const touch = touchLine(card, timeFormat);
-  const chips = [
-    card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : null,
-    touch || (card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : null),
-  ].filter((c): c is string => !!c);
+  const season = useSeasonOf(card);
   if (routine) {
     return (
       <>
@@ -346,77 +364,16 @@ export function ContainerViewBody({
       </>
     );
   }
-  return (
-    <>
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden
-          className="size-3 flex-none rounded-[4px]"
-          style={
-            card.resting
-              ? { boxShadow: `inset 0 0 0 1.5px ${card.color}`, background: 'var(--card)' }
-              : { background: card.color }
-          }
-        />
-        <h2 data-testid="container-rail-title" className="font-content m-0 min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.01em]">
-          {card.name}
-        </h2>
-      </div>
-      {chips.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" data-testid="container-rail-props">
-          {chips.map((c) => (
-            <span key={c} className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">
-              {c}
-            </span>
-          ))}
+  if (season) {
+    return (
+      <>
+        <SeasonHead season={season} />
+        <div className="mt-1">
+          <SeasonPath season={season} testPrefix="container-rail" onOpenItem={onOpenItem} onOpenRoutine={openRoutineHere} />
         </div>
-      )}
-      <ContainerBody card={card} todayStr={todayStr} milestoneIds={milestoneIds} />
-    </>
-  );
-}
-
-/**
- * A project, season or goal's body: what Atlas's focus sheet showed, now that
- * the rail is where a container opens (Kirby, 2026-12-09). The week's tiles
- * (not for a goal), the Next up / Later / Milestones / Done groups, and "Put on
- * today" for the Next up row. The tick hold lives here, so that button acts on
- * the row shown while a ticked one is still on its way out.
- */
-function ContainerBody({
-  card,
-  todayStr,
-  milestoneIds,
-}: {
-  card: AtlasCard;
-  todayStr: string;
-  milestoneIds: ReadonlySet<string>;
-}) {
-  const held = useSheetHold();
-  const next = useMemo(() => held.apply(atlasSheetSections(card), card).next, [card, held]);
-  const offerToday = !!next && card.nextOffersToday && canPutOnToday(next, todayStr, milestoneIds);
-  return (
-    <>
-      {card.kind !== 'goal' && <AtlasTileStrip card={card} reduced={prefersReducedMotion()} />}
-      <ContainerSections card={card} todayStr={todayStr} milestoneIds={milestoneIds} hold={held} />
-      {offerToday && next && (
-        <div className="flex">
-          <button
-            type="button"
-            data-testid="container-rail-today"
-            onClick={(e) => {
-              // The button hides itself once the step is on Today: hand focus
-              // to the panel so it never drops to <body>.
-              e.currentTarget.closest<HTMLElement>('[data-container-rail]')?.focus({ preventScroll: true });
-              putNextOnToday(next.item.id, todayStr, milestoneIds);
-            }}
-            className={SHEET_BUTTON}
-          >
-            <CalendarCheck className="size-3.5" aria-hidden />
-            {ATLAS_COPY.putOnToday}
-          </button>
-        </div>
-      )}
-    </>
-  );
+      </>
+    );
+  }
+  // A card whose container the store has not caught up with yet.
+  return null;
 }
