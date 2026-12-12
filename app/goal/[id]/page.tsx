@@ -7,6 +7,7 @@ import { ChevronLeft, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GoalIconChip, GoalTargetChip, GoalTitle, GoalWhy } from '@/components/ai/rail/goal-head';
 import { GoalPath } from '@/components/planner/goal-path';
+import { ContainerActivityOf } from '@/components/planner/organize/container-activity';
 import { usePlannerStore } from '@/lib/planner-store';
 import { usePlannerSettled } from '@/lib/planner-ready';
 import { GOAL_STATES } from '@/components/planner/organize/container-fields';
@@ -196,8 +197,12 @@ export default function GoalPage() {
 
       {/* The path (Kirby's pick A, 2026-12-11): the same body as the rail's
           panel and Organize's pane. */}
-      <div className="max-w-2xl" data-testid="goal-page-path">
+      <div className="flex max-w-2xl flex-col gap-6" data-testid="goal-page-path">
         <GoalPath goal={goal} testPrefix="goal-page" />
+        <ContainerActivityOf
+          ids={[...goal.milestoneIds, ...goal.checkinIds, ...goal.memberIds]}
+          testId="goal-page-activity"
+        />
       </div>
     </main>
   );

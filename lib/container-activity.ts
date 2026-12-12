@@ -97,3 +97,29 @@ export function deriveActivity({
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+/** One day of the feed: what was done and what was added, newest first. */
+export interface ActivityDay {
+  date: string;
+  completed: ActivityEntry[];
+  added: ActivityEntry[];
+}
+
+/**
+ * The feed laid out as the window's days, oldest first, today last: the
+ * two-week strip's bars (Kirby's pick B, 2026-12-12). A day with nothing
+ * is still a day, so the strip keeps its shape; it says nothing about why.
+ */
+export function activityDays(entries: readonly ActivityEntry[], todayStr: string): ActivityDay[] {
+  const days: ActivityDay[] = [];
+  for (let i = ACTIVITY_DAYS - 1; i >= 0; i--) {
+    days.push({ date: addDaysStr(todayStr, -i), completed: [], added: [] });
+  }
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  for (const e of entries) {
+    const day = byDate.get(e.date);
+    if (!day) continue;
+    (e.kind === 'completed' ? day.completed : day.added).push(e);
+  }
+  return days;
+}
