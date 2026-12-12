@@ -9,7 +9,6 @@ import { useToday } from '@/lib/collections';
 import { milestoneItemIds } from '@/lib/goals';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { containerMemberIds } from '@/lib/container-schedule';
-import { defaultWhen, newItemPayload } from '@/lib/new-item-shape';
 import { wouldHideAttaching } from '@/lib/organize';
 import { ATTACH_CONFIRM_LABEL, attachConfirmDescription, attachConfirmTitle } from '@/lib/organize-copy';
 import { containerHref } from '@/lib/open-container';
@@ -52,7 +51,6 @@ export function SeasonPath({
   const seasons = usePlannerStore((s) => s.seasons);
   const updateSeason = usePlannerStore((s) => s.updateSeason);
   const addHabit = usePlannerStore((s) => s.addHabit);
-  const addTask = usePlannerStore((s) => s.addTask);
   const userTimezone = usePlannerStore((s) => s.userTimezone);
   const { todayStr } = useToday();
   const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -79,12 +77,14 @@ export function SeasonPath({
   const wrapRef = useRef<HTMLDivElement>(null);
   const well = useTodayColumn(wrapRef, band, `${p}-member-rows`, members.map((m) => m.id).join(','));
 
-  const addNew = (title: string) => {
-    const ctx = { container: 'season' as const, role: 'items' as const };
-    const payload = newItemPayload(ctx, title, defaultWhen(ctx), 'anytime', todayStr);
-    if (payload.itemType === 'habit') addHabit(payload.data as never, { seasonIds: [season.id] });
-    else addTask(payload.data as never, { seasonIds: [season.id] });
-  };
+  // A daily habit, held by the season, as the row says. The create forms'
+  // season default is an undated one-off (newItemPayload), which this list,
+  // built around week columns, would never show a day for.
+  const addNew = (title: string) =>
+    addHabit(
+      { title, completedDates: [], skippedDates: [], timeBucket: 'anytime', repeatFrequency: 'daily' } as never,
+      { seasonIds: [season.id] }
+    );
 
   return (
     <div className="flex flex-col gap-5">

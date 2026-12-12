@@ -329,6 +329,18 @@ describe('the season panel', () => {
     expect(useRailStore.getState().containerPanel).toMatchObject({ kind: 'routine', id: 'r1' });
   });
 
+  it('adds a daily habit held by the season from its add row', () => {
+    seedSeason();
+    render(<ContainerRail visible overlays={false} panelRef={panel} />);
+    const field = screen.getByTestId('container-rail-new-habit-new-name');
+    fireEvent.change(field, { target: { value: 'Swim laps' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const added = usePlannerStore.getState().items.find((i) => i.title === 'Swim laps') as Item & { repeatFrequency?: string };
+    expect(added?.type).toBe('habit');
+    expect(added?.repeatFrequency).toBe('daily');
+    expect(usePlannerStore.getState().seasons[0].itemIds).toContain(added?.id);
+  });
+
   it('takes a routine out without touching its habits', () => {
     seedSeason();
     render(<ContainerRail visible overlays={false} panelRef={panel} />);
