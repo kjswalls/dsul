@@ -285,7 +285,9 @@ describe('ContainerRail', () => {
         goalsAvailable: true,
       } as never);
       render(<ContainerRail visible overlays={false} panelRef={{ kind: 'goal', id: 'g1' }} />);
-      expect(ids('atlas-sheet-milestones')).toEqual(['m']);
+      // The path (Kirby's pick A, 2026-12-11): the milestone is a dot on it.
+      const rows = screen.getAllByTestId('container-rail-milestone-member');
+      expect(rows.map((r) => r.dataset.itemId)).toEqual(['m']);
       expect(screen.queryByTestId('container-rail-today')).toBeNull();
     } finally {
       disableExtensions(EXT_GOALS);

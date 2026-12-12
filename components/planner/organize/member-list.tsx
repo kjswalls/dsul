@@ -224,6 +224,14 @@ export interface MemberRowParts {
    * MEMBER_ROW_TRAILING_PAD_ROOMY.
    */
   roomy?: boolean;
+  /** A quiet second line under the title — a milestone's "Jan 10 · next, in 30 days". */
+  sub?: (item: Item) => ReactNode;
+  /**
+   * Join the leading marks with one line down the list — a goal's milestone
+   * path. Drawn per row (half above, half below the mark), so the first row's
+   * starts at its mark and the last row's ends there.
+   */
+  path?: boolean;
 }
 
 /**
@@ -427,6 +435,44 @@ export function ItemMemberList({
     />
   );
 
+  /** A row's title: a link to the item where rows open, else plain words. */
+  const title = (item: Item, done: boolean) =>
+    openItems ? (
+      <Link
+        href={`/item/${item.id}`}
+        onNavigate={() => useUIStore.getState().closeDialog()}
+        onClick={
+          onOpenItem
+            ? (e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onOpenItem(item);
+              }
+            : undefined
+        }
+        title={row?.metaInTooltip ? rowTip(item) : item.title}
+        data-testid={`${testPrefix}-member-open`}
+        className={cn(
+          'font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
+          row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
+          hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
+        )}
+      >
+        {item.title}
+      </Link>
+    ) : (
+      <span
+        title={row?.metaInTooltip ? rowTip(item) : item.title}
+        className={cn(
+          'font-content text-content min-w-0 flex-1',
+          row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
+          hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
+        )}
+      >
+        {item.title}
+      </span>
+    );
+
   return (
     <div ref={rootRef}>
       <OrganizerSection
@@ -488,7 +534,23 @@ export function ItemMemberList({
                     />
                   )}
                   {row?.leading ? (
-                    <span className="flex w-[18px] shrink-0 justify-center">{row.leading(item)}</span>
+                    <span className={cn('relative flex w-[18px] shrink-0 justify-center', row.sub && 'items-start self-stretch pt-[3px]')}>
+                      {row.path && members.length > 1 && (
+                        <span
+                          aria-hidden
+                          data-testid={`${testPrefix}-member-path`}
+                          className="bg-border absolute left-1/2 w-[1.5px] -translate-x-1/2"
+                          // The row's 5px padding and the list's 1px gap reach
+                          // the next row; 12px is the mark's centre.
+                          style={{
+                            top: i === 0 ? 12 : -6,
+                            bottom: i === members.length - 1 ? undefined : -6,
+                            height: i === members.length - 1 ? 18 : undefined,
+                          }}
+                        />
+                      )}
+                      <span className="relative">{row.leading(item)}</span>
+                    </span>
                   ) : (
                     <TypeGlyph item={item} />
                   )}
@@ -498,40 +560,15 @@ export function ItemMemberList({
                       aside. A DONE milestone is muted the same way and for the
                       mirror reason: its check already says done, and a strike
                       on top would say it twice. */}
-                  {openItems ? (
-                    <Link
-                      href={`/item/${item.id}`}
-                      onNavigate={() => useUIStore.getState().closeDialog()}
-                      onClick={
-                        onOpenItem
-                          ? (e) => {
-                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                              e.preventDefault();
-                              onOpenItem(item);
-                            }
-                          : undefined
-                      }
-                      title={row?.metaInTooltip ? rowTip(item) : item.title}
-                      data-testid={`${testPrefix}-member-open`}
-                      className={cn(
-                        'font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
-                        row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
-                        hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
-                      )}
-                    >
-                      {item.title}
-                    </Link>
-                  ) : (
-                    <span
-                      title={row?.metaInTooltip ? rowTip(item) : item.title}
-                      className={cn(
-                        'font-content text-content min-w-0 flex-1',
-                        row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
-                        hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
-                      )}
-                    >
-                      {item.title}
+                  {row?.sub ? (
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      {title(item, done)}
+                      <span data-testid={`${testPrefix}-member-sub`} className="text-muted-foreground truncate text-2xs">
+                        {row.sub(item)}
+                      </span>
                     </span>
+                  ) : (
+                    title(item, done)
                   )}
                   {row?.badge?.(item)}
 

@@ -175,7 +175,7 @@ export function RoutineHabits({
  * or the list is empty. A plain fill behind the rows, never an opacity over
  * them: a ticked box and a done dot are lime (CLAUDE.md, the accent rule).
  */
-function useTodayColumn(
+export function useTodayColumn(
   wrap: RefObject<HTMLDivElement | null>,
   on: boolean,
   rowsTestId: string,
@@ -224,7 +224,7 @@ function useTodayColumn(
  * row's verb), so a counted habit steps, a skipped day unskips, and a page left
  * open past midnight refuses to write to a day it did not show.
  */
-function TodayBox({
+export function TodayBox({
   item,
   state,
   todayStr,

@@ -206,7 +206,7 @@ export function ProjectTasks({
  * row's verb), so a recurring member ticks today, a skipped day unskips, and a
  * page left open past midnight refuses to write to a day it did not show.
  */
-function TaskBox({
+export function TaskBox({
   item,
   state,
   done,
