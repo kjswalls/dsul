@@ -78,12 +78,13 @@ export interface DayItems {
   recurringProjects: Project[];
   totalCount: number;
   /**
-   * Paused routines that would have had rows on this day: each one keeps its
-   * place on the planner as one quiet row (Kirby's pick B, 2026-12-10), never
-   * its members. Filled by hooks/use-day-items.ts, never by deriveDayItems;
-   * absent means none. Not in `totalCount`, which counts rows to do.
+   * Paused routines that would have had rows on this day: each is one chip on
+   * the day's Paused line, at its foot under Skipped (Kirby's pick A,
+   * 2026-12-11; components/planner/skipped-shelf.tsx), never its members.
+   * Filled by hooks/use-day-items.ts, never by deriveDayItems; absent means
+   * none. Not in `totalCount`, which counts rows to do.
    */
-  asleepRoutines?: Routine[];
+  pausedRoutines?: Routine[];
 }
 
 function emptyBuckets<T>(): Record<TimeBucket, T[]> {
@@ -282,9 +283,9 @@ export function deriveDayItems(input: DayItemsInput): DayItems {
 }
 
 /**
- * The routines paused on this day that would have had a row on it: Kirby's
- * pick B (2026-12-10), a paused routine stays on the planner, asleep, where
- * its fold would be, so pausing it never reads as losing it.
+ * The routines paused on this day that would have had a row on it. Each
+ * stays on the planner as a chip on the day's Paused line (Kirby's pick A,
+ * 2026-12-11), so pausing a routine never reads as losing it.
  *
  * "Would have had a row" is asked of the real pipeline, not re-derived: the
  * day is derived a second time with only the routines' own pause lifted
@@ -296,7 +297,7 @@ export function deriveDayItems(input: DayItemsInput): DayItems {
  *
  * Costs nothing on a day with no paused routine.
  */
-export function asleepRoutinesOn(
+export function pausedRoutinesOn(
   input: DayItemsInput,
   items: readonly Item[],
   ctx: ActivationContext,

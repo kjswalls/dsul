@@ -146,7 +146,7 @@ import {
   placeSubset,
 } from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
-import { asleepRoutinesOn } from '@/lib/day-items';
+import { pausedRoutinesOn } from '@/lib/day-items';
 import { inactiveItemIdsOn } from '@/lib/active';
 
 
@@ -416,20 +416,7 @@ const PAUSED_CHINESE = routine({
   pausedUntil: '2026-08-20',
 } as Partial<Routine>);
 
-describe('foldRoutines with routines asleep', () => {
-  it('adds each asleep routine as a fold with no rows, after everything else', () => {
-    const entries = foldRoutines(rowsOf([GYM]), [PAUSED_CHINESE], THURSDAY, undefined, [PAUSED_CHINESE]);
-    expect(entries.map((e) => e.kind)).toEqual(['row', 'routine']);
-    expect(entries[1]).toMatchObject({ kind: 'routine', routine: { id: 'r1' }, rows: [] });
-  });
-
-  it('skips a routine whose members are on the list, or one that does not fold', () => {
-    expect(foldRoutines(rowsOf(CHINESE), [PAUSED_CHINESE], THURSDAY, undefined, [PAUSED_CHINESE])).toHaveLength(1);
-    expect(foldRoutines(rowsOf([GYM]), [], THURSDAY, undefined, [PAUSED_CHINESE])).toHaveLength(1);
-  });
-});
-
-describe('asleepRoutinesOn', () => {
+describe('pausedRoutinesOn', () => {
   const base = {
     tasks: [],
     projects: [],
@@ -442,21 +429,21 @@ describe('asleepRoutinesOn', () => {
     const habits = [GYM, ...CHINESE];
     const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
     const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
-    expect(asleepRoutinesOn(input, habits as never, ctx).map((r) => r.id)).toEqual(['r1']);
+    expect(pausedRoutinesOn(input, habits as never, ctx).map((r) => r.id)).toEqual(['r1']);
   });
 
   it('says nothing for a routine none of whose members are due that day', () => {
     const habits = CHINESE.map((h) => ({ ...h, repeatFrequency: 'weekends' as const }));
     const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
     const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
-    expect(asleepRoutinesOn(input, habits as never, ctx)).toEqual([]);
+    expect(pausedRoutinesOn(input, habits as never, ctx)).toEqual([]);
   });
 
   it('leaves a member the item\'s own pause still holds hidden', () => {
     const habits = CHINESE.map((h) => ({ ...h, pausedAt: '2026-08-01T09:00:00Z' }));
     const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
     const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
-    expect(asleepRoutinesOn(input, habits as never, ctx)).toEqual([]);
+    expect(pausedRoutinesOn(input, habits as never, ctx)).toEqual([]);
   });
 });
 
@@ -467,48 +454,46 @@ describe('the views with a routine paused', () => {
     useViewStore.setState({ openRoutineFolds: [] });
   });
 
-  it('Day × List keeps it in Habits as one quiet row saying when it comes back', () => {
+  it('Day × List puts it on the Paused line at the foot of the day, not in Habits', () => {
     mount(<DayList />);
-    const fold = screen.getByTestId('routine-fold');
-    expect(fold.getAttribute('data-asleep')).toBe('true');
-    expect(screen.getByTestId('routine-fold-asleep').textContent).toBe('Paused until Aug 20');
-    expect(screen.queryByTestId('routine-fold-progress')).toBeNull();
+    expect(screen.queryByTestId('routine-fold')).toBeNull();
+    const chip = within(screen.getByTestId('paused-shelf')).getByTestId('paused-chip');
+    expect(chip.getAttribute('data-routine-id')).toBe('r1');
+    expect(chip.textContent).toContain('Daily Chinese');
+    expect(chip.querySelector('[title]')?.getAttribute('title')).toBe('Daily Chinese. Paused until Aug 20');
     expect(rowTitles(document)).toEqual(['Gym']);
   });
 
-  it('Day × List keeps Habits for it on a day with nothing else', () => {
-    seedStore({ habits: CHINESE, items: CHINESE, routines: [PAUSED_CHINESE], showPausedOnGrid: false });
+  it('resumes it from the chip', () => {
+    // The switch reads today, so today has to be inside the pause.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(THURSDAY_DATE);
+    const setRoutinePaused = vi.fn();
+    usePlannerStore.setState({ setRoutinePaused } as never);
     mount(<DayList />);
-    expect(screen.getByTestId('routine-fold').getAttribute('data-asleep')).toBe('true');
+    fireEvent.click(screen.getByTestId('paused-resume-button'));
+    expect(setRoutinePaused).toHaveBeenCalledWith('r1', false);
+    vi.useRealTimers();
   });
 
-  it('draws the usual fold, greyed members inside, with Show paused on', () => {
+  it('draws no chip with Show paused on, which puts the members back greyed', () => {
     usePlannerStore.setState({ showPausedOnGrid: true });
     mount(<DayList />);
-    expect(screen.getByTestId('routine-fold').getAttribute('data-asleep')).toBeNull();
-    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('0 of 3');
+    expect(screen.queryByTestId('paused-shelf')).toBeNull();
+    expect(screen.getByTestId('routine-fold')).toBeTruthy();
   });
 
-  it('draws nothing with Routines switched off in Display', () => {
-    useViewStore.setState({ plannerShows: { ...useViewStore.getState().plannerShows, routines: false } });
-    mount(<DayList />);
-    expect(screen.queryByTestId('routine-fold')).toBeNull();
-    useViewStore.setState({ plannerShows: { ...useViewStore.getState().plannerShows, routines: true } });
-  });
-
-  it('every other view keeps it where its fold would be', () => {
+  it('every other view draws the Paused line too', () => {
     mount(<DayBuckets activeId={null} />);
-    const inBucket = screen.getByTestId('routine-fold');
-    expect(inBucket.closest('[data-dnd-bucket]')?.getAttribute('data-dnd-bucket')).toBe('morning');
+    expect(screen.getAllByTestId('paused-chip')).toHaveLength(1);
     cleanup();
     mount(<DaySchedule activeId={null} />);
-    expect(screen.getByTestId('routine-fold').closest('[data-dnd-id="unscheduled:anytime"]')).not.toBeNull();
+    expect(screen.getAllByTestId('paused-chip')).toHaveLength(1);
     cleanup();
     for (const View of [WeekList, WeekBuckets, WeekSchedule] as React.ComponentType<{ activeId: null }>[]) {
       mount(<View activeId={null} />);
-      const folds = screen.getAllByTestId('routine-fold');
-      expect(folds).toHaveLength(7);
-      expect(folds.every((f) => f.getAttribute('data-asleep') === 'true')).toBe(true);
+      expect(screen.getAllByTestId('paused-chip')).toHaveLength(7);
+      expect(screen.queryByTestId('routine-fold')).toBeNull();
       cleanup();
     }
   });

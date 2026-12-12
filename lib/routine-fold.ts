@@ -59,7 +59,6 @@ export function foldedItemIds(rows: readonly SortableRow[], routines: readonly R
 
 export type FoldEntry<T extends SortableRow> =
   | { kind: 'row'; row: T }
-  /** `rows` empty: a paused routine, asleep in its place (see foldRoutines' `asleep`). */
   | { kind: 'routine'; routine: Routine; rows: T[] };
 
 /**
@@ -76,19 +75,9 @@ export function foldRoutines<T extends SortableRow>(
   routines: readonly Routine[],
   dateStr: string | null,
   completedAs: CompletedAs = (row, d) => isRowCompletedOn(row, d) || isRowSkippedOn(row, d),
-  /**
-   * Paused routines that keep their place here, asleep (DayItems'
-   * `asleepRoutines`): each is a fold with no rows, drawn by RoutineFold as one
-   * quiet row, after everything else in the section. Only those that fold
-   * (`routines`) and have no rows of their own here.
-   */
-  asleep: readonly Routine[] = [],
 ): FoldEntry<T>[] {
   const folded = foldedItemIds(rows, routines);
-  const sleeping: FoldEntry<T>[] = asleep
-    .filter((r) => routines.some((f) => f.id === r.id) && !rows.some((row) => r.itemIds.includes(row.item.id)))
-    .map((routine) => ({ kind: 'routine', routine, rows: [] }));
-  if (folded.size === 0) return [...rows.map((row): FoldEntry<T> => ({ kind: 'row', row })), ...sleeping];
+  if (folded.size === 0) return rows.map((row) => ({ kind: 'row', row }));
 
   const claims = claimsOf(routines);
   const members = new Map<string, T[]>();
@@ -113,7 +102,7 @@ export function foldRoutines<T extends SortableRow>(
   }
 
   const asRows = (list: T[]): FoldEntry<T>[] => list.map((row) => ({ kind: 'row', row }));
-  return [...asRows(openLoose), ...openFolds, ...asRows(settledLoose), ...settledFolds, ...sleeping];
+  return [...asRows(openLoose), ...openFolds, ...asRows(settledLoose), ...settledFolds];
 }
 
 export interface FoldProgress<T extends SortableRow> {

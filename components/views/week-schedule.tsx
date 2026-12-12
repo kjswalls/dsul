@@ -138,8 +138,8 @@ interface ColumnData {
   untimed: RowItem[];
   /** Skipped today, timed and untimed: the strip's Skipped line, off the grid. */
   skipped: RowItem[];
-  /** Paused routines asleep in this day's strip (DayItems' `asleepRoutines`). */
-  asleep?: Routine[];
+  /** Paused routines for the day's Paused line (DayItems' `pausedRoutines`). */
+  paused?: Routine[];
   /** Set only on a column where a season's cover changes hands. */
   boundary?: string;
 }
@@ -450,7 +450,7 @@ function WeekScheduleColumn({
               ) : (
                 // A routine folds here too, compact and one day open at a time
                 // (lib/routine-fold.ts); its timed steps stay on the grid.
-                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs, col.asleep).map((e) =>
+                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
                   ) : (
@@ -467,8 +467,8 @@ function WeekScheduleColumn({
                 )
               )
             )}
-            <SkippedShelf rows={col.skipped} dateStr={col.dateStr} date={col.date} className="mt-1 px-1" />
-            {col.untimed.length === 0 && !col.skipped.length && !col.asleep?.length && !stripAdding && (
+            <SkippedShelf rows={col.skipped} paused={col.paused} dateStr={col.dateStr} date={col.date} className="mt-1 px-1" />
+            {col.untimed.length === 0 && !col.skipped.length && !col.paused?.length && !stripAdding && (
               <div data-strip-empty="" className="pt-3 text-center text-2xs text-muted-foreground/40">
                 Anytime
               </div>
@@ -615,7 +615,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
             .filter((e) => !timed.includes(e))
             .map((e) => ({ itemType: e.itemType, item: e.item }) as RowItem),
         ],
-        asleep: days[i].asleepRoutines,
+        paused: days[i].pausedRoutines,
         boundary: boundary ? boundaryLabel(boundary) : undefined,
       };
     });

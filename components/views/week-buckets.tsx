@@ -10,7 +10,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldBucket, foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
@@ -86,8 +86,6 @@ function WeekBucketCell({
   // Placeholder only when there is genuinely nothing — a bucket whose only
   // content is a project block still renders the block (day-buckets guards its
   // empty copy with `bucketProjects.length === 0` for the same reason).
-  // Paused routines asleep in this cell: those whose usual time falls in it.
-  const asleep = foldHere ? (day.asleepRoutines ?? []).filter((r) => foldBucket(r) === bucket) : [];
 
   /**
    * ALL of the cell's rows, unlike Day × Buckets, which hands over its untimed
@@ -143,7 +141,7 @@ function WeekBucketCell({
   // a member of a routine folding here stays with its fold.
   const liveRows = splitSkipped(allRows, completionDateStr, foldHere ? foldingRoutines : null).kept;
   const count = countAll - (allRows.length - liveRows.length);
-  const isEmpty = liveRows.length === 0 && bucketProjects.length === 0 && asleep.length === 0;
+  const isEmpty = liveRows.length === 0 && bucketProjects.length === 0;
   const grouped =
     canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured
       ? groupRows(liveRows, canvasGroupBy, { routines, seasons, goals }).map((g) => ({
@@ -211,7 +209,7 @@ function WeekBucketCell({
                     ))}
                   </GroupSection>
                 ))
-              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs, asleep).map((e) =>
+              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
                   ) : (
@@ -369,7 +367,8 @@ function WeekColumn({
 
 /**
  * The day's Skipped line under its four cells: the rows each cell set aside,
- * gathered the way the cells gather theirs (skipped-shelf.tsx).
+ * gathered the way the cells gather theirs (skipped-shelf.tsx), and its
+ * Paused line under that.
  */
 function WeekColumnSkipped({ date }: { date: Date }) {
   const day = useDayItems(date);
@@ -393,7 +392,7 @@ function WeekColumnSkipped({ date }: { date: Date }) {
       return splitSkipped(cell, dateStr, foldHere ? foldingRoutines : null).skipped;
     });
   }, [day, foldHere, foldingRoutines, dateStr]);
-  return <SkippedShelf rows={rows} dateStr={dateStr} date={date} />;
+  return <SkippedShelf rows={rows} paused={day.pausedRoutines} dateStr={dateStr} date={date} />;
 }
 
 export function WeekBuckets({ activeId }: { activeId: string | null }) {

@@ -1618,7 +1618,7 @@ export function DaySchedule({
    * grouping draws no folds), which marks and counts it itself.
    */
   const anytimeFlat = takeSkipped(
-    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs, day.asleepRoutines),
+    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs),
     completionDateStr
   );
   const anytimeGroups = untimedGroups
@@ -1660,7 +1660,7 @@ export function DaySchedule({
         {/* ANYTIME — untimed items; drop here to keep something time-free.
             On desktop it is always there, even empty, because its last row is
             where you add one (the phone keeps its own capture bar). */}
-        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere || (!grouped && !!day.asleepRoutines?.length)))) && (
+        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere))) && (
           <div
             ref={anytimeRootRef}
             data-dnd-id="unscheduled:anytime"
@@ -1722,7 +1722,13 @@ export function DaySchedule({
 
         {/* Skipped today, untimed and timed alike: one line of chips under
             Anytime (components/planner/skipped-shelf.tsx). */}
-        <SkippedShelf rows={shelf} dateStr={dayStr} date={selectedDate} className="-mt-4 mb-8" />
+        <SkippedShelf
+          rows={shelf}
+          paused={hideAnytime ? undefined : day.pausedRoutines}
+          dateStr={dayStr}
+          date={selectedDate}
+          className="-mt-4 mb-8"
+        />
 
         {/* The partition's only caption. Above the grid rather than inside it,
             because it names the x axis — and sticky, so it survives a scroll

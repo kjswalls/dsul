@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { ChevronRight, Moon } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { openContainer } from '@/lib/open-container';
-import { suppressionLabel } from '@/lib/active';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
@@ -52,15 +51,7 @@ interface RoutineFoldProps {
   perDay?: boolean;
 }
 
-export function RoutineFold(props: RoutineFoldProps) {
-  // No rows: a paused routine keeping its place (lib/routine-fold.ts `asleep`).
-  if (props.rows.length === 0) {
-    return <AsleepRoutine routine={props.routine} dateStr={props.dateStr} compact={props.density === 'compact'} />;
-  }
-  return <AwakeRoutineFold {...props} />;
-}
-
-function AwakeRoutineFold({
+export function RoutineFold({
   routine,
   rows,
   dateStr,
@@ -305,49 +296,6 @@ function AwakeRoutineFold({
           </div>
         </ReorderSection>
       )}
-    </div>
-  );
-}
-
-/**
- * A paused routine where its fold would be (Kirby's pick B, 2026-12-10): one
- * muted row with a moon in the progress box's place, its name, and when it
- * comes back. Its members are not drawn; the routine is resting, not gone.
- *
- * Asleep, not hidden: since routines live on the planner (Display › On the
- * planner), a paused one vanishing read as losing it, and the only way back
- * was Organize. A click anywhere opens it in the right rail (the phone's
- * container sheet), where its switch resumes it; the right-click menu is the
- * container's own. Guilt-free law: muted ink, no count of days, no warning.
- */
-function AsleepRoutine({ routine, dateStr, compact }: { routine: Routine; dateStr: string; compact: boolean }) {
-  const label = suppressionLabel({ kind: 'paused', until: routine.pausedUntil });
-  const open = () => openContainer({ kind: 'routine', id: routine.id });
-  return (
-    <div data-testid="routine-fold" data-routine-id={routine.id} data-asleep="true" data-date={dateStr}>
-      <ContainerContextMenu kind="routine" id={routine.id}>
-        <button
-          type="button"
-          data-testid="routine-fold-open"
-          data-container-opener={`routine:${routine.id}`}
-          title={`Open ${routine.name}. ${label}`}
-          onClick={open}
-          className={cn(
-            'group relative flex w-full items-center gap-3 rounded-[5px] px-2 text-left text-muted-foreground outline-none hover:bg-accent focus-visible:bg-accent',
-            compact ? 'py-1' : 'py-1.5',
-          )}
-        >
-          <span aria-hidden className="flex h-4 w-4 flex-shrink-0 items-center justify-center">
-            <Moon className="h-3.5 w-3.5" />
-          </span>
-          <span className="min-w-0 truncate font-content text-content underline-offset-4 decoration-muted-foreground/40 group-hover:underline group-focus-visible:underline">
-            {routine.name}
-          </span>
-          <span data-testid="routine-fold-asleep" className="min-w-0 shrink-0 truncate text-xs text-muted-foreground/80">
-            {compact ? 'Paused' : label}
-          </span>
-        </button>
-      </ContainerContextMenu>
     </div>
   );
 }
