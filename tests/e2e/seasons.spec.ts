@@ -226,6 +226,9 @@ test.describe('seasons', () => {
       // Detaching hands the answer back to the routine, which is live.
       await openManager(page, 'seasons');
       await page.getByTestId('season-row').first().click();
+      // The ✕ floats over the row's week dots and shows on hover, as a
+      // member row's controls do.
+      await page.getByTestId('season-routine-open').first().hover();
       await page.getByTestId('season-routine-remove').click();
       await closeManager(page);
       await expect(itemCardIn(timeline(page), habitId)).toHaveCount(1);

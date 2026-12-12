@@ -20,18 +20,19 @@ import { isPausedOn, isSeasonActiveOn } from '@/lib/active';
 import { accentColorForName } from '@/lib/accent-colors';
 import { containerMemberIds } from '@/lib/container-schedule';
 import { CategoryIcon } from '@/lib/category-icons';
-import { RhythmGrid, SeasonHeatmap, WeekProgress, useWeekDotsFor } from '@/components/planner/schedule/schedule-views';
+import { RhythmGrid, WeekProgress, useWeekDotsFor } from '@/components/planner/schedule/schedule-views';
 import { ContainerActivity } from '@/components/planner/organize/container-activity';
 import { TimeBlockChip } from '@/components/planner/organize/project-time-block';
-import { SeasonStateNote } from '@/components/planner/organize/sections/seasons';
 import { useTrashedNames } from '@/components/planner/organize/use-trashed-names';
-import { BufferedTextarea, DayChip, TimeChip, TitleRow } from '@/components/planner/organize/detail-parts';
+import { BufferedTextarea, DayChip, TimeChip } from '@/components/planner/organize/detail-parts';
 import { ROUTINE_STATES, seasonStates } from '@/components/planner/organize/container-fields';
 import { ChoiceChip, ColorChip, DateRangeChip } from '@/components/primitives/organizer-chips';
 import { RoutineHabits } from '@/components/planner/routine-habits';
 import { RoutineIconChip, RoutineTitle } from '@/components/ai/rail/routine-head';
 import { ProjectIconChip, ProjectTitle } from '@/components/ai/rail/project-head';
 import { ProjectTasks } from '@/components/planner/project-tasks';
+import { SeasonIconChip, SeasonSwitch, SeasonTitle } from '@/components/ai/rail/season-head';
+import { SeasonPath } from '@/components/planner/season-path';
 import { formatCueTime } from '@/lib/reminders/copy';
 import type { Item, Season, Project, Routine } from '@/lib/planner-types';
 
@@ -175,7 +176,6 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
   }
 
   const name = container.name;
-  const icon = kind === 'project' ? (container as Project).emoji : (container as Routine | Season).icon;
   const accent = container.color ?? accentColorForName(name);
 
   const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -286,8 +286,6 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
       });
     }
     props.push({ label: 'Routines', value: plural(season.routineIds.length, 'routine') });
-    // The console pane's own sentence, so the two surfaces cannot disagree.
-    props.push({ label: 'Schedule', value: <span className="text-xs"><SeasonStateNote season={season} live={live} /></span> });
   } else {
     const project = container as Project;
     notes = project.notes;
@@ -298,37 +296,22 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
     props.push({ label: 'Time block', value: <TimeBlockChip project={project} /> });
   }
   // The glyph, now that the title line is the rail's (no icon beside the name).
-  if (kind === 'routine' || kind === 'project') {
-    props.push({
-      label: 'Icon',
-      value:
-        kind === 'routine' ? (
-          <RoutineIconChip routine={container as Routine} testId="container-page-icon" />
-        ) : (
-          <ProjectIconChip project={container as Project} testId="container-page-icon" />
-        ),
-    });
-  }
+  props.push({
+    label: 'Icon',
+    value:
+      kind === 'routine' ? (
+        <RoutineIconChip routine={container as Routine} testId="container-page-icon" />
+      ) : kind === 'season' ? (
+        <SeasonIconChip season={container as Season} testId="container-page-icon" />
+      ) : (
+        <ProjectIconChip project={container as Project} testId="container-page-icon" />
+      ),
+  });
   props.push({
     label: 'Color',
     value: <ColorChip value={container.color} testId={`container-page-color`} onChange={saveColor} />,
   });
 
-  // The rename, per kind — a project's goes through the pane's collision fence
-  // and its emoji column, the others patch straight through.
-  // The rename for a season, which keeps its TitleRow until its own round;
-  // a routine's and a project's title lines are the rail's (below).
-  const title = (
-    <TitleRow
-      id={container.id}
-      name={name}
-      icon={icon}
-      label={NOUN[kind]}
-      testPrefix="container-page"
-      size="page"
-      onPatch={(patch) => updateSeason(container.id, patch)}
-    />
-  );
   const totals = week.weekTotals(memberIds);
 
   return (
@@ -378,7 +361,7 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
                 large
               />
             ) : (
-              title
+              <SeasonTitle season={container as Season} testId="container-page-name-input" large />
             )}
             {/* Buffered — committed on blur, one undo per edit, as in the pane.
                 Emptying it removes the note. */}
@@ -388,7 +371,7 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
               placeholder={kind === 'season' ? 'Add a note…' : 'Notes'}
               ariaLabel={`${NOUN[kind]} note`}
               testId="container-page-notes"
-              className={kind === 'season' ? 'text-muted-foreground focus:text-foreground' : 'text-foreground/80'}
+              className="text-foreground/80"
             />
           </header>
 
@@ -408,14 +391,19 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
             </div>
           )}
 
+          {/* A season's switch card and body, as in the rail and Organize
+              (season-head.tsx + season-path.tsx, Kirby's pick A with C's switch
+              card, 2026-12-12). Its week columns and calendar stand in for the
+              Rhythm grid. */}
           {kind === 'season' && (
-            <Section title="Calendar" testId="container-page-calendar">
-              <SeasonHeatmap season={container as Season} memberIds={memberIds} />
-            </Section>
+            <div className="flex max-w-2xl flex-col gap-6" data-testid="container-page-season">
+              <SeasonSwitch season={container as Season} testPrefix="container-page-season" />
+              <SeasonPath season={container as Season} testPrefix="container-page" />
+            </div>
           )}
 
           {/* The grid carries its own "Rhythm" heading and controls. */}
-          {members.length === 0 ? (
+          {kind === 'season' ? null : members.length === 0 ? (
             <Section title="Rhythm">
               <p className="text-muted-foreground text-sm">
                 {NOTHING_IN_IT_YET} Link items from the Organize console.
@@ -429,25 +417,6 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
               linkItems
               testId="container-page-rhythm"
             />
-          )}
-
-          {kind === 'season' && (container as Season).routineIds.length > 0 && (
-            <Section title="Routines">
-              <ul className="flex flex-col">
-                {(container as Season).routineIds
-                  .map((rid) => routines.find((r) => r.id === rid))
-                  .filter((r): r is Routine => !!r)
-                  .map((r) => (
-                    <li key={r.id}>
-                      <Link href={`/routine/${r.id}`} className={ROW_LINK}>
-                        <CategoryIcon glyph={r.icon} name={r.name} className="size-3.5" />
-                        <span className="min-w-0 flex-1 truncate">{r.name}</span>
-                        <span className="text-muted-foreground text-xs">{plural(countLive(r.itemIds, liveIds), 'item')}</span>
-                      </Link>
-                    </li>
-                  ))}
-              </ul>
-            </Section>
           )}
 
           {kind === 'routine' && (

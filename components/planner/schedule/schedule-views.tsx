@@ -315,6 +315,14 @@ export function useWeekDotsFor(
           trailingPad={trailingPad}
         />
       ) : null,
+    /**
+     * One row of dots for a group of members (a routine inside a season): a
+     * day is marked where any of them occurs, done once every one recorded is
+     * done or skipped (at least one done). See mergeOccurrences.
+     */
+    groupTrailing: (ids: readonly string[], title: string) => (
+      <WeekDots row={mergeOccurrences(byItem, ids, todayStr)} dates={dates} todayStr={todayStr} title={title} />
+    ),
     /** The row's leading status: where this member stands TODAY. */
     leading: (item: Item) => <TodayGlyph item={item} state={todayState(item.id)} todayStr={todayStr} />,
     /**
@@ -326,6 +334,35 @@ export function useWeekDotsFor(
     /** This week's occurrences among `ids`: how many there are and how many are done. */
     weekTotals: (ids: readonly string[]) => weekTotalsOf(byItem, ids),
   };
+}
+
+/**
+ * A group's occurrences folded into one row, per date: none of them that day,
+ * no mark; all done or skipped with at least one done, done; all skipped,
+ * skipped; otherwise due from today on, and open (nothing recorded, never
+ * "missed") before it.
+ */
+export function mergeOccurrences(
+  byItem: ReadonlyMap<string, ReadonlyMap<string, Occurrence>>,
+  ids: readonly string[],
+  todayStr: string,
+): Map<string, Occurrence> {
+  const byDate = new Map<string, Occurrence[]>();
+  for (const id of ids) {
+    for (const [date, o] of byItem.get(id) ?? []) {
+      const list = byDate.get(date);
+      if (list) list.push(o);
+      else byDate.set(date, [o]);
+    }
+  }
+  const out = new Map<string, Occurrence>();
+  for (const [date, list] of byDate) {
+    const settled = list.every((o) => o.state === 'done' || o.state === 'skipped');
+    const anyDone = list.some((o) => o.state === 'done');
+    const state: OccurrenceState = settled ? (anyDone ? 'done' : 'skipped') : date >= todayStr ? 'due' : 'open';
+    out.set(date, { itemId: ids[0] ?? '', date, state, once: false });
+  }
+  return out;
 }
 
 /** The window each day-bar draws: 6am to midnight, the planner's waking hours. */
