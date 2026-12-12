@@ -1,12 +1,13 @@
 'use client';
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Link2, X } from 'lucide-react';
+import { ChevronDown, Link2, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ChipOption, ChipSectionLabel } from '@/components/primitives/property-chip';
 import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/components/primitives/quick-add-row';
 import { TimeList } from '@/components/ui/time-picker';
 import { useWeekStartDay } from '@/components/planner/schedule/schedule-views';
+import { MemberGrip, useMemberReorder } from '@/components/planner/organize/member-reorder';
 import { usePlannerStore } from '@/lib/planner-store';
 import { isBulkPaste, splitBulkLinesWithMeta } from '@/lib/bulk-add';
 import { weekdayOf } from '@/lib/container-schedule';
@@ -222,13 +223,14 @@ export function RoutineHabitTable({
       onChange({ newItems: draft.newItems.filter((n) => n.key !== row.key) });
     }
   };
-  const move = (index: number, by: -1 | 1) => {
-    const next = [...keys];
-    const to = index + by;
-    if (to < 0 || to >= next.length) return;
-    [next[index], next[to]] = [next[to], next[index]];
-    onChange({ rowOrder: next });
-  };
+  // Drag by the grip in the left gutter, or Up/Down on it (Alt+Up/Down
+  // anywhere in the row): Organize's own reorder, keyed by the row's key.
+  const { listRef, draggingId, lineY, onGripDown, onRowKey } = useMemberReorder({
+    members: rows.map((r) => ({ id: r.key }) as Item),
+    memberIds: keys,
+    onChange: (next) => onChange({ rowOrder: next }),
+    enabled: rows.length > 1,
+  });
 
   // One write for any number of titles: a pasted list calls this once, since
   // each onChange merges over the same `draft` and a write per line would keep
@@ -268,7 +270,8 @@ export function RoutineHabitTable({
 
   return (
     <div
-      className="flex flex-col"
+      ref={listRef}
+      className="relative flex flex-col"
       data-testid={`${p}-table`}
       // The dialog widens to fit the columns while there is a row to lay out.
       data-routine-table={hasRows ? '' : undefined}
@@ -333,11 +336,22 @@ export function RoutineHabitTable({
           key={row.key}
           data-testid={`${p}-row`}
           data-linked={row.linked || undefined}
+          data-item-id={row.key}
+          data-member-index={i}
+          data-dragging={draggingId === row.key || undefined}
+          onKeyDown={(e) => onRowKey(e, row.key)}
           className={cn(
-            'group/hrow hover:bg-accent grid h-10 items-center gap-x-1.5 rounded-[5px] border-t px-2',
+            'group/hrow group hover:bg-accent relative grid h-10 items-center gap-x-1.5 rounded-[5px] border-t px-2 data-[dragging]:opacity-50',
             COLS
           )}
         >
+          {rows.length > 1 && (
+            <MemberGrip
+              label={`Reorder ${row.title || 'habit'}`}
+              testId={`${p}-grip`}
+              onPointerDown={(e) => onGripDown(e, row.key)}
+            />
+          )}
           <span aria-hidden className="border-muted-foreground/60 size-4 rounded-full border-[1.5px]" />
 
           <span className="flex min-w-0 items-center gap-1.5">
@@ -586,20 +600,8 @@ export function RoutineHabitTable({
             )}
           </CellPopover>
 
-          {/* Order and remove: a routine runs in order. Buttons, not drag, as
-              the member list does (the console's DndContext would compete). */}
+          {/* Remove. Order is the grip in the gutter. */}
           <span className="flex items-center justify-end opacity-0 group-hover/hrow:opacity-100 focus-within:opacity-100">
-            <RailButton label={`Move ${row.title} up`} disabled={i === 0} onClick={() => move(i, -1)} testId={`${p}-up`}>
-              <ChevronUp className="size-3.5" />
-            </RailButton>
-            <RailButton
-              label={`Move ${row.title} down`}
-              disabled={i === rows.length - 1}
-              onClick={() => move(i, 1)}
-              testId={`${p}-down`}
-            >
-              <ChevronDown className="size-3.5" />
-            </RailButton>
             <RailButton
               label={`Take ${row.title} out of the routine`}
               onClick={() => remove(row)}
@@ -611,6 +613,17 @@ export function RoutineHabitTable({
           </span>
         </div>
       ))}
+
+      {lineY !== null && (
+        <div
+          aria-hidden
+          data-testid={`${p}-drop-line`}
+          className="bg-primary pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full"
+          style={{ top: lineY }}
+        >
+          <span className="bg-primary absolute -left-1 top-1/2 size-2 -translate-y-1/2 rounded-full" />
+        </div>
+      )}
 
       <AddRow
         // The empty table's row gives way to the table's own once a habit is

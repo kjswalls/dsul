@@ -648,8 +648,8 @@ describe('the routine builder table', () => {
     newContainer('routine');
     link('routine-dialog-items', 'Stretch');
     typeHabit('Floss');
-    // Floss up above Stretch.
-    fireEvent.click(screen.getAllByTestId('routine-dialog-habits-up')[1]);
+    // Floss up above Stretch, by its grip's Up key.
+    fireEvent.keyDown(screen.getAllByTestId('routine-dialog-habits-grip')[1], { key: 'ArrowUp' });
     click('routine-dialog-add');
     const s = usePlannerStore.getState();
     const floss = s.items.find((i) => i.title === 'Floss')!;
