@@ -264,7 +264,7 @@ export function DayList() {
           {/* Skipped today, and paused routines: lines of chips at the foot of the day. */}
           <SkippedShelf
             rows={shelf as never}
-            paused={day.pausedRoutines}
+            paused={day.paused}
             dateStr={dateStr}
             date={selectedDate}
             className="mt-5"

@@ -237,7 +237,7 @@ function DaySection({ date }: { date: Date }) {
             )}
           </div>
         )}
-        <SkippedShelf rows={shelf} paused={day.pausedRoutines} dateStr={dateStr} date={date} className="ml-2 mt-1" />
+        <SkippedShelf rows={shelf} paused={day.paused} dateStr={dateStr} date={date} className="ml-2 mt-1" />
         {adding && <AddRow target={addTarget} placeholder={`Add to ${format(date, 'EEEE')}`} />}
       </ListDropZone>
     </section>

@@ -906,10 +906,10 @@ describe('settings search', () => {
   });
 
   it('excludes advanced rows unless asked', () => {
-    const plain = searchSettings('greyed', ctx).settings.map((h) => h.record.id);
+    const plain = searchSettings('snooze', ctx).settings.map((h) => h.record.id);
     expect(plain).not.toContain('look.showPaused');
 
-    const withAdv = searchSettings('greyed', ctx, { includeAdvanced: true }).settings.map(
+    const withAdv = searchSettings('snooze', ctx, { includeAdvanced: true }).settings.map(
       (h) => h.record.id
     );
     expect(withAdv).toContain('look.showPaused');
@@ -963,7 +963,7 @@ describe('settings search', () => {
   it('an advanced row can still be reached by typing its exact label', () => {
     // The escape hatch: `terms` is split on whitespace, so comparing against
     // terms[0] made this unreachable for every multi-word advanced label.
-    const hits = searchSettings('paused items on the grid', ctx).settings.map((h) => h.record.id);
+    const hits = searchSettings('paused line on the planner', ctx).settings.map((h) => h.record.id);
     expect(hits).toContain('look.showPaused');
   });
 

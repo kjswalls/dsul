@@ -1899,7 +1899,7 @@ const PERSISTED_SETTINGS_DEFAULTS = {
   showCurrentTimeIndicator: true,
   timelineItemFilter: 'all',
   showCompletedTasks: true,
-  showPausedOnGrid: false,
+  showPausedOnGrid: true,
   defaultView: 'day',
   defaultTimeBucket: 'anytime',
   animationsEnabled: true,
@@ -2536,7 +2536,9 @@ export const usePlannerStore = create<PlannerStore>()(
         const userId = get().userId;
         if (userId) saveSettings(userId, { show_completed_tasks: show });
       },
-      showPausedOnGrid: false,
+      // On by default (Kirby, 2026-12-13): it draws the day's Paused line, so
+      // pausing something never reads as losing it.
+      showPausedOnGrid: true,
       // Local-only, unlike its showCompletedTasks neighbour: persisting it
       // server-side would mean a user_settings column, and a migration is a
       // steep price for a preference that answers "what am I looking at on this
@@ -5811,6 +5813,15 @@ export const usePlannerStore = create<PlannerStore>()(
     },
     {
       name: 'planner-storage',
+      // v1 (2026-12-13): Show paused stopped greying rows in place and now
+      // draws the day's Paused line, on by default. A device that stored the
+      // old meaning's `false` (every one, since the default was off) is turned
+      // on once; a choice made after that sticks.
+      version: 1,
+      migrate: (persisted, version) => {
+        const prefs = (persisted ?? {}) as Record<string, unknown>;
+        return (version < 1 ? { ...prefs, showPausedOnGrid: true } : prefs) as never;
+      },
       partialize: (state) => ({
         compactMode: state.compactMode,
         viewMode: state.viewMode,

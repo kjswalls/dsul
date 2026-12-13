@@ -6,7 +6,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useViewStore } from '@/lib/view-store';
 import { toDateStr } from '@/lib/recurrence';
-import { pausedRoutinesOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
+import { pausedOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { useGoalFilterIds } from '@/lib/extension-gates';
 
@@ -102,20 +102,15 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
           // week view renders seven days at once, and a pause that ends mid-week
           // — or a season's range starting on Wednesday — must show the handoff
           // in the right column rather than blanking or filling all seven.
-          //
-          // `showPausedOnGrid` drops the exclusion rather than emptying the set: the
-          // rows still have to KNOW they are suppressed to render greyed, and they
-          // re-ask the resolver at their own rendered date (see task-row.tsx). One
-          // shared set threaded through here would be resolved at whichever column
-          // built it, which is the wrong-date bug Phases 1 and 3 each shipped once.
-          inactiveItemIds: showPausedOnGrid ? undefined : inactiveItemIdsOn(items, dateStr, ctx),
+          inactiveItemIds: inactiveItemIdsOn(items, dateStr, ctx),
         };
         const day = deriveDayItems(input);
-        // With Show paused on, a paused routine's members are on the day
-        // (greyed) and fold as usual, so it needs no chip of its own.
-        if (showPausedOnGrid) return day;
-        const paused = pausedRoutinesOn(input, items, ctx);
-        return paused.length > 0 ? { ...day, pausedRoutines: paused } : day;
+        // Paused things never sit among the day's rows. With Display's Show
+        // paused on (the default, Kirby 2026-12-13) they gather on the day's
+        // Paused line; off, they are hidden everywhere.
+        if (!showPausedOnGrid) return day;
+        const paused = pausedOn(input, items, ctx);
+        return paused ? { ...day, paused } : day;
       }),
     // `dateKey` stands in for `dateStrs` — see the note above it. Listing the
     // array as well would re-derive on every render for the array-literal

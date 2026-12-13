@@ -1022,6 +1022,7 @@ export function DisplayMenu({
             key: 'show-paused',
             icon: Moon,
             label: 'Show paused',
+            hint: 'Gather them at the foot of each day',
             checked: showPausedOnGrid,
             keepOpen: true,
             onToggle: () => setShowPausedOnGrid(!showPausedOnGrid),

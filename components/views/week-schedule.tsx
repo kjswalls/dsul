@@ -11,7 +11,7 @@ import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
-import type { Routine, Task } from '@/lib/planner-types';
+import type { Task } from '@/lib/planner-types';
 import {
   DAY_FIELD_LEFT,
   DAY_GUTTER_INSET,
@@ -48,6 +48,7 @@ import { toDateStr } from '@/lib/recurrence';
 import { isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { useDayItemsForDates } from '@/hooks/use-day-items';
+import type { PausedOnDay } from '@/lib/day-items';
 import { seasonBoundaries, boundaryLabel } from '@/lib/season-boundaries';
 import { cn } from '@/lib/utils';
 import { Plus } from 'lucide-react';
@@ -138,8 +139,8 @@ interface ColumnData {
   untimed: RowItem[];
   /** Skipped today, timed and untimed: the strip's Skipped line, off the grid. */
   skipped: RowItem[];
-  /** Paused routines for the day's Paused line (DayItems' `pausedRoutines`). */
-  paused?: Routine[];
+  /** The day's Paused line (DayItems' `paused`). */
+  paused?: PausedOnDay;
   /** Set only on a column where a season's cover changes hands. */
   boundary?: string;
 }
@@ -470,7 +471,7 @@ function WeekScheduleColumn({
               )
             )}
             <SkippedShelf rows={col.skipped} paused={col.paused} dateStr={col.dateStr} date={col.date} className="mt-1 px-1" />
-            {col.untimed.length === 0 && !col.skipped.length && !col.paused?.length && !stripAdding && (
+            {col.untimed.length === 0 && !col.skipped.length && !col.paused && !stripAdding && (
               <div data-strip-empty="" className="pt-3 text-center text-2xs text-muted-foreground/40">
                 Anytime
               </div>
@@ -617,7 +618,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
             .filter((e) => !timed.includes(e))
             .map((e) => ({ itemType: e.itemType, item: e.item }) as RowItem),
         ],
-        paused: days[i].pausedRoutines,
+        paused: days[i].paused,
         boundary: boundary ? boundaryLabel(boundary) : undefined,
       };
     });

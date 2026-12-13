@@ -1423,10 +1423,10 @@ export const STATIC_COMMANDS: Command[] = [
   },
   {
     id: 'settings.showPaused',
-    label: 'Toggle paused items on the grid',
+    label: 'Toggle the Paused line',
     dynamicLabel: () =>
-      planner().showPausedOnGrid ? 'Hide paused items on the grid' : 'Show paused items on the grid',
-    description: 'Greyed, in place, where they would have been',
+      planner().showPausedOnGrid ? 'Hide the Paused line' : 'Show the Paused line',
+    description: 'Paused things, gathered at the foot of each day',
     group: 'settings',
     icon: Moon,
     keywords: 'paused hidden set aside routine season show grid ghost',
@@ -1438,7 +1438,7 @@ export const STATIC_COMMANDS: Command[] = [
     // item-level pause is governed by this flag from a standing start. Worse,
     // the flag is persisted, so gating it made the control unreachable in a
     // state it could itself produce: turn it on, then delete your last
-    // container, and every self-paused item renders greyed forever behind a
+    // container, and the self-paused items' chips stay up forever behind a
     // palette row that is greyed out and refuses to run.
     run: () => planner().setShowPausedOnGrid(!planner().showPausedOnGrid),
   },
