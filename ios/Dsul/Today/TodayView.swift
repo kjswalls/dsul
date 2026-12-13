@@ -147,7 +147,9 @@ private struct TodayTitle: View {
             .font(.footnote)
             .foregroundStyle(Color.secondary)
         }
-        .fixedSize()
+        // As wide as the room between the keys, never wider: a long week
+        // title truncates instead of running under the keys.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The selected day's week's first day, by the user's Week starts on.
@@ -216,6 +218,9 @@ private struct BraindumpKey: View {
             }
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityShowsLargeContentViewer {
+            Label("Braindump, \(count)", systemImage: "tray")
+        }
         .accessibilityLabel("Braindump, \(count) items")
         .accessibilityHint("Opens the braindump over the schedule")
     }

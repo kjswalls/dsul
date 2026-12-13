@@ -80,6 +80,11 @@ struct ShellTabs: View {
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(current ? .isSelected : [])
+        // The icons don't grow with Dynamic Type (the bar is a fixed
+        // height); a long press shows the tab's icon and name large.
+        .accessibilityShowsLargeContentViewer {
+            Label(tab.title, systemImage: tab.systemImage)
+        }
     }
 }
 
@@ -149,6 +154,9 @@ struct ShellField: View {
             }
         }
         .padding(.horizontal, ShellMetrics.fieldInset)
+        // The field is 50pt; past the largest non-accessibility size its
+        // text would clip, so it stops growing there.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(height: ShellMetrics.fieldHeight)
         .background(shape.fill(ShellColors.face).shadow(color: .black.opacity(0.08), radius: 9, y: 6))
         .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))

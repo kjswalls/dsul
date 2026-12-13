@@ -20,6 +20,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: AppTab = .today
     /// The tabs built so far.
     @State private var built: Set<AppTab> = [.today]
@@ -28,6 +29,10 @@ struct RootView: View {
     @State private var captureText = ""
     @State private var searchText = ""
     @FocusState private var fieldFocused: Bool
+    /// The keyboard up is the bar's: set as its field takes focus, cleared
+    /// once the keyboard has gone, so the pages don't jump while it slides
+    /// down.
+    @State private var barKeyboard = false
     @State private var safeTop: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
 
@@ -52,14 +57,25 @@ struct RootView: View {
             }
             bar
         }
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
-            safeTop = insets.top
-            // The keyboard's height counts here while it is up; the
-            // reserve under the pages is only for the bar at rest.
-            if !fieldFocused { safeBottom = insets.bottom }
+        // The screen's own insets, measured on a view that ignores the
+        // keyboard, so a keyboard (the bar's, or a field's on a page) never
+        // counts in the reserve under the pages.
+        .background {
+            Color.clear
+                .ignoresSafeArea(.keyboard)
+                .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
+                    safeTop = insets.top
+                    safeBottom = insets.bottom
+                }
         }
         .environment(\.shellSafeTop, safeTop)
         .animation(.snappy(duration: 0.25), value: fieldFocused)
+        .onChange(of: fieldFocused) { _, focused in
+            if focused { barKeyboard = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            if !fieldFocused { barKeyboard = false }
+        }
         .onChange(of: tab) { _, newTab in
             built.insert(newTab)
             fieldFocused = false
@@ -111,7 +127,10 @@ struct RootView: View {
             }
         }
         .safeAreaPadding(.bottom, max(0, ShellMetrics.footHeight(hasField: fieldMode != nil) + 6 - safeBottom))
-        .ignoresSafeArea(.keyboard)
+        // While the bar's field is typed in, the pages stay put under the
+        // keyboard; a field on a page (a routine's notes, a rename) still
+        // gets the keyboard avoidance the system tab view gave it.
+        .ignoresSafeArea(barKeyboard ? .keyboard : [], edges: .bottom)
     }
 
     @ViewBuilder
@@ -136,12 +155,15 @@ struct RootView: View {
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .padding(.horizontal, ShellMetrics.bottomRowInset)
         .padding(.bottom, fieldFocused ? ShellMetrics.fieldAboveKeyboard : ShellMetrics.tabsBottom)
-        .ignoresSafeArea(.container, edges: .bottom)
+        // Only the bar's own field rides on the keyboard. A keyboard raised
+        // by a field on a page covers the bar, as it covered the system tab
+        // bar, rather than lifting the field and tabs over that page's field.
+        .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
     }
 
     /// + opens the capture sheet, today's capture; on Search the magnifier

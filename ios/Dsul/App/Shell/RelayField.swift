@@ -23,21 +23,36 @@ struct RelayField: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    /// One still frame under Reduce Motion (as the web's) and in Low Power
+    /// Mode.
+    private var holdsStill: Bool { reduceMotion || lowPower }
 
     var body: some View {
         let dark = colorScheme == .dark
         let palette = dark ? RelayPalette.dark : RelayPalette.light
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
+        let still = holdsStill
+        // Paused, too, in the background, so the breathing never costs a
+        // frame nobody sees.
+        let paused = still || scenePhase == .background
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             Canvas(rendersAsynchronously: true) { gc, size in
-                draw(in: &gc, size: size, t: t, dark: dark, palette: palette)
+                draw(in: &gc, size: size, t: t, dark: dark, still: still, palette: palette)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 
-    private func draw(in gc: inout GraphicsContext, size: CGSize, t: Double, dark: Bool, palette: [Color]) {
+    private func draw(in gc: inout GraphicsContext, size: CGSize, t: Double, dark: Bool, still: Bool,
+                      palette: [Color]) {
         guard size.width > 0, size.height > 0, !palette.isEmpty else { return }
         let cols = Int((size.width / pitch).rounded(.up)) + 1
         let rows = Int((size.height / pitch).rounded(.up)) + 1
@@ -56,7 +71,7 @@ struct RelayField: View {
                 let d = hypot(Double(c) + 0.5 - fx, Double(r) + 0.5 - fy) / maxD
                 let phase = d * 0.9 + 0.09 * Self.hash(k, 2)
                 let peak = 0.55 + 0.45 * Self.hash(k, 3)
-                let envelope = reduceMotion ? 0.5 * peak : Self.pulse(phase, peak, t, period)
+                let envelope = still ? 0.5 * peak : Self.pulse(phase, peak, t, period)
                 let alpha = min(1, envelope * level * peak * 1.6)
                 if alpha < 0.02 { continue }
                 let color = palette[min(palette.count - 1, Int(Self.hash(k, 1) * Double(palette.count)))]

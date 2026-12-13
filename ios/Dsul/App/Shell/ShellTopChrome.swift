@@ -51,6 +51,10 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
                         }
                     }
                     .frame(height: ShellMetrics.keySize)
+                    // The keys and the title's two lines live in a 42pt row
+                    // between fixed keys; past xxxLarge they would spill out
+                    // of it and over the keys.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .padding(.horizontal, ShellMetrics.bottomRowInset)
                     .padding(.top, keysTop)
                 }
