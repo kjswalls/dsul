@@ -153,12 +153,13 @@ struct BucketsLayout: View {
                 track(nowPart: nowPart)
                     .padding(.top, insets.top)
             }
+            // The reader keeps to the safe area, so its proxy reports the
+            // insets (the shell's top, bar D); the pages inside reach the
+            // screen's top and foot and pad themselves by those and the
+            // track's row, so their rows scroll under all three. Container
+            // only: a keyboard still moves them.
+            .ignoresSafeArea(.container, edges: .vertical)
         }
-        // The pages reach the screen's top and foot and pad themselves by
-        // the insets read here (the shell's top, bar D) and the track's row, so
-        // their rows scroll under all three. Container only: a keyboard still
-        // moves them.
-        .ignoresSafeArea(.container, edges: .vertical)
         .onAppear { open() }
         .onChange(of: planner.selectedDay) { _, _ in open() }
         .onChange(of: planner.today) { _, _ in open() }
