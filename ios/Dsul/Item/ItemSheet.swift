@@ -54,10 +54,12 @@ private struct ItemSheetStack: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ItemDetail(id: id, day: day, isRoot: true, path: $path, editor: $editor, detent: $detent)
+            ItemDetail(id: id, day: day, isRoot: true, onOpen: { path.append($0) }, onGone: {},
+                       editor: $editor, detent: $detent)
                 .navigationDestination(for: UUID.self) { child in
-                    ItemDetail(id: child, day: day, isRoot: false, path: $path, editor: $editor,
-                               detent: $detent)
+                    ItemDetail(id: child, day: day, isRoot: false, onOpen: { path.append($0) },
+                               onGone: { path.removeAll { planner.item($0) == nil } },
+                               editor: $editor, detent: $detent)
                 }
         }
         // No sheet-wide `.tint`: the done tick and "Now" are drawn in
@@ -72,11 +74,25 @@ private struct ItemSheetStack: View {
         // ReminderSheet, TimeSheet and RepeatSheet the label colour, since
         // nothing in them is lime. RepeatSheet's picked keys and day are the
         // day pickers' blue under white (`DayPickSheet.calendarTint`).
-        .sheet(item: $editor) { editor in
-            editorSheet(editor)
-        }
+        .modifier(ItemEditorSheets(day: day, editor: $editor))
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+}
+
+/// An item's own sheets, shared by the item sheet's stack and an item's page
+/// (phase 4): the day pickers, the Remind sheet, the Time sheet and the
+/// Repeat sheet (`SheetEditor`), opened over whichever presents them.
+struct ItemEditorSheets: ViewModifier {
+    let day: SheetDay
+    @Binding var editor: SheetEditor?
+
+    @Environment(SamplePlanner.self) private var planner
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $editor) { editor in
+                editorSheet(editor)
+            }
     }
 
     /// The sheet's own sheets: the day pickers, the Remind sheet, the Time

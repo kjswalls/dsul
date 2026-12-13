@@ -67,21 +67,6 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
     }
 }
 
-/// The day an item sheet's per-day verbs (tick, skip, unskip) act on, kept by
-/// name and read when a verb is tapped (`SamplePlanner.actingDay`), as the
-/// web's verbs are handed "the day it acts on" (lib/item-verbs.ts):
-/// - `selected`: the day Today shows. A row on List, Buckets, Schedule or the
-///   braindump opens with it, so the sheet acts on the day the row was drawn on.
-/// - `today`: the user's day now. Search opens with it: it has no day of its own.
-/// - `on(day)`: that day, whatever Today has selected. A row in a Week section
-///   opens with its own day, so Thursday's row ticks and skips Thursday while
-///   the week's anchor is Monday (design W13).
-/// Pause and Resume are dateless and read today either way.
-enum SheetDay: Hashable, Sendable {
-    case selected, today
-    case on(DayString)
-}
-
 /// A one-line message over Today: "Signed in as …", or a write or fetch the
 /// server didn't take. One at a time; a newer one replaces it.
 struct PlannerBanner: Identifiable, Equatable, Sendable {
@@ -164,6 +149,15 @@ final class SamplePlanner {
     /// routine fold's peek ▸ Open): RootView switches to Organize, which
     /// pushes it and clears this.
     var organizeRequest: OrganizeRoute? = nil
+    /// (Mobile overhaul phase 4) Does the tab on screen push pages? RootView
+    /// sets it for Today and Organize, whose stacks hold item and container
+    /// pages. Elsewhere (and in the hosted tests, which have no shell) an
+    /// item opens its sheet, as before.
+    var pagesHosted = false
+    /// (Mobile overhaul phase 4) A page to push on the tab on screen: an
+    /// item's (`open`) or a container's (`openContainer`). RootView appends
+    /// it to that tab's stack and clears it.
+    var pageRequest: OrganizeRoute? = nil
     /// Signed in: false until the first fetch lands. The sample starts loaded.
     private(set) var hasLoaded: Bool
     /// Signed in: why the first fetch failed, for the empty state.
@@ -540,7 +534,29 @@ final class SamplePlanner {
     func open(_ id: UUID, day: SheetDay) {
         guard item(id) != nil else { return }
         if day == .today { refreshToday() }
-        activeSheet = .item(id, day: day)
+        if pagesHosted {
+            // (Mobile overhaul phase 4) A full page on the tab's stack, in
+            // place of the sheet.
+            pageRequest = .item(id, day: day)
+        } else {
+            activeSheet = .item(id, day: day)
+        }
+    }
+
+    /// (Mobile overhaul phase 4) A container's page: pushed on the tab on
+    /// screen where it holds pages, else Organize shows it.
+    func openContainer(_ kind: OrganizeKind, id: String) {
+        if pagesHosted {
+            pageRequest = .container(kind, id: id)
+        } else {
+            organizeRequest = .container(kind, id: id)
+        }
+    }
+
+    /// (Mobile overhaul phase 4) The project named `name` (folded, as the
+    /// project kind folds), for a project chip's Open.
+    func projectId(named name: String) -> String? {
+        return projectRecords.first { Self.sameProject($0.name, name) }?.id
     }
 
     /// The day a sheet opened with `day` acts on: the selected day, today, or
