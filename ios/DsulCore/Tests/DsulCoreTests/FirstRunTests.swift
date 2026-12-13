@@ -92,7 +92,7 @@ import Testing
     @Test func theEmptyLineLinksBraindumpOnlyWhenSomethingWaits() {
         let three = EmptyLines.tail(braindump: 7)
         #expect(three.lead + (three.link ?? "") + three.end == "Type below, or bring 3 in from Braindump.")
-        #expect(EmptyLines.tail(braindump: 1).link == "bring one in from Braindump")
+        #expect(EmptyLines.tail(braindump: 1).link == "bring 1 in from Braindump")
         #expect(EmptyLines.tail(braindump: 2).link == "bring 2 in from Braindump")
         let none = EmptyLines.tail(braindump: 0)
         #expect(none.link == nil)

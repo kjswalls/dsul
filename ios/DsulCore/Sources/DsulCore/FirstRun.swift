@@ -7,6 +7,11 @@ import Foundation
 // web's own flag; a hint seen joins user_settings.dismissed_nudges under the
 // ids lib/app-api.ts `PHONE_HINT_NUDGES` names, which the phone web uses too,
 // so a hint seen on one never shows on the other.
+//
+// Port of the phone web's words and rules: lib/phone-tour.ts (the cards),
+// lib/phone-hints.ts and lib/phone-hint-keys.ts (the hints, `hintForCreated`),
+// lib/phone-empty.ts (the empty line) and lib/phone-day-done.ts (the day
+// done's line). Change one side, change both.
 
 /// The F2 tour.
 public enum FirstRun {
@@ -152,8 +157,7 @@ public enum EmptyLines {
     public static func tail(braindump: Int) -> Tail {
         guard braindump > 0 else { return Tail(lead: "Type below to add something.", link: nil, end: "") }
         let n = min(3, braindump)
-        let what = n == 1 ? "bring one in from Braindump" : "bring \(n) in from Braindump"
-        return Tail(lead: "Type below, or ", link: what, end: ".")
+        return Tail(lead: "Type below, or ", link: "bring \(n) in from Braindump", end: ".")
     }
 }
 

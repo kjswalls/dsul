@@ -73,6 +73,7 @@ const token = () =>
 
 import { POST } from '@/app/api/app/settings/route';
 import { PHONE_HINT_NUDGES, SETTINGS_WRITES } from '@/lib/app-api';
+import { PHONE_HINTS } from '@/lib/phone-hint-keys';
 
 const post = (body: unknown) =>
   POST(
@@ -113,6 +114,9 @@ describe('POST /api/app/settings', () => {
 
   it('names the phone hints the web uses too (permanent ids)', () => {
     expect([...PHONE_HINT_NUDGES]).toEqual(['phone.hint.tick', 'phone.hint.swipe', 'phone.hint.drawer']);
+    // Each one the phone web's own key (lib/phone-hint-keys.ts), so a hint
+    // seen on one never shows on the other.
+    for (const id of PHONE_HINT_NUDGES) expect(PHONE_HINTS).toContain(id);
   });
 
   it('marks the tour done, and nothing else', async () => {
