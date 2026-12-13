@@ -16,6 +16,9 @@ struct LayoutSwitcher: View {
     /// The stored scope. What the layout draws of it is
     /// `layout.effectiveScope(scope)`: Day on Schedule, whatever is stored.
     @Binding var scope: TodayScope
+    /// Drawn as words in a title's second line, "List ⌄" (the phone shell's
+    /// title, mock #d-r15), rather than the icon capsule.
+    var inline: Bool = false
 
     /// Counts the capsule's own Day or Week picks that change what shows, so
     /// its selection haptic follows them alone: not a week heading's tap
@@ -30,16 +33,7 @@ struct LayoutSwitcher: View {
     private var stepDistance: CGFloat { 28 }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: layout.systemImage)
-                .contentTransition(.symbolEffect(.replace))
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 4)
-        .frame(minHeight: 32)
-        .contentShape(Capsule())
+        label
         .gesture(swipe.exclusively(before: TapGesture().onEnded { step(by: 1) }))
         .contextMenu {
             Section("Layout") {
@@ -92,6 +86,35 @@ struct LayoutSwitcher: View {
             @unknown default:
                 break
             }
+        }
+    }
+
+    @ViewBuilder
+    private var label: some View {
+        if inline {
+            HStack(spacing: 2) {
+                Text(layout.title)
+                    .contentTransition(.opacity)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            // The words are small; the hit area reaches a thumb's size.
+            .padding(.vertical, 10)
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+            .padding(.vertical, -10)
+            .padding(.horizontal, -6)
+        } else {
+            HStack(spacing: 5) {
+                Image(systemName: layout.systemImage)
+                    .contentTransition(.symbolEffect(.replace))
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 4)
+            .frame(minHeight: 32)
+            .contentShape(Capsule())
         }
     }
 

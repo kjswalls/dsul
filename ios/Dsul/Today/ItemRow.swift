@@ -50,6 +50,7 @@ struct ItemRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
                 Text(item.title)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -90,7 +91,9 @@ struct ItemRow: View {
 
             Button(action: onOpen) {
                 HStack(spacing: 12) {
+                    // Snug rows: 15pt text (mock #d-r2).
                     Text(item.title)
+                        .font(.subheadline)
                         .strikethrough(done)
                         .foregroundStyle(done ? Color.secondary : Color.primary)
                         .lineLimit(2)

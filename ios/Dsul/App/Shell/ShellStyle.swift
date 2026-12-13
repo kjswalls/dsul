@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// The phone shell's measures (mobile overhaul phase 1, the spec's Shell
+/// table): the K5 top keys, bar D at the foot, the frosted tray and the
+/// sunrise behind it. Points from the SCREEN's edges, not the safe area's,
+/// so every iPhone draws the same frame; phone web uses the same numbers.
+enum ShellMetrics {
+    /// The top keys' top edge. They end at 92 (`keysTop + keySize`).
+    static let keysTop: CGFloat = 50
+    /// A K5 key: 42pt square, 12pt continuous corners.
+    static let keySize: CGFloat = 42
+    static let keyCorner: CGFloat = 12
+    /// Where content starts: 26pt under the keys.
+    static let contentTop: CGFloat = 118
+    /// The top fade's height and how far it stays solid (mock #d-r15, K5).
+    static let topFadeHeight: CGFloat = 128
+
+    /// A bottom key row's inset from the screen's sides (and the bar's).
+    static let bottomRowInset: CGFloat = 16
+    /// The tab row's bottom edge above the screen's bottom edge.
+    static let tabsBottom: CGFloat = 22
+    /// The field above the keyboard while typing.
+    static let fieldAboveKeyboard: CGFloat = 8
+    /// The field: 50pt tall, 16pt corners; a key inside sits 7pt in, so its
+    /// corners are 9 (16 - 7) and nest with the field's.
+    static let fieldHeight: CGFloat = 50
+    static let fieldCorner: CGFloat = 16
+    static let fieldInset: CGFloat = 7
+    static let innerKeyCorner: CGFloat = 9
+    /// Field to tabs.
+    static let fieldToTabs: CGFloat = 10
+    /// A tab's plate: 62 by 40, 12pt corners.
+    static let tabWidth: CGFloat = 62
+    static let tabHeight: CGFloat = 40
+    static let tabCorner: CGFloat = 12
+
+    /// Snug list rows (mock #d-r2, "Pick Snug"): 40pt, 15pt text (the
+    /// subheadline style). A row's 30pt content takes 5pt above and below.
+    static let snugRowHeight: CGFloat = 40
+    static let snugRowInset: CGFloat = 5
+
+    /// The frosted tray's height: the field's top sits at 122, and the tray
+    /// is solid to 62% (124pt), then fades to clear by 200.
+    static let trayHeight: CGFloat = 200
+    static let traySolid: CGFloat = 0.62
+    /// The sunrise: 96pt tall, solid to 35%, then fading to clear.
+    static let sunriseHeight: CGFloat = 96
+    static let sunriseSolid: CGFloat = 0.35
+
+    /// How far the shell's foot reaches up from the screen's bottom edge: the
+    /// tabs, and the field over them when this tab has one.
+    static func footHeight(hasField: Bool) -> CGFloat {
+        tabsBottom + tabHeight + (hasField ? fieldToTabs + fieldHeight : 0)
+    }
+
+    /// A key in a bottom key row (the item page's foot keys, phase 4): 12pt
+    /// corners, and the outer key's bottom outer corner concentric with the
+    /// display's, which is the spec's "screen corner radius minus the 16pt
+    /// inset". iOS has no public API for the display's corner radius as a
+    /// number, but `ConcentricRectangle` (iOS 26) follows its container's
+    /// shape, the window's corners at the screen's edge, so the corner comes
+    /// out right on every iPhone. A container with no corners of its own gets
+    /// the minimum, 12.
+    static func bottomRowKey(_ position: BottomRowPosition) -> ConcentricRectangle {
+        let fixed = Edge.Corner.Style.fixed(keyCorner)
+        let outer = Edge.Corner.Style.concentric(minimum: .fixed(keyCorner))
+        return ConcentricRectangle(topLeadingCorner: fixed, topTrailingCorner: fixed,
+                                   bottomLeadingCorner: position == .leading ? outer : fixed,
+                                   bottomTrailingCorner: position == .trailing ? outer : fixed)
+    }
+
+    enum BottomRowPosition {
+        case leading, middle, trailing
+    }
+}
+
+/// The shell's colours, Paper and Night from the mock (`.hp` / `.hp.dk`).
+/// The page itself stays the system background, as every screen draws it.
+enum ShellColors {
+    /// The field's face (`--s3`).
+    static let face = dynamic(light: (255, 255, 255, 1), dark: (31, 32, 36, 1))
+    /// The + key and a tab's plate (`--wl`).
+    static let well = dynamic(light: (239, 239, 236, 1), dark: (42, 43, 48, 1))
+    /// A K5 key's colour, under its frost (`--key`).
+    static let key = dynamic(light: (255, 255, 255, 1), dark: (90, 91, 96, 1))
+    /// A K5 key's skirt (`--kb`).
+    static let skirt = dynamic(light: (209, 211, 217, 1), dark: (44, 45, 49, 1))
+    /// The hairline round a key or the field (`--hr`).
+    static let hairline = dynamic(light: (30, 31, 36, 0.10), dark: (255, 255, 255, 0.10))
+    /// What the fades and the frost fade to.
+    static let paper = Color(.systemBackground)
+
+    private static func dynamic(light: (Int, Int, Int, Double), dark: (Int, Int, Int, Double)) -> Color {
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(value.0) / 255, green: CGFloat(value.1) / 255,
+                           blue: CGFloat(value.2) / 255, alpha: CGFloat(value.3))
+        })
+    }
+}
+
+/// A K5 key's body (mock #d-r15, "K5 Frosted keys"): a frosted face tinted
+/// to the key colour at 62%, a hairline, and a thin skirt under its bottom
+/// edge. Rows scroll under it and blur through. The skirt is the face's
+/// shape moved down 1.5pt less the face, so it never shows through the glass.
+struct FrostKeyBackground: View {
+    var corner: CGFloat = ShellMetrics.keyCorner
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        ZStack {
+            shape.offset(y: 1.5).subtracting(shape)
+                .fill(ShellColors.skirt.opacity(0.85))
+            shape.fill(.ultraThinMaterial)
+            shape.fill(ShellColors.key.opacity(0.62))
+            shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5)
+        }
+    }
+}
+
+/// A K5 key around any label: at least 42pt square, wider for a count.
+struct FrostKeyLabel<Label: View>: View {
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        label
+            .padding(.horizontal, 11)
+            .frame(minWidth: ShellMetrics.keySize, minHeight: ShellMetrics.keySize,
+                   maxHeight: ShellMetrics.keySize)
+            .background(FrostKeyBackground())
+            .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
+    }
+}

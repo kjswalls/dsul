@@ -11,10 +11,11 @@ struct AskView: View {
 }
 
 /// Every item by title, subtasks included. A tap opens the item's sheet
-/// acting on TODAY: Search has no day of its own to act on.
+/// acting on TODAY: Search has no day of its own to act on. The query is
+/// typed in bar D's field (RootView), which is Search's field on this tab.
 struct SearchView: View {
     @Environment(SamplePlanner.self) private var planner
-    @State private var query = ""
+    var query: String = ""
 
     private var results: [SampleItem] {
         let all = planner.items
@@ -35,8 +36,8 @@ struct SearchView: View {
             // A Button's title takes the tint, and the accent is lime, which
             // is a mark, never text.
             .tint(Color.primary)
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Search")
-            .searchable(text: $query)
         }
     }
 }

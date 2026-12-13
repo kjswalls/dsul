@@ -2,9 +2,11 @@ import DsulCore
 import SwiftUI
 
 /// Today: one day, or its week, in three layouts, List, Buckets and Schedule
-/// (G board). The title is the day (or the week); a tap on it picks another
-/// day, and the week is that day's. The layout capsule and the avatar sit top
-/// right; the capsule's menu holds Day and Week. Schedule has no week form
+/// (G board), inside the phone shell's top (mock #d-r15, K5): the Braindump
+/// key at the top left, the avatar key at the top right, the title between.
+/// The title is the day (or the week); a tap on it picks another day, and the
+/// week is that day's. The layout is the title's second line ("· List ⌄"),
+/// whose menu holds Day and Week. Schedule has no week form
 /// yet, so there a stored Week draws Day (design W17). The planner's banner
 /// ("Signed in as …", a write that didn't save) shows over the top for a few
 /// seconds.
@@ -27,29 +29,22 @@ struct TodayView: View {
             // The banner over the top ("Signed in as …", a write that didn't
             // save), as on Organize.
             .plannerBanner()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    TodayTitle(layout: layout, scope: effectiveScope)
-                }
-                .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) {
-                    LayoutSwitcher(layout: $layout, scope: $scope)
-                }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
-                    AvatarMenu {
-                        // The drag spike's switches. "Load 40 blocks" is
-                        // sample only: its blocks exist nowhere on the server.
-                        Section("Drag spike") {
-                            Toggle(isOn: $showProbe) {
-                                Label("Drag probe", systemImage: "waveform.path.ecg")
-                            }
-                            if !planner.isLive {
-                                Button("Load 40 blocks", systemImage: "square.stack") {
-                                    layout = .schedule
-                                    planner.stress()
-                                }
+            .shellTopChrome {
+                BraindumpKey(count: planner.braindump.count, action: openTray)
+            } title: {
+                TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope)
+            } trailing: {
+                AvatarMenu(asKey: true) {
+                    // The drag spike's switches. "Load 40 blocks" is
+                    // sample only: its blocks exist nowhere on the server.
+                    Section("Drag spike") {
+                        Toggle(isOn: $showProbe) {
+                            Label("Drag probe", systemImage: "waveform.path.ecg")
+                        }
+                        if !planner.isLive {
+                            Button("Load 40 blocks", systemImage: "square.stack") {
+                                layout = .schedule
+                                planner.stress()
                             }
                         }
                     }
@@ -80,6 +75,13 @@ struct TodayView: View {
         }
     }
 
+    /// The Braindump key: Today, on Schedule, with the braindump sheet over
+    /// it (the sheet belongs to Schedule).
+    private func openTray() {
+        layout = .schedule
+        planner.showBraindumpSheet = true
+    }
+
     /// A week day's heading: that day in Day, on the same layout (W7).
     private func openDay(_ day: DayString) {
         withAnimation(.snappy) {
@@ -89,49 +91,65 @@ struct TodayView: View {
     }
 }
 
-/// "Today" (or the date) over "Tue, Sep 29 · List"; in Week, "This week" (or
-/// "Week of Oct 26") over "Oct 19 – 25 · List". A tap opens the date picker
-/// (a `PlannerSheet`, so it shows over the braindump sheet too); off today,
+/// "Today" (or the date) over "Tue, Sep 29 · List ⌄"; in Week, "This week"
+/// (or "Week of Oct 26") over "Oct 19 – 25 · List ⌄". A tap on the title or
+/// the date opens the date picker (a `PlannerSheet`, so it shows over the
+/// braindump sheet too); the layout's name is the layout switcher. Off today,
 /// or in Week off today's week, a Today button jumps back.
 private struct TodayTitle: View {
-    var layout: TodayLayout
+    @Binding var layout: TodayLayout
+    @Binding var scope: TodayScope
     /// The scope Today draws (`effectiveScope`), never the stored one.
-    var scope: TodayScope
+    var effectiveScope: TodayScope
 
     @Environment(SamplePlanner.self) private var planner
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                planner.activeSheet = .datePicker
-            } label: {
-                VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 1) {
+            HStack(spacing: 8) {
+                Button {
+                    planner.activeSheet = .datePicker
+                } label: {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(Color.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
                 }
-                .fixedSize()
-            }
-            .buttonStyle(.plain)
-            .modifier(WeekTitleLabel(label: spokenWeek))
-            .accessibilityHint("Picks another day")
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(spokenTitle))
+                .accessibilityHint("Picks another day")
 
-            if showsToday {
-                Button("Today") {
-                    withAnimation(.snappy) { planner.goToToday() }
+                if showsToday {
+                    Button("Today") {
+                        withAnimation(.snappy) { planner.goToToday() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.mini)
+                    // A bordered button takes the tint for its words and fill,
+                    // and the tint is the lime accent, which is a mark, never text.
+                    .tint(Color.primary)
                 }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                // A bordered button takes the tint for its words and fill,
-                // and the tint is the lime accent, which is a mark, never text.
-                .tint(Color.primary)
             }
+            HStack(spacing: 4) {
+                Button {
+                    planner.activeSheet = .datePicker
+                } label: {
+                    Text(dateLine + " \u{00B7}")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                // The title button already says the date.
+                .accessibilityHidden(true)
+                LayoutSwitcher(layout: $layout, scope: $scope, inline: true)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
         }
+        // As wide as the room between the keys, never wider: a long week
+        // title truncates instead of running under the keys.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The selected day's week's first day, by the user's Week starts on.
@@ -140,7 +158,7 @@ private struct TodayTitle: View {
     }
 
     private var title: String {
-        switch scope {
+        switch effectiveScope {
         case .day:
             return PlannerFormat.title(selected: planner.selectedDay, today: planner.today)
         case .week:
@@ -149,42 +167,61 @@ private struct TodayTitle: View {
         }
     }
 
-    private var subtitle: String {
-        switch scope {
+    /// The second line's date: "Tue, Sep 29", or Week's range.
+    private var dateLine: String {
+        switch effectiveScope {
         case .day:
-            return PlannerFormat.subtitle(selected: planner.selectedDay, layout: layout)
+            return PlannerFormat.shortDate(planner.selectedDay)
         case .week:
-            return PlannerFormat.weekSubtitle(start: weekStart, today: planner.today, layout: layout)
+            return PlannerFormat.weekRange(start: weekStart, today: planner.today)
         }
     }
 
-    /// Week's title as VoiceOver says it, "This week, October 19 to 25,
-    /// List"; nil in Day, whose two lines read well as they are.
-    private var spokenWeek: String? {
-        guard scope == .week else { return nil }
-        return title + ", " + PlannerFormat.spokenWeekRange(start: weekStart, today: planner.today) + ", "
-            + layout.title
+    /// The title as VoiceOver says it: "Today, Tue, Sep 29"; in Week, "This
+    /// week, October 19 to 25". The layout is its own element after it.
+    private var spokenTitle: String {
+        switch effectiveScope {
+        case .day:
+            return title + ", " + dateLine
+        case .week:
+            return title + ", " + PlannerFormat.spokenWeekRange(start: weekStart, today: planner.today)
+        }
     }
 
     /// Off today in Day; in Week, only when the week doesn't hold today.
     private var showsToday: Bool {
-        switch scope {
+        switch effectiveScope {
         case .day: return !planner.isOnToday
         case .week: return !planner.isOnTodaysWeek
         }
     }
 }
 
-/// The title's spoken label in Week; Day keeps the button's own reading.
-private struct WeekTitleLabel: ViewModifier {
-    var label: String?
+/// The Braindump key (K5, top left): the tray and how many are waiting.
+private struct BraindumpKey: View {
+    var count: Int
+    var action: () -> Void
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let label {
-            content.accessibilityLabel(Text(label))
-        } else {
-            content
+    var body: some View {
+        Button(action: action) {
+            FrostKeyLabel {
+                HStack(spacing: 6) {
+                    Image(systemName: "tray")
+                        .font(.system(size: 17, weight: .medium))
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.secondary)
+                    }
+                }
+                .foregroundStyle(Color.primary)
+            }
         }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityShowsLargeContentViewer {
+            Label("Braindump, \(count)", systemImage: "tray")
+        }
+        .accessibilityLabel("Braindump, \(count) items")
+        .accessibilityHint("Opens the braindump over the schedule")
     }
 }
