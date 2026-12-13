@@ -1727,7 +1727,7 @@ export function DaySchedule({
             Anytime (components/planner/skipped-shelf.tsx). */}
         <SkippedShelf
           rows={shelf}
-          paused={hideAnytime ? undefined : day.pausedRoutines}
+          paused={hideAnytime ? undefined : day.paused}
           dateStr={dayStr}
           date={selectedDate}
           className="-mt-4 mb-8"
