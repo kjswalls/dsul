@@ -37,6 +37,8 @@ import { KeyboardShortcutsModal } from '@/components/planner/keyboard-shortcuts-
 import { MobileShell } from '@/components/shell/mobile-shell';
 import { ZenStage } from '@/components/zen/zen-stage';
 import { OnboardingTour } from '@/components/onboarding/onboarding-tour';
+import { PhoneTour } from '@/components/onboarding/phone-tour';
+import { useTourStateStore } from '@/lib/tour-state';
 import { BugReportDialog } from '@/components/bug-report/bug-report-dialog';
 import { VacationDialog } from '@/components/planner/vacation-dialog';
 import { OneTimeNudge } from '@/components/primitives/one-time-nudge';
@@ -432,14 +434,16 @@ export function AppShell() {
   // so the first check sees no userId and the subscription catches the rest.
   // BOTH answers are applied: a "done" for a newly identified account clears
   // whatever an earlier account left up — see lib/onboarding-watch.ts.
-  useEffect(
-    () =>
-      watchOnboardingAfterLoad({
+  useEffect(() => {
+    const stop = watchOnboardingAfterLoad({
         getState: usePlannerStore.getState,
         subscribe: usePlannerStore.subscribe,
         isComplete: isOnboardingComplete,
         onResult: (uid, needed) => {
           setTourAnsweredFor(uid);
+          // Mirrored for readers outside this shell: the phone's one-time
+          // hints wait for the tour to be done (lib/tour-state.ts).
+          useTourStateStore.getState().setDoneFor(needed ? null : uid);
           if (needed) {
             setTourUserId(uid);
             setShowTour(true);
@@ -448,9 +452,15 @@ export function AppShell() {
             setTourUserId(null);
           }
         },
-      }),
-    []
-  );
+      });
+    return () => {
+      stop();
+      // A hidden shell (PlannerKeeper) re-asks when it shows again, so until
+      // that answer nothing reads the old one: a Replay tour from Settings
+      // must not let a hint through in the moment before the tour reopens.
+      useTourStateStore.getState().setDoneFor(null);
+    };
+  }, []);
 
   // No ?eod= deep link any more: the end of day review is retired (ghost rows
   // phase 2, memory/plans/ghost-rows.md). A notification an older build sent
@@ -946,10 +956,24 @@ export function AppShell() {
       {/* ⌘K launcher — reads its own `launcher` slot off activeDialog. */}
       <OmniLauncher />
 
-      {showTour && tourUserId && (
+      {/* The phone gets its own first run, F2 (components/onboarding/phone-tour.tsx):
+          three cards, no spotlight. Same onboarding flag either way. */}
+      {showTour && tourUserId && isMobile && (
+        <PhoneTour
+          userId={tourUserId}
+          onComplete={() => {
+            useTourStateStore.getState().setDoneFor(tourUserId);
+            setShowTour(false);
+          }}
+        />
+      )}
+      {showTour && tourUserId && !isMobile && (
         <OnboardingTour
           userId={tourUserId}
-          onComplete={() => setShowTour(false)}
+          onComplete={() => {
+            useTourStateStore.getState().setDoneFor(tourUserId);
+            setShowTour(false);
+          }}
           // The tour shows Ask for its step and puts it back, never writing
           // `askOpen` (lib/rail-store.ts tourShowAsk, tourHideAsk).
           onExpandChat={tourShowAsk}
