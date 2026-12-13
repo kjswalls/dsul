@@ -71,25 +71,9 @@ struct ListLayout: View {
                         .padding(.top, 10)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
-                    Button {
-                        withAnimation(reduceMotion ? nil : .snappy) { showsDoneRows.toggle() }
-                    } label: {
-                        HStack {
-                            Text(DayDoneCopy.foldTitle(dayDone.done))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(showsDoneRows ? 180 : 0))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowPressStyle())
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .accessibilityValue(Text(showsDoneRows ? "Expanded" : "Collapsed"))
+                    DayDoneFoldButton(done: dayDone.done, open: $showsDoneRows)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
             }
             ForEach(dayDone == nil || showsDoneRows ? sections : []) { section in

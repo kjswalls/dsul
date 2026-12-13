@@ -49,7 +49,7 @@ extension SamplePlanner {
         runGhostVerb(verb, on: id, day: day)
     }
 
-    /// Keep all and Send all to sidebar: `verb` on every ghost that takes it,
+    /// Keep all and Send all to Braindump: `verb` on every ghost that takes it,
     /// one write each (the phone has no bulk item route). Keep all lands as
     /// the web's bulk carry (`moveTasksToDate`) does: today, its bucket kept,
     /// and a stale clock time dropped, so a 9 AM leftover kept at 3 PM is an

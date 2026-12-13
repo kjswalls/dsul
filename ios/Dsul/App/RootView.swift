@@ -181,6 +181,8 @@ struct RootView: View {
         }
         .onChange(of: tab, initial: true) { _, newTab in
             shownHint = nil
+            // An Undo is for the screen the move was made on.
+            planner.moveUndo = nil
             built.insert(newTab)
             fieldFocused = false
             planner.pagesHosted = Self.hostsPages(newTab)
@@ -297,7 +299,13 @@ struct RootView: View {
     /// nothing over it and the keyboard down.
     private var showsHint: Bool {
         tab == .today && todayPath.isEmpty && planner.drawer == .closed && !fieldFocused && !settingsOpen
-            && planner.activeSheet == nil && !planner.tourDue
+            && planner.activeSheet == nil && !planner.tourDue && planner.moveUndo == nil
+    }
+
+    /// (R2-1) May the Undo toast show above the field? On Today's own
+    /// screen, where the swipes are; a hint waits while it is up.
+    private var showsMoveUndo: Bool {
+        tab == .today && todayPath.isEmpty && !settingsOpen && !planner.tourDue
     }
 
     /// (Phase 6) The hint due now (`PhoneHint.due`), on today only, never
@@ -342,6 +350,19 @@ struct RootView: View {
     /// above the field.
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
+            // (R2-1) The Undo after a sorting swipe, one at a time.
+            if let toast = planner.moveUndo, showsMoveUndo {
+                MoveUndoToastView(toast: toast, onUndo: {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        planner.undoMove(toast)
+                    }
+                }, onDismiss: {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        planner.dismissMoveUndo(toast.id)
+                    }
+                })
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
             if let shownHint, showsHint {
                 HintPill(hint: shownHint) {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {

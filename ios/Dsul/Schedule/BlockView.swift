@@ -15,9 +15,11 @@ import SwiftUI
 /// the block's own bounds, offset into the column, so VoiceOver's frame is
 /// the block. To VoiceOver it is one element: "Draft Q4 roadmap, 9 to 11 AM,
 /// Work", its state as the value, activation opens it, and the tick is a
-/// named action (design §5.9).
+/// named action (design §5.9). A still hold peeks it (`itemPeek`).
 struct BlockView: View {
     let block: ScheduleBlock
+    /// The column's day, which the peek's moves act on.
+    let day: DayString
     let fieldWidth: Double
     /// Now, on today only (the "now" value).
     let nowMin: Int?
@@ -47,6 +49,11 @@ struct BlockView: View {
             }
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
+        // (Mobile overhaul R2-1) A still hold peeks the block: the row's card
+        // and menu, with no sideways swipe, which would fight the grid's
+        // scroll and drag. Before the offset, so the lifted preview starts
+        // where the block is drawn.
+        .itemPeek(block.item, day: day)
         .offset(x: box.minX, y: box.minY)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(block.spokenLabel))

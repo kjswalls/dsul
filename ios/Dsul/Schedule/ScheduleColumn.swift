@@ -35,7 +35,7 @@ struct ScheduleColumn: View {
                 .accessibilityHidden(true)
             if let width = day.fieldWidth {
                 ForEach(day.blocks) { block in
-                    BlockView(block: block, fieldWidth: width, nowMin: nowMin, timeFormat: timeFormat,
+                    BlockView(block: block, day: day.day, fieldWidth: width, nowMin: nowMin, timeFormat: timeFormat,
                               accent: accent(for: block),
                               onOpen: { planner.open(block.id, day: .selected) },
                               onTick: { tick(block) })

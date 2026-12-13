@@ -221,7 +221,7 @@ import Testing
     @Test func theWordsAreTheWebs() {
         #expect(GhostCopy.caption == "From earlier")
         #expect(GhostCopy.keepAll == "Keep all")
-        #expect(GhostCopy.sendAll == "Send all to sidebar")
+        #expect(GhostCopy.sendAll == "Send all to Braindump")
         #expect(GhostVerb.allCases.map(GhostCopy.word)
             == ["Keep for today", "Move to tomorrow", "Reschedule", "Send to sidebar", "Let it go"])
         #expect(GhostCopy.keptInHistory == "Kept in history")

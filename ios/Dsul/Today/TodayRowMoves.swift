@@ -15,6 +15,13 @@ extension View {
         modifier(RowMoves(item: item, day: day, sheetDay: sheetDay, surface: surface))
     }
 
+    /// A Schedule block's peek alone (mobile overhaul R2-1): the row's menu
+    /// and card with no sideways swipe, which would fight the grid's scroll
+    /// and the drag. `day` is the block's own day.
+    func itemPeek(_ item: SampleItem, day: DayString, sheetDay: SheetDay = .selected) -> some View {
+        modifier(ItemPeek(item: item, day: day, sheetDay: sheetDay))
+    }
+
     /// A routine fold's peek: its rows in a card, then Open, Tick the next
     /// habit, Skip today and Pause routine.
     func routinePeek(_ section: ListSection, day: DayString) -> some View {
@@ -37,7 +44,32 @@ private struct RowMoves: ViewModifier {
             .modifier(SortingSwipe(moves: moves, surface: surface,
                                    word: { planner.swipeWord($0, for: item, on: day) },
                                    actionName: { planner.peekLabel($0, for: item, on: day) },
-                                   onCommit: { run($0) }))
+                                   onCommit: { run($0, undoable: true) }))
+            .modifier(ItemPeek(item: item, day: day, sheetDay: sheetDay))
+    }
+
+    /// A swipe's move offers Undo (mobile overhaul R2-1).
+    private func run(_ move: RowMove, undoable: Bool) {
+        withAnimation(reduceMotion ? nil : .snappy) {
+            planner.runMove(move, on: item.id, day: day, undoable: undoable)
+        }
+    }
+}
+
+/// The peek (mock #d-r19): a still hold lifts the item's card over the
+/// blurred day with Open, then the moves that write (`peekMoves`): Tomorrow
+/// or Skip today, Back to Braindump, Pick a day, Delete. A menu's move is
+/// chosen, so it offers no Undo.
+private struct ItemPeek: ViewModifier {
+    let item: SampleItem
+    let day: DayString
+    let sheetDay: SheetDay
+
+    @Environment(SamplePlanner.self) private var planner
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
             .contextMenu {
                 Button("Open", systemImage: "arrow.up.forward.square") {
                     planner.open(item.id, day: sheetDay)
@@ -47,16 +79,14 @@ private struct RowMoves: ViewModifier {
                     Button(planner.peekLabel(move, for: item, on: day),
                            systemImage: SamplePlanner.moveSymbol(move),
                            role: move == .delete ? .destructive : nil) {
-                        run(move)
+                        withAnimation(reduceMotion ? nil : .snappy) {
+                            planner.runMove(move, on: item.id, day: day)
+                        }
                     }
                 }
             } preview: {
                 PeekCard(planner: planner, item: item, day: day)
             }
-    }
-
-    private func run(_ move: RowMove) {
-        withAnimation(reduceMotion ? nil : .snappy) { planner.runMove(move, on: item.id, day: day) }
     }
 }
 
@@ -388,7 +418,7 @@ struct PickDaySheet: View {
     var body: some View {
         DayPickSheet(words: DayPickWords(title: "Pick a day", confirmVerb: "Move to", note: nil),
                      initial: from, earliest: nil) { day in
-            withAnimation(reduceMotion ? nil : .snappy) { planner.move(id, to: day.description) }
+            withAnimation(reduceMotion ? nil : .snappy) { planner.pickDay(id, to: day) }
         }
     }
 }

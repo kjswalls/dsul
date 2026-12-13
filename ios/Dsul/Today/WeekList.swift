@@ -13,7 +13,8 @@ import SwiftUI
 /// Every row reads, ticks and opens at its own day, never the selected one:
 /// Thursday's circle ticks Thursday, and its sheet acts on Thursday
 /// (`SheetDay.on`). "Now" shows on today's rows alone. A day's heading opens
-/// that day in Day. The list opens on the selected day's section, and goes
+/// that day in Day. A row swipes to sort it and a still hold peeks it, at
+/// its own day (mobile overhaul R2-1, `rowMoves`). The list opens on the selected day's section, and goes
 /// back to it when the selected day moves (Go to date, Today); the chips stay
 /// above it as a bar. Signed in, a pull refreshes it.
 struct WeekList: View {
@@ -115,6 +116,9 @@ struct WeekList: View {
                     withAnimation(.snappy) { planner.toggleRow(item.id, on: day) }
                 },
                 onOpen: { planner.open(item.id, day: .on(day)) })
+        // (Mobile overhaul R2-1) The sorting swipe and the peek, as on Day's
+        // List, acting on the row's own day: Thursday's Tomorrow is Friday.
+        .rowMoves(item, day: day, sheetDay: .on(day), surface: ShellColors.paper)
         .listRowInsets(.vertical, ShellMetrics.snugRowInset)
     }
 

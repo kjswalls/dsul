@@ -19,7 +19,9 @@ import SwiftUI
 enum GhostCopy {
     static let caption = "From earlier"
     static let keepAll = "Keep all"
-    static let sendAll = "Send all to sidebar"
+    /// The phone's word (mobile overhaul round 2): the iPhone has no
+    /// sidebar, so the place is named, as phone web names it.
+    static let sendAll = "Send all to Braindump"
     static let done = "Mark done"
     static let keep = "Keep for today"
     static let tomorrow = "Move to tomorrow"
@@ -187,7 +189,7 @@ struct GhostFold: View {
     // MARK: Parts
 
     /// "From earlier", a muted count and a chevron that folds the rows, then
-    /// Keep all and Send all to sidebar, always on screen on touch.
+    /// Keep all and Send all to Braindump, always on screen on touch.
     private func caption(_ ghosts: [SampleItem]) -> some View {
         let open = isOpen(ghosts.count)
         let keepable = ghosts.contains { planner.ghostOffers(.keep, $0) }

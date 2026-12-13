@@ -66,6 +66,36 @@ struct DayDoneHeader: View {
     }
 }
 
+/// The day done's fold over the done rows, "Done · 9" and a chevron: a tap
+/// opens or closes it. Day List, Day Buckets (each page) and their shared
+/// open state draw it (mobile overhaul phase 6; R2-1 for Buckets).
+struct DayDoneFoldButton: View {
+    var done: Int
+    @Binding var open: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy) { open.toggle() }
+        } label: {
+            HStack {
+                Text(DayDoneCopy.foldTitle(done))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle())
+        .accessibilityValue(Text(open ? "Expanded" : "Collapsed"))
+    }
+}
+
 /// The day done's glow: the relay field from the screen's top under frost
 /// (the page colour at 74%), fading out under the header. The same field as
 /// the sunrise and the desktop's day done aurora; still under Reduce Motion

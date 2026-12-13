@@ -12,7 +12,8 @@ import SwiftUI
 /// the band shows its header only, so the grid keeps its room above a medium
 /// sheet, and the stored choice is left alone (`AnytimeBandRules`).
 ///
-/// Each row ticks and opens on the band's day, as a List row does. Drops on
+/// Each row ticks and opens on the band's day, as a List row does, and a
+/// still hold peeks it (mobile overhaul R2-1; no swipe on the Schedule). Drops on
 /// the band and drags from it come with PR 8.
 struct AnytimeBand: View {
     /// The day, laid out once by ScheduleView: the band draws its untimed
@@ -116,6 +117,9 @@ struct AnytimeBand: View {
                         onOpen: { planner.open(item.id, day: .selected) })
                     .padding(.horizontal, 16)
                     .padding(.vertical, 7)
+                    // (Mobile overhaul R2-1) The peek, as a block's: no
+                    // swipe on the Schedule.
+                    .itemPeek(item, day: day)
             }
         }
     }

@@ -85,6 +85,16 @@ struct SwipeMoves: Hashable, Sendable {
     }
 }
 
+/// (Mobile overhaul R2-1) The Undo toast after a sorting swipe: the line it
+/// says ("Moved to Tomorrow") and the writes that put the row back
+/// (DsulCore `moveUndoSteps`).
+struct MoveUndoToast: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    let itemId: UUID
+    let line: String
+    let steps: [MoveUndoStep]
+}
+
 /// A peek's Delete, waiting on its confirm: the words are worked out when it
 /// is asked, since by the time it is answered the item may be gone.
 struct DeleteAsk: Identifiable, Hashable, Sendable {
@@ -240,23 +250,87 @@ extension SamplePlanner {
 
     /// Runs `move` on `id`, a row drawn on `day`, asked again here off the
     /// item as it is now. Pick a day opens the picker; Delete asks first.
-    func runMove(_ move: RowMove, on id: UUID, day: DayString) {
+    /// `undoable` (a sorting swipe's, mobile overhaul R2-1) puts the Undo
+    /// toast up once the write took, replacing any toast up now; Pick a day
+    /// carries it to the picker's move (`pickDay`).
+    func runMove(_ move: RowMove, on id: UUID, day: DayString, undoable: Bool = false) {
         guard let item = item(id) else { return }
         let ctx = verbContext(for: item, on: day)
         switch move {
         case .braindump:
             unschedule(id, on: day)
+            if undoable { offerUndo(.braindump, before: item) }
         case .nextDay:
             guard offers(.nextDay, item, ctx) else { return }
-            self.move(id, to: nextDayOf(item, ctx))
+            let target = nextDayOf(item, ctx)
+            self.move(id, to: target)
+            if undoable { offerUndo(.carried(to: target), before: item) }
         case .skip:
             skip(id, on: day)
+            if undoable { offerUndo(.skipped(on: day.description), before: item) }
         case .pickDay:
             guard offers(.reschedule, item, ctx) else { return }
+            pickDayFromSwipe = undoable
             activeSheet = .pickDay(id, from: day.adding(days: 1))
         case .delete:
             askDelete(id)
         }
+    }
+
+    /// The Pick a day sheet's move to `day`, with Undo when a swipe opened it.
+    func pickDay(_ id: UUID, to day: DayString) {
+        let before = item(id)
+        let undoable = pickDayFromSwipe
+        pickDayFromSwipe = false
+        move(id, to: day.description)
+        if undoable, let before { offerUndo(.carried(to: day.description), before: before) }
+    }
+
+    // MARK: Undo (mobile overhaul R2-1)
+
+    /// Puts the Undo toast up for `done`, if the write took (the item moved
+    /// off `before`) and DsulCore finds a way back (`moveUndoSteps`). A move
+    /// that wrote nothing leaves any toast up now alone.
+    private func offerUndo(_ done: SortingMoveDone, before: SampleItem) {
+        guard let after = item(before.id), after != before,
+              let steps = moveUndoSteps(done, before: before) else { return }
+        let line = MoveUndoCopy.line(done, today: today, dayName: { PlannerFormat.shortDate($0) })
+        moveUndo = MoveUndoToast(itemId: before.id, line: line, steps: steps)
+    }
+
+    /// The toast's Undo: its writes in order, each the planner's ordinary
+    /// write (an optimistic step, then PlannerSync's queue and its rebase
+    /// rules), so a refusal puts the row back and says so as any write does.
+    /// The move back is not asked the carry's gate again (a day the row came
+    /// from may be behind today); the server asks its own.
+    func undoMove(_ toast: MoveUndoToast) {
+        if moveUndo?.id == toast.id { moveUndo = nil }
+        for step in toast.steps {
+            guard let i = items.firstIndex(where: { $0.id == toast.itemId }) else { return }
+            let before = items[i]
+            switch step {
+            case .move(let date):
+                let after = moving(before, to: date)
+                guard after != before else { continue }
+                items[i] = after
+                sync?.enqueue(.move(id: before.id, date: date), snapshot: before)
+            case .schedule(let date, let startTime):
+                let after = placing(before, on: date, startMin: minutesOfClock(startTime))
+                guard after != before else { continue }
+                items[i] = after
+                sync?.enqueue(.schedule(id: before.id, date: date, startTime: startTime), snapshot: before)
+            case .bucket(let bucket):
+                edit(before.id, .time(bucket: .set(bucket), startTime: nil, duration: nil))
+            case .unskip(let date):
+                guard let day = DayString(date) else { continue }
+                unskip(before.id, on: day)
+            }
+        }
+    }
+
+    /// The toast going by itself, or a tap off it: only the one still up.
+    func dismissMoveUndo(_ id: UUID) {
+        if moveUndo?.id == id { moveUndo = nil }
     }
 
     /// Delete's confirm: "Delete task?", the type's words and how many
