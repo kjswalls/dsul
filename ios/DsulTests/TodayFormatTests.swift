@@ -46,21 +46,74 @@ import UIKit
         #expect(TodayScope(rawValue: "month") == nil)
     }
 
-    /// Schedule has no week form yet (design PR 10): a stored Week draws Day
-    /// there, the Show section offers Day alone, and VoiceOver hears "day".
-    @Test func scheduleDrawsDayWhateverIsStored() {
+    /// Schedule has no week form yet (design PR 10), and Week Buckets is
+    /// computer only on the phone (mobile overhaul): a stored Week draws Day
+    /// on both, and VoiceOver hears "day". The title menu's Week track is
+    /// List and Schedule.
+    @Test func onlyListHasAWeekOnThePhone() {
         #expect(TodayLayout.list.hasWeek)
-        #expect(TodayLayout.buckets.hasWeek)
+        #expect(!TodayLayout.buckets.hasWeek)
         #expect(!TodayLayout.schedule.hasWeek)
         #expect(TodayLayout.list.effectiveScope(.week) == .week)
-        #expect(TodayLayout.buckets.effectiveScope(.week) == .week)
+        #expect(TodayLayout.buckets.effectiveScope(.week) == .day)
         #expect(TodayLayout.schedule.effectiveScope(.week) == .day)
         for layout in TodayLayout.allCases {
             #expect(layout.effectiveScope(.day) == .day)
         }
         #expect(TodayLayout.list.scopes == [.day, .week])
-        #expect(TodayLayout.buckets.scopes == [.day, .week])
+        #expect(TodayLayout.buckets.scopes == [.day])
         #expect(TodayLayout.schedule.scopes == [.day])
+        #expect(TodayLayout.shown(in: .day) == [.list, .buckets, .schedule])
+        #expect(TodayLayout.shown(in: .week) == [.list, .schedule])
+    }
+
+    // MARK: Week's title (mobile overhaul: the range in words)
+
+    @Test func weeksTitleIsTheRangeInWords() {
+        let december = day("2026-12-13")
+        func title(_ start: String, _ today: DayString) -> String {
+            return plain(PlannerFormat.weekRangeTitle(start: day(start), today: today, locale: us))
+        }
+        #expect(title("2026-12-06", december) == "Dec 6 to 12")
+        #expect(title("2026-11-29", december) == "Nov 29 to Dec 5")
+        #expect(title("2026-12-28", december) == "Dec 28, 2026 to Jan 3, 2027")
+        #expect(title("2027-01-04", december) == "Jan 4 to Jan 10, 2027")
+        #expect(PlannerFormat.narrowWeekday(day("2026-12-08"), locale: us) == "T")
+        #expect(PlannerFormat.dayNumber(day("2026-12-08"), locale: us) == "8")
+    }
+
+    // MARK: Buckets (mobile overhaul: B3, S1, B2)
+
+    @Test func bucketsPagesRunAllThenTheWebsOrder() {
+        #expect(BucketsPage.order == [.all, .part(.anytime), .part(.morning), .part(.afternoon), .part(.evening)])
+        #expect(BucketsPage.order.map(\.title) == ["All", "Anytime", "Morning", "Afternoon", "Evening"])
+        #expect(DayBucket.anytime.nextInDay == .morning)
+        #expect(DayBucket.evening.nextInDay == nil)
+    }
+
+    /// Today opens on the part it is now; other days, and a remembered All,
+    /// open on All.
+    @Test func bucketsOpenOnNowOnTodayOnly() {
+        #expect(BucketsPage.opening(isToday: true, nowMin: 9 * 60 + 40, prefersAll: false) == .part(.morning))
+        #expect(BucketsPage.opening(isToday: true, nowMin: 2 * 60, prefersAll: false) == .part(.evening))
+        #expect(BucketsPage.opening(isToday: true, nowMin: 13 * 60, prefersAll: true) == .all)
+        #expect(BucketsPage.opening(isToday: false, nowMin: 13 * 60, prefersAll: false) == .all)
+    }
+
+    @Test func theNowTickSitsBeforeTheFirstLaterRow() {
+        #expect(BucketsPage.nowSlot(startMins: [nil, 570, 600], nowMin: 580) == 2)
+        #expect(BucketsPage.nowSlot(startMins: [nil, 570], nowMin: 580) == 2)
+        #expect(BucketsPage.nowSlot(startMins: [nil, nil], nowMin: 580) == 2)
+        #expect(BucketsPage.nowSlot(startMins: [600], nowMin: 580) == 0)
+        #expect(BucketsPage.nowSlot(startMins: [], nowMin: 580) == 0)
+    }
+
+    @Test func aPartCountsWhatIsDone() {
+        #expect(PlannerFormat.partCount(done: 0, total: 3) == "3")
+        #expect(PlannerFormat.partCount(done: 2, total: 5) == "2 of 5")
+        #expect(PlannerFormat.partCount(done: 0, total: 0) == "Nothing yet")
+        #expect(PlannerFormat.tomorrowLine(day("2026-12-09"), count: 6).hasSuffix(" \u{00B7} 6 things"))
+        #expect(PlannerFormat.tomorrowLine(day("2026-12-09"), count: 1).hasSuffix(" \u{00B7} 1 thing"))
     }
 
     @Test func theCapsuleSaysTheLayoutAndTheScope() {
@@ -186,6 +239,8 @@ import UIKit
             PlannerFormat.spokenWeekRange(start: day("2026-12-28"), today: december, locale: us),
             PlannerFormat.weekTitle(start: day("2027-01-11"), today: december, weekStart: .monday, locale: us),
             PlannerFormat.spokenHeading(today, isToday: true, locale: us),
+            PlannerFormat.weekRangeTitle(start: day("2026-12-28"), today: december, locale: us),
+            DayBucket.evening.caption, DayBucket.afternoon.caption,
         ]
         words += TodayScope.allCases.flatMap { [$0.title, $0.showActionName] }
         words += TodayLayout.allCases.map { $0.spokenValue(.week) }
@@ -204,6 +259,10 @@ import UIKit
         for layout in TodayLayout.allCases {
             #expect(UIImage(systemName: layout.systemImage) != nil, "\(layout.systemImage)")
         }
+        for page in BucketsPage.order {
+            #expect(UIImage(systemName: page.systemImage) != nil, "\(page.systemImage)")
+        }
+        #expect(UIImage(systemName: "calendar") != nil)
     }
     #endif
 }

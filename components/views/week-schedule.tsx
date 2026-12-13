@@ -337,7 +337,9 @@ function WeekScheduleColumn({
         // targets) and the resize auto-scroll in day-schedule.tsx.
         data-week-head=""
         className="sticky flex flex-col bg-canvas pb-2"
-        style={{ top: headTop, zIndex: WEEK_HEAD_Z }}
+        // --week-head-top is the phone shell's floating header (app/globals.css);
+        // unset on the desktop, where it falls back to nothing.
+        style={{ top: `calc(var(--week-head-top, 0px) + ${headTop}px)`, zIndex: WEEK_HEAD_Z }}
       >
         {/* Season boundary rail. Muted and unbordered — a handover is not a
             warning, and the guilt-free law applies to the grid too. */}
@@ -774,7 +776,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
               scroll under it rather than over the corner. The z matters: the
               label stack below is positioned too and comes later, so without
               one it paints over this, live clock (z-6) included. */}
-          <div className="sticky bg-canvas pb-2" style={{ top: headTop, zIndex: 7 }}>
+          <div className="sticky bg-canvas pb-2" style={{ top: `calc(var(--week-head-top, 0px) + ${headTop}px)`, zIndex: 7 }}>
             {showBoundaryRail && <div style={{ height: BOUNDARY_H }} />}
             <div style={{ height: HEADER_H }} />
             <div style={{ height: anytimeH }} className="mt-2" />

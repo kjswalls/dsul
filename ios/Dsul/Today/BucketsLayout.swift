@@ -1,31 +1,426 @@
 import DsulCore
 import SwiftUI
 
-/// The Buckets layout (E and G boards): one card per bucket with its count,
-/// or "Nothing yet" when it's empty. The rule that files each item is
-/// DsulCore's `bucketDayRows`, the port of lib/day-items.ts. Rows tick and
-/// open as on List. Signed in, a pull refreshes it.
+/// One page of Buckets on the phone: the whole day (All) or one part of it.
+enum BucketsPage: Hashable, Sendable {
+    case all
+    case part(DayBucket)
+
+    /// The track's order and the pages' (mock #d-r8, S1): All, then the parts
+    /// in the web's order, Anytime first (`bucketOrder`).
+    static let order: [BucketsPage] = [.all] + bucketOrder.map { .part($0) }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .part(let bucket): bucket.label
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .all: "line.3.horizontal"
+        case .part(let bucket): bucket.systemImage
+        }
+    }
+
+    /// Where Buckets opens (mock #d-r7, "Opens on now"): All when it was
+    /// the last thing picked, or on any day but today; else the part of the
+    /// day it is now (DsulCore `currentBucket`, hooks/use-current-bucket.ts).
+    static func opening(isToday: Bool, nowMin: Int, prefersAll: Bool) -> BucketsPage {
+        if prefersAll || !isToday { return .all }
+        return .part(DayBucket(currentBucket(minute: nowMin)))
+    }
+
+    /// Where the now tick sits among a part's rows (mock #d-r7, B2): before
+    /// the first timed row that starts after now, else after the last row.
+    /// Rows come untimed first, then timed by time (`bucketDayRows`).
+    static func nowSlot(startMins: [Int?], nowMin: Int) -> Int {
+        return startMins.firstIndex { start in
+            guard let start else { return false }
+            return start > nowMin
+        } ?? startMins.count
+    }
+}
+
+extension DayBucket {
+    var systemImage: String {
+        switch self {
+        case .anytime: "clock"
+        case .morning: "sunrise"
+        case .afternoon: "sun.max"
+        case .evening: "moon"
+        }
+    }
+
+    /// A part's heading on its page: "Morning, until noon", from
+    /// lib/planner-types.ts `TIME_BUCKET_RANGES`.
+    var caption: String {
+        switch self {
+        case .anytime: "Anytime"
+        case .morning: "Morning, until noon"
+        case .afternoon: "Afternoon, noon to 5"
+        case .evening: "Evening, from 5"
+        }
+    }
+
+    /// The part after this one in the day, nil after Evening.
+    var nextInDay: DayBucket? {
+        guard let i = bucketOrder.firstIndex(of: self), i + 1 < bucketOrder.count else { return nil }
+        return bucketOrder[i + 1]
+    }
+}
+
+extension PlannerFormat {
+    /// A part's count: "3", or "2 of 5" once something is done; "Nothing
+    /// yet" for an empty part.
+    static func partCount(done: Int, total: Int) -> String {
+        if total == 0 { return "Nothing yet" }
+        return done > 0 ? "\(done) of \(total)" : "\(total)"
+    }
+
+    /// The Next card's line for tomorrow: "Wed, Dec 9 · 6 things".
+    static func tomorrowLine(_ day: DayString, count: Int) -> String {
+        let things = count == 0 ? "nothing yet" : count == 1 ? "1 thing" : "\(count) things"
+        return shortDate(day) + " \u{00B7} " + things
+    }
+}
+
+/// The Buckets layout on the phone (mobile overhaul spec, B3 + S1 + N3; mocks
+/// #d-r6 to #d-r9): one part of the day at a time, and a sideways swipe pages
+/// between them. The parts sit in an icon track pinned under the title: the
+/// one you look at widens to show its name, and the part it is now wears the
+/// lime skirt. All shows the whole day as one line of parts (B2), lime up to
+/// now. Today opens on the part it is now, other days on All, and once All
+/// is picked it is remembered. The rule that files each item is DsulCore's
+/// `bucketDayRows`, the port of lib/day-items.ts; rows tick and open as on
+/// List. Signed in, a pull refreshes each page.
 struct BucketsLayout: View {
     @Environment(SamplePlanner.self) private var planner
     var nowMin: Int
 
-    /// The boards' order, Anytime last. The web draws `bucketOrder`
-    /// (Anytime first); the phone follows the design here.
-    static let order: [DayBucket] = [.morning, .afternoon, .evening, .anytime]
+    @State private var page: BucketsPage?
+    /// The page Buckets opened on, which alone holds Leftovers on Today:
+    /// all five pages are drawn at once, and one fold is enough.
+    @State private var openedOn: BucketsPage = .all
+    /// All was the last page picked (a tap or a swipe), device-local.
+    @AppStorage("today.buckets.all") private var prefersAll = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let buckets = planner.buckets()
+        let nowPart: DayBucket? = planner.isOnToday ? DayBucket(currentBucket(minute: nowMin)) : nil
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            ZStack(alignment: .top) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(BucketsPage.order, id: \.self) { item in
+                            Group {
+                                switch item {
+                                case .all:
+                                    DayLinePage(buckets: buckets, nowMin: nowMin, nowPart: nowPart,
+                                                showsFold: openedOn == .all) { bucket in
+                                        pick(.part(bucket))
+                                    }
+                                case .part(let bucket):
+                                    PartPage(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
+                                             nowPart: nowPart, showsFold: openedOn == item) { next in
+                                        if let next { pick(.part(next)) } else { openTomorrow() }
+                                    }
+                                }
+                            }
+                            // Each page scrolls under the shell's top and foot,
+                            // as every other layout does.
+                            .safeAreaPadding(.top, insets.top + Self.trackRow)
+                            .safeAreaPadding(.bottom, insets.bottom)
+                            .containerRelativeFrame(.horizontal)
+                            // All five pages are drawn at once and All holds
+                            // every row the parts do: VoiceOver reads the page
+                            // on screen alone and moves by the track.
+                            .accessibilityHidden(item != (page ?? .all))
+                            .id(item)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $page)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onScrollPhaseChange { old, new in
+                    // A swipe that settles is a pick, as a tap on the track is;
+                    // a move the app makes (opening a day) is not.
+                    if old == .interacting || old == .decelerating, new == .idle, let page {
+                        prefersAll = page == .all
+                    }
+                }
+                track(nowPart: nowPart)
+                    .padding(.top, insets.top)
+            }
+            // The reader keeps to the safe area, so its proxy reports the
+            // insets (the shell's top, bar D); the pages inside reach the
+            // screen's top and foot and pad themselves by those and the
+            // track's row, so their rows scroll under all three. Container
+            // only: a keyboard still moves them.
+            .ignoresSafeArea(.container, edges: .vertical)
+        }
+        .onAppear { open() }
+        .onChange(of: planner.selectedDay) { _, _ in open() }
+        .onChange(of: planner.today) { _, _ in open() }
+    }
+
+    /// The track's row: the 38pt track and 6pt above and below it.
+    private static let trackRow: CGFloat = 50
+
+    /// The parts' track, pinned under the title (S1, N3) on a band of the
+    /// page colour that fades out at its foot, so rows pass under it.
+    private func track(nowPart: DayBucket?) -> some View {
+        IconTrack(items: BucketsPage.order.map {
+                      IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
+                  },
+                  selection: Binding(get: { page ?? .all }, set: { page = $0 }),
+                  nowID: nowPart.map { BucketsPage.part($0) },
+                  label: "Part of the day",
+                  onPick: { prefersAll = $0 == .all })
+            .padding(.horizontal, 16)
+            .frame(height: Self.trackRow)
+            .background {
+                LinearGradient(stops: [
+                    .init(color: ShellColors.paper, location: 0),
+                    .init(color: ShellColors.paper, location: 0.8),
+                    .init(color: ShellColors.paper.opacity(0), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -8)
+                .allowsHitTesting(false)
+            }
+    }
+
+    private func open() {
+        let opening = BucketsPage.opening(isToday: planner.isOnToday, nowMin: nowMin, prefersAll: prefersAll)
+        openedOn = opening
+        page = opening
+    }
+
+    private func pick(_ next: BucketsPage) {
+        withAnimation(reduceMotion ? nil : .snappy) { page = next }
+        prefersAll = next == .all
+    }
+
+    /// Evening's Next card: tomorrow, which opens on All.
+    private func openTomorrow() {
+        withAnimation(.snappy) { planner.select(planner.selectedDay.adding(days: 1)) }
+    }
+}
+
+/// One part's page: its heading and count, its rows (on today's now part,
+/// the now tick among them), and a card for what comes next.
+private struct PartPage: View {
+    var bucket: DayBucket
+    var items: [SampleItem]
+    var nowMin: Int
+    var nowPart: DayBucket?
+    /// Leftovers on Today sit at the top of the page Buckets opened on.
+    var showsFold: Bool
+    /// The Next card's tap: the next part, or nil for tomorrow.
+    var onNext: (DayBucket?) -> Void
+
+    @Environment(SamplePlanner.self) private var planner
+
+    var body: some View {
+        let slot = bucket == nowPart
+            ? BucketsPage.nowSlot(startMins: items.map(\.startMin), nowMin: nowMin) : nil
         ScrollView {
-            LazyVStack(spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if !planner.hasLoaded {
                     PlannerLoadingRow()
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 6)
                 }
-                // Leftovers on Today, above the buckets, on today only.
-                GhostFold(host: .card)
-                ForEach(Self.order, id: \.self) { bucket in
-                    BucketCard(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin)
+                if showsFold {
+                    GhostFold(host: .card)
+                        .padding(.bottom, 10)
+                }
+                PartHeading(bucket: bucket, count: PlannerFormat.partCount(
+                    done: items.filter { planner.isDone($0) }.count, total: items.count))
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if slot == index {
+                        NowTick(nowMin: nowMin)
+                    }
+                    PartRow(item: item, nowMin: nowMin)
+                }
+                if slot == items.count && !items.isEmpty {
+                    NowTick(nowMin: nowMin)
+                }
+                NextCard(bucket: bucket, onTap: { onNext(bucket.nextInDay) })
+                    .padding(.top, 14)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .modifier(LiveRefresh(planner: planner))
+    }
+}
+
+/// "☼ Morning, until noon" and "2 of 5", quiet, in the secondary ink.
+private struct PartHeading: View {
+    var bucket: DayBucket
+    var count: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: bucket.systemImage)
+                .font(.caption.weight(.medium))
+            Text(bucket.caption)
+            Spacer(minLength: 8)
+            Text(count)
+                .monospacedDigit()
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.secondary)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A Snug row in Buckets, ticking and opening on the selected day.
+private struct PartRow: View {
+    var item: SampleItem
+    var nowMin: Int
+
+    @Environment(SamplePlanner.self) private var planner
+
+    var body: some View {
+        ItemRow(item: item, done: planner.isDone(item), skipped: planner.isSkipped(item),
+                isNow: planner.isOnToday && PlannerFormat.isNow(startMin: item.startMin,
+                                                               durationMin: item.durationMin,
+                                                               nowMin: nowMin),
+                streaksEnabled: planner.settings.streaksEnabled,
+                steps: planner.stepProgress(of: item, on: planner.selectedDay),
+                onToggle: {
+                    withAnimation(.snappy) { planner.toggle(item.id) }
+                },
+                onOpen: { planner.open(item.id, day: .selected) })
+            .frame(minHeight: ShellMetrics.snugRowHeight)
+    }
+}
+
+/// Now, between two rows: a lime dot, a dotted rule and the time ("9:40").
+/// The dot is the lime; the rule stays in the secondary ink.
+private struct NowTick: View {
+    var nowMin: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 7, height: 7)
+            Line()
+                .stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                .frame(height: 1)
+            Text(PlannerFormat.clock(nowMin, meridiem: false))
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.primary)
+        }
+        .frame(height: 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Now, \(PlannerFormat.clock(nowMin))")
+    }
+}
+
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
+    }
+}
+
+/// What comes after this part (mock #d-r8): "Next: Afternoon" over its first
+/// row and how many more, "Lunch with Priya 12:30, +2"; after Evening,
+/// "Next: Tomorrow" over "Wed, Dec 9 · 6 things". A tap goes there.
+private struct NextCard: View {
+    var bucket: DayBucket
+    var onTap: () -> Void
+
+    @Environment(SamplePlanner.self) private var planner
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Next: " + (bucket.nextInDay?.label ?? "Tomorrow"))
+                    .font(.footnote)
+                    .foregroundStyle(Color.primary)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .accessibilityHint(bucket.nextInDay == nil ? "Opens tomorrow" : "Shows this part")
+    }
+
+    private var detail: String {
+        guard let next = bucket.nextInDay else {
+            let tomorrow = planner.selectedDay.adding(days: 1)
+            let count = planner.buckets(on: tomorrow).values.reduce(0) { $0 + $1.count }
+            return PlannerFormat.tomorrowLine(tomorrow, count: count)
+        }
+        let rows = planner.buckets()[next] ?? []
+        guard let first = rows.first else { return "Nothing yet" }
+        var line = first.title
+        if let start = first.startMin {
+            line += " " + PlannerFormat.clock(start, meridiem: false)
+        }
+        if rows.count > 1 {
+            line += ", +\(rows.count - 1)"
+        }
+        return line
+    }
+}
+
+/// All (mock #d-r7, B2 "Day line"): the whole day as one line of parts. A
+/// thin line runs down the left with a mark at each part, the rows hanging
+/// off it; on today it is lime up to now, where the now tick sits between
+/// two rows, and the part it is now has a lime ring. A part's heading opens
+/// that part.
+private struct DayLinePage: View {
+    var buckets: [DayBucket: [SampleItem]]
+    var nowMin: Int
+    var nowPart: DayBucket?
+    var showsFold: Bool
+    var openPart: (DayBucket) -> Void
+
+    @Environment(SamplePlanner.self) private var planner
+
+    var body: some View {
+        let nowIndex = nowPart.flatMap { bucketOrder.firstIndex(of: $0) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if !planner.hasLoaded {
+                    PlannerLoadingRow()
+                        .padding(.vertical, 6)
+                }
+                if showsFold {
+                    GhostFold(host: .card)
+                        .padding(.bottom, 10)
+                }
+                ForEach(Array(bucketOrder.enumerated()), id: \.element) { index, bucket in
+                    DayLinePart(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
+                                isFirst: index == 0,
+                                partPast: nowIndex.map { index < $0 } ?? false,
+                                isNowPart: bucket == nowPart,
+                                openPart: openPart)
                 }
             }
             .padding(.horizontal, 16)
@@ -35,61 +430,154 @@ struct BucketsLayout: View {
     }
 }
 
-private struct BucketCard: View {
+/// One part on the day line: its stop, then its rows, the now tick among
+/// them on the part it is now. The rail beside a row is lime when the row is
+/// before now: every row of a part above the now part, and the now part's
+/// rows above the tick.
+private struct DayLinePart: View {
     var bucket: DayBucket
     var items: [SampleItem]
     var nowMin: Int
+    var isFirst: Bool
+    var partPast: Bool
+    var isNowPart: Bool
+    var openPart: (DayBucket) -> Void
 
     @Environment(SamplePlanner.self) private var planner
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let slot = isNowPart ? BucketsPage.nowSlot(startMins: items.map(\.startMin), nowMin: nowMin) : -1
+        let done = items.filter { planner.isDone($0) }.count
+        DayLineHeading(bucket: bucket, count: PlannerFormat.partCount(done: done, total: items.count),
+                       isNow: isNowPart, lineAbove: !isFirst, past: partPast || isNowPart,
+                       lineBelowPast: partPast || (isNowPart && slot > 0),
+                       onTap: { openPart(bucket) })
+        ForEach(Array(items.enumerated()), id: \.element.id) { row, item in
+            if row == slot {
+                DayLineTick(nowMin: nowMin)
+            }
+            PartRow(item: item, nowMin: nowMin)
+                .padding(.leading, DayLineRail.indent)
+                .background(alignment: .leading) {
+                    DayLineRail(lime: partPast || row < slot)
+                }
+        }
+        if isNowPart && slot == items.count {
+            DayLineTick(nowMin: nowMin)
+        }
+    }
+}
+
+/// The rail's column: 22pt wide, the line down its middle, as tall as what
+/// it sits behind.
+private struct DayLineRail: View {
+    var lime: Bool
+
+    /// A row's lead past the rail: its column and the gap after it.
+    static let indent: CGFloat = 30
+    static let width: CGFloat = 22
+
+    var body: some View {
+        Rectangle()
+            .fill(lime ? Color.accentColor : Color(.separator))
+            .frame(width: lime ? 2 : 1.5)
+            .frame(width: Self.width)
+            .frame(maxHeight: .infinity)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Two rails stacked, above and below a mark in the middle.
+private struct SplitRail: View {
+    var above: Bool?
+    var below: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DayLineRail(lime: above ?? false).opacity(above == nil ? 0 : 1)
+            DayLineRail(lime: below)
+        }
+    }
+}
+
+/// A part's stop on the line: its icon in a ring (lime on the part it is
+/// now), the name and the count. A tap opens the part.
+private struct DayLineHeading: View {
+    var bucket: DayBucket
+    var count: String
+    var isNow: Bool
+    var lineAbove: Bool
+    /// The rail above the node is before now.
+    var past: Bool
+    /// The rail below the node is before now.
+    var lineBelowPast: Bool
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
             HStack(spacing: 8) {
-                Image(systemName: Self.icon(bucket))
-                    .foregroundStyle(Self.tint(bucket))
-                    .frame(width: 18)
                 Text(bucket.label)
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(items.isEmpty ? "Nothing yet" : "\(items.count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.primary)
+                Spacer(minLength: 8)
+                Text(count)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Color.secondary)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-
-            ForEach(items) { item in
-                ItemRow(item: item, done: planner.isDone(item), skipped: planner.isSkipped(item),
-                        isNow: planner.isOnToday && PlannerFormat.isNow(startMin: item.startMin,
-                                                                       durationMin: item.durationMin,
-                                                                       nowMin: nowMin),
-                        streaksEnabled: planner.settings.streaksEnabled,
-                        steps: planner.stepProgress(of: item, on: planner.selectedDay),
-                        onToggle: {
-                            withAnimation(.snappy) { planner.toggle(item.id) }
-                        },
-                        onOpen: { planner.open(item.id, day: .selected) })
+            .frame(minHeight: 36)
+            .padding(.leading, DayLineRail.indent)
+            .background(alignment: .leading) {
+                SplitRail(above: lineAbove ? past : nil, below: lineBelowPast)
             }
+            .overlay(alignment: .leading) {
+                ZStack {
+                    Circle()
+                        .fill(ShellColors.paper)
+                    Circle()
+                        .strokeBorder(isNow ? Color.accentColor : Color(.separator),
+                                      lineWidth: isNow ? 1.5 : 1)
+                    Image(systemName: bucket.systemImage)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.secondary)
+                }
+                .frame(width: DayLineRail.width, height: DayLineRail.width)
+            }
+            .contentShape(Rectangle())
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(Color(.secondarySystemBackground)))
+        .buttonStyle(RowPressStyle(verticalBleed: 0))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(bucket.label), \(count)" + (isNow ? ", now" : "")))
+        .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityHint("Shows this part")
     }
+}
 
-    private static func icon(_ bucket: DayBucket) -> String {
-        switch bucket {
-        case .morning: "sunrise"
-        case .afternoon: "sun.max"
-        case .evening: "moon"
-        case .anytime: "clock"
-        }
-    }
+/// The now tick on the line: a lime dot on the rail, the dotted rule and the
+/// time across the rows' column.
+private struct DayLineTick: View {
+    var nowMin: Int
 
-    private static func tint(_ bucket: DayBucket) -> Color {
-        switch bucket {
-        case .morning, .afternoon: .orange
-        case .evening, .anytime: .secondary
+    var body: some View {
+        HStack(spacing: 6) {
+            Line()
+                .stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                .frame(height: 1)
+            Text(PlannerFormat.clock(nowMin, meridiem: false))
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.primary)
         }
+        .frame(height: 16)
+        .padding(.leading, DayLineRail.indent)
+        .background(alignment: .leading) {
+            SplitRail(above: true, below: false)
+        }
+        .overlay(alignment: .leading) {
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 8, height: 8)
+                .frame(width: DayLineRail.width)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Now, \(PlannerFormat.clock(nowMin))")
     }
 }

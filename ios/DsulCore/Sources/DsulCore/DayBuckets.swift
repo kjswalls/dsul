@@ -52,6 +52,18 @@ public enum DayBucket: String, Sendable, Hashable, CaseIterable {
 /// lib/day-items.ts `BUCKET_ORDER`, the web's render order.
 public let bucketOrder: [DayBucket] = [.anytime, .morning, .afternoon, .evening]
 
+/// hooks/use-current-bucket.ts `bucketNow`: the part of the day it is at
+/// `minutes` past midnight, which the web's bucket cards mark as now and the
+/// phone's Buckets opens on. Morning is 5 to noon, afternoon noon to 5, and
+/// evening the rest, the small hours included. Not `bucketForMinute`, which
+/// files an hour under its owner and gives midnight to 5 to the morning.
+public func currentBucket(minute minutes: Int) -> TimeBucket {
+    let hour = ((minutes / 60) % 24 + 24) % 24
+    if hour >= 5 && hour < 12 { return .morning }
+    if hour >= 12 && hour < 17 { return .afternoon }
+    return .evening
+}
+
 // MARK: - A time's part of day (lib/time-bucket.ts)
 
 /// JavaScript's `parseInt(s)` with no radix, as far as an hour needs it:

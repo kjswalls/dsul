@@ -21,8 +21,8 @@ import { openContainer } from '@/lib/open-container';
  * line below and by the date capsule's icon (components/notices/day-messages.tsx),
  * which shows a moon while this is non-null.
  *
- * `scope` overrides the view store for the phone, whose day-only router can sit
- * under a stale persisted `scope: 'week'`.
+ * `scope` overrides the view store for the phone, whose router draws a
+ * clamped subset of the store's scopes (lib/phone-today.ts phoneView).
  */
 export function useSeasonSuppression(scopeOverride?: 'day' | 'week') {
   const items = usePlannerStore((s) => s.items);

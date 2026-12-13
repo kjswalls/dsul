@@ -1232,6 +1232,11 @@
 .mobile-ground [data-m-under] [data-testid='lane-cap-row'] {
   top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
 }
+/* Week × Schedule's pinned day heads and gutter corner stop there too
+   (components/views/week-schedule.tsx adds their own offset to this). */
+.mobile-ground [data-m-under] {
+  --week-head-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
+}
 
 /* A phone row is held for its peek and its drag (mobile overhaul phase 3),
    so Safari's own long-press callout and text selection must never fire on
@@ -1297,6 +1302,29 @@
     transparent calc(100% - 66px)
   );
   mask: linear-gradient(90deg, transparent 0 78px, #000 128px calc(100% - 128px), transparent calc(100% - 66px));
+}
+
+/* E2, the title menu (mobile overhaul phase 2, components/mobile/mobile-header.tsx):
+   open, the header's top grows onto a paper card with round bottom corners
+   that holds the keys, the title and the menu, and pushes the list down
+   (the header's height is --m-head-h, which the view's column starts under). */
+.m-title-card {
+  background-color: var(--paper-3);
+  border-bottom-left-radius: 28px;
+  border-bottom-right-radius: 28px;
+  box-shadow:
+    0 0.5px 0 var(--m-key-hair),
+    0 10px 28px rgb(0 0 0 / 8%);
+}
+.dark .m-title-card {
+  background-color: var(--paper-2);
+}
+
+/* The phone's All view in Buckets (B2): the parts hang off the day line's
+   stops (components/mobile/part-line.tsx), which carry each part's glyph, so
+   the card's own caption glyph would say it twice. */
+.mobile-ground [data-part-line] [data-bucket-glyph] {
+  display: none;
 }
 
 /* The frosted tray: frost from the bottom edge up behind the field, solid to

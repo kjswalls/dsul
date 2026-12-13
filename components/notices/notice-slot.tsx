@@ -141,10 +141,9 @@ export function NoticeSlot({
  * schedule grid and counts only the chrome above it, so a 34px row down there
  * made a compressed day scroll.
  *
- * `scope` overrides the view store, for the mobile shell: MobileViewRouter is
- * day-only and hardcodes it, while a stale `scope: 'week'` can persist in that
- * shell's blob with nothing able to correct it (see the same note on
- * DisplayMenu in components/mobile/mobile-header.tsx).
+ * `scope` overrides the view store, for the mobile shell, which draws a
+ * clamped subset of the store's scopes (lib/phone-today.ts phoneView; see the
+ * same note on DisplayMenu).
  *
  * Live only on today. On any other date the anchor goes dark and the line falls
  * back to the dock, which is the honest place for a question about a day that is

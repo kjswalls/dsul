@@ -266,8 +266,9 @@ export async function navigateToDate(page: Page, targetDateStr: string): Promise
 }
 
 /**
- * The mobile route to a date: the calendar popover the title opens (there is
- * no week strip since mobile web round 3).
+ * The mobile route to a date: the calendar in the title menu (E2, mobile
+ * overhaul phase 2), behind its Go to date key. The menu's week strip only
+ * reaches this week, so the calendar is the route to any day.
  *
  * Both are controls a thumb can reach — nothing here is mounted for the tests'
  * benefit. The popover is driven the way a person drives it: page to the target
@@ -285,6 +286,7 @@ async function pickDateOnMobile(page: Page, targetDateStr: string): Promise<void
   const months = (toY - fromY) * 12 + (toM - fromM);
 
   await page.getByTestId('header-date').first().click();
+  await page.getByTestId('mobile-calendar-open').click();
   const arrow = page.getByRole('button', {
     name: months > 0 ? 'Go to the Next Month' : 'Go to the Previous Month',
   });
