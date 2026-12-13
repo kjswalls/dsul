@@ -860,6 +860,9 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
               <span className="flex [&>button]:size-8">
                 <DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="end" />
               </span>
+              {/* Organize, and with Organize off the only door to Paused: the
+                  drawer keeps it, as the capsule does. */}
+              <span className="flex [&>button]:size-8">{organizeButton}</span>
             </div>
             )}
           </div>
