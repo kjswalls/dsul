@@ -4242,7 +4242,9 @@ function ItemDialogInner({
                   // The desktop panel's changes live in ⋯ › History (the item
                   // panel beta, 2026-11-06), never in the panel itself.
                   activityChanges={!(presentation === 'panel' && !isMobile)}
-                  offerSetup
+                  // The phone stays quiet with no model (mobile overhaul): its
+                  // item page offers no unlit AI setup chip.
+                  offerSetup={!phonePage}
                 />
               )}
 
