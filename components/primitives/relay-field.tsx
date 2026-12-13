@@ -54,6 +54,18 @@ export interface RelayFieldProps {
   /** Pulse period in seconds. Default 3.6. */
   period?: number;
   /**
+   * Caps how often the field repaints, in frames per second. Unset (the
+   * default) paints on every animation frame. For a field that runs all the
+   * time under a backdrop blur (the phone's sunrise), where each repaint also
+   * re-blurs the frost over it: a slow breath reads the same at 20fps.
+   */
+  maxFps?: number;
+  /**
+   * Holds one still frame, as `prefers-reduced-motion` does. For a field that
+   * must also answer dsul's own animations switch (`animationsEnabled`).
+   */
+  still?: boolean;
+  /**
    * Drives a smooth intensity ramp: while true the field settles toward
    * `activeIntensity`, otherwise toward `idleIntensity`. Use for
    * brighten-on-focus / brighten-while-streaming, or a one-shot burst.
@@ -345,6 +357,8 @@ export function RelayField({
   focalX = 0.5,
   pitch = 40,
   period = 3.6,
+  maxFps,
+  still = false,
   active = false,
   idleIntensity = 0.6,
   idleIntensityLight,
@@ -405,7 +419,9 @@ export function RelayField({
     if (!ctx) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = still || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const minFrameMs = maxFps && maxFps > 0 ? 1000 / maxFps : 0;
+    let lastPaint = 0;
 
     let dark = isDarkContext(container);
     let palette = readPalette(dark, container, lightPalette, darkPalette, tone);
@@ -528,7 +544,12 @@ export function RelayField({
 
     const loop = (ts: number) => {
       if (!startTs) startTs = ts;
-      draw((ts - startTs) / 1000);
+      // Under a cap, skip frames until the next paint is due (a few ms of
+      // slack, so a 60Hz screen asked for 20fps lands on every third frame).
+      if (!minFrameMs || ts - lastPaint >= minFrameMs - 4) {
+        lastPaint = ts;
+        draw((ts - startTs) / 1000);
+      }
       rafId = requestAnimationFrame(loop);
     };
     const start = () => {
@@ -689,7 +710,7 @@ export function RelayField({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [focalY, focalX, pitch, lightPalette, tone, darkPalette, pointerFocus, pointerBurst]);
+  }, [focalY, focalX, pitch, lightPalette, tone, darkPalette, pointerFocus, pointerBurst, maxFps, still]);
 
   return (
     <div

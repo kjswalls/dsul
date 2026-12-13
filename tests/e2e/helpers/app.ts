@@ -64,9 +64,12 @@ export async function waitForAppReady(page: Page): Promise<void> {
   ).toBeAttached({ timeout: 20_000 });
 
   // The phone's Today has no user menu: its avatar key (mobile-header.tsx)
-  // goes to Settings, and it shows only once a signed-in user is known.
+  // goes to Settings. The key always shows; `data-signed-in` is stamped on it
+  // only once a signed-in user is known, which is what this check is for.
   await expect(
-    page.getByRole('button', { name: 'User menu' }).or(page.getByTestId('mobile-avatar-key')),
+    page
+      .getByRole('button', { name: 'User menu' })
+      .or(page.locator('[data-testid="mobile-avatar-key"][data-signed-in]')),
     'app rendered but no signed-in user — the injected session did not take'
   ).toBeVisible({ timeout: 20_000 });
 

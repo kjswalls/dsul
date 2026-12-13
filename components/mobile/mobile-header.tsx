@@ -288,6 +288,9 @@ function AvatarKey({ href }: { href: string }) {
     <Link
       href={href}
       data-testid="mobile-avatar-key"
+      // Present once a signed-in user is known (the key itself always shows):
+      // what tests/e2e/helpers/app.ts waitForAppReady checks the session by.
+      data-signed-in={user ? '' : undefined}
       aria-label="Settings"
       className="m-frost-key pointer-events-auto flex flex-none items-center justify-center overflow-hidden text-[14px] font-semibold text-foreground"
     >

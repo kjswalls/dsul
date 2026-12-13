@@ -110,7 +110,7 @@ const DESKTOP_CARD_CAP = 'calc(100vh - 6rem)';
 
 export const TOUR_DONE_TITLE = "You're all set. One thing at a time.";
 export const TOUR_REPLAY_TIP = 'Tip: replay this tour anytime from Settings.';
-/** Not now's toast: where the invitation waits. The desktop's key, the phone's switcher row. */
+/** Not now's toast: where the invitation waits. The desktop's key, the phone's Settings (its bar has no Ask tab with no model). */
 export const TOUR_LATER_DESKTOP = 'Set up AI waits at the top right whenever you want it.';
 export const TOUR_LATER_PHONE = 'Set up AI waits in Settings whenever you want it.';
 export const TOUR_AI_TITLE = 'AI, if you want it';
@@ -128,8 +128,8 @@ export const TOUR_AI_OFF_BODY = 'You turned AI off, so dsul won’t bring it up.
  *  - 'ready': something answers. The card says how to ask, beside Ask's
  *    column on the desktop, on the Ask tab on the phone.
  *  - 'invite': nothing answers and the gate offers setup (`askInvite`). The
- *    spotlight is on the unlit key (the tab pill on the phone, whose Ask key
- *    reads Set up AI), and the card says what AI could do, previews two
+ *    spotlight is on the unlit key (the tab bar on the phone, which has no
+ *    Ask tab then; setup waits in Settings), and the card says what AI could do, previews two
  *    things to ask, and offers Set up AI, Not now and No AI, thanks.
  *  - 'off': a replay on an account that said "No AI, thanks". A quiet card
  *    that says AI stays off, and how to turn it back on.

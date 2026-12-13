@@ -29,6 +29,7 @@ import {
   useChatHostCard,
   usePhoneComposerBinding,
 } from '@/lib/open-chat';
+import { usePlannerStore } from '@/lib/planner-store';
 import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
@@ -222,6 +223,8 @@ function PlusKey() {
  * reduced motion the field holds one still frame, as it does everywhere.
  */
 function Sunrise() {
+  // dsul's own animations switch holds the still frame too, not only the OS's.
+  const animationsEnabled = usePlannerStore((s) => s.animationsEnabled);
   if (!RELAY.dock) return null;
   return (
     <div aria-hidden className="m-sunrise pointer-events-none absolute inset-x-0 bottom-0 z-0 overflow-hidden">
@@ -233,6 +236,11 @@ function Sunrise() {
         period={7}
         idleIntensity={0.7}
         idleIntensityLight={0.85}
+        // It runs the whole time the shell is up, under a 13px backdrop blur that
+        // re-blurs on every repaint: a 7s breath needs no more than 20fps.
+        // Offscreen and hidden tabs already stop it (relay-field.tsx).
+        maxFps={20}
+        still={!animationsEnabled}
       />
       <span className="m-sunrise-frost absolute inset-0" />
     </div>
@@ -356,7 +364,7 @@ function TabKey({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-10 w-[62px] flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]',
+        'flex h-11 w-[62px] flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]',
         selected ? 'bg-[var(--m-plate)] text-foreground' : 'text-muted-foreground hover:text-foreground',
         disabled && 'opacity-50'
       )}
