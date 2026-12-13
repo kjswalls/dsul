@@ -36,6 +36,7 @@ private struct RowMoves: ViewModifier {
         content
             .modifier(SortingSwipe(moves: moves, surface: surface,
                                    word: { planner.swipeWord($0, for: item, on: day) },
+                                   actionName: { planner.peekLabel($0, for: item, on: day) },
                                    onCommit: { run($0) }))
             .contextMenu {
                 Button("Open", systemImage: "arrow.up.forward.square") {
@@ -72,6 +73,9 @@ private struct SortingSwipe: ViewModifier {
     let moves: SwipeMoves
     let surface: Color
     let word: (RowMove) -> String
+    /// VoiceOver's name for a swipe's move: the peek's words ("Back to
+    /// Braindump"), since the edge's one word alone says too little.
+    let actionName: (RowMove) -> String
     let onCommit: (RowMove) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -112,7 +116,7 @@ private struct SortingSwipe: ViewModifier {
             }
             .accessibilityActions {
                 ForEach([moves.right, moves.left, moves.farLeft].compactMap { $0 }, id: \.self) { move in
-                    Button(word(move)) { onCommit(move) }
+                    Button(actionName(move)) { onCommit(move) }
                 }
             }
     }
