@@ -606,7 +606,9 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
         data-part-line={phone && !onePart ? '' : undefined}
         className={cn(
           'canvas-container flex flex-col py-6 pb-20',
-          phoneDone !== null && 'relative',
+          // A stacking context of its own, so the day-done glow (-z-10) sits
+          // behind every row above it (leftovers, bands, the home-screen hint).
+          phoneDone !== null && 'relative isolate',
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >

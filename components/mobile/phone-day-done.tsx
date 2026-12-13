@@ -56,7 +56,7 @@ export function PhoneDayDone({
   return (
     <div data-testid="phone-day-done">
       {RELAY.dock && (
-        <div aria-hidden className="m-day-done-glow pointer-events-none absolute inset-x-0 top-0 z-0 overflow-hidden">
+        <div aria-hidden className="m-day-done-glow pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden">
           <RelayField
             className="absolute inset-0"
             lightPalette="night"
