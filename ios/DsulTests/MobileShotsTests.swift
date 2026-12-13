@@ -24,6 +24,7 @@ import UIKit
 
     private func shoot(_ name: String, dark: Bool = false, wait: Int = 900,
                        setup: (SamplePlanner) -> Void = { _ in },
+                       after: (SamplePlanner) -> Void = { _ in },
                        _ make: (SamplePlanner) -> some View) async {
         guard let dir = Self.dir else { return }
         let planner = SamplePlanner()
@@ -34,6 +35,11 @@ import UIKit
         window.isHidden = false
         window.makeKeyAndVisible()
         setup(planner)
+        for _ in 0..<12 {
+            window.rootViewController?.view.layoutIfNeeded()
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        after(planner)
         for _ in 0..<(wait / 50) {
             window.rootViewController?.view.layoutIfNeeded()
             try? await Task.sleep(for: .milliseconds(50))
@@ -57,26 +63,28 @@ import UIKit
 
     @Test(.enabled(if: MobileShotsTests.dir != nil)) func shots() async {
         layout(.list)
-        await shoot("01-today-list") { _ in RootView() }
-        layout(.buckets)
-        await shoot("02-today-buckets") { _ in RootView() }
-        layout(.schedule)
-        await shoot("03-today-schedule") { _ in RootView() }
-        await shoot("04-today-schedule-dark", dark: true) { _ in RootView() }
-        layout(.list, .week)
-        await shoot("05-week-list") { _ in RootView() }
-        layout(.schedule)
-        await shoot("06-braindump-sheet", wait: 1500, setup: { $0.showBraindumpSheet = true }) { _ in RootView() }
-        layout(.list)
-        await shoot("07-item-sheet", wait: 1500, setup: { planner in
-            let pick = planner.items.first { item in
-                item.startTime != nil && !planner.braindump.contains { $0.id == item.id }
-            } ?? planner.items[0]
-            planner.open(pick.id, day: .today)
-        }) { _ in RootView() }
-        await shoot("08-organize") { _ in OrganizeView() }
-        await shoot("09-ask") { _ in AskView() }
-        await shoot("10-capture", wait: 1500, setup: { $0.activeSheet = .capture }) { _ in RootView() }
+        let openItem: (SamplePlanner) -> Void = { planner in
+            if let item = planner.items.first(where: { $0.title == "Draft Q4 roadmap" }) {
+                planner.open(item.id, day: .selected)
+            }
+        }
+        let openHabit: (SamplePlanner) -> Void = { planner in
+            if let item = planner.items.first(where: { $0.title == "Journal" }) {
+                planner.open(item.id, day: .selected)
+            }
+        }
+        await shoot("01-item-page", wait: 1500, after: openItem) { _ in RootView() }
+        await shoot("01b-item-page-dark", dark: true, wait: 1500, after: openItem) { _ in RootView() }
+        await shoot("02-habit-page", wait: 1500, after: openHabit) { _ in RootView() }
+        await shoot("03-routine-page", wait: 1500, after: { $0.openRoutine("sample-morning-routine") }) { _ in
+            RootView()
+        }
+        await shoot("03b-routine-page-dark", dark: true, wait: 1500,
+                    after: { $0.openRoutine("sample-morning-routine") }) { _ in RootView() }
+        await shoot("04-goal-page", wait: 1500,
+                    after: { $0.openContainer(.goal, id: "sample-half-marathon") }) { _ in RootView() }
+        await shoot("05-season-page", wait: 1500,
+                    after: { $0.openContainer(.season, id: "sample-autumn") }) { _ in RootView() }
     }
 }
 #endif
