@@ -68,7 +68,16 @@ struct ItemDetail: View {
     /// The sheet's first page, which carries Close. A pushed subtask's page
     /// has the stack's back button instead.
     let isRoot: Bool
-    @Binding var path: [UUID]
+    /// (Mobile overhaul phase 4) Drawn as a full page on a tab's stack
+    /// (`ItemPageView`) rather than in the sheet: the K5 back and ⋯ keys over
+    /// the content in place of the toolbar, a kind chip in place of the
+    /// eyebrow, a serif title, and the V2 foot keys in place of the verb bar.
+    var asPage: Bool = false
+    /// Pushes a subtask's page on the stack this page is on.
+    let onOpen: (UUID) -> Void
+    /// Takes this page, and any other whose item went, off the stack. Not
+    /// called on the sheet's first page, which the planner closes itself.
+    let onGone: () -> Void
     /// The sheet open over the stack (a day picker, the Remind sheet, the
     /// Time sheet, the Repeat sheet), the stack's, shared by every page.
     @Binding var editor: SheetEditor?
@@ -138,7 +147,7 @@ struct ItemDetail: View {
             if let now {
                 lastShown = now
             } else if !isRoot {
-                path.removeAll { planner.item($0) == nil }
+                onGone()
             }
         }
         .onChange(of: liveChildren, initial: true) { _, now in
@@ -247,18 +256,75 @@ struct ItemDetail: View {
                 }
             }
             .animation(.snappy, value: planner.banner)
-            .safeAreaBar(edge: .bottom) {
-                if showsBar {
-                    VerbBar(item: item, ctx: ctx, verbs: verbs, caption: caption,
-                            onRun: { verb in run(verb) },
-                            onReschedule: { choice in reschedule(choice) })
-                }
+            .modifier(SheetOrPageChrome(asPage: asPage, title: item.title, focused: focus != nil,
+                                        sheetBar: {
+                                            if showsBar {
+                                                VerbBar(item: item, ctx: ctx, verbs: verbs, caption: caption,
+                                                        onRun: { verb in run(verb) },
+                                                        onReschedule: { choice in reschedule(choice) })
+                                            }
+                                        },
+                                        sheetToolbar: {
+                                            toolbarItems(item, ctx, verbs: verbs, typeCaps: typeCaps)
+                                        },
+                                        pageTrailing: {
+                                            pageTrailingKey(item, ctx, verbs: verbs, typeCaps: typeCaps)
+                                        },
+                                        pageFoot: {
+                                            if !leaving && focus == nil {
+                                                FootKeyRow(keys: planner.footKeyModels(for: item, on: planner.actingDay(day))) { key in
+                                                    runFoot(key)
+                                                }
+                                            }
+                                        }))
+        }
+    }
+
+    /// (Phase 4) The page's top right: Done while a field has focus (which
+    /// ends the edit and sends it), else ⋯ with what the foot keys don't
+    /// hold (`ItemSheetModel.pageMenu`).
+    @ViewBuilder
+    private func pageTrailingKey(_ item: SampleItem, _ ctx: VerbContext, verbs: SheetVerbs,
+                                 typeCaps: ItemCaps) -> some View {
+        if focus != nil {
+            Button {
+                focus = nil
+            } label: {
+                PageKeyLabel(systemImage: "checkmark")
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                toolbarItems(item, ctx, verbs: verbs, typeCaps: typeCaps)
+            .buttonStyle(PressScaleStyle(scale: 0.94))
+            .accessibilityLabel("Done")
+        } else {
+            let menu = ItemSheetModel.pageMenu(verbs, footPicksDay: planner.footPicksDay(item, ctx))
+            if !menu.isEmpty {
+                Menu {
+                    ForEach(menu, id: \.self) { verb in
+                        if verb == .delete, menu.first != SheetVerb.delete {
+                            Divider()
+                        }
+                        menuEntry(verb, item, ctx, typeCaps: typeCaps)
+                    }
+                } label: {
+                    PageKeyLabel(systemImage: "ellipsis")
+                }
+                .menuOrder(.fixed)
+                .tint(Color.primary)
+                .accessibilityLabel("More")
             }
         }
+    }
+
+    /// (Phase 4) A foot key: the Today row's move of the same name (phase 3,
+    /// RowMovesModel), on the day this page acts on; Unskip is the bar's.
+    private func runFoot(_ key: FootKey) {
+        guard let item = planner.item(id) else { return }
+        let acting = planner.actingDay(day)
+        if key.id == FootKeys.unskip {
+            run(.unskip)
+            return
+        }
+        guard let move = FootKeys.move(key.id) else { return }
+        withAnimation(.snappy) { planner.runMove(move, on: item.id, day: acting) }
     }
 
     /// Close on the first page; ⋯ on the right, or, while a field has focus,
@@ -336,12 +402,20 @@ struct ItemDetail: View {
         let pauseNote = ItemSheetModel.pauseNote(item, today: planner.today.description,
                                                  timeZone: planner.timeZoneID)
         return VStack(alignment: .leading, spacing: 14) {
-            Text(ItemSheetModel.eyebrow(typeLabel: typeCaps.label, routineNames: routines))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
+            if asPage {
+                // (Phase 4) The kind chip, as the desktop panel's (no path
+                // line: a container chip's menu leads with Open).
+                KindChip(label: typeCaps.label, spoken: typeCaps.label)
+            } else {
+                Text(ItemSheetModel.eyebrow(typeLabel: typeCaps.label, routineNames: routines))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+            }
 
             titleRow(item, ctx, typeCaps: typeCaps, offered: offered, bar: bar)
+                // The page's title is the desktop panel's serif.
+                .fontDesign(asPage ? .serif : nil)
 
             NotesEditor(stored: item.notes, editable: typeCaps.hasNotes && planner.canWrite("notes"),
                         editing: editingNotes, draft: $notesDraft, focus: $focus,
@@ -362,7 +436,10 @@ struct ItemDetail: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
+        .padding(.horizontal, 20)
+        // A page's content starts at the shell's 118pt (`pageChrome`).
+        .padding(.top, asPage ? 0 : 20)
+        .padding(.bottom, 20)
     }
 
     /// The tick circle and the title, the circle centred on the title's first
@@ -544,12 +621,17 @@ struct ItemDetail: View {
                 ProjectChipMenu(chip: chip, item: item, choices: projects,
                                 offersNone: ItemSheetModel.offersNoProject(planner.caps(for: item)),
                                 color: { planner.projectAccent(for: $0).color },
-                                onPick: { pick(ItemSheetModel.projectEdit($0), settling: .project) })
+                                onPick: { pick(ItemSheetModel.projectEdit($0), settling: .project) },
+                                onOpen: openProject(chip.text))
                     .accessibilityFocused($chipVoiceOver, equals: .chip(.project))
             } else if let kind = ItemSheetModel.containerKind(chip.kind) {
                 MembershipChipMenu(chip: chip, choices: kind == .routine ? routines : seasons,
                                    onToggle: { toggleMembership($0) },
-                                   onRemove: { setMembership($0, member: false, closes: true) })
+                                   onRemove: { setMembership($0, member: false, closes: true) },
+                                   onOpen: asPage ? { choice in
+                                       planner.openContainer(choice.kind == .routine ? .routine : .season,
+                                                             id: choice.id)
+                                   } : nil)
                     .accessibilityFocused($chipVoiceOver, equals: .chip(chip.kind))
             } else {
                 readOnlyChip(chip)
@@ -568,6 +650,13 @@ struct ItemDetail: View {
         case nil:
             readOnlyChip(chip)
         }
+    }
+
+    /// (Phase 4) On a page, the project chip's Open: that project's page,
+    /// pushed on this stack. Nil in the sheet, or with no such project.
+    private func openProject(_ name: String) -> (() -> Void)? {
+        guard asPage, let projectId = planner.projectId(named: name) else { return nil }
+        return { planner.openContainer(.project, id: projectId) }
     }
 
     /// Part 1's chip: no chevron, no trait, no hint; a project's wears its
@@ -810,7 +899,7 @@ struct ItemDetail: View {
             }
 
             Button {
-                path.append(childID)
+                onOpen(childID)
             } label: {
                 HStack(spacing: 8) {
                     Text(child.title)
@@ -847,7 +936,7 @@ struct ItemDetail: View {
         .accessibilityValue(Text(done ? "Done" : ""))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details")
-        .accessibilityAction { path.append(childID) }
+        .accessibilityAction { onOpen(childID) }
         .accessibilityActions {
             if canTick {
                 Button(done ? "Mark not done" : "Mark done") {

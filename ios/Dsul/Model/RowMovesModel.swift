@@ -102,7 +102,74 @@ struct RoutinePeek: Hashable, Sendable {
     let canPause: Bool
 }
 
+/// (Mobile overhaul phase 4, mock #d-r19 "V2 Frosted keys") The item page's
+/// four foot keys, by id: each runs the Today row's move of the same name.
+enum FootKeys {
+    static let tomorrow = "tomorrow"
+    static let braindump = "braindump"
+    static let pickDay = "pickDay"
+    static let skip = "skip"
+    /// The fourth key on a day already skipped.
+    static let unskip = "unskip"
+
+    /// The row move a key runs; nil for Unskip, which is the bar's verb.
+    static func move(_ id: String) -> RowMove? {
+        switch id {
+        case tomorrow: return .nextDay
+        case braindump: return .braindump
+        case pickDay: return .pickDay
+        case skip: return .skip
+        default: return nil
+        }
+    }
+}
+
+/// One foot key's words and state, Foundation only (the view draws it).
+struct FootKeyModel: Hashable, Sendable {
+    let id: String
+    let word: String
+    let systemImage: String
+    let enabled: Bool
+}
+
 extension SamplePlanner {
+    // MARK: The item page's foot keys
+
+    /// Does the foot's Pick a day move `item`? Where it carries (a one-off),
+    /// as a peek offers it; a series' Reschedule stays behind ⋯.
+    func footPicksDay(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
+        return offers(.nextDay, item, ctx) && offers(.reschedule, item, ctx)
+    }
+
+    /// The four foot keys for `item` on `day`, always four and in one order
+    /// (Tomorrow, Braindump, Pick a day, Skip), each enabled only where its
+    /// move writes (the gates the swipes and the peek ask). Tomorrow says the
+    /// bar's word ("Today", "Next day" where the carry lands there); Skip
+    /// turns to Unskip on a day already skipped, where that is offered.
+    func footKeyModels(for item: SampleItem, on day: DayString) -> [FootKeyModel] {
+        let ctx = verbContext(for: item, on: day)
+        let carries = offers(.nextDay, item, ctx)
+        let tomorrowWord = carries ? ItemSheetModel.barLabel(.nextDay, item, ctx) : "Tomorrow"
+        let skipped = isSkipped(item, on: day)
+        let skipKey: FootKeyModel
+        if skipped && offers(.unskip, item, ctx) {
+            skipKey = FootKeyModel(id: FootKeys.unskip, word: "Unskip", systemImage: "arrow.uturn.backward",
+                                   enabled: true)
+        } else {
+            skipKey = FootKeyModel(id: FootKeys.skip, word: "Skip", systemImage: "forward.end",
+                                   enabled: !skipped && offers(.skip, item, ctx))
+        }
+        return [
+            FootKeyModel(id: FootKeys.tomorrow, word: tomorrowWord, systemImage: Self.moveSymbol(.nextDay),
+                         enabled: carries),
+            FootKeyModel(id: FootKeys.braindump, word: "Braindump", systemImage: Self.moveSymbol(.braindump),
+                         enabled: offers(.braindump, item, ctx)),
+            FootKeyModel(id: FootKeys.pickDay, word: "Pick a day", systemImage: Self.moveSymbol(.pickDay),
+                         enabled: footPicksDay(item, ctx)),
+            skipKey,
+        ]
+    }
+
     // MARK: Swipes and peeks
 
     /// A row's sorting swipe on `day` (mock #d-r17, G4): right is Back to
@@ -234,9 +301,10 @@ extension SamplePlanner {
         for id in peek.skippable { skip(id, on: day) }
     }
 
-    /// Open on a routine fold: Organize shows the routine's page.
+    /// Open on a routine fold: the routine's page, pushed on Today's stack
+    /// (phase 4), or shown by Organize where the tab holds no pages.
     func openRoutine(_ routineId: String) {
-        organizeRequest = .container(.routine, id: routineId)
+        openContainer(.routine, id: routineId)
     }
 
     // MARK: The drawer

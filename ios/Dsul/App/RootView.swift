@@ -21,6 +21,12 @@ import SwiftUI
 /// The capture, date, item, leftover, pick-a-day and Delete account sheets
 /// are one `PlannerSheet` on the planner, which RootView presents, over the
 /// drawer too. A peek's Delete asks its confirm here.
+///
+/// (Mobile overhaul phase 4) Items and containers open as full pages, pushed
+/// on the stack of the tab on screen (Today's and Organize's paths live here,
+/// so a page from anywhere lands on the right one: `SamplePlanner.pageRequest`).
+/// An item's page has its own foot keys, so bar D and its tray step aside
+/// while one is on top; a container's page keeps the bar (mock #d-r18, P1).
 struct RootView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.scenePhase) private var scenePhase
@@ -30,6 +36,9 @@ struct RootView: View {
     @State private var built: Set<AppTab> = [.today]
     /// Bumped by a tap on the current Organize tab: back to its list.
     @State private var organizeReset = 0
+    /// (Phase 4) Today's and Organize's page stacks.
+    @State private var todayPath: [OrganizeRoute] = []
+    @State private var organizePath: [OrganizeRoute] = []
     @State private var captureText = ""
     @State private var searchText = ""
     @FocusState private var fieldFocused: Bool
@@ -46,11 +55,31 @@ struct RootView: View {
     /// Not known on the phone yet (see `AppTab.shown`), so Ask shows.
     private var tabs: [AppTab] { AppTab.shown(modelConnected: nil) }
 
-    private var fieldMode: ShellField.Mode? {
+    /// (Phase 4) An item's page is on top of the tab on screen: its foot
+    /// keys take the bar's place.
+    private var itemPageOnTop: Bool {
+        let top: OrganizeRoute?
         switch tab {
-        case .today, .organize: .capture
-        case .search: .search
-        case .ask: nil
+        case .today: top = todayPath.last
+        case .organize: top = organizePath.last
+        case .ask, .search: top = nil
+        }
+        if case .item? = top { return true }
+        return false
+    }
+
+    /// Does the tab push pages? Today and Organize; the others still open an
+    /// item's sheet.
+    private static func hostsPages(_ tab: AppTab) -> Bool {
+        tab == .today || tab == .organize
+    }
+
+    private var fieldMode: ShellField.Mode? {
+        if itemPageOnTop { return nil }
+        switch tab {
+        case .today, .organize: return .capture
+        case .search: return .search
+        case .ask: return nil
         }
     }
 
@@ -58,11 +87,14 @@ struct RootView: View {
         @Bindable var planner = planner
         ZStack(alignment: .bottom) {
             pages
-            if !fieldFocused {
+            if !fieldFocused && !itemPageOnTop {
                 ShellBackdrop()
                     .transition(.opacity)
             }
-            bar
+            if !itemPageOnTop {
+                bar
+                    .transition(.opacity)
+            }
         }
         // The screen's own insets, measured on a view that ignores the
         // keyboard, so a keyboard (the bar's, or a field's on a page) never
@@ -83,19 +115,42 @@ struct RootView: View {
         .environment(\.shellSafeTop, safeTop)
         .environment(drag)
         .animation(.snappy(duration: 0.25), value: fieldFocused)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: itemPageOnTop)
         .onChange(of: fieldFocused) { _, focused in
             if focused { barKeyboard = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             if !fieldFocused { barKeyboard = false }
         }
-        .onChange(of: tab) { _, newTab in
+        .onChange(of: tab, initial: true) { _, newTab in
             built.insert(newTab)
             fieldFocused = false
+            planner.pagesHosted = Self.hostsPages(newTab)
         }
-        // A routine fold's peek ▸ Open: Organize shows the page.
-        .onChange(of: planner.organizeRequest) { _, request in
-            if request != nil { tab = .organize }
+        // A page another tab asked Organize to show: Organize shows it, over
+        // its list.
+        .onChange(of: planner.organizeRequest, initial: true) { _, request in
+            guard let request else { return }
+            tab = .organize
+            organizePath = [request]
+            planner.organizeRequest = nil
+        }
+        // (Phase 4) An item or a container opened on this tab: its page goes
+        // on the tab's stack. The drawer and the keyboard step aside.
+        .onChange(of: planner.pageRequest) { _, request in
+            guard let request else { return }
+            planner.pageRequest = nil
+            fieldFocused = false
+            if planner.drawer != .closed {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { planner.drawer = .closed }
+            }
+            switch tab {
+            case .today: todayPath.append(request)
+            case .organize: organizePath.append(request)
+            case .ask, .search:
+                // Not a page host: an item opens its sheet, as before.
+                if case .item(let id, let day) = request { planner.activeSheet = .item(id, day: day) }
+            }
         }
         .sheet(item: $planner.activeSheet) { sheet in
             PlannerSheetContent(sheet: sheet)
@@ -152,7 +207,8 @@ struct RootView: View {
                     .zIndex(2)
             }
         }
-        .safeAreaPadding(.bottom, max(0, ShellMetrics.footHeight(hasField: fieldMode != nil) + 6 - safeBottom))
+        .safeAreaPadding(.bottom, itemPageOnTop ? 0
+                         : max(0, ShellMetrics.footHeight(hasField: fieldMode != nil) + 6 - safeBottom))
         // While the bar's field is typed in, the pages stay put under the
         // keyboard; a field on a page (a routine's notes, a rename) still
         // gets the keyboard avoidance the system tab view gave it.
@@ -162,9 +218,9 @@ struct RootView: View {
     @ViewBuilder
     private func content(_ page: AppTab) -> some View {
         switch page {
-        case .today: TodayView()
+        case .today: TodayView(path: $todayPath)
         case .ask: AskView()
-        case .organize: OrganizeView(resetSignal: organizeReset)
+        case .organize: OrganizeView(path: $organizePath, resetSignal: organizeReset)
         case .search: SearchView(query: searchText)
         }
     }
@@ -175,7 +231,7 @@ struct RootView: View {
     }
 
     /// Is the braindump drawer drawn? On Today only, while it isn't closed.
-    private var showsDrawer: Bool { tab == .today && planner.drawer != .closed }
+    private var showsDrawer: Bool { tab == .today && todayPath.isEmpty && planner.drawer != .closed }
 
     /// The open drawer's height above the field: the panel, field and tabs
     /// take about half the screen; less while the keyboard is up, so the
@@ -251,8 +307,9 @@ struct RootView: View {
     private func reselect(_ page: AppTab) {
         switch page {
         case .organize: organizeReset += 1
+        case .today: todayPath = []
         case .search: fieldFocused = true
-        case .today, .ask: break
+        case .ask: break
         }
     }
 
