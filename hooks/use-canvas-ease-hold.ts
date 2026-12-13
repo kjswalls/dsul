@@ -44,12 +44,12 @@ import { useEffect, type RefObject } from 'react';
  * under it slide down; one that lost its line closes up the same way. Vertical
  * only: what moves sideways (the meta on the right) moves at once, as before.
  *
- * And a title that took or lost a line plays the planner preview's shimmer
- * once (Kirby's ask, 2026-12-13): `data-rewrap-shimmer` on each title whose
- * height the glide changed, with its left edge as `--planner-shimmer-x` so
- * every marked title shows one band crossing the screen, both cleared when
- * the pass ends. The paint is all CSS ("Rewrap shimmer" in app/globals.css).
- * A row whose wrapping held is never marked.
+ * And a title that took or lost a line fades up from soft and faint over
+ * the glide (Kirby, 2026-12-13), so its words jumping to new lines reads as
+ * the text settling: `data-rewrap-settle` on each title whose height the
+ * glide changed, with the glide's length as `--rewrap-settle-ms`, both
+ * cleared when it ends. The paint is all CSS ("Rewrap settle" in
+ * app/globals.css). A row whose wrapping held is never marked.
  *
  * Reduced motion has no transitions, so it never holds.
  */
@@ -85,67 +85,64 @@ function stopGliding() {
   gliding.clear();
 }
 
-type Box = { top: number; height: number; left: number };
+type Box = { top: number; height: number };
 
-/** On a row title that re-wrapped, for the length of its shimmer (app/globals.css). */
-export const REWRAP_ATTR = 'data-rewrap-shimmer';
-/** The rewrap shimmer's one pass; app/globals.css repeats it, and a test pins the pair. */
-export const REWRAP_SHIMMER_MS = 1400;
-const REWRAP_ANIMATIONS = ['planner-rewrap-ink', 'planner-rewrap-sweep'];
-const OPEN_TITLE = "[data-row-title='open']";
-const X_PROPERTY = '--planner-shimmer-x';
+/** On a row title that re-wrapped, for the length of its settle (app/globals.css). */
+export const REWRAP_ATTR = 'data-rewrap-settle';
+export const REWRAP_ANIMATION = 'planner-rewrap-settle';
+const TITLE = '[data-row-title]';
+const DURATION_PROPERTY = '--rewrap-settle-ms';
 
-/** Each marked title's pass: its restart (a newer ease re-wrapping it again) and its end. */
-const shimmering = new WeakMap<HTMLElement, { restart: () => void; end: () => void }>();
+/** Each marked title's settle: its restart (a newer ease re-wrapping it again) and its end. */
+const settling = new WeakMap<HTMLElement, { restart: () => void; end: () => void }>();
 
 /**
- * Marks every open title whose height changed between `before` and `after`
- * (a line taken or lost) for one pass of the shimmer. One still shimmering
- * from an ease this one follows starts its pass again.
+ * Marks every row title whose height changed between `before` and `after` (a
+ * line taken or lost) to settle over `duration`. One still settling from an
+ * ease this one follows starts again.
  */
-function shimmerRewraps(before: Map<HTMLElement, Box>, after: Map<HTMLElement, Box>) {
-  // The preview's own shimmer outranks this one, and its CSS turns this off.
+function settleRewraps(before: Map<HTMLElement, Box>, after: Map<HTMLElement, Box>, duration: number) {
+  // The preview's own shimmer owns the titles while it runs, and its CSS turns this off.
   if (document.documentElement.hasAttribute('data-planner-shimmer')) return;
   for (const [el, now] of after) {
     const was = before.get(el);
-    if (!was || Math.abs(now.height - was.height) < 1 || !el.matches(OPEN_TITLE)) continue;
-    el.style.setProperty(X_PROPERTY, `${Math.round(now.left)}px`);
-    const running = shimmering.get(el);
+    if (!was || Math.abs(now.height - was.height) < 1 || !el.matches(TITLE)) continue;
+    el.style.setProperty(DURATION_PROPERTY, `${Math.round(duration)}ms`);
+    const running = settling.get(el);
     if (running) {
       running.restart();
       continue;
     }
     let timer = 0;
-    // A backstop: a title hidden mid-pass (display: none) may never end it.
+    // A backstop: a title hidden mid-settle (display: none) may never end it.
     const arm = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(end, REWRAP_SHIMMER_MS * 2);
+      timer = window.setTimeout(end, duration * 2 + 100);
     };
     const onEnd = (e: AnimationEvent) => {
-      if (e.target === el && e.animationName === REWRAP_ANIMATIONS[0]) end();
+      if (e.target === el && e.animationName === REWRAP_ANIMATION) end();
     };
     function end() {
       window.clearTimeout(timer);
       el.removeEventListener('animationend', onEnd);
-      // The motion switch or a preview phase taking the rule away mid-pass.
+      // The motion switch or a preview phase taking the rule away mid-settle.
       el.removeEventListener('animationcancel', onEnd);
-      shimmering.delete(el);
+      settling.delete(el);
       el.removeAttribute(REWRAP_ATTR);
-      el.style.removeProperty(X_PROPERTY);
+      el.style.removeProperty(DURATION_PROPERTY);
     }
     const restart = () => {
-      // Still styled (the mark never came off), so the same animations run:
-      // put them back to the pass's start.
+      // Still styled (the mark never came off), so the same animation runs:
+      // put it back to its start.
       for (const anim of el.getAnimations?.() ?? []) {
-        const name = (anim as CSSAnimation).animationName;
-        if (name && REWRAP_ANIMATIONS.includes(name)) anim.currentTime = 0;
+        if ((anim as CSSAnimation).animationName === REWRAP_ANIMATION) anim.currentTime = 0;
       }
       arm();
     };
     el.addEventListener('animationend', onEnd);
     el.addEventListener('animationcancel', onEnd);
     el.setAttribute(REWRAP_ATTR, '');
-    shimmering.set(el, { restart, end });
+    settling.set(el, { restart, end });
     arm();
   }
 }
@@ -157,7 +154,7 @@ function boxesIn(containers: HTMLElement[]): Map<HTMLElement, Box> {
       if (!(el instanceof HTMLElement)) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) continue;
-      out.set(el, { top: r.top, height: r.height, left: r.left });
+      out.set(el, { top: r.top, height: r.height });
     }
   }
   return out;
@@ -176,7 +173,7 @@ function glide(containers: HTMLElement[], change: () => void, duration: number, 
   const before = boxesIn(containers);
   change();
   const after = boxesIn(containers);
-  shimmerRewraps(before, after);
+  settleRewraps(before, after, duration);
   // How far each box is already carried, by itself and its ancestors.
   const carried = new Map<Element, number>();
   for (const [el, now] of after) {
