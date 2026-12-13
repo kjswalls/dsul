@@ -1,4 +1,5 @@
 import Combine
+import DsulCore
 import SwiftUI
 
 /// The phone shell (mobile overhaul phase 1): Today, Ask, Organize and Search
