@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { registerThisBrowser } from '@/lib/devices/web-client';
 import { releaseThisBrowserPush } from '@/lib/push-release';
+import { isIosBrowserTabHere } from '@/lib/reminders/reach';
 
 // VAPID public key — must also be set in Vercel env vars (NEXT_PUBLIC_VAPID_PUBLIC_KEY)
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
@@ -51,6 +52,10 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
 
   const subscribe = useCallback(async () => {
     if (!isSupported) return;
+    // iOS gives web push only to the Home Screen app: a Safari tab is never
+    // asked for a permission it can't use (every caller already says how to
+    // install instead; this is the floor under them).
+    if (isIosBrowserTabHere()) return;
     if (!VAPID_PUBLIC_KEY) {
       console.error('[push] NEXT_PUBLIC_VAPID_PUBLIC_KEY is not set');
       return;
