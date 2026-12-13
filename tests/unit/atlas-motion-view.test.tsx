@@ -85,15 +85,11 @@ const keyframesHaveNoOpacity = () => {
 };
 
 describe('a tick and a filed row', () => {
-  it('pops the tile that lit and pulses the count, by transform', () => {
+  it('pulses the count when a tick lights a step, by transform', () => {
     seed([task('a'), task('b')]);
     render(<AtlasView />);
     expect(played).toHaveLength(0);
-    fireEvent.click(within(card()).getByTestId('atlas-row-check'), { detail: 1 });
-    const tiles = played.filter((p) => (p.el as HTMLElement).tagName === 'I');
-    expect(tiles).toHaveLength(1);
-    expect((tiles[0].el as HTMLElement).dataset.tile).toBe('lit');
-    expect(tiles[0].options.duration).toBe(ATLAS_MOTION.tilePopMs);
+    fireEvent.click(within(card()).getAllByTestId('atlas-row-check')[0], { detail: 1 });
     const count = onTestId('atlas-count');
     expect(count).toHaveLength(1);
     expect(count[0].options.duration).toBe(ATLAS_MOTION.receiptMs);
@@ -109,23 +105,7 @@ describe('a tick and a filed row', () => {
       usePlannerStore.setState({ items, tasks: items as never });
     });
     expect(onTestId('atlas-count')).toHaveLength(1);
-    // A new tile arrives with its own pop.
-    expect(played.some((p) => (p.el as HTMLElement).tagName === 'I')).toBe(true);
     keyframesHaveNoOpacity();
-  });
-
-  it('pops the arriving tile, by state counts, though the tiles after it shift', () => {
-    // Open tiles sort first, so a new open one pushes the lit tile along:
-    // an index compare would pop the lit tile, which did not change.
-    seed([task('a'), task('b', { status: 'completed' })]);
-    render(<AtlasView />);
-    act(() => {
-      const items = [...usePlannerStore.getState().items, task('n', { project: 'Work' })] as Item[];
-      usePlannerStore.setState({ items, tasks: items as never });
-    });
-    const tiles = played.filter((p) => (p.el as HTMLElement).tagName === 'I');
-    expect(tiles).toHaveLength(1);
-    expect((tiles[0].el as HTMLElement).dataset.tile).toBe('open');
   });
 
   it('pulses nothing when the cached preview gives way to the real load', () => {
@@ -143,7 +123,7 @@ describe('a tick and a filed row', () => {
     document.documentElement.setAttribute('data-reduce-motion', 'true');
     seed([task('a'), task('b')]);
     render(<AtlasView />);
-    fireEvent.click(within(card()).getByTestId('atlas-row-check'), { detail: 1 });
+    fireEvent.click(within(card()).getAllByTestId('atlas-row-check')[0], { detail: 1 });
     expect(played).toHaveLength(0);
   });
 });

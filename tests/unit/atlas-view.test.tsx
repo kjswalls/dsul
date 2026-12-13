@@ -135,15 +135,15 @@ function rightClick(el: Element) {
 }
 
 describe('card A', () => {
-  it('renders the strip, the next step and the footer', () => {
+  it('renders the ring, the next two steps and the count (project card P2)', () => {
     seed([task('a', { startDate: '2026-07-20' }), task('b'), task('c', { status: 'completed' })]);
     render(<AtlasView />);
     const c = card();
     expect(c).toBeTruthy();
     expect(c.getAttribute('aria-label')).toBe('Work, Project');
-    expect(within(c).getByTestId('atlas-tiles').querySelectorAll('[data-tile]')).toHaveLength(3);
-    // Dated first: the next step is the dated one.
-    expect(rowsIn(c).map((r) => r.dataset.itemId)).toEqual(['a']);
+    expect(within(c).getByTestId('atlas-card-ring').getAttribute('aria-label')).toBe('1 of 3 done');
+    // Dated first: the next step is the dated one, then the one after it.
+    expect(rowsIn(c).map((r) => r.dataset.itemId)).toEqual(['a', 'b']);
     expect(rowsIn(c)[0].dataset.atlasCardKey).toBe('project:p1');
     expect(rowsIn(c)[0].hasAttribute('data-settle-key')).toBe(false);
     // No known touch: the neutral count, never "resting".
@@ -162,7 +162,7 @@ describe('card A', () => {
   it('expands to every open row with the chevron', () => {
     seed([task('a'), task('b'), task('c')]);
     render(<AtlasView />);
-    expect(rowsIn(card())).toHaveLength(1);
+    expect(rowsIn(card())).toHaveLength(2);
     fireEvent.click(within(card()).getByTestId('atlas-card-expand'));
     expect(rowsIn(card())).toHaveLength(3);
   });
@@ -199,8 +199,7 @@ describe('a row', () => {
       [{ id: 'p1', name: 'Work', emoji: '' } as Project, { id: 'p2', name: 'Home', emoji: '' } as Project]
     );
     render(<AtlasView />);
-    fireEvent.click(within(card('project:p1')).getByTestId('atlas-card-expand'));
-    fireEvent.click(within(card('project:p2')).getByTestId('atlas-card-expand'));
+    // Two open steps each: a project card shows both without expanding (P2).
     const [a] = rowsIn(card('project:p1'));
     const [, d] = rowsIn(card('project:p2'));
     fireEvent.click(a, { ctrlKey: true });
@@ -217,12 +216,12 @@ describe('a ticked row', () => {
     vi.setSystemTime(asDate(TODAY));
     seed([task('a'), task('b'), task('c')]);
     render(<AtlasView />);
-    const box = within(card()).getByTestId('atlas-row-check');
+    const box = within(card()).getAllByTestId('atlas-row-check')[0];
     fireEvent.click(box, { detail: 1 });
     // The same row, now done, is still where the pointer is.
-    expect(rowsIn(card()).map((r) => r.dataset.itemId)).toEqual(['a']);
+    expect(rowsIn(card()).map((r) => r.dataset.itemId)).toEqual(['a', 'b']);
     expect(rowsIn(card())[0].dataset.completed).toBe('true');
-    expect(within(card()).getByTestId('atlas-row-check')).toBe(box);
+    expect(within(card()).getAllByTestId('atlas-row-check')[0]).toBe(box);
     // The double click's second click is not a second tick.
     fireEvent.click(box, { detail: 2 });
     const status = (id: string) => (usePlannerStore.getState().items.find((i) => i.id === id) as { status: string }).status;
@@ -232,7 +231,7 @@ describe('a ticked row', () => {
     act(() => {
       vi.advanceTimersByTime(1600);
     });
-    expect(rowsIn(card()).map((r) => r.dataset.itemId)).toEqual(['b']);
+    expect(rowsIn(card()).map((r) => r.dataset.itemId)).toEqual(['b', 'c']);
   });
 });
 
@@ -281,7 +280,7 @@ describe('focus and the camera', () => {
 
 describe('card states', () => {
   it('lifts an expanded card above its neighbours', () => {
-    seed([task('a'), task('b')]);
+    seed([task('a'), task('b'), task('c')]);
     render(<AtlasView />);
     expect(card().className).not.toMatch(/(^|\s)z-10(\s|$)/);
     fireEvent.click(within(card()).getByTestId('atlas-card-expand'));
@@ -344,7 +343,7 @@ describe('the wheel', () => {
 
 describe('the card drag, cancelled', () => {
   it('leaves no swallowed click behind', () => {
-    seed([task('a'), task('b')]);
+    seed([task('a'), task('b'), task('c')]);
     render(<AtlasView />);
     const c = card();
     fireEvent.pointerDown(c, { button: 0, pointerId: 3, clientX: 100, clientY: 100 });
@@ -353,7 +352,7 @@ describe('the card drag, cancelled', () => {
       fireEvent.pointerCancel(c, { pointerId: 3, clientX: 160, clientY: 140 });
     });
     fireEvent.click(within(card()).getByTestId('atlas-card-expand'));
-    expect(rowsIn(card())).toHaveLength(2);
+    expect(rowsIn(card())).toHaveLength(3);
   });
 });
 
@@ -573,7 +572,7 @@ describe('a card opens in the right rail', () => {
   it('opens from a double-clicked card, never as an activeDialog', () => {
     seed([task('a'), task('b')]);
     render(<AtlasView />);
-    fireEvent.doubleClick(within(card()).getByTestId('atlas-card-footer'));
+    fireEvent.doubleClick(within(card()).getByTestId('atlas-card-header'));
     expect(panel()).toMatchObject({ kind: 'project', id: 'p1' });
     expect(useUIStore.getState().activeDialog).toBeNull();
     expect(screen.queryByTestId('atlas-focus-sheet')).toBeNull();
@@ -715,7 +714,7 @@ describe('the layouts (PR2)', () => {
     render(<AtlasView />);
     const at = card().style.transform;
     const root = screen.getByTestId('atlas-view');
-    const box = within(card()).getByTestId('atlas-row-check');
+    const box = within(card()).getAllByTestId('atlas-row-check')[0];
     fireEvent.pointerOver(box);
     fireEvent.click(box, { detail: 1 });
     // Its last step is done, so Hide finished would take it, but not under the pointer.
