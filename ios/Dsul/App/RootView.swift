@@ -77,9 +77,9 @@ struct RootView: View {
     private var fieldMode: ShellField.Mode? {
         if itemPageOnTop { return nil }
         switch tab {
-        case .today, .organize: .capture
-        case .search: .search
-        case .ask: nil
+        case .today, .organize: return .capture
+        case .search: return .search
+        case .ask: return nil
         }
     }
 
