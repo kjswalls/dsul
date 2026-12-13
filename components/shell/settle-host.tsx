@@ -6,6 +6,7 @@ import { usePlannerPreviewing } from '@/lib/planner-ready';
 import { notePreviewRendered } from '@/lib/planner-snapshot';
 import { registerShimmerHost, shimmerLandingCommitted, shimmerPreviewCommitted } from '@/lib/planner-shimmer';
 import { notePreviewPainted, onLandingCommitted, registerSettleHost } from '@/lib/settle';
+import { registerSkipTravel } from '@/lib/skip-travel';
 
 /** What a screen reader hears while the cached planner is up. The rows themselves are inert, so hidden from it. */
 export const PREVIEW_STATUS_TEXT = 'Showing your last session. Syncing…';
@@ -48,6 +49,8 @@ export function SettleHost() {
   // After the conductor's, so its subscriber reads the preview's rects
   // before the shimmer's re-styles the titles for the landing.
   useEffect(() => registerShimmerHost(), []);
+  // A skip's walk to the day's Skipped line, and an unskip's walk back.
+  useEffect(() => registerSkipTravel(), []);
 
   useLayoutEffect(() => {
     if (previewing) shimmerPreviewCommitted();
