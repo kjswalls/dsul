@@ -20,6 +20,7 @@ struct TodayView: View {
     @State private var showProbe = false
     /// The title menu is open (E2).
     @State private var menuOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What Today draws: the stored scope where the layout has a week form,
     /// else Day. The title and the content read this one value.
@@ -34,7 +35,8 @@ struct TodayView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if menuOpen {
                     TitleMenu(layout: $layout, scope: $scope)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        // Reduce Motion: it fades in place, never slides.
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
             }
             // The banner over the top ("Signed in as …", a write that didn't

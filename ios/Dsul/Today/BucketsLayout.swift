@@ -105,6 +105,7 @@ struct BucketsLayout: View {
     @State private var openedOn: BucketsPage = .all
     /// All was the last page picked (a tap or a swipe), device-local.
     @AppStorage("today.buckets.all") private var prefersAll = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let buckets = planner.buckets()
@@ -134,6 +135,10 @@ struct BucketsLayout: View {
                             .safeAreaPadding(.top, insets.top + Self.trackRow)
                             .safeAreaPadding(.bottom, insets.bottom)
                             .containerRelativeFrame(.horizontal)
+                            // All five pages are drawn at once and All holds
+                            // every row the parts do: VoiceOver reads the page
+                            // on screen alone and moves by the track.
+                            .accessibilityHidden(item != (page ?? .all))
                             .id(item)
                         }
                     }
@@ -198,7 +203,7 @@ struct BucketsLayout: View {
     }
 
     private func pick(_ next: BucketsPage) {
-        withAnimation(.snappy) { page = next }
+        withAnimation(reduceMotion ? nil : .snappy) { page = next }
         prefersAll = next == .all
     }
 
@@ -527,7 +532,7 @@ private struct DayLineHeading: View {
             .overlay(alignment: .leading) {
                 ZStack {
                     Circle()
-                        .fill(Color(.systemBackground))
+                        .fill(ShellColors.paper)
                     Circle()
                         .strokeBorder(isNow ? Color.accentColor : Color(.separator),
                                       lineWidth: isNow ? 1.5 : 1)

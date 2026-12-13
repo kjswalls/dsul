@@ -25,6 +25,7 @@ struct IconTrack<ID: Hashable>: View {
     var onPick: (ID) -> Void = { _ in }
 
     @Namespace private var plateSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var taps = 0
 
     private static var height: CGFloat { 38 }
@@ -55,7 +56,8 @@ struct IconTrack<ID: Hashable>: View {
         let plate = RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
         return Button {
             if !selected { taps += 1 }
-            withAnimation(.snappy) { selection = item.id }
+            // Reduce Motion: the plate moves at once instead of sliding.
+            withAnimation(reduceMotion ? nil : .snappy) { selection = item.id }
             onPick(item.id)
         } label: {
             HStack(spacing: 5) {
