@@ -328,6 +328,47 @@ for device corners uses `ConcentricRectangle`, since iOS has no public display
 corner radius.
 This replaces the capture bar described under Today (PR 2) below.
 
+## Mobile overhaul moves (phase 3)
+The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
+#d-r17, #d-r12 and #d-r19. What each surface offers is
+`Model/RowMovesModel.swift` (pinned by RowMovesTests); the views only draw it.
+- **The drawer replaces the braindump sheet.** `SamplePlanner.drawer`
+  (`closed`, `open`, `strip`); `Today/BraindumpDrawerView` sits in RootView's
+  bar stack just above the field, on Today only, so the field stays live and
+  the drawer rides the keyboard; its panel runs on behind the field and tabs.
+  The Braindump key toggles it (`toggleDrawer`), a pull up on the field opens
+  it, a pull down on its grabber or header closes it. It opens over any layout
+  (the sheet forced Schedule). With no sheet left, `sheetOverApp` and
+  `sheetOverBraindump` are gone: RootView presents `activeSheet` directly.
+- **Drag from the drawer** keeps the spike's system drag (`draggable` in a
+  `dragContainer`, `ItemRef`), its `DragHold` and the edge autoscroll (read
+  against `drawerTopGlobal`). The one `ScheduleDrag` is RootView's, in the
+  environment. On lift the drawer sinks to a strip (the list stays in the
+  hierarchy, cut to nothing, so `.ended` still arrives); a cancel puts it back,
+  a drop leaves the strip. Targets: the Schedule grid as before, now with a
+  `DropLine` at the ghost's start; the Day List (`placeOnDay(_, bucket: nil)`,
+  the line following the finger); a Buckets card (`placeOnDay(_, bucket:)`,
+  `move` then the Time chip's write, the line at the card's foot).
+- **Sorting swipes (G4)** on Day List and Buckets rows (`rowMoves`):
+  `swipeMoves` right Back to Braindump (`offers(.braindump)`), left Tomorrow
+  (`offers(.nextDay)`, the bar's word) with Pick a day past `SwipeMoves.far`
+  (`offers(.reschedule)`, `PlannerSheet.pickDay`); a habit or series swipes
+  left to Skip today instead and has no pull further (a series' new start
+  day stays behind the sheet's ⋯). The pan is a `UIPanGestureRecognizer`
+  through `UIGestureRecognizerRepresentable` whose delegate begins only on a
+  sideways velocity, so the List keeps its scroll and a still hold its peek.
+  The word is grey until `SwipeMoves.commit`, then ink, with a light impact.
+- **Peek** is `contextMenu(menuItems:preview:)` on the same rows: Open, then
+  `peekMoves` (Tomorrow or Skip today, Back to Braindump, Pick a day, Delete);
+  Delete asks through `planner.deleteAsk`, RootView's confirmation dialog, in
+  the item sheet's words. A routine's fold header peeks its rows (`routinePeek`):
+  Open (`organizeRequest`, which switches to Organize and pushes the routine's
+  page), Tick the next open habit, Skip today, Pause routine. Today rows carry
+  no drag, so nothing fights the peek's hold.
+- **Not yet:** a Buckets part tab that jumps on hover (needs phase 2's B3
+  tabs), moves on Week rows, Schedule blocks and the Anytime band, an undo
+  after a swipe, and an exact slot for a List drop (it lands by sort).
+
 ## Leftovers on Today (ghost rows phase 3)
 The web's fold, on the phone (memory/plans/ghost-rows.md has the design and
 the phase 3 notes). `Today/GhostFold.swift` draws it as the first section of
@@ -2247,7 +2288,8 @@ on the phone calls it yet, so the app draws and does nothing new.
   file, view or hosted test, and no new device check in ios/README.md.
 
 ## The drag spike
-The braindump sheet (detents `.peek` = 96pt, `.medium`, `.large`; background
+(Superseded in part by the mobile overhaul's drawer, phase 3 above: the source
+is now the drawer, and the detents are gone.) The braindump sheet (detents `.peek` = 96pt, `.medium`, `.large`; background
 interaction up through `.medium`) sits over the Schedule grid. Rows use the
 system drag (`draggable(containerItemID:)` in a `dragContainer` of `ItemRef`,
 an in-app-only id payload). The grid's 24-hour content is the drop target, so
@@ -2270,8 +2312,7 @@ animations.
 
 ## Not yet
 Week × Schedule (Schedule draws Day in Week; the design's PR 10), density
-(`DensityMetrics`), swipe actions on rows, the zoom transition
-from the bar to the braindump sheet, the rest of Organize (a project's
+(`DensityMetrics`), the rest of Organize (a project's
 time block stays the web's), undo right after a delete, an item's
 or a container's (Organize's Trash restores either, O14),
 Change type, Duplicate and Copy link, the rest of the sheet
