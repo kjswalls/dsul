@@ -37,6 +37,23 @@ public enum SettingChange: Sendable, Hashable {
         }
     }
 
+    /// A refused change's undo: this switch's field back to what `before`
+    /// held, and nothing else, so another switch changed meanwhile keeps its
+    /// value. Only while the field still holds this change's value: a newer
+    /// change of the same switch (or a read that moved it) wins.
+    public func revert(_ settings: inout PlannerSettings, to before: PlannerSettings) {
+        switch self {
+        case .reminders(let on):
+            if settings.remindersEnabled == on { settings.remindersEnabled = before.remindersEnabled }
+        case .lastCall(let on):
+            if settings.lastCallEnabled == on { settings.lastCallEnabled = before.lastCallEnabled }
+        case .lastCallTime(let time):
+            if settings.lastCallTime == time { settings.lastCallTime = before.lastCallTime }
+        case .leftovers(let on):
+            if settings.leftoversOnToday == on { settings.leftoversOnToday = before.leftoversOnToday }
+        }
+    }
+
     /// The request body: this one key, nothing else.
     public var body: SettingsWriteBody {
         var body = SettingsWriteBody()

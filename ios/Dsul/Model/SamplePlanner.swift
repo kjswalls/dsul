@@ -1773,8 +1773,8 @@ final class SamplePlanner {
     }
 
     /// A Settings page switch: the value shows at once, then the server is
-    /// told and the planner read again. A refusal puts the old value back and
-    /// says so on the page. The sample keeps the change until the app quits.
+    /// told and the planner read again. A refusal puts this switch's old
+    /// value back (`SettingChange.revert`) and says so on the page. The sample keeps the change until the app quits.
     func change(_ change: SettingChange) {
         guard takesSetting(change) else { return }
         let before = settings
@@ -1785,7 +1785,9 @@ final class SamplePlanner {
         Task { [weak self] in
             let landed = await sync.saveSettings(change.body)
             guard let self, !landed else { return }
-            self.settings = before
+            // Only this switch goes back: another one changed meanwhile, or
+            // a newer change of this one, keeps its value.
+            change.revert(&self.settings, to: before)
             self.settingsError = "That didn\u{2019}t save. Check your connection and try again."
             self.noteChanged()
         }

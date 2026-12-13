@@ -41,4 +41,35 @@ import Testing
         #expect(SettingChange.timeString(hour: 23, minute: 59) == "23:59")
         #expect(SettingChange.timeString(hour: 30, minute: -2) == "23:00")
     }
+
+    @Test func aRefusalPutsBackOnlyItsOwnSwitch() {
+        var before = PlannerSettings()
+        before.remindersEnabled = false
+        before.leftoversOnToday = true
+        var settings = before
+        let reminders = SettingChange.reminders(true)
+        reminders.apply(to: &settings)
+        // Another switch changes while the first is in flight.
+        SettingChange.leftovers(false).apply(to: &settings)
+        reminders.revert(&settings, to: before)
+        #expect(settings.remindersEnabled == false)
+        #expect(settings.leftoversOnToday == false)
+    }
+
+    @Test func aRefusalLeavesANewerChangeOfTheSameSwitch() {
+        var before = PlannerSettings()
+        before.remindersEnabled = false
+        var settings = before
+        let first = SettingChange.reminders(true)
+        first.apply(to: &settings)
+        let second = SettingChange.reminders(false)
+        second.apply(to: &settings)
+        first.revert(&settings, to: before)
+        #expect(settings.remindersEnabled == false)
+        var later = settings
+        SettingChange.lastCallTime("21:00").apply(to: &later)
+        SettingChange.lastCallTime("22:00").apply(to: &later)
+        SettingChange.lastCallTime("21:00").revert(&later, to: settings)
+        #expect(later.lastCallTime == "22:00")
+    }
 }
