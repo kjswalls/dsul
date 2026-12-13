@@ -408,6 +408,50 @@ The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
 - **Not yet:** moves on Week rows, Schedule blocks and the Anytime band, an undo
   after a swipe, and an exact slot for a List drop (it lands by sort).
 
+## Mobile overhaul pages (phase 4)
+The spec's "Item and container pages", mock #d-r19 and #d-r18. Items and
+containers open as full pages pushed on the tab's own `NavigationStack`, never
+the item sheet:
+- **One route, every stack.** `OrganizeRoute` gains `.item(UUID, day:)`
+  (`SheetDay` moved beside it, Foundation only), and Today's and Organize's
+  paths live in RootView. `SamplePlanner.open` and `openContainer` set
+  `pageRequest` while `pagesHosted` (RootView: Today and Organize), and RootView
+  appends it to the tab on screen; elsewhere (Search, Ask, the hosted tests)
+  `open` still raises the item sheet and a container goes to Organize
+  (`organizeRequest`, now handled in RootView). So a row, a block, the drawer,
+  a peek's Open, a routine fold's Open and a row on a container's page all push
+  a page, and pages stack (routine, habit, back). `isGone` takes a page whose
+  item went off the stack. Search joined `RootView.hostsPages` in phase 5
+  (its own `searchPath`, the same destination), so only Ask still opens the
+  sheet.
+- **The chrome** (`App/Shell/PageChrome.swift`): `pageChrome` is the shell's
+  top (`shellTopChrome`) with the K5 back key and trailing K5 keys (⋯, Done,
+  Edit), content from 118pt; `PopGestureHook` puts the edge swipe back, which
+  hiding the system bar turns off.
+- **The item page** (`Item/ItemPage.swift`) is `ItemDetail` with `asPage`: the
+  kind chip in place of the eyebrow, the serif title with its box, the chips
+  (the project, routine and season chips' menus lead with "Open <name>"), the
+  notes, the subtasks (a subtask pushes its own page). The verb bar gives way
+  to the V2 foot keys (`FootKeyRow`, `footKeyModels`): Tomorrow, Braindump, Pick
+  a day, Skip (Unskip on a day skipped), always four, each enabled only where
+  the phase 3 move writes, and run through `runMove`. ⋯ holds the rest
+  (`ItemSheetModel.pageMenu`: Resume, Pause, Pause until, a series'
+  Reschedule, Delete). The item sheet's own sheets moved into
+  `ItemEditorSheets`, shared by both. Bar D and its tray step aside while an
+  item's page is on top; a container's page keeps the bar (#d-r18 P1).
+  Attachments are not drawn: the payload carries none.
+- **Container pages** keep their O2 to O15 rows in the same host, now with
+  the K5 chrome, Edit and ⋯ as keys, and a new header (`PageHeaderView`): the
+  kind chip in the container's colour (its menu is Icon and color…), the serif
+  name, and the fill box (a routine's share done today, a goal's milestones).
+  A routine's Today and Other days are one Habits table
+  (components/planner/routine-habits.tsx): today's habits with "next", "Not on
+  today" folded, and each row ends in this week's seven 16pt columns
+  (`WeekTable`, `WeekDotsView`), today's in a well.
+- **Not yet:** a new habit made from the routine page (the add row still adds
+  from your items), the four-week strip (still the last 14 days), the goal's
+  on-pace bar and check-in week columns, attachments.
+
 ## Mobile overhaul Ask, Settings and Search (phase 5)
 The spec's "Ask and Organize" and "Settings, Search" rows, mock #d-r14, #d-r15
 H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
@@ -443,7 +487,8 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
   back and says so on the page. A switch the server doesn't list
   (`settingsWrites`) is drawn as its value. The relay field glows behind the
   header and account row under heavy frost and fades by the first group.
-- **Search**: the field carries the relay field under thin frost
+- **Search**: a result opens as a page on Search's own stack (phase 4's
+  pages; `searchPath`), acting on today. The field carries the relay field under thin frost
   (`SearchGlow`), brighter while focused or typed in. No match: "Nothing
   matches “q”." and "Add q to today" (`captureToToday`: a capture, then the
   move onto today).

@@ -44,6 +44,25 @@ enum OrganizeRoute: Hashable, Sendable {
     case itemTypes
     /// The Trash page (O14): the bin, and Restore.
     case trash
+    /// (Mobile overhaul phase 4) An item's page, acting on `day`: pushed on
+    /// whichever tab's stack opened it (Today, Organize), over a container's
+    /// page too, so pages stack (routine, then habit, then back).
+    case item(UUID, day: SheetDay)
+}
+
+/// The day an item sheet's per-day verbs (tick, skip, unskip) act on, kept by
+/// name and read when a verb is tapped (`SamplePlanner.actingDay`), as the
+/// web's verbs are handed "the day it acts on" (lib/item-verbs.ts):
+/// - `selected`: the day Today shows. A row on List, Buckets, Schedule or the
+///   braindump opens with it, so the sheet acts on the day the row was drawn on.
+/// - `today`: the user's day now. Search opens with it: it has no day of its own.
+/// - `on(day)`: that day, whatever Today has selected. A row in a Week section
+///   opens with its own day, so Thursday's row ticks and skips Thursday while
+///   the week's anchor is Monday (design W13).
+/// Pause and Resume are dateless and read today either way.
+enum SheetDay: Hashable, Sendable {
+    case selected, today
+    case on(DayString)
 }
 
 /// One container on the list: its tile, its words, and what VoiceOver says.

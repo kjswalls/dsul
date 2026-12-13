@@ -107,13 +107,15 @@ struct AskMark: View {
     }
 }
 
-/// Every item by title, subtasks included. A tap opens the item's sheet
-/// acting on TODAY: Search has no day of its own to act on. The query is
+/// Every item by title, subtasks included. A tap opens the item's page
+/// (pushed on Search's own stack, RootView's `searchPath`) acting on TODAY: Search has no day of its own to act on. The query is
 /// typed in bar D's field (RootView), which is Search's field on this tab.
 /// No match says what was searched and offers to add it to today (mock
 /// #d-r16, "Search, no match").
 struct SearchView: View {
     @Environment(SamplePlanner.self) private var planner
+    /// Search's page stack, RootView's: a result's page, and what it opens.
+    @Binding var path: [OrganizeRoute]
     var query: String = ""
     /// Called once "Add <q> to today" has added it, so the field clears.
     var onAdded: () -> Void = {}
@@ -127,7 +129,7 @@ struct SearchView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if results.isEmpty && !trimmed.isEmpty {
                     noMatch
@@ -147,6 +149,9 @@ struct SearchView: View {
             .tint(Color.primary)
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Search")
+            .navigationDestination(for: OrganizeRoute.self) { route in
+                OrganizeDestination(route: route, path: $path)
+            }
         }
     }
 }

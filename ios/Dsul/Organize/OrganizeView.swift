@@ -24,7 +24,9 @@ import SwiftUI
 /// Each control tints itself instead.
 struct OrganizeView: View {
     @Environment(SamplePlanner.self) private var planner
-    @State private var path: [OrganizeRoute] = []
+    /// The tab's stack, RootView's (phase 4), so a page opened from
+    /// anywhere on this tab lands on it.
+    @Binding var path: [OrganizeRoute]
     /// The name sheet, while it is up.
     @State private var creating: CreateEdit? = nil
     /// What the sheet made, pushed once it has gone.
@@ -56,13 +58,6 @@ struct OrganizeView: View {
         }
         .onChange(of: resetSignal) { _, _ in
             path = []
-        }
-        // A page another tab asked for (a routine fold's peek ▸ Open, mobile
-        // overhaul phase 3): shown over the list, then the ask is cleared.
-        .onChange(of: planner.organizeRequest, initial: true) { _, request in
-            guard let request else { return }
-            path = [request]
-            planner.organizeRequest = nil
         }
         .sheet(item: $creating, onDismiss: { pushCreated() }) { edit in
             CreateSheet(edit: edit) { created = $0 }

@@ -54,13 +54,15 @@ private struct RoutinePageRows: View {
     /// the picker as the row was tapped; the sheet reads the live one, so a
     /// picked item leaves the list.
     @State private var picking: StepPicker? = nil
+    /// (Phase 4) "Not on today" unfolded.
+    @State private var showsNotOnToday = false
 
     /// Edit mode, as the host handed it down.
     private var editing: Bool { editMode?.wrappedValue.isEditing ?? false }
 
     var body: some View {
         Section {
-            PageHeaderView(header: page.header)
+            PageHeaderView(header: page.header, look: page.edits?.look)
                 .pageTopRow()
             if page.notes != nil || page.edits?.notes != nil {
                 PageNotesView(text: page.notes, edit: page.edits?.notes, onEdit: { editingNotes = page.edits?.notes })
@@ -132,30 +134,37 @@ private struct RoutinePageRows: View {
                 PageSectionHeader(title: ContainerPageModel.itemsTitle)
             }
         } else {
+            // (Mobile overhaul phase 4, mock #d-r18; routine-habits.tsx) The
+            // habits in ONE list, as the desktop's week table: today's first
+            // in the routine's order with their boxes and "next", then the
+            // rest folded under "Not on today"; each row ends in this week's
+            // seven columns, today's in a well.
             if let today = page.today {
                 Section {
+                    if let week = page.week, !(today.rows.isEmpty && page.otherDays.isEmpty) {
+                        WeekLettersRow(table: week)
+                            .listRowSeparator(.hidden)
+                    }
                     ForEach(today.rows) { row in
-                        MemberRowView(row: row, onRemove: { remove(row.item.id) })
+                        habitRow(row)
                     }
                     if let empty = today.empty {
                         PageQuietText(text: empty)
                     }
+                    if !page.otherDays.isEmpty {
+                        NotOnTodayRow(count: page.otherDays.count, open: $showsNotOnToday)
+                        if showsNotOnToday {
+                            ForEach(page.otherDays) { row in
+                                habitRow(row)
+                            }
+                        }
+                    }
                 } header: {
-                    PageSectionHeader(title: ContainerPageModel.todayTitle, trailing: today.summary)
+                    PageSectionHeader(title: ContainerPageModel.habitsTitle, trailing: today.summary)
                 } footer: {
                     if let finished = today.finished {
                         Text(finished)
                     }
-                }
-            }
-
-            if !page.otherDays.isEmpty {
-                Section {
-                    ForEach(page.otherDays) { row in
-                        MemberRowView(row: row, onRemove: { remove(row.item.id) })
-                    }
-                } header: {
-                    PageSectionHeader(title: ContainerPageModel.otherDaysTitle)
                 }
             }
         }
@@ -189,6 +198,13 @@ private struct RoutinePageRows: View {
                 PageSectionHeader(title: ContainerPageModel.stripTitle)
             }
         }
+    }
+
+    /// (Phase 4) A habit's row in the table: Today's row and this week's
+    /// marks.
+    private func habitRow(_ row: MemberRow) -> some View {
+        MemberRowView(row: row, onRemove: { remove(row.item.id) },
+                      week: page.week?.marks[row.item.id], todayColumn: page.week?.todayIndex)
     }
 
     /// A Status pick: Pause and Resume at once, Pause until… by its picker.
@@ -379,5 +395,36 @@ private struct StepPickerSheet: View {
     /// A pick: the step lands last in the routine and the row leaves the list.
     private func add(_ item: UUID) {
         withAnimation(.snappy) { planner.collect(item, kind: .routine, containerId: routineId, member: true) }
+    }
+}
+
+
+/// (Phase 4) The habits table's fold: "Not on today" and how many, a tap
+/// unfolding the habits on other days (routine-habits.tsx's divider).
+private struct NotOnTodayRow: View {
+    let count: Int
+    @Binding var open: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) { open.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text(ContainerPageModel.notOnTodayTitle)
+                Text("\(count)")
+                    .monospacedDigit()
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(ContainerPageModel.notOnTodayTitle), \(count)"))
+        .accessibilityValue(Text(open ? "Shown" : "Folded"))
+        .accessibilityHint(Text(open ? "Folds them" : "Shows them"))
     }
 }
