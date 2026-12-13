@@ -176,8 +176,8 @@ test.describe('atlas', () => {
     await card.scrollIntoViewIfNeeded();
     const before = await card.evaluate((el) => (el as HTMLElement).style.transform);
 
-    // Drag by the footer (rows and controls never start a drag).
-    const box = (await card.getByTestId('atlas-card-footer').boundingBox())!;
+    // Drag by the header (rows and controls never start a drag).
+    const box = (await card.getByTestId('atlas-card-header').boundingBox())!;
     const from = { x: box.x + 8, y: box.y + box.height / 2 };
     const dropped = page.waitForResponse((r) => isPlaceWrite(r, projectId));
     await page.mouse.move(from.x, from.y);
@@ -207,7 +207,7 @@ test.describe('atlas', () => {
     await setScope(page, 'Atlas');
     const card = page.locator(`[data-atlas-card="project:${projectId}"]`);
     await expect(card).toBeVisible();
-    await card.getByTestId('atlas-card-footer').dblclick();
+    await card.getByTestId('atlas-card-header').dblclick();
 
     const panel = page.locator('[data-container-rail]');
     await expect(panel).toBeVisible();

@@ -490,3 +490,45 @@ describe('the focus sheet (PR1c)', () => {
     expect(second.subtasks?.p[0].state).toBe('lit');
   });
 });
+
+describe('card faces by kind (P2, G1, R3, S3)', () => {
+  it('gives a routine its week, by the Week starts on setting, with done and skipped apart', () => {
+    const items = [
+      habit({ id: 'h1', completedDates: ['2026-03-09', '2026-03-10'] }),
+      habit({ id: 'h2', completedDates: ['2026-03-09'], skippedDates: ['2026-03-10'] }),
+    ];
+    const cards = buildAtlasCards(
+      input({ items, routines: [routine('r1', ['h1', 'h2'])], weekStartDay: 'monday' }),
+    );
+    const week = cardOf(cards, 'routine:r1').week!;
+    expect(week.map((d) => d.day)).toEqual([
+      '2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13', '2026-03-14', '2026-03-15',
+    ]);
+    expect(week[0]).toEqual({ day: '2026-03-09', done: 2, total: 2 });
+    // The skip counts in neither.
+    expect(week[1]).toEqual({ day: '2026-03-10', done: 1, total: 1 });
+    expect(week[2]).toEqual({ day: '2026-03-11', done: 0, total: 2 });
+  });
+
+  it('starts the week on Sunday by default', () => {
+    const cards = buildAtlasCards(input({ items: [habit({ id: 'h1' })], routines: [routine('r1', ['h1'])] }));
+    expect(cardOf(cards, 'routine:r1').week![0].day).toBe('2026-03-08');
+  });
+
+  it('gives a season its dates, its routines by name and colour, and whether it is on', () => {
+    const items = [habit({ id: 'h1' }), task({ id: 't1' })];
+    const cards = buildAtlasCards(
+      input({
+        items,
+        routines: [routine('r1', ['h1'], { name: 'Morning reset', color: 'red' })],
+        seasons: [season('s1', { state: 'auto', startsOn: '2026-03-01', endsOn: '2026-05-31', routineIds: ['r1'], itemIds: ['t1'] })],
+      }),
+    );
+    const c = cardOf(cards, 'season:s1');
+    expect(c.startsOn).toBe('2026-03-01');
+    expect(c.endsOn).toBe('2026-05-31');
+    expect(c.seasonOn).toBe(true);
+    expect(c.routines).toEqual([{ id: 'r1', name: 'Morning reset', color: 'red' }]);
+    expect(c.ownItems).toBe(1);
+  });
+});
