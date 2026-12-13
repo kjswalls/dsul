@@ -304,6 +304,30 @@ interaction, and `expo-vs-swiftui.md` ends with the fact-check.
   Ask; a compact rendering for the `.inline` placement. The drag probe moved
   from Today's toolbar into the avatar menu.
 
+## Mobile overhaul shell (phase 1)
+The shared folder's `handoffs/mobile-overhaul-build.md` holds the spec; this
+is the iPhone's port of its Shell table. The system `TabView` and its bottom
+accessory are gone: `RootView` keeps each tab once it has shown, in a ZStack,
+under bar D (`App/Shell/ShellBar.swift`), a real 50pt field over label-less
+icon tabs. The field captures on Today and Organize (Return or the lime-skirted
+↵ keycap; the + key opens `CaptureSheet`, today's capture), is the query on
+Search, and is absent on Ask. While typing, the tabs step aside and the field
+rides on the keyboard. A tap on the current Organize tab pops it
+(`resetSignal`). Behind the bar, `ShellBackdrop` draws the frosted tray and
+the sunrise, a Canvas port of the web's relay field (`RelayField.swift`,
+citing relay-field.tsx and lib/relay-palettes.ts, both now in ios.yml's
+filter). Today hides the nav bar for `shellTopChrome`: the K5 Braindump key
+(it opens the braindump sheet over Schedule, as the old tray count did), the
+avatar key, the title between them ("List ⌄" is the `LayoutSwitcher`, inline),
+and the top fade; content starts 118pt from the screen top (`ShellMetrics`,
+read against the root's `shellSafeTop`). List rows are Snug, 40pt with 15pt
+titles. With no model connected the bar would show three tabs
+(`AppTab.shown`), but the phone can't tell yet (`/api/ai/connection` takes a
+browser session), so it passes nil and keeps four. The bottom-row key shape
+for device corners uses `ConcentricRectangle`, since iOS has no public display
+corner radius.
+This replaces the capture bar described under Today (PR 2) below.
+
 ## Leftovers on Today (ghost rows phase 3)
 The web's fold, on the phone (memory/plans/ghost-rows.md has the design and
 the phase 3 notes). `Today/GhostFold.swift` draws it as the first section of
