@@ -9,11 +9,12 @@ import { openEditFor } from '@/lib/ui-store';
 import { useSelectionStore, rangeIds } from '@/lib/selection-store';
 import { isRowSkippedOn, type SortableRow } from '@/lib/sort-rows';
 import { foldedItemIds } from '@/lib/routine-fold';
-import type { Routine } from '@/lib/planner-types';
+import type { Routine, Season } from '@/lib/planner-types';
+import type { PausedOnDay } from '@/lib/day-items';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
-import { suppressionLabel } from '@/lib/active';
+import { formatDay, suppressionLabel } from '@/lib/active';
 import { cn } from '@/lib/utils';
 
 /**
@@ -31,12 +32,18 @@ import { cn } from '@/lib/utils';
  * "skipped"`, `item-unskip-button`) and its settle key, so a skip or an unskip
  * still lands through the planner's settle pass like any other row change.
  *
- * Under it, the day's PAUSED line (Kirby's pick A, 2026-12-11): each routine
- * paused on this day that would have had rows on it (DayItems'
- * `pausedRoutines`) is one chip of the same shape, a moon and its name | a
- * play key that resumes it. Its members are not drawn anywhere; the routine
- * is resting, not gone, and pausing it never means hunting for it in Organize.
- * The two lines share one hairline, Skipped first.
+ * Under it, the day's PAUSED line (Kirby's pick A, 2026-12-11, widened
+ * 2026-12-13): everything paused that would have landed on this day
+ * (DayItems' `paused`), each a chip of the same shape, a moon and its name | a
+ * play key that resumes it. An item paused on its own is its own chip; a
+ * paused routine or an off season is one chip for all it holds, whose members
+ * are drawn nowhere else. Resting, not gone: pausing never means hunting for
+ * it in Organize. Display's Show paused draws the line (on by default). The
+ * two lines share one hairline, Skipped first.
+ *
+ * A skip or an unskip walks between the row and its chip (lib/skip-travel.ts),
+ * which finds the shelf by `data-skip-shelf` and a new line by
+ * `data-shelf-line`, whose `data-shelf-label` fades in under the arriving chip.
  */
 export function SkippedShelf({
   rows,
@@ -46,29 +53,40 @@ export function SkippedShelf({
   className,
 }: {
   rows: RowItem[];
-  /** Paused routines for the Paused line; absent or empty draws none. */
-  paused?: readonly Routine[];
+  /** The day's Paused line; absent draws none. */
+  paused?: PausedOnDay;
   dateStr: string;
   date: Date;
   className?: string;
 }) {
-  const pausedHere = paused ?? [];
-  if (rows.length === 0 && pausedHere.length === 0) return null;
+  const pausedCount = paused ? paused.items.length + paused.routines.length + paused.seasons.length : 0;
+  if (rows.length === 0 && pausedCount === 0) return null;
   return (
-    <div className={cn('border-border/70 flex flex-col gap-1.5 border-t px-2 pt-2.5', className)}>
+    <div
+      data-skip-shelf={dateStr}
+      className={cn('border-border/70 flex flex-col gap-1.5 border-t px-2 pt-2.5', className)}
+    >
       {rows.length > 0 && (
-        <div data-testid="skipped-shelf" className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">Skipped</span>
+        <div data-testid="skipped-shelf" data-shelf-line={`skipped:${dateStr}`} className="flex flex-wrap items-center gap-1.5">
+          <span data-shelf-label className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
+            Skipped
+          </span>
           {rows.map((row) => (
             <SkippedChip key={row.item.id} row={row} dateStr={dateStr} date={date} />
           ))}
         </div>
       )}
-      {pausedHere.length > 0 && (
+      {paused && pausedCount > 0 && (
         <div data-testid="paused-shelf" className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">Paused</span>
-          {pausedHere.map((routine) => (
-            <PausedChip key={routine.id} routine={routine} />
+          {paused.routines.map((routine) => (
+            <PausedRoutineChip key={routine.id} routine={routine} />
+          ))}
+          {paused.seasons.map((season) => (
+            <PausedSeasonChip key={season.id} season={season} />
+          ))}
+          {paused.items.map((row) => (
+            <PausedItemChip key={row.item.id} row={row} date={date} />
           ))}
         </div>
       )}
@@ -77,44 +95,118 @@ export function SkippedShelf({
 }
 
 /**
- * One paused routine on the Paused line: the Skipped chip's shape with a moon
- * before the name. The name opens the routine in the right rail (the phone's
- * container sheet); the play key resumes it through its own switch
- * (lib/gate-toggle.ts), the same write Organize's Resume makes. Guilt-free law:
- * the hover says when it comes back, never how long it has been away.
+ * One chip on the Paused line: the Skipped chip's shape with a moon before the
+ * name. The name opens the thing (an item in the sidebar, a container in the
+ * right rail or the phone's sheet); the play key resumes it through the same
+ * write Organize's Resume makes. Guilt-free law: the hover says when it comes
+ * back, never how long it has been away.
  */
-function PausedChip({ routine }: { routine: Routine }) {
-  const when = suppressionLabel({ kind: 'paused', until: routine.pausedUntil });
+function PausedChip({
+  name,
+  hint,
+  onOpen,
+  onResume,
+  opener,
+  selected,
+  attrs,
+}: {
+  name: string;
+  hint: string;
+  onOpen: (e: ReactMouseEvent) => void;
+  onResume: () => void;
+  opener?: string;
+  selected?: boolean;
+  attrs: Record<string, string>;
+}) {
+  return (
+    <span
+      data-testid="paused-chip"
+      {...attrs}
+      className={cn(
+        'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-[11px]',
+        selected ? 'bg-[var(--row-selected)]' : 'bg-secondary'
+      )}
+    >
+      <button
+        type="button"
+        data-container-opener={opener}
+        onClick={onOpen}
+        title={`${name}. ${hint}`}
+        className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <Moon className="size-3 shrink-0" aria-hidden />
+        <span className="max-w-[190px] truncate">{name}</span>
+      </button>
+      <button
+        type="button"
+        title="Resume"
+        aria-label={`Resume ${name}`}
+        data-testid="paused-resume-button"
+        onClick={onResume}
+        className="text-muted-foreground/80 hover:text-foreground hover-wash border-muted-foreground/25 focus-visible:ring-ring inline-grid w-[22px] shrink-0 place-items-center rounded-r-[5px] border-l focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <Play className="size-3" aria-hidden />
+      </button>
+    </span>
+  );
+}
+
+function PausedRoutineChip({ routine }: { routine: Routine }) {
   return (
     <ContainerContextMenu kind="routine" id={routine.id}>
-      <span
-        data-testid="paused-chip"
-        data-routine-id={routine.id}
-        className="bg-secondary inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-[11px]"
-      >
-        <button
-          type="button"
-          data-container-opener={`routine:${routine.id}`}
-          onClick={() => openContainer({ kind: 'routine', id: routine.id })}
-          title={`${routine.name}. ${when}`}
-          className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <Moon className="size-3 shrink-0" aria-hidden />
-          <span className="max-w-[190px] truncate">{routine.name}</span>
-        </button>
-        <button
-          type="button"
-          title="Resume"
-          aria-label={`Resume ${routine.name}`}
-          data-testid="paused-resume-button"
-          onClick={() => setGateOn('routine', routine.id, true)}
-          className="text-muted-foreground/80 hover:text-foreground hover-wash border-muted-foreground/25 focus-visible:ring-ring inline-grid w-[22px] shrink-0 place-items-center rounded-r-[5px] border-l focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <Play className="size-3" aria-hidden />
-        </button>
-      </span>
+      <PausedChip
+        name={routine.name}
+        hint={suppressionLabel({ kind: 'paused', until: routine.pausedUntil })}
+        opener={`routine:${routine.id}`}
+        onOpen={() => openContainer({ kind: 'routine', id: routine.id })}
+        onResume={() => setGateOn('routine', routine.id, true)}
+        attrs={{ 'data-paused-kind': 'routine', 'data-routine-id': routine.id }}
+      />
     </ContainerContextMenu>
   );
+}
+
+function PausedSeasonChip({ season }: { season: Season }) {
+  return (
+    <ContainerContextMenu kind="season" id={season.id}>
+      <PausedChip
+        name={season.name}
+        hint={season.state === 'auto' && season.startsOn ? `Back ${formatDay(season.startsOn)}` : 'Season off'}
+        opener={`season:${season.id}`}
+        onOpen={() => openContainer({ kind: 'season', id: season.id })}
+        onResume={() => setGateOn('season', season.id, true)}
+        attrs={{ 'data-paused-kind': 'season', 'data-season-id': season.id }}
+      />
+    </ContainerContextMenu>
+  );
+}
+
+function PausedItemChip({ row, date }: { row: PausedOnDay['items'][number]; date: Date }) {
+  const { item, itemType } = row;
+  const setItemPaused = usePlannerStore((s) => s.setItemPaused);
+  const selected = useSelectionStore((s) => s.selectedIds.has(item.id));
+  return (
+    <ItemContextMenu item={item} date={date}>
+      <PausedChip
+        name={item.title}
+        hint={suppressionLabel({ kind: 'paused', until: (item as { pausedUntil?: string }).pausedUntil })}
+        onOpen={(e) => openRow(e, row as RowItem)}
+        onResume={() => setItemPaused(item.id, false)}
+        selected={selected}
+        attrs={{ 'data-paused-kind': 'item', 'data-item-id': item.id, 'data-item-kind': itemType }}
+      />
+    </ItemContextMenu>
+  );
+}
+
+/** The row's own click contract: Ctrl/⌘ toggles, Shift extends, a plain click selects it and opens it in the sidebar. */
+function openRow(e: ReactMouseEvent, row: RowItem) {
+  const { item, itemType } = row;
+  const selection = useSelectionStore.getState();
+  if (e.metaKey || e.ctrlKey) return selection.toggle(item.id);
+  if (e.shiftKey) return selection.selectRange(rangeIds(selection.anchorId, item.id));
+  selection.replace([item.id]);
+  openEditFor(item, itemType);
 }
 
 export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: string; date: Date }) {
@@ -124,15 +216,7 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
   const projected = item as { type?: string; customType?: string };
   const typeName = projected.type === 'custom' ? projected.customType! : itemType;
 
-  // The row's own click contract: Ctrl/⌘ toggles, Shift extends, a plain click
-  // selects it and opens it in the sidebar.
-  const open = (e: ReactMouseEvent) => {
-    const selection = useSelectionStore.getState();
-    if (e.metaKey || e.ctrlKey) return selection.toggle(item.id);
-    if (e.shiftKey) return selection.selectRange(rangeIds(selection.anchorId, item.id));
-    selection.replace([item.id]);
-    openEditFor(item, itemType);
-  };
+  const open = (e: ReactMouseEvent) => openRow(e, row);
 
   return (
     <ItemContextMenu item={item} date={date}>

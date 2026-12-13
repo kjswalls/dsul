@@ -392,7 +392,7 @@ function WeekColumnSkipped({ date }: { date: Date }) {
       return splitSkipped(cell, dateStr, foldHere ? foldingRoutines : null).skipped;
     });
   }, [day, foldHere, foldingRoutines, dateStr]);
-  return <SkippedShelf rows={rows} paused={day.pausedRoutines} dateStr={dateStr} date={date} />;
+  return <SkippedShelf rows={rows} paused={day.paused} dateStr={dateStr} date={date} />;
 }
 
 export function WeekBuckets({ activeId }: { activeId: string | null }) {

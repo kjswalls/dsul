@@ -145,8 +145,8 @@ import {
   gatherFoldedByBucket,
   placeSubset,
 } from '@/lib/routine-fold';
-import type { Routine } from '@/lib/planner-types';
-import { pausedRoutinesOn } from '@/lib/day-items';
+import type { Routine, Season } from '@/lib/planner-types';
+import { pausedOn } from '@/lib/day-items';
 import { inactiveItemIdsOn } from '@/lib/active';
 
 
@@ -408,7 +408,7 @@ describe('the other views', () => {
   });
 });
 
-/* ── a paused routine, asleep in its place (Kirby's pick B, 2026-12-10) ─── */
+/* ── paused things on the day's Paused line (Kirby, 2026-12-11 / 2026-12-13) ─── */
 
 const PAUSED_CHINESE = routine({
   itemIds: ['c1', 'c2', 'c3'],
@@ -416,7 +416,11 @@ const PAUSED_CHINESE = routine({
   pausedUntil: '2026-08-20',
 } as Partial<Routine>);
 
-describe('pausedRoutinesOn', () => {
+const OFF_SEASON = {
+  id: 's1', name: 'Devlog', state: 'paused', itemIds: ['g'], routineIds: [],
+} as unknown as Season;
+
+describe('pausedOn', () => {
   const base = {
     tasks: [],
     projects: [],
@@ -425,36 +429,52 @@ describe('pausedRoutinesOn', () => {
     typeFilter: 'all' as const,
     showCompletedTasks: true,
   };
-  it('names a paused routine whose members would be on the day', () => {
-    const habits = [GYM, ...CHINESE];
-    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
-    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
-    expect(pausedRoutinesOn(input, habits as never, ctx).map((r) => r.id)).toEqual(['r1']);
+  const run = (habits: HabitItem[], ctx: { userTimezone: string; routines: Routine[]; seasons: Season[] }) =>
+    pausedOn(
+      { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) },
+      habits as never,
+      ctx,
+    );
+
+  it('names a paused routine once for all its members on the day', () => {
+    const p = run([GYM, ...CHINESE], { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] });
+    expect(p?.routines.map((r) => r.id)).toEqual(['r1']);
+    expect(p?.items).toEqual([]);
   });
 
   it('says nothing for a routine none of whose members are due that day', () => {
     const habits = CHINESE.map((h) => ({ ...h, repeatFrequency: 'weekends' as const }));
-    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
-    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
-    expect(pausedRoutinesOn(input, habits as never, ctx)).toEqual([]);
+    expect(run(habits, { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] })).toBeUndefined();
   });
 
-  it('leaves a member the item\'s own pause still holds hidden', () => {
+  it('names an item by its own pause when it has one', () => {
     const habits = CHINESE.map((h) => ({ ...h, pausedAt: '2026-08-01T09:00:00Z' }));
-    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
-    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
-    expect(pausedRoutinesOn(input, habits as never, ctx)).toEqual([]);
+    const p = run(habits, { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] });
+    expect(p?.items.map((r) => r.item.id).sort()).toEqual(['c1', 'c2', 'c3']);
+    expect(p?.routines).toEqual([]);
+  });
+
+  it('names a single paused habit', () => {
+    const habits = [{ ...GYM, pausedAt: '2026-08-01T09:00:00Z' }, ...CHINESE];
+    const p = run(habits, { userTimezone: TZ, routines: [], seasons: [] });
+    expect(p?.items.map((r) => r.item.id)).toEqual(['g']);
+  });
+
+  it('names an off season holding something on the day', () => {
+    const p = run([GYM, ...CHINESE], { userTimezone: TZ, routines: [], seasons: [OFF_SEASON] });
+    expect(p?.seasons.map((x) => x.id)).toEqual(['s1']);
+    expect(p?.items).toEqual([]);
   });
 });
 
-describe('the views with a routine paused', () => {
+describe('the views with something paused', () => {
   beforeEach(() => {
     const habits = [GYM, ...CHINESE];
-    seedStore({ habits, items: habits, routines: [PAUSED_CHINESE], showPausedOnGrid: false });
+    seedStore({ habits, items: habits, routines: [PAUSED_CHINESE], showPausedOnGrid: true });
     useViewStore.setState({ openRoutineFolds: [] });
   });
 
-  it('Day × List puts it on the Paused line at the foot of the day, not in Habits', () => {
+  it('Day × List puts a paused routine on the Paused line at the foot of the day, not in Habits', () => {
     mount(<DayList />);
     expect(screen.queryByTestId('routine-fold')).toBeNull();
     const chip = within(screen.getByTestId('paused-shelf')).getByTestId('paused-chip');
@@ -476,11 +496,25 @@ describe('the views with a routine paused', () => {
     vi.useRealTimers();
   });
 
-  it('draws no chip with Show paused on, which puts the members back greyed', () => {
-    usePlannerStore.setState({ showPausedOnGrid: true });
+  it('a single paused habit is its own chip, and resumes from it', () => {
+    const habits = [{ ...GYM, pausedAt: '2026-08-01T09:00:00Z' }, ...CHINESE];
+    const setItemPaused = vi.fn();
+    usePlannerStore.setState({ habits, items: habits, routines: [], setItemPaused } as never);
+    mount(<DayList />);
+    const chip = within(screen.getByTestId('paused-shelf')).getByTestId('paused-chip');
+    expect(chip.getAttribute('data-paused-kind')).toBe('item');
+    expect(chip.getAttribute('data-item-id')).toBe('g');
+    expect(rowTitles(document)).not.toContain('Gym');
+    fireEvent.click(within(chip).getByTestId('paused-resume-button'));
+    expect(setItemPaused).toHaveBeenCalledWith('g', false);
+  });
+
+  it('with Show paused off, nothing paused shows anywhere', () => {
+    usePlannerStore.setState({ showPausedOnGrid: false });
     mount(<DayList />);
     expect(screen.queryByTestId('paused-shelf')).toBeNull();
-    expect(screen.getByTestId('routine-fold')).toBeTruthy();
+    expect(screen.queryByTestId('routine-fold')).toBeNull();
+    expect(rowTitles(document)).toEqual(['Gym']);
   });
 
   it('every other view draws the Paused line too', () => {
