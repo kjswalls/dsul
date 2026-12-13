@@ -25,5 +25,7 @@ begin
 end$$;
 
 -- 087 grants writes column by column; the new column joins both lists.
+-- Revoke first so a re-run lands in the same state (the repo's rule).
+revoke insert (card_size), update (card_size) on public.atlas_positions from public, anon, authenticated;
 grant insert (card_size) on public.atlas_positions to authenticated;
 grant update (card_size) on public.atlas_positions to authenticated;
