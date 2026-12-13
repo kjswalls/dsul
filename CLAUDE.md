@@ -432,8 +432,10 @@ rather than taking the flag.
   visibility rule. On the phone, while the Ask tab is mounted (rail-store's
   `hostPhoneAsk()`, a count whose last release uninstalls it), `openEditFor` goes through
   ui-store's `setEditItemInterceptor` slot and pushes `{kind:'item'}` onto `stacks.phone`
-  instead of filling the slot; Today and Braindump never mount the tab, so they keep the
-  drawer. **Ask starts closed.** Whether it is open is sidebar-store v3's
+  instead of filling the slot. Anywhere else on the phone an item or container opens as its
+  page (`/item/<id>`, `/<kind>/<id>`, pushed through [phone-pages.ts](lib/phone-pages.ts), whose
+  router the root layout's `PhonePageNavigator` registers); the phone has no item drawer and no
+  container sheet any more. **Ask starts closed.** Whether it is open is sidebar-store v3's
   persisted `askOpen`: every explicit open writes it (the Ask button at the end of the
   canvas's header row, [ask-opener.tsx](components/ai/rail/ask-opener.tsx); Ctrl+J; `?` in
   the dock), Ctrl+J or the rail's ✕ clears it, and the tour's summon never touches it

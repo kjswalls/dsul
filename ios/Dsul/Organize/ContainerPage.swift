@@ -54,6 +54,8 @@ struct OrganizeDestination: View {
             ItemTypesPageView(path: $path)
         case .trash:
             TrashPageView()
+        case .item(let id, let day):
+            ItemPageView(id: id, day: day, path: $path)
         }
     }
 }
@@ -132,6 +134,12 @@ struct OrganizePageHost<Page: OrganizePageModel, Rows: View>: View {
             }
         }
         .listStyle(.insetGrouped)
+        // (Phase 4) The page is paper, as the shell's top fade is, and the
+        // header starts at the shell's 118pt, not under the list's own top
+        // margin.
+        .scrollContentBackground(.hidden)
+        .background(ShellColors.paper)
+        .contentMargins(.top, 0, for: .scrollContent)
         // Handed to the rows the page drew, as the system's EditButton hands
         // it down.
         .environment(\.editMode, Binding<EditMode>.constant(mode))
@@ -142,31 +150,27 @@ struct OrganizePageHost<Page: OrganizePageModel, Rows: View>: View {
         // The back button's words on a page pushed from this one, and the
         // stack's long-press menu.
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                    .opacity(titleShown ? 1 : 0)
-                    .accessibilityHidden(!titleShown)
-            }
-            if reorderable {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(editing ? ContainerEditModel.editDoneWord : ContainerEditModel.editWord) {
+        // (Mobile overhaul phase 4, mock #d-r18 P1) A full page: the K5 back
+        // key, and Edit and ⋯ as K5 keys at the top right; the name shows
+        // between them once the header has scrolled under.
+        .pageChrome(title: titleShown ? title : nil) {
+            HStack(spacing: 8) {
+                if reorderable {
+                    Button {
                         withAnimation(.snappy) { editing.toggle() }
+                    } label: {
+                        PageWordKeyLabel(word: editing ? ContainerEditModel.editDoneWord
+                                         : ContainerEditModel.editWord)
                     }
-                    .tint(Color.primary)
+                    .buttonStyle(PressScaleStyle(scale: 0.94))
                 }
-            }
-            if let menu {
-                ToolbarItem(placement: .topBarTrailing) {
+                if let menu {
                     PageMenu(edits: menu, onRename: { rename($0) }, onLook: { looking = $0 },
                              onDelete: { deleting = $0 })
                 }
             }
         }
+
         .renameAlert($renaming, draft: $renameDraft, onSave: { edit, draft in
             withAnimation(.snappy) { planner.rename(edit.ref, to: draft) }
         })
@@ -285,10 +289,11 @@ private struct PageMenu: View {
                 }
             }
         } label: {
-            Label(ContainerEditModel.moreLabel, systemImage: "ellipsis")
+            PageKeyLabel(systemImage: "ellipsis")
         }
         .menuOrder(.fixed)
         .tint(Color.primary)
+        .accessibilityLabel(ContainerEditModel.moreLabel)
     }
 }
 
@@ -306,40 +311,118 @@ extension View {
     }
 }
 
-/// A page's header: the tile (or a goal's ring), the kind's eyebrow, and the
-/// name in `.largeTitle`, wrapping. Hue is on the tile, its glyph and the
-/// ring alone; the eyebrow is gray and the name the label colour. To
-/// VoiceOver the name and kind are one heading ("Morning routine, routine"),
-/// read before the ring's own label.
+/// A page's header (mobile overhaul phase 4, mock #d-r18; the desktop rail's
+/// components/ai/rail/routine-head.tsx, goal-head.tsx, project-head.tsx and
+/// season-head.tsx): the kind chip ("Routine ⌄", the container's colour as
+/// its dot, a menu with Icon and color… where the page may change the look),
+/// then the name in the serif title, with the fill box before it where the
+/// page has one (a routine's today, a goal's milestones): lime from the
+/// bottom at the share done, never faded. Hue is on the chip's dot alone; the
+/// name is the label colour. To VoiceOver the name and kind are one heading
+/// ("Morning routine, routine"), then the box's own label.
 struct PageHeaderView: View {
     let header: PageHeader
-    /// A goal's progress, drawn in place of the tile; nil draws the tile.
+    /// A goal's progress, drawn as the fill box; nil uses the header's own.
     var ring: GoalRing? = nil
+    /// Icon and color…, where the page may change the look: the kind chip's
+    /// menu, whose sheet this header presents.
+    var look: LookEdit? = nil
+
+    @State private var looking: LookEdit? = nil
+    @ScaledMetric(relativeTo: .title2) private var box: CGFloat = 20
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                if let ring {
-                    GoalRingView(ring: ring, symbol: header.symbol, accent: header.accent)
-                } else {
-                    ContainerTile(symbol: header.symbol, accent: header.accent, side: 44)
+        let fill = ring?.fraction ?? header.fill
+        let spokenFill = ring?.spokenLabel ?? header.fillSpoken
+        VStack(alignment: .leading, spacing: 12) {
+            kindChip
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let fill {
+                    FillBox(fraction: fill, side: box)
+                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + box * 0.32 }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(spokenFill ?? ""))
+                        .accessibilityHidden(spokenFill == nil)
+                        .accessibilitySortPriority(0)
                 }
-                Text(header.eyebrow)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
-                    .accessibilityHidden(true)
+                Text(header.title)
+                    .font(.title2.weight(.semibold))
+                    .fontDesign(.serif)
+                    .foregroundStyle(Color.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Text("\(header.title), \(jsLowercased(OrganizeModel.noun(header.kind)))"))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilitySortPriority(1)
             }
-            Text(header.title)
-                .font(.largeTitle.bold())
-                .foregroundStyle(Color.primary)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(Text("\(header.title), \(jsLowercased(OrganizeModel.noun(header.kind)))"))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilitySortPriority(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+        .sheet(item: $looking) { edit in
+            LookSheet(edit: edit)
+        }
+    }
+
+    @ViewBuilder
+    private var kindChip: some View {
+        let label = HStack(spacing: 6) {
+            Image(systemName: header.symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(header.accent.color)
+            Text(OrganizeModel.noun(header.kind))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.primary)
+            if look != nil {
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .foregroundStyle(Color.secondary)
+            }
+        }
+        .chipBackground()
+        if let look {
+            Menu {
+                Button(look.menuLabel, systemImage: "paintpalette") { looking = look }
+            } label: {
+                label.chipHit()
+            }
+            .menuStyle(.button)
+            .buttonStyle(PressScaleStyle())
+            .tint(Color.primary)
+            .accessibilityLabel(Text(OrganizeModel.noun(header.kind)))
+            .accessibilityHint(Text(look.menuLabel))
+        } else {
+            label
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The fill box beside a container's name (the desktop panel's title box):
+/// a rounded square whose lime rises from the bottom to `fraction`, full
+/// strength, with a lime tick once it is full.
+struct FillBox: View {
+    let fraction: Double
+    let side: CGFloat
+
+    var body: some View {
+        let clamped = CGFloat(min(max(fraction, 0), 1))
+        let shape = RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
+        ZStack(alignment: .bottom) {
+            shape.fill(Color(.secondarySystemBackground))
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(height: side * clamped)
+            if clamped >= 1 {
+                Image(systemName: "checkmark")
+                    .font(.system(size: side * 0.55, weight: .bold))
+                    .foregroundStyle(Color.black)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1.2))
+        .animation(.snappy, value: clamped)
     }
 }
 
@@ -587,6 +670,10 @@ struct MemberRowView: View {
     /// (O12) Takes this step out of its routine; nil on a page that doesn't
     /// offer it, which is every page but a routine's.
     var onRemove: (() -> Void)? = nil
+    /// (Mobile overhaul phase 4) A routine's habits table: this week's seven
+    /// marks at the row's end, today's in its well (`WeekDotsView`).
+    var week: [OccurrenceState?]? = nil
+    var todayColumn: Int? = nil
 
     @Environment(SamplePlanner.self) private var planner
 
@@ -638,6 +725,9 @@ struct MemberRowView: View {
                 .padding(.vertical, -11)
             }
             .buttonStyle(RowPressStyle())
+            if let week {
+                WeekDotsView(marks: week, todayColumn: todayColumn)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(row.spokenLabel))
@@ -775,5 +865,81 @@ struct ContainerLinkRow: View {
                 Button(ContainerEditModel.takeOutWord, role: .destructive) { onTakeOut() }
             }
         }
+    }
+}
+
+
+/// (Mobile overhaul phase 4, mock #d-r18) A habit's week at its row's end, as
+/// the desktop's `WeekDots` (components/planner/schedule/schedule-views.tsx):
+/// seven 16pt columns, a lime dot on a day done, a ring on a day it is set
+/// for (due, or nothing recorded yet), a dashed ring on a day skipped, a
+/// speck on a day it isn't on. Today's column sits in a soft well that runs
+/// the row's height, so the wells line up into one column down the table. A
+/// plain fill behind the marks, never an opacity over them: the done dot is
+/// lime. Hidden from VoiceOver; the row says what it is.
+struct WeekDotsView: View {
+    let marks: [OccurrenceState?]
+    let todayColumn: Int?
+
+    static let column: CGFloat = 16
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(marks.enumerated()), id: \.offset) { index, mark in
+                dot(mark)
+                    .frame(width: Self.column)
+                    .frame(maxHeight: .infinity)
+                    .background {
+                        if index == todayColumn {
+                            Rectangle().fill(Color(.tertiarySystemFill))
+                                .padding(.vertical, -12)
+                        }
+                    }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func dot(_ mark: OccurrenceState?) -> some View {
+        switch mark {
+        case .done?:
+            Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+        case .skipped?:
+            Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [1.5, 1.5]))
+                .frame(width: 7, height: 7)
+        case .due?, .open?:
+            Circle().strokeBorder(Color.secondary, lineWidth: 1).frame(width: 7, height: 7)
+        case nil:
+            Circle().fill(Color(.tertiaryLabel)).frame(width: 2.5, height: 2.5)
+        }
+    }
+}
+
+/// The day letters over a habits table's columns, today's in its well,
+/// aligned with `WeekDotsView` at the row's end.
+struct WeekLettersRow: View {
+    let table: WeekTable
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            ForEach(Array(table.letters.enumerated()), id: \.offset) { index, letter in
+                Text(letter)
+                    .font(.caption2.weight(index == table.todayIndex ? .bold : .medium))
+                    .foregroundStyle(index == table.todayIndex ? Color.primary : Color.secondary)
+                    .frame(width: WeekDotsView.column)
+                    .frame(maxHeight: .infinity)
+                    .background {
+                        if index == table.todayIndex {
+                            Rectangle().fill(Color(.tertiarySystemFill))
+                                .padding(.vertical, -6)
+                        }
+                    }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityHidden(true)
     }
 }

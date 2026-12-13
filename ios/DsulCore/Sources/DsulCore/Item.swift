@@ -780,6 +780,18 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
     /// hides every container editor, Paused's Resume for a routine or a
     /// season included: there is no route to send it to.
     public var containerWrites: ContainerWrites?
+    /// The switches POST /api/app/settings takes (`settingsWrites`,
+    /// lib/app-api.ts `SETTINGS_WRITES`, mobile overhaul phase 5):
+    /// "remindersEnabled", "lastCallEnabled", "lastCallTime",
+    /// "leftoversOnToday". Nil from a server older than the route, which
+    /// draws each on the Settings page as a plain value. Read as `writes` is.
+    public var settingsWrites: [String]?
+    /// Whether anything answers chat for this account (`ai.chat`,
+    /// lib/ai-server/connection-answer.ts `phoneChatFrom`, the web's one
+    /// gate). Nil when the server couldn't say, or is older than the field;
+    /// the phone reads nil as no (`chatAvailable`), since the gate fails
+    /// closed. Nothing about the key or the provider ever arrives.
+    public var aiChat: Bool?
     /// The user's own item types, named (`itemTypes`, from item_types): a
     /// custom item's label, title placeholder and delete words read them
     /// through `caps(_:labels:)`. Nil when the server couldn't read the table,
@@ -812,6 +824,8 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         writes: [String]? = nil,
         trashWrites: [String]? = nil,
         containerWrites: ContainerWrites? = nil,
+        settingsWrites: [String]? = nil,
+        aiChat: Bool? = nil,
         itemTypes: [ItemTypeLabel]? = nil,
         snoozes: [PlanSnooze]? = nil,
         awayPeriods: [AwayPeriod]? = nil,
@@ -829,6 +843,8 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.writes = writes
         self.trashWrites = trashWrites
         self.containerWrites = containerWrites
+        self.settingsWrites = settingsWrites
+        self.aiChat = aiChat
         self.itemTypes = itemTypes
         self.snoozes = snoozes
         self.awayPeriods = awayPeriods
@@ -839,9 +855,22 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
     /// sent no list.
     public var trips: [AwayPeriod] { awayPeriods ?? [] }
 
+    /// Ask shows only on a yes: unknown is no.
+    public var chatAvailable: Bool { aiChat == true }
+
     enum CodingKeys: String, CodingKey {
         case v, userId, fetchedAt, settings, items, projects, routines, seasons, writes, itemTypes, snoozes
-        case awayPeriods, goals, trashWrites, containerWrites
+        case awayPeriods, goals, trashWrites, containerWrites, settingsWrites, ai
+    }
+
+    /// `ai`: `{ chat: boolean }`, or null.
+    private struct AIAnswer: Decodable {
+        var chat: Bool?
+        enum CodingKeys: String, CodingKey { case chat }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.chat = try? c.decodeIfPresent(Bool.self, forKey: .chat)
+        }
     }
 
     /// The envelope is strict (a payload with no user can't be trusted to be
@@ -866,6 +895,8 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.writes = c.lenientStrings(.writes)
         self.trashWrites = c.lenientStrings(.trashWrites)
         self.containerWrites = try? c.decodeIfPresent(ContainerWrites.self, forKey: .containerWrites)
+        self.settingsWrites = c.lenientStrings(.settingsWrites)
+        self.aiChat = (try? c.decodeIfPresent(AIAnswer.self, forKey: .ai))?.chat
         self.itemTypes = c.lossyArrayIfPresent(ItemTypeLabel.self, .itemTypes)
         self.snoozes = c.lossyArrayIfPresent(PlanSnooze.self, .snoozes)
         self.awayPeriods = c.lossyArrayIfPresent(AwayPeriod.self, .awayPeriods)

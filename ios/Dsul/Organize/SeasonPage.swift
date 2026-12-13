@@ -54,7 +54,7 @@ private struct SeasonPageRows: View {
 
     var body: some View {
         Section {
-            PageHeaderView(header: page.header)
+            PageHeaderView(header: page.header, look: page.edits?.look)
                 .pageTopRow()
             if page.notes != nil || page.edits?.notes != nil {
                 PageNotesView(text: page.notes, edit: page.edits?.notes, onEdit: { editingNotes = page.edits?.notes })

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Task, HabitItem, Item, KnownItemType, TimeBucket } from './planner-types';
 import { isPlannerPreviewing } from './planner-ready';
 import { usePlannerStore } from './planner-store';
+import { openPhonePage } from './phone-pages';
 
 /**
  * Ephemeral UI state for the desktop shell: which dialog is open, the shared
@@ -436,7 +437,9 @@ export const openBulkAdd = (
  * pass-through would make re-opening the same custom item invisible to them.
  *
  * The interceptor (below) is asked first: an item opened while the phone's
- * Ask tab is showing is pushed over Ask instead of opening the drawer.
+ * Ask tab is showing is pushed over Ask. Anywhere else on the phone the item
+ * opens as its page, /item/<id> (lib/phone-pages.ts, mobile overhaul phase 4);
+ * the desktop fills the slot as it always has.
  */
 export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType) => {
   const runtime = item as { type?: string };
@@ -458,7 +461,13 @@ export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType) => 
  * instead, and promotion comes back here with the fresh row.
  */
 export function openStampedEdit(item: Item): void {
-  if (!isPlannerPreviewing() && editItemInterceptor?.(item)) return;
+  if (editItemInterceptor) {
+    if (!isPlannerPreviewing() && editItemInterceptor(item)) return;
+  } else if (openPhonePage(`/item/${encodeURIComponent(item.id)}`)) {
+    // The phone opens the item as its page (lib/phone-pages.ts), which reads
+    // the settled row itself, so the preview needs no deferral here.
+    return;
+  }
   useUIStore.getState().openDialog({ type: 'edit-item', item });
 }
 
@@ -466,7 +475,7 @@ export function openStampedEdit(item: Item): void {
  * Asked by every `openEditFor` before the slot: true means the open was taken
  * elsewhere and the slot stays as it is. lib/rail-store.ts installs the one
  * there is, which pushes the item over the phone's Ask tab while that tab is
- * mounted (so Today and Braindump keep the drawer). A module slot with a
+ * mounted (Today and Braindump open the item as its page instead). A module slot with a
  * setter, as the item panel's flush and close are below, so this store
  * imports nothing to learn about Ask.
  */

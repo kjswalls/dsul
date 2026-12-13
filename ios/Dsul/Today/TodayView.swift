@@ -13,6 +13,10 @@ import SwiftUI
 /// on those (W17). The planner's banner ("Signed in as …", a write that
 /// didn't save) shows over the top for a few seconds.
 struct TodayView: View {
+    /// (Mobile overhaul phase 4) Today's page stack, RootView's: an item or
+    /// container opened from a row, a fold or a peek is pushed here as a full
+    /// page (`OrganizeDestination`), and pages stack on it.
+    @Binding var path: [OrganizeRoute]
     @Environment(SamplePlanner.self) private var planner
     @AppStorage(TodayLayout.storageKey) private var layout: TodayLayout = .list
     /// Day or Week, device-local, never the web's `default_view`.
@@ -27,9 +31,12 @@ struct TodayView: View {
     private var effectiveScope: TodayScope { layout.effectiveScope(scope) }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             TimelineView(.everyMinute) { context in
                 content(nowMin: planner.minuteOfDay(context.date))
+            }
+            .navigationDestination(for: OrganizeRoute.self) { route in
+                OrganizeDestination(route: route, path: $path)
             }
             // The title menu pushes the layout down rather than covering it.
             .safeAreaInset(edge: .top, spacing: 0) {

@@ -227,6 +227,34 @@ public struct Session: Codable, Sendable, Hashable {
         self.appleUserId = appleUserId
     }
 
+    /// The name the access token's claims carry (GoTrue copies the user's
+    /// user_metadata into every access token): full_name, else name, as
+    /// lib/session-user-store.ts `sessionUserFrom` reads them. Nil when
+    /// neither, or the token isn't a readable JWT. Display only: nothing is
+    /// verified here, and nothing is decided on it.
+    public var displayName: String? { Self.claims(accessToken).flatMap(GoTrue.displayName(inMetadataOf:)) }
+
+    /// How the account signed in, from the token's app_metadata.provider
+    /// ("google", "apple", "email"); nil when unreadable. Display only.
+    public var provider: String? {
+        guard let app = Self.claims(accessToken)?["app_metadata"] as? [String: Any],
+              let provider = app["provider"] as? String, !provider.isEmpty
+        else { return nil }
+        return provider
+    }
+
+    /// A JWT's middle segment as JSON, unverified.
+    static func claims(_ token: String) -> [String: Any]? {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        var b64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64),
+              let object = try? JSONSerialization.jsonObject(with: data, options: [])
+        else { return nil }
+        return object as? [String: Any]
+    }
+
     /// Nil when the user id isn't a uuid or a token is empty. A blank email is
     /// none: GoTrue writes `"email":""` for a user it made without one (its
     /// NullString has no JSON method), which only an Apple token with no email
@@ -561,9 +589,15 @@ extension GoTrue {
     public static func displayName(in tokenBody: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: tokenBody, options: []),
               let json = object as? [String: Any],
-              let user = json["user"] as? [String: Any],
-              let metadata = user["user_metadata"] as? [String: Any]
+              let user = json["user"] as? [String: Any]
         else { return nil }
+        return displayName(inMetadataOf: user)
+    }
+
+    /// The same read over an object holding `user_metadata` (a token
+    /// response's user, or an access token's claims).
+    public static func displayName(inMetadataOf holder: [String: Any]) -> String? {
+        guard let metadata = holder["user_metadata"] as? [String: Any] else { return nil }
         return nonBlank(metadata["full_name"]) ?? nonBlank(metadata["name"])
     }
 

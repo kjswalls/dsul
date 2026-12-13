@@ -58,6 +58,7 @@ function ControlRail({
 }) {
   return (
     <div
+      data-member-controls=""
       className={cn(
         'flex shrink-0 items-center justify-end gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
         // Sized for three 24px boxes (plus the ⋯ menu when wide). Reordering
@@ -574,6 +575,7 @@ export function ItemMemberList({
 
                   <span
                     data-testid={`${testPrefix}-member-meta`}
+                    data-meta-tip={row?.metaInTooltip ? '' : undefined}
                     className={cn(
                       'text-muted-foreground shrink-0 truncate text-right text-2xs',
                       // In the tooltip from sm up, where the dots show; kept on a

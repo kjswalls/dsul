@@ -220,10 +220,20 @@ struct ProjectChipMenu: View {
     /// chip's and every row's, so the two agree.
     let color: (String) -> Color
     let onPick: (ProjectChoice?) -> Void
+    /// (Mobile overhaul phase 4) On an item's page, the menu leads with
+    /// "Open <project>", which pushes the project's page (desktop's chip
+    /// menu does the same, in place of a path line).
+    var onOpen: (() -> Void)? = nil
 
     var body: some View {
         let current = ItemSheetModel.projectKey(item.project)
         Menu {
+            if let onOpen {
+                Button(ItemSheetModel.openWord(chip.text), systemImage: "arrow.up.forward.square") {
+                    onOpen()
+                }
+                Divider()
+            }
             if offersNone {
                 Toggle(ItemSheetModel.noProject,
                        isOn: Binding(get: { current == nil }, set: { _ in onPick(nil) }))
@@ -280,10 +290,21 @@ struct MembershipChipMenu: View {
     let onToggle: (MembershipChoice) -> Void
     /// A Remove from row: the page takes the item out.
     let onRemove: (MembershipChoice) -> Void
+    /// (Mobile overhaul phase 4) On an item's page, the menu leads with
+    /// "Open <name>" for each routine (or season) holding it.
+    var onOpen: ((MembershipChoice) -> Void)? = nil
 
     var body: some View {
         let members = choices.filter(\.member)
         Menu {
+            if let onOpen, !members.isEmpty {
+                ForEach(members) { choice in
+                    Button(ItemSheetModel.openWord(choice.name), systemImage: "arrow.up.forward.square") {
+                        onOpen(choice)
+                    }
+                }
+                Divider()
+            }
             ForEach(choices) { choice in
                 // `.enabled`, not `.automatic`, on the one that closes: it
                 // must close whatever iOS does with a toggle by default.

@@ -447,6 +447,21 @@ export interface AppPlannerPayload {
    * nothing, and Paused offers no Resume for a routine or a season.
    */
   containerWrites: ContainerWrites;
+  /**
+   * The settings POST /api/app/settings takes (SETTINGS_WRITES). The phone
+   * draws a switch it cannot write as a plain value. Absent, from an older
+   * server, means none.
+   */
+  settingsWrites: AppSettingsWrite[];
+  /**
+   * The AI gate, as far as the phone needs it: whether anything answers chat
+   * for this account (lib/ai-server/connection-answer.ts `phoneChatFrom`,
+   * the web's one gate asked with no device choice). Nothing about the key,
+   * the provider or the model. Null when it could not be read; the phone
+   * reads null, and an older server's absent field, as no (the gate fails
+   * closed): three tabs and no AI copy.
+   */
+  ai: { chat: boolean } | null;
   items: Item[];
   projects: Project[];
   routines: Routine[] | null;
@@ -654,7 +669,16 @@ async function perTable(userId: string, client: Client): Promise<PlannerData> {
   return { items, projects, itemTypes, routines, seasons, goals };
 }
 
-export async function getPlanner(req: Request): Promise<Response> {
+/**
+ * What the planner read asks of code it may not import: lib/ai-server is
+ * reached only from app/api/** (tests/unit/ai-server-boundary.test.ts), so
+ * the route hands its reader in. Without one, `ai` is null.
+ */
+export interface PlannerReadOptions {
+  readAIChat?: (userId: string) => Promise<boolean | null>;
+}
+
+export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): Promise<Response> {
   const auth = await authenticateAppRequest(req);
   if (auth instanceof Response) return auth;
   const { userId, client } = auth;
@@ -665,12 +689,14 @@ export async function getPlanner(req: Request): Promise<Response> {
     // 400-day completion window) and cannot drift from what the web shows. It
     // falls back to the per-table read rather than answering 503 on a missing
     // RPC, so its module-level latch can slow an instance but never fail one.
-    const [data, { row: settings, full }, extensions, snoozes, awayPeriods] = await Promise.all([
+    const [data, { row: settings, full }, extensions, snoozes, awayPeriods, aiChat] = await Promise.all([
       loadPlannerData(userId, () => perTable(userId, client), client),
       readSettings(userId, client),
       readExtensions(userId, client),
       readSnoozes(userId, client),
       fetchAwayPeriods(userId, client),
+      // The reader answers null rather than throwing: AI never fails a load.
+      opts.readAIChat ? opts.readAIChat(userId).catch(() => null) : Promise.resolve(null),
     ]);
 
     const payload: AppPlannerPayload = {
@@ -701,6 +727,8 @@ export async function getPlanner(req: Request): Promise<Response> {
       writes: ITEM_WRITES,
       trashWrites: [...TRASH_WRITES],
       containerWrites: containerWrites(),
+      settingsWrites: [...SETTINGS_WRITES],
+      ai: aiChat === null ? null : { chat: aiChat },
       items: data.items,
       projects: data.projects,
       routines: data.routines,
@@ -745,6 +773,61 @@ export async function postTimezone(req: Request): Promise<Response> {
     return NextResponse.json(result.unchanged ? { ok: true, unchanged: true } : { ok: true });
   } catch (err) {
     return dbErrorResponse(err, 'app/timezone');
+  }
+}
+
+// ── POST /api/app/settings ───────────────────────────────────────────────────
+
+/**
+ * The switches the phone's Settings page writes, each the column the web's
+ * own store writes (lib/reminder-store.ts, lib/morning-store.ts saveSettings):
+ * Habit reminders, the last call and its time, and Leftovers on Today.
+ */
+export const SETTINGS_WRITES = ['remindersEnabled', 'lastCallEnabled', 'lastCallTime', 'leftoversOnToday'] as const;
+export type AppSettingsWrite = (typeof SETTINGS_WRITES)[number];
+
+const SETTINGS_COLUMN: Record<AppSettingsWrite, string> = {
+  remindersEnabled: 'habit_reminders_enabled',
+  lastCallEnabled: 'habit_last_call_enabled',
+  lastCallTime: 'habit_last_call_time',
+  leftoversOnToday: 'morning_check_enabled',
+};
+
+export const SettingsWriteSchema = z
+  .object({
+    remindersEnabled: z.boolean().optional(),
+    lastCallEnabled: z.boolean().optional(),
+    lastCallTime: TimeStrSchema.optional(),
+    leftoversOnToday: z.boolean().optional(),
+  })
+  .strict()
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'nothing to write' });
+
+/**
+ * One or more of SETTINGS_WRITES, written to the user's own user_settings
+ * row through RLS (an upsert, so an account the web never seeded gets its
+ * row). Answers `{ ok: true }`; the phone reads the planner again for the
+ * stored values. Body: any of `{ remindersEnabled, lastCallEnabled,
+ * lastCallTime ('HH:mm'), leftoversOnToday }`, nothing else.
+ */
+export async function postSettings(req: Request): Promise<Response> {
+  const auth = await authenticateAppRequest(req);
+  if (auth instanceof Response) return auth;
+  const { userId, client } = auth;
+
+  const body = await parseBody(req, SettingsWriteSchema);
+  if (body instanceof Response) return body;
+
+  const row: Record<string, unknown> = { user_id: userId };
+  for (const key of SETTINGS_WRITES) {
+    if (body[key] !== undefined) row[SETTINGS_COLUMN[key]] = body[key];
+  }
+  try {
+    const { error } = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
+    if (error) throw error;
+    return ok();
+  } catch (err) {
+    return dbErrorResponse(err, 'app/settings');
   }
 }
 

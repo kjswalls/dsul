@@ -1076,8 +1076,9 @@ function askFocusKey(): string | undefined {
 /**
  * An item opened while the phone's Ask tab is mounted (a Needs-you title, an
  * activity row, Back to the item a `?` was asked over, or any other opener)
- * is pushed over Ask, `{kind:'item'}`, rather than opening the drawer; Today
- * and Braindump, which never mount the tab, keep the drawer exactly as it is.
+ * is pushed over Ask, `{kind:'item'}`, rather than opening its page; Today
+ * and Braindump, which never mount the tab, open the item as its page
+ * (lib/phone-pages.ts).
  * The control that opened it is kept as its `returnFocus`, as every Ask push
  * keeps its opener. Installed in ui-store's slot while a tab is hosted
  * (`hostPhoneAsk`), not when this module loads: nothing outside the phone's

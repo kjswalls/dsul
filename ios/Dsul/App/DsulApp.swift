@@ -28,12 +28,14 @@ struct DsulApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppGate()
-                .environment(auth)
-                .onOpenURL { url in
-                    let store = auth
-                    Task { await store.handleOpenURL(url) }
-                }
+            LookRoot {
+                AppGate()
+            }
+            .environment(auth)
+            .onOpenURL { url in
+                let store = auth
+                Task { await store.handleOpenURL(url) }
+            }
         }
     }
 }

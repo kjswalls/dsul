@@ -1289,6 +1289,26 @@
     0 2px 6px rgb(0 0 0 / 6%);
 }
 
+/* The phone's item and container pages (mobile overhaul phase 4,
+   components/mobile/phone-page.tsx). A container's member lists read as the
+   desktop rail's do: the week table's seven columns of dots and their letters
+   show (the shared lists hide them under sm, for the Organize sheet), so the
+   "when" column they stand in for goes, and so do the always-on row controls
+   and reorder grip that the sheet keeps for touch: a page is for reading and
+   ticking, and its single edits are on the item's own page. With the
+   controls gone the letters line up over the dots at the row's own 7px. */
+[data-phone-page] [data-week-dots] {
+  display: flex;
+}
+[data-phone-page] [data-week-dots-head] {
+  padding-right: 7px !important;
+}
+[data-phone-page] [data-meta-tip],
+[data-phone-page] [data-member-controls],
+[data-phone-page] [data-member-grip] {
+  display: none;
+}
+
 /* The paper fade behind the title only. Its corners stay clear (the mask
    opens 78px in from the left, past the wider Braindump key, and 66px in
    from the right), so the keys' frost has rows to blur. */

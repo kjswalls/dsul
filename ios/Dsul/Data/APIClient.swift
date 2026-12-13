@@ -290,6 +290,12 @@ final class APIClient {
         _ = try await send("POST", "/api/app/timezone", body: try Self.encode(TimeZoneBody(timezone: timeZone)))
     }
 
+    /// POST /api/app/settings: the Settings page's switches (lib/app-api.ts
+    /// `SETTINGS_WRITES`), only the keys set.
+    func saveSettings(_ body: SettingsWriteBody) async throws {
+        _ = try await send("POST", "/api/app/settings", body: try Self.encode(body))
+    }
+
     /// POST /api/app/items: a capture, under the phone's own id, so a retry
     /// after a lost response is answered 200 for the same row.
     func capture(id: UUID, title: String) async throws {

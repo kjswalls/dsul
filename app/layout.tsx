@@ -11,6 +11,7 @@ import { RecipeHost } from '@/components/recipes/recipe-host'
 import { ModHost } from '@/components/mods/mod-host'
 import { ThemeInjector } from '@/components/providers/theme-injector'
 import { PlannerKeeper } from '@/components/shell/planner-keeper'
+import { PhonePageNavigator } from '@/components/shell/phone-page-navigator'
 import { USER_THEME_PREPAINT } from '@/lib/user-themes/prepaint'
 import { SIDEBAR_PREPAINT } from '@/lib/shell-prepaint'
 import { Toaster } from '@/components/ui/sonner'
@@ -194,6 +195,8 @@ export default function RootLayout({
             {/* The planner: shown on `/`, kept hidden behind every other page once it
                 has shown, so going back is not a rebuild. See the component. */}
             <PlannerKeeper />
+            {/* The router behind the phone's item and container pages. See the component. */}
+            <PhonePageNavigator />
             {children}
           </SupabaseProvider>
           {/* Bottom-left, above the sidebar history controls. Exact placement

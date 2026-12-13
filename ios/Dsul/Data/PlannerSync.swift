@@ -753,6 +753,23 @@ final class PlannerSync {
         backgroundTime.end(token)
     }
 
+    // MARK: Settings
+
+    /// POST /api/app/settings (the Settings page's switches), then a fresh
+    /// read so the stored values come back. Not queued with the item writes:
+    /// a switch has nothing to rebase, and a failure is the page's to show.
+    /// True when the server took it.
+    func saveSettings(_ body: SettingsWriteBody) async -> Bool {
+        guard !stopped else { return false }
+        do {
+            try await api.saveSettings(body)
+        } catch {
+            return false
+        }
+        await refresh()
+        return true
+    }
+
     // MARK: Fetching
 
     /// Fetches now, or joins the fetch already out.
