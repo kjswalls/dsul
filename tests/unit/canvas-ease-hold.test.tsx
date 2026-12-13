@@ -66,7 +66,7 @@ afterEach(() => {
 const flush = () => new Promise((r) => setTimeout(r, 40));
 
 describe('useCanvasEaseHold', () => {
-  it('holds the canvas at the narrower end of an ease, and lets go when it ends', async () => {
+  it('holds the canvas at the width the ease will leave it, and lets go when it ends', async () => {
     for (const [from, to] of [
       [996, 656],
       [656, 996],
@@ -75,7 +75,7 @@ describe('useCanvasEaseHold', () => {
       const { unmount } = renderHook(() => useCanvasEaseHold({ current: root }, { current: main }));
       column.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'width' }));
       await flush();
-      expect(container.style.width).toBe(`${Math.min(from, to)}px`);
+      expect(container.style.width).toBe(`${to}px`);
       // Seeked back to where it was, so the ease carries on.
       expect(anim.currentTime).toBe(16);
       expect(inner.style.width).toBe('');
@@ -96,44 +96,45 @@ describe('useCanvasEaseHold', () => {
     expect(container.style.width).toBe('');
   });
 
-  it('settles only the titles whose wrapping the hold changed, and clears the mark when it ends', async () => {
-    const { root, main, container, inner, column, anim } = shell(996, 656);
-    // Two titles take a second line at the narrow width (one open, one muted); one fits either way.
-    const rewraps = document.createElement('p');
-    rewraps.dataset.rowTitle = 'open';
-    const holds = document.createElement('p');
-    holds.dataset.rowTitle = 'open';
-    const muted = document.createElement('p');
-    muted.dataset.rowTitle = 'muted';
-    inner.append(rewraps, holds, muted);
-    const narrow = () => container.style.width !== '';
-    rewraps.getBoundingClientRect = () => ({ top: 0, width: 500, height: narrow() ? 40 : 20 }) as DOMRect;
-    holds.getBoundingClientRect = () => ({ top: 50, width: 300, height: 20 }) as DOMRect;
-    muted.getBoundingClientRect = () => ({ top: 80, width: 500, height: narrow() ? 40 : 20 }) as DOMRect;
-    inner.getBoundingClientRect = () => ({ top: 0, width: 500, height: 100 }) as DOMRect;
-    const fakeAnimation = () => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation;
-    for (const el of [container, inner, rewraps, holds, muted]) el.animate = fakeAnimation;
+  for (const [from, to, label] of [
+    [996, 656, 'opening'],
+    [656, 996, 'closing'],
+  ] as const) {
+    it(`settles only the titles whose wrapping changes, from the ease's first frame (${label})`, async () => {
+      const { root, main, container, inner, column } = shell(from, to);
+      // At under 800px two titles take a second line (one open, one muted); one fits either way.
+      const width = () => (container.style.width ? parseFloat(container.style.width) : container.getBoundingClientRect().width);
+      const lines = () => (width() < 800 ? 40 : 20);
+      const rewraps = document.createElement('p');
+      rewraps.dataset.rowTitle = 'open';
+      const holds = document.createElement('p');
+      holds.dataset.rowTitle = 'open';
+      const muted = document.createElement('p');
+      muted.dataset.rowTitle = 'muted';
+      inner.append(rewraps, holds, muted);
+      rewraps.getBoundingClientRect = () => ({ top: 0, width: 500, height: lines() }) as DOMRect;
+      holds.getBoundingClientRect = () => ({ top: 50, width: 300, height: 20 }) as DOMRect;
+      muted.getBoundingClientRect = () => ({ top: 80, width: 500, height: lines() }) as DOMRect;
+      inner.getBoundingClientRect = () => ({ top: 0, width: 500, height: 100 }) as DOMRect;
+      const fakeAnimation = () => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation;
+      for (const el of [container, inner, rewraps, holds, muted]) el.animate = fakeAnimation;
 
-    renderHook(() => useCanvasEaseHold({ current: root }, { current: main }));
-    column.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'width' }));
-    await flush();
-    expect(narrow()).toBe(true);
-    expect(rewraps.hasAttribute(REWRAP_ATTR)).toBe(true);
-    expect(muted.hasAttribute(REWRAP_ATTR)).toBe(true);
-    // Over what is left of the column's ease (300ms, heard 16ms in).
-    expect(rewraps.style.getPropertyValue('--rewrap-settle-ms')).toBe('284ms');
-    expect(holds.hasAttribute(REWRAP_ATTR)).toBe(false);
+      renderHook(() => useCanvasEaseHold({ current: root }, { current: main }));
+      column.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'width' }));
+      await flush();
+      // Laid out where the ease ends, while the column is still sliding.
+      expect(container.style.width).toBe(`${to}px`);
+      expect(rewraps.hasAttribute(REWRAP_ATTR)).toBe(true);
+      expect(muted.hasAttribute(REWRAP_ATTR)).toBe(true);
+      // Over what is left of the column's ease (300ms, heard 16ms in).
+      expect(rewraps.style.getPropertyValue('--rewrap-settle-ms')).toBe('284ms');
+      expect(holds.hasAttribute(REWRAP_ATTR)).toBe(false);
 
-    rewraps.dispatchEvent(Object.assign(new Event('animationend'), { animationName: REWRAP_ANIMATION }));
-    expect(rewraps.hasAttribute(REWRAP_ATTR)).toBe(false);
-    expect(rewraps.style.getPropertyValue('--rewrap-settle-ms')).toBe('');
-
-    // Closing again lets the hold go, the title unwraps, and it settles once more.
-    anim.finish();
-    await flush();
-    expect(narrow()).toBe(false);
-    expect(rewraps.hasAttribute(REWRAP_ATTR)).toBe(true);
-  });
+      rewraps.dispatchEvent(Object.assign(new Event('animationend'), { animationName: REWRAP_ANIMATION }));
+      expect(rewraps.hasAttribute(REWRAP_ATTR)).toBe(false);
+      expect(rewraps.style.getPropertyValue('--rewrap-settle-ms')).toBe('');
+    });
+  }
 
   it('keeps the settle CSS gated on reduced motion, the app switch and the preview shimmer, and off at rest', () => {
     const css = readFileSync(join(process.cwd(), 'app', 'globals.css'), 'utf8');

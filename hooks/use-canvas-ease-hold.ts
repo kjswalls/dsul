@@ -15,11 +15,14 @@ import { useEffect, type RefObject } from 'react';
  *
  * So for the length of the ease, the canvas box inside <main> (DesktopShell's
  * `data-canvas-hold`: the header row and the view, and the @container/canvas
- * they compress against) is laid out at the NARROWER of where it is and where
- * the ease will leave it, and the hold lets go when the ease ends. Opening,
- * the rows take their new wraps once, on the first frame, with the click;
- * closing, they keep the narrow wraps until the column is gone and then unwrap
- * once. <main>'s own edge still eases; only the reflow is moved to one end of
+ * they compress against) is laid out at the width the ease will leave it,
+ * from its first frame, and the hold lets go when the ease ends. So the rows
+ * take their new wraps once, with the click, and re-wrap during the column's
+ * slide both ways (Kirby, 2026-12-13: closing used to keep the narrow wraps
+ * until the column was gone and then unwrap, so the settle came a beat after
+ * the slide). Closing, the box is wider than <main> until the column is gone;
+ * <main> clips it, so the rows' right ends are uncovered as the column slides
+ * away. <main>'s own edge still eases; only the reflow is moved to the start of
  * the ease. It is the whole box and not each `.canvas-container` because the
  * rows' trailing rail answers a container query: held per container, the
  * query still read <main>'s easing width and flipped the rail to its wide
@@ -268,7 +271,7 @@ export function useCanvasEaseHold(
       const easing = anims[0].effect?.getTiming().easing ?? 'ease-out';
 
       const holds = containers.map((_, i) => {
-        const px = Math.min(now[i], end[i]);
+        const px = end[i];
         // No change in width (a transition that moves nothing here): nothing
         // would re-wrap, so nothing to hold.
         return !(px > 0) || Math.abs(now[i] - end[i]) < 0.5 ? '' : `${px}px`;
@@ -280,8 +283,8 @@ export function useCanvasEaseHold(
           el.setAttribute(HELD_ATTR, '');
         });
       // Glide only where the width the rows lay out at changes: the hold going
-      // on as the column opens. Closing, the hold is the width they are
-      // already at, and they glide when it comes off.
+      // on, either way. When it comes off at the end it is the width the
+      // rows are already at, so that glide moves nothing.
       const changes = containers.filter((el, i) => holds[i] !== heldBefore[i] && (holds[i] || heldBefore[i]));
       if (changes.length > 0) {
         // Back to the unheld layout first: the glide plays from where the
