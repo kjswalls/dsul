@@ -48,19 +48,17 @@ describe('the offered rule', () => {
 
 /**
  * Braindump is a sheet over Today, not a tab (mobile web round 3): opening it
- * lands on Today, any tab change closes it, and the dock unfolds on a tab
- * change.
+ * lands on Today, and any tab change closes it.
  */
-describe('the braindump sheet and the fold', () => {
+describe('the braindump sheet', () => {
   it('opens over Today and closes on a tab change', () => {
-    useMobileNavStore.setState({ activeTab: 'chat', braindumpOpen: false, dockMinimized: true });
+    useMobileNavStore.setState({ activeTab: 'chat', braindumpOpen: false });
     showMobileSurface('braindump');
     expect(useMobileNavStore.getState()).toMatchObject({ activeTab: 'today', braindumpOpen: true });
     showMobileSurface('chat');
     expect(useMobileNavStore.getState()).toMatchObject({
       activeTab: 'chat',
       braindumpOpen: false,
-      dockMinimized: false,
     });
     showMobileSurface('braindump');
     useMobileNavStore.getState().setBraindumpOpen(false);

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePlannerStore, wasNeverCreated } from '@/lib/planner-store';
 import { fetchTrashedNames, type TrashedName } from '@/lib/db';
-import { nameInTrashSentence } from '@/lib/organize-copy';
+import { nameInTrashSentence, nameTakenSentence } from '@/lib/organize-copy';
 
 /**
  * The container names a trashed row is still holding.
@@ -174,4 +174,32 @@ export function heldByTrash(
   const holder = trashed.find((t) => t.name === next);
   if (!holder) return null;
   return nameInTrashSentence(noun, holder.name);
+}
+
+/**
+ * Refuse a rename that would collide with a sibling.
+ *
+ * Both tables carry UNIQUE (user_id, name), and a rename issues TWO writes that
+ * do not fail together: the container UPDATE raises 23505 and is swallowed by
+ * the store's `.catch(console.error)`, while the id-keyed member fan-out
+ * succeeds. The container would keep its old name while every one of its items
+ * claimed the new one — which reads as the items having moved into the OTHER
+ * project. Nothing downstream can detect that, so it has to be refused here.
+ *
+ * Case-insensitive, excluding self. Insensitive because the app's own lookups
+ * are (getHabitGroupColor normalises, addHabitGroup de-dupes that way) and two
+ * containers differing only in case are indistinguishable in a list. Excluding
+ * self so that fixing the capitalisation of your own project is still allowed —
+ * a rename to a different id is the collision, a rename to your own case is not.
+ */
+export function takenBy(
+  siblings: { id: string; name: string }[],
+  selfId: string,
+  next: string,
+  noun: string,
+): string | null {
+  const clash = siblings.find(
+    (s) => s.id !== selfId && s.name.toLowerCase() === next.toLowerCase()
+  );
+  return clash ? nameTakenSentence(noun, clash.name) : null;
 }

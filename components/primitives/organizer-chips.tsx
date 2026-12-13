@@ -32,6 +32,17 @@ function dayCopy(dateStr: string, today: string): string {
   return dateStr === today ? 'Today' : formatShort(dateStr);
 }
 
+/** "80 days", "1 day", "today", "3 days past": a deadline from today, never an alarm. */
+export function daysToCopy(end: string, today: string): string {
+  const d = Math.round(
+    (Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today.slice(0, 10)}T00:00:00Z`)) / 86_400_000
+  );
+  const n = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
+  if (d > 0) return n(d);
+  if (d === 0) return 'today';
+  return `${n(-d)} past`;
+}
+
 /**
  * Plain-text form of a range: "Sep 20 → Mar 1", "From Sep 20", "Until Mar 1".
  * `today` should be the USER's (useToday) — the browser's is only the fallback
@@ -66,6 +77,7 @@ export function DateRangeChip({
   disabled,
   compactIcon,
   atRest,
+  byTarget,
 }: {
   start?: string;
   end?: string;
@@ -83,6 +95,11 @@ export function DateRangeChip({
   compactIcon?: LucideIcon;
   /** Rests as that icon while the range is only its default. */
   atRest?: boolean;
+  /**
+   * Read as a deadline once there is an end: "By Mar 1 · 80 days" (a goal's
+   * panel). The start is still set inside.
+   */
+  byTarget?: boolean;
 }) {
   // Open on the side that still wants a value: a goal born with today as its
   // start is here to be given a target.
@@ -95,7 +112,13 @@ export function DateRangeChip({
   const endDate = parseDay(end);
   const selected = side === 'start' ? startDate : endDate;
 
-  const display = text ? (
+  const display = byTarget && end ? (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-muted-foreground">By</span>
+      <span>{dayCopy(end, todayStr)}</span>
+      <span className="text-muted-foreground">· {daysToCopy(end, todayStr)}</span>
+    </span>
+  ) : text ? (
     <span className="inline-flex items-center gap-1.5">
       {label && <span className="text-muted-foreground">{label}</span>}
       {start && end ? (
@@ -358,6 +381,7 @@ export function OrganizerSection({
   children,
   testId,
   className,
+  band = false,
 }: {
   label: string;
   /** Number or phrase after the dot — `3`, `2 of 5`. Omitted, no dot. */
@@ -370,6 +394,13 @@ export function OrganizerSection({
   children?: ReactNode;
   testId?: string;
   className?: string;
+  /**
+   * The label in the item panel's band dress (BandLabel: small caps), for a
+   * section inside the right rail's container panel, which matches the item
+   * panel's "Subtasks" (Kirby, 2026-12-11). The console and pages keep the
+   * list-heading case below.
+   */
+  band?: boolean;
 }) {
   return (
     <section className={cn('flex flex-col gap-1.5', className)} data-testid={testId}>
@@ -378,12 +409,19 @@ export function OrganizerSection({
             The uppercase eyebrow read as a form's section label; this reads as
             a list's heading, which is what it is. */}
         <p className="text-muted-foreground flex min-w-0 items-baseline gap-2 text-xs font-medium">
-          <span className="shrink-0">
+          <span className={cn('shrink-0', band && 'text-[10px] font-semibold tracking-wider uppercase')}>
             {label}
             {count !== undefined && count !== null && (
               <>
                 {' '}
-                <span className="text-muted-foreground/70 ml-1 font-normal tabular-nums">{count}</span>
+                <span
+                  className={cn(
+                    'text-muted-foreground/70 ml-1 font-normal tabular-nums',
+                    band && 'text-xs tracking-normal normal-case'
+                  )}
+                >
+                  {count}
+                </span>
               </>
             )}
           </span>
@@ -413,26 +451,33 @@ export function LinkExistingPill({
   testId,
   className,
   label = 'Link existing',
+  compact = false,
   ...rest
 }: {
   testId?: string;
   className?: string;
   label?: string;
+  /** Its icon alone in a quiet 24px box, the words in the tooltip (the rail's container panel). */
+  compact?: boolean;
 } & Omit<ComponentProps<'button'>, 'className' | 'children'>) {
   return (
     <button
       type="button"
       {...rest}
       data-testid={testId}
+      aria-label={compact ? label : rest['aria-label']}
+      title={compact ? label : rest.title}
       className={cn(
-        'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+        compact
+          ? 'text-muted-foreground -my-1 flex size-6 shrink-0 items-center justify-center rounded-md'
+          : 'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
         'hover-wash hover:text-foreground transition-colors',
         'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
         className
       )}
     >
-      <Link2 className="size-3" aria-hidden />
-      {label}
+      <Link2 className={compact ? 'size-3.5' : 'size-3'} aria-hidden />
+      {!compact && label}
     </button>
   );
 }
@@ -451,6 +496,8 @@ export function InlineAddRow({
   disabled,
   className,
   autoFocus,
+  accessory,
+  onCommitted,
 }: {
   placeholder: string;
   onAdd: (title: string) => void;
@@ -459,14 +506,25 @@ export function InlineAddRow({
   className?: string;
   /** Focus on mount — a section the user just asked for, by its adder. */
   autoFocus?: boolean;
+  /**
+   * Extra controls at the row's end (the routine's day letters). Quiet until
+   * used: drawn only while the row has focus or the field has text, so at rest
+   * the row is the plain one. Its buttons should keep the field's focus
+   * (preventDefault on mousedown), or a click would blur the row first.
+   */
+  accessory?: ReactNode;
+  /** After a typed add or a pasted list has gone through onAdd. */
+  onCommitted?: () => void;
 }) {
   const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   const submit = () => {
     const title = text.trim();
     if (!title) return;
     onAdd(title);
     setText('');
+    onCommitted?.();
   };
 
   // Inside the Organize console the onKeyDown below is too late for Escape —
@@ -483,7 +541,17 @@ export function InlineAddRow({
     // The shared quick-add row (components/primitives/quick-add-row.tsx), at
     // the member rows' 30px and 13.5px. gap-2 after the box's -ml-px keeps the
     // words on the rows' title column.
-    <QuickAddRow className={cn('-mx-1.5 h-[30px] gap-2 px-1.5', className)}>
+    <QuickAddRow
+      className={cn('-mx-1.5 h-[30px] gap-2 px-1.5', className)}
+      onFocus={accessory ? () => setFocused(true) : undefined}
+      onBlur={
+        accessory
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+            }
+          : undefined
+      }
+    >
       <QuickAddBox
         aria-label={placeholder.replace(/…$/, '')}
         title={placeholder.replace(/…$/, '')}
@@ -515,6 +583,7 @@ export function InlineAddRow({
           e.preventDefault();
           splitBulkLinesWithMeta(pasted).titles.forEach((line) => onAdd(line));
           setText('');
+          onCommitted?.();
         }}
         placeholder={placeholder}
         aria-label={placeholder.replace(/…$/, '')}
@@ -523,6 +592,11 @@ export function InlineAddRow({
         data-testid={`${testIdPrefix}-new-name`}
         className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px] disabled:opacity-50')}
       />
+      {accessory && (focused || text.trim()) && (
+        <span data-testid={`${testIdPrefix}-accessory`} className="flex shrink-0 items-center">
+          {accessory}
+        </span>
+      )}
       {text.trim() && (
         <QuickAddEnter onClick={submit} disabled={disabled} data-testid={`${testIdPrefix}-add`} />
       )}

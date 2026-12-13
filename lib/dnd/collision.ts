@@ -55,8 +55,7 @@ const inside = (p: { x: number; y: number }, r: { left: number; top: number; wid
  *   under the Ask or item overlay below 1180px is not a target at all, since
  *   nobody can see they are dropping on it. Without `elementsFromPoint`
  *   (jsdom), the last one mounted.
- * - Inside the viewport but on no card (between cards, the far zoom, an open
- *   focus sheet): no target. The drop springs back and the shell says why.
+ * - Inside the viewport but on no card (between cards, the far zoom): no target. The drop springs back and the shell says why.
  *   Outside the viewport: `null`, and the rules below run with every `atlas:`
  *   id left out, so the braindump still takes its drops.
  */

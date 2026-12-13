@@ -1,16 +1,11 @@
 import { create } from 'zustand';
 import type { AtlasCamera, Point } from './atlas-camera';
-import type { AtlasKind } from './atlas-model';
 
 /**
- * Atlas's memory-only UI state (design D3): the camera, the focus sheet, which
- * cards are expanded, and where cards were seeded this session. Not persisted: nothing here outlives the tab. It is still keyed by
+ * Atlas's memory-only UI state (design D3): the camera, which cards are
+ * expanded, and where cards were seeded this session. Not persisted: nothing here outlives the tab. It is still keyed by
  * container ids and remembers whether the map was fitted, so lib/local-state.ts
  * clears it with the account (a raw clearer, {@link clearAtlasUiState}).
- *
- * The focus sheet lives here, never in ui-store's `activeDialog`: that slot is
- * one slot and the open item lives in it, so a sheet there would close the
- * item, and opening a row from the sheet would close the sheet.
  *
  * Where a card was PUT lives in lib/atlas-store.ts (the positions table, or
  * this device's blob until 087 is applied), not here.
@@ -27,12 +22,6 @@ export interface AtlasWalk {
   step: number;
   key: string | null;
   returnTo: AtlasCamera;
-}
-
-export interface AtlasSheet {
-  kind: AtlasKind;
-  id: string;
-  from: { x: number; y: number; width: number; height: number };
 }
 
 interface AtlasUiStore {
@@ -55,9 +44,6 @@ interface AtlasUiStore {
    */
   fitToken: number;
   requestFit: () => void;
-  sheet: AtlasSheet | null;
-  openSheet: (kind: AtlasKind, id: string, from: AtlasSheet['from']) => void;
-  closeSheet: () => void;
   expanded: Record<string, true>;
   toggleExpanded: (key: string) => void;
   /**
@@ -87,7 +73,7 @@ interface AtlasUiStore {
    * camera there and clears it. Null otherwise.
    */
   walkHome: AtlasCamera | null;
-  /** Starts a walk from the camera as it is now (and closes the focus sheet). */
+  /** Starts a walk from the camera as it is now. */
   startWalk: () => void;
   walkTo: (step: number, key: string | null) => void;
   /** A layout switch mid-walk: Done and Escape go back to the new layout's frame. */
@@ -103,7 +89,6 @@ const INITIAL = {
   flourish: null,
   fitted: false,
   fitToken: 0,
-  sheet: null,
   expanded: {},
   seeded: {},
   hotLane: null,
@@ -120,8 +105,6 @@ export const useAtlasUiStore = create<AtlasUiStore>()((set) => ({
   setFlight: (camera, flourish) => set((s) => (s.camera === camera && s.flourish === flourish ? s : { camera, flourish })),
   markFitted: () => set({ fitted: true }),
   requestFit: () => set((s) => ({ fitToken: s.fitToken + 1 })),
-  openSheet: (kind, id, from) => set({ sheet: { kind, id, from } }),
-  closeSheet: () => set({ sheet: null }),
   toggleExpanded: (key) =>
     set((s) => {
       const next = { ...s.expanded };
@@ -133,7 +116,7 @@ export const useAtlasUiStore = create<AtlasUiStore>()((set) => ({
     set((s) => (Object.keys(places).length === 0 ? s : { seeded: { ...s.seeded, ...places } })),
   setHotLane: (hotLane) => set((s) => (s.hotLane === hotLane ? s : { hotLane })),
   toggleMinimapPinned: () => set((s) => ({ minimapPinned: !s.minimapPinned })),
-  startWalk: () => set((s) => ({ walk: { step: 0, key: null, returnTo: s.camera }, walkHome: null, sheet: null })),
+  startWalk: () => set((s) => ({ walk: { step: 0, key: null, returnTo: s.camera }, walkHome: null })),
   walkTo: (step, key) =>
     set((s) => (!s.walk || (s.walk.step === step && s.walk.key === key) ? s : { walk: { ...s.walk, step, key } })),
   setWalkReturn: (camera) => set((s) => (s.walk ? { walk: { ...s.walk, returnTo: camera } } : s)),

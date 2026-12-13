@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { useDetailId } from '@/lib/use-detail-id';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,8 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * send from it would start a conversation in a rail this page does not have.
  */
 export default function ChatPage() {
-  const params = useParams<{ id: string }>();
-  const raw = params?.id ?? '';
+  const raw = useDetailId() ?? '';
   const valid = UUID.test(raw);
   const id = valid ? resolveConversationId(raw.toLowerCase()) : raw;
   const { known, canChat } = useAICapabilities();

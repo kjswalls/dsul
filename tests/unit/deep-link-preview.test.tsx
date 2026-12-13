@@ -37,12 +37,8 @@ vi.mock('@/components/planner/item-detail-sections', () => ({
   ItemDetailSections: () => <div data-testid="item-sections-stub" />,
   ItemThread: () => null,
 }));
-vi.mock('@/components/planner/goal-sections', () => ({
-  CheckinHistory: () => null,
-  GoalMemberGroups: () => null,
-  GoalMemberNote: () => null,
-  GoalSummary: () => <div data-testid="goal-summary-stub" />,
-  MilestoneTimeline: () => null,
+vi.mock('@/components/planner/goal-path', () => ({
+  GoalPath: () => <div data-testid="goal-summary-stub" />,
 }));
 
 import ItemPage from '@/app/item/[id]/page';

@@ -126,7 +126,7 @@ const filters = (f: Partial<ViewFilters>): ViewFilters => ({ ...EMPTY_VIEW_FILTE
 
 const renderCapsule = () => render(<HeaderCapsule />);
 const renderPhoneHeader = () =>
-  render(<MobileHeader settingsHref="/settings/day" onOpenBugReport={() => {}} />);
+  render(<MobileHeader settingsHref="/settings/day" />);
 
 const shelf = () => screen.getByTestId('display-shelf-canvas');
 const queryShelf = () => screen.queryByTestId('display-shelf-canvas');

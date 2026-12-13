@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import {
   Fragment,
   useCallback,
@@ -10,11 +11,13 @@ import {
   type ReactNode,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
 import { addDays, format, parseISO, startOfDay } from 'date-fns';
 import {
   CalendarClock,
+  ArrowUpRight,
   CalendarIcon,
   Check,
   Clock,
@@ -122,6 +125,9 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useGoalsEnabled, useOrganizeEnabled, useStreaksEnabled } from '@/lib/extension-gates';
 import { accentColorForName } from '@/lib/accent-colors';
+import { openContainer } from '@/lib/open-container';
+import { useItemContainers } from '@/lib/use-item-containers';
+import type { ItemContainer } from '@/lib/item-containers';
 import { goalItemIds, milestoneItemIds, nextMilestone } from '@/lib/goals';
 import { formatShort } from '@/lib/collections';
 import { useUIStore, openBulkAdd, openNewContainer, registerItemPanelFlush } from '@/lib/ui-store';
@@ -196,6 +202,7 @@ import { heldByTrash, useTrashedNames } from '@/components/planner/organize/use-
 import { useEscapeLadder } from '@/components/planner/organize/escape-ladder';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { isSubtaskDone } from '@/lib/subtasks';
 import { isPopperUp } from '@/lib/popper-up';
 
 /**
@@ -356,6 +363,14 @@ interface ItemDialogProps {
    * shape is nothing while nothing answers.
    */
   conversation?: 'pinned' | 'transcript' | 'inline' | 'none';
+  /**
+   * Inline only: the phone's item page (components/mobile/phone-item-page.tsx,
+   * mobile overhaul phase 4). The title gets its box (Done) as the docked
+   * panel's does, the ⋯ menu moves into the page's top-right K5 key
+   * (`moreHost`, portalled), and Reschedule and Open as page go: the page's
+   * foot keys carry the moves, and the page is the page.
+   */
+  phonePage?: { moreHost: HTMLElement | null };
 }
 
 /** Local form state. 'none' / '' are UI sentinels, translated to `undefined`
@@ -847,6 +862,7 @@ function ItemDialogInner({
   flat = false,
   railChrome,
   conversation = 'inline',
+  phonePage,
   isMobile,
   instant,
   readDraftStash,
@@ -892,7 +908,7 @@ function ItemDialogInner({
     addRoutine,
     addSeason,
     addGoal,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal })));
   const away = useAwayStore((s) => s.periods);
   const { toBraindump } = useBraindumpArrows();
   /**
@@ -1027,6 +1043,36 @@ function ItemDialogInner({
   const editItem = latched
     ? (items.find((i) => i.id === latched.id) ?? latched)
     : null;
+  const itemContainerLinks = useItemContainers(editItem);
+  // A container chip's picker leads with a row that opens each container of
+  // that kind the item is in (Kirby's pick B, 2026-12-10, in place of the line
+  // of links over the title): in the rail over this item, whose Back comes
+  // back here, or the phone's sheet. Saved memberships only, so an unsaved
+  // pick never opens a container the item is not yet in.
+  const openContainerRows = (kind: ItemContainer['kind'], close: () => void) => {
+    if (!editItem) return null;
+    const mine = itemContainerLinks.filter((c) => c.kind === kind);
+    if (mine.length === 0) return null;
+    return (
+      <div data-testid="item-dialog-container-open-rows" className="border-border mb-1 border-b pb-1">
+        {mine.map((c) => (
+          <ChipOption
+            key={c.id}
+            testId="item-dialog-container-open"
+            value={`${c.kind}:${c.id}`}
+            onSelect={() => {
+              close();
+              openContainer({ kind: c.kind, id: c.id, returnTo: { itemId: editItem.id } });
+            }}
+          >
+            <ColorSquare color={c.color ?? accentColorForName(c.name)} />
+            <span className="truncate">Open {c.name}</span>
+            <ArrowUpRight className="text-muted-foreground ml-auto size-3.5 shrink-0" aria-hidden />
+          </ChipOption>
+        ))}
+      </div>
+    );
+  };
   const editConfig = editItem ? getItemTypeConfig(itemTypeName(editItem)) : null;
   // The delete confirm draws the item it takes, as the shared confirm does.
   const deletePreview = editItem ? deleteConfirmPreview(editItem, itemTypeName(editItem)) : null;
@@ -1783,6 +1829,7 @@ function ItemDialogInner({
             </div>
           ) : (
             <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+              {openContainerRows('project', close)}
               {!config.containerRequired && (
                 <ChipOption
                   selected={d.container === 'none'}
@@ -1879,6 +1926,7 @@ function ItemDialogInner({
       >
         {(close) => (
           <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+            {openContainerRows('routine', close)}
             {routines.map((routine) => {
               const on = memberIds.includes(routine.id);
               return (
@@ -2007,6 +2055,7 @@ function ItemDialogInner({
       >
         {(close) => (
           <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+            {openContainerRows('season', close)}
             {seasons.map((season) => {
               const on = memberSeasonIds.includes(season.id);
               return (
@@ -2112,6 +2161,7 @@ function ItemDialogInner({
       >
         {(close) => (
           <div className="max-h-64 overflow-y-auto" data-chip-scroll>
+            {openContainerRows('goal', close)}
             {activeGoals.map((goal) => {
               const on = memberGoalIds.includes(goal.id);
               const next = nextMilestone(goal, itemsById);
@@ -3379,9 +3429,13 @@ function ItemDialogInner({
               variant="ghost"
               size="icon"
               data-testid="item-dialog-more"
-              className="text-muted-foreground size-7"
+              className={
+                phonePage
+                  ? 'm-frost-key size-[var(--m-key)] text-foreground hover:bg-transparent'
+                  : 'text-muted-foreground size-7'
+              }
             >
-              <MoreHorizontal className="size-4" />
+              <MoreHorizontal className={phonePage ? 'size-[19px]' : 'size-4'} />
               <span className="sr-only">More actions</span>
             </Button>
           </DropdownMenuTrigger>
@@ -3453,11 +3507,13 @@ function ItemDialogInner({
 
   const headerActions = (
     <div className="ml-auto flex items-center gap-0.5">
-      {rescheduleMenu}
+      {!phonePage && rescheduleMenu}
       {withDetailSections && mode === 'edit' && editItem && !attachInMenu && <AttachFileButton itemId={editItem.id} />}
       {attachInMenu && attachPicker.input}
-      {!actionsInRail && openPageButton}
-      {!actionsInRail && moreMenu}
+      {!actionsInRail && !phonePage && openPageButton}
+      {!actionsInRail && !phonePage && moreMenu}
+      {/* The phone's page: ⋯ is the top-right K5 key. */}
+      {phonePage?.moreHost && moreMenu && createPortal(moreMenu, phonePage.moreHost)}
 
       {/* The modal gets Radix's own close button; the panel has to bring one —
           and it must flush before it goes. An autosaving panel doesn't: its
@@ -3651,7 +3707,7 @@ function ItemDialogInner({
       )}
     />
   ) : null;
-  const titleInput =
+  const titleBox =
     titleField && mode === 'edit' ? (
       <div className="group/title relative" data-testid="item-dialog-title">
         {titleField}
@@ -3663,6 +3719,7 @@ function ItemDialogInner({
     ) : (
       titleField
     );
+  const titleInput = titleBox;
 
   // The item's one conversation, as the pinned box sends into it (rail only).
   const editItemId = editItem?.id;
@@ -3751,7 +3808,10 @@ function ItemDialogInner({
         (i): i is TaskItem => i.type !== 'habit' && i.parentItemId === editItemId
       );
       if (steps.length > 0) {
-        const done = steps.filter((st) => st.status === 'completed').length;
+        // A habit's steps count today's ticks (lib/item-registry.ts `subtasksPerDay`).
+        const perDay = config.subtasksPerDay;
+        const today = toDateStr(new Date(), activationTz);
+        const done = steps.filter((st) => isSubtaskDone(st, perDay, today)).length;
         railChips.push({ kind: 'steps', label: `${done}/${steps.length}` });
       }
     }
@@ -3762,7 +3822,11 @@ function ItemDialogInner({
 
   // The tick sits beside the title on the docked panel, AI or not (the panel
   // tidy, round 3); it used to ride the rail header's icons.
-  const railCtx = presentation === 'panel' && mode === 'edit' && editItem ? railVerbContext(editItem) : null;
+  // The phone's item page wears the same box beside its title.
+  const railCtx =
+    (presentation === 'panel' || (inline && !!phonePage)) && mode === 'edit' && editItem
+      ? railVerbContext(editItem)
+      : null;
   const railTick = railCtx && editItem && ITEM_VERBS.tick.eligible(editItem, railCtx) ? railCtx : null;
   const railTarget = editItem?.type === 'habit' ? (editItem.timesPerDay ?? 1) : 1;
   const railCount =
@@ -4178,7 +4242,9 @@ function ItemDialogInner({
                   // The desktop panel's changes live in ⋯ › History (the item
                   // panel beta, 2026-11-06), never in the panel itself.
                   activityChanges={!(presentation === 'panel' && !isMobile)}
-                  offerSetup
+                  // The phone stays quiet with no model (mobile overhaul): its
+                  // item page offers no unlit AI setup chip.
+                  offerSetup={!phonePage}
                 />
               )}
 

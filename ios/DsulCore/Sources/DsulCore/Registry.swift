@@ -67,6 +67,9 @@ public struct ItemCaps: Sendable, Hashable {
     public var braindumpEligible: Bool
     /// `subtasks`: the type grows subtasks.
     public var subtasks: Bool
+    /// `subtasksPerDay`: its subtasks (a habit's steps) tick per date, into
+    /// each step's own `completedDates`, never its status.
+    public var subtasksPerDay: Bool
     /// `counters.streak`: the type keeps a streak.
     public var streakCounter: Bool
     /// `counters.dailyCounts`: the type keeps a per-day tally.
@@ -127,7 +130,8 @@ public struct ItemCaps: Sendable, Hashable {
         titlePlaceholder: String = "",
         deleteNamesHistory: Bool = false,
         carryForwardEligible: Bool = true,
-        cancellable: Bool = true
+        cancellable: Bool = true,
+        subtasksPerDay: Bool = false
     ) {
         self.label = label
         self.doneStatus = doneStatus
@@ -154,6 +158,7 @@ public struct ItemCaps: Sendable, Hashable {
         self.deleteNamesHistory = deleteNamesHistory
         self.carryForwardEligible = carryForwardEligible
         self.cancellable = cancellable
+        self.subtasksPerDay = subtasksPerDay
     }
 
     /// `ITEM_TYPES.task`.
@@ -170,12 +175,12 @@ public struct ItemCaps: Sendable, Hashable {
     public static let habit = ItemCaps(
         label: "Habit", doneStatus: "done", skipStatus: "skipped", defaultFrequency: "daily", defaultBlockMinutes: 30,
         dateAnchored: false, dateAddressable: false, skippable: true, pausable: true, remindable: true,
-        collectible: true, braindumpEligible: false, subtasks: false, streakCounter: true, dailyCounts: true,
+        collectible: true, braindumpEligible: false, subtasks: true, streakCounter: true, dailyCounts: true,
         hasPriority: false, hasNotes: true, hasDuration: true,
         allowedFrequencies: ["daily", "weekdays", "weekends", "monthly", "custom"],
         containerKind: "projects", containerRequired: false,
         titlePlaceholder: "What habit to track?", deleteNamesHistory: true, carryForwardEligible: false,
-        cancellable: false
+        cancellable: false, subtasksPerDay: true
     )
 
     /// `buildCustomTypeConfig({ name, label })`: task-shaped in every respect

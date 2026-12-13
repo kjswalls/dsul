@@ -9,8 +9,6 @@ import {
   ATLAS_FOLLOW_MS,
   ATLAS_GLIDE,
   ATLAS_MOTION,
-  ATLAS_SHEET_RISE_DELAYS,
-  ATLAS_SHEET_RISE_TOTAL_MS,
   armPinSettle,
   atlasPop,
   drawInDash,
@@ -48,14 +46,11 @@ describe('the curves and durations', () => {
   });
 
   it('keeps every moment under about 300ms, except the glide and the handoff', () => {
-    const exempt = new Set(['glideMs', 'flyMs', 'flourishMs', 'flourishDelayMs', 'sheetOpenMs']);
+    const exempt = new Set(['glideMs', 'flyMs', 'flourishMs', 'flourishDelayMs']);
     for (const [k, v] of Object.entries(ATLAS_MOTION)) {
       if (exempt.has(k)) continue;
       expect(v, k).toBeLessThanOrEqual(300);
     }
-    // The sheet's grow is a geometry change across the screen, a touch longer.
-    expect(ATLAS_MOTION.sheetOpenMs).toBeLessThanOrEqual(360);
-    expect(ATLAS_MOTION.sheetCloseMs).toBeLessThan(ATLAS_MOTION.sheetOpenMs);
     // The whole fly-in stays under a second.
     expect(ATLAS_FLY_TOTAL_MS).toBeLessThan(1000);
   });
@@ -232,21 +227,6 @@ describe('a pin made here', () => {
     expect(takePinSettle('project:a', 1500)).toBe(false);
     armPinSettle('project:b', 1000);
     expect(takePinSettle('project:b', 3500)).toBe(false);
-  });
-});
-
-describe('the focus sheet rise', () => {
-  it('spells the same timing in the stylesheet as in the motion module, and only while opening', () => {
-    expect(css).toMatch(new RegExp(`\\.atlas-sheet-body\\[data-rising\\] > \\* \\{\\s*animation: atlas-sheet-rise ${ATLAS_MOTION.sheetRiseMs}ms `));
-    ATLAS_SHEET_RISE_DELAYS.slice(1, 5).forEach((d, i) => {
-      expect(css).toContain(`.atlas-sheet-body[data-rising] > :nth-child(${i + 2}) { animation-delay: ${d}ms; }`);
-    });
-    const last = ATLAS_SHEET_RISE_DELAYS[ATLAS_SHEET_RISE_DELAYS.length - 1];
-    expect(css).toContain(`.atlas-sheet-body[data-rising] > :nth-child(n + 6) { animation-delay: ${last}ms; }`);
-    // No rule animates the body's blocks without the opening's attribute.
-    expect(css).not.toMatch(/\.atlas-sheet-body > \*/);
-    expect(ATLAS_SHEET_RISE_TOTAL_MS).toBe(ATLAS_MOTION.sheetRiseMs + last);
-    expect(ATLAS_MOTION.sheetRiseMs).toBeLessThanOrEqual(300);
   });
 });
 

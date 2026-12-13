@@ -1,147 +1,199 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
-import { useSwipeable } from 'react-swipeable';
-import { Check, Clock, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import type { TouchEvent as ReactTouchEvent } from 'react';
+import { ArrowRight, CalendarDays, Inbox, SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { rowSwipeActive, openRowSwipe, closeRowSwipe } from '@/lib/row-swipe';
+import { rowSwipeActive } from '@/lib/row-swipe';
+import { usePeekHold } from '@/hooks/use-peek-hold';
+import { usePeekStore, usePickDayStore } from '@/lib/peek-store';
+import { runSwipe, phoneVerbContext, swipeSidesFor } from '@/lib/phone-moves';
+import { firstMoveIntent, swipeState, SWIPE_WORDS, type FirstMove, type SwipeAction } from '@/lib/mobile-gestures';
+import type { Item } from '@/lib/planner-types';
 
-const ACTION_W = 56;
-const REVEAL = ACTION_W * 3;
+const ICONS: Record<SwipeAction, typeof Inbox> = {
+  braindump: Inbox,
+  tomorrow: ArrowRight,
+  skip: SkipForward,
+  pick: CalendarDays,
+};
+
+/** The slide off, and the snap back, in ms. */
+const SETTLE_MS = 200;
 
 interface SwipeRowProps {
-  onComplete: () => void;
-  onSchedule: () => void;
-  onDelete: () => void;
+  item: Item;
+  /** The day the row is drawn for; null for a braindump row. */
+  dateStr: string | null;
   children: React.ReactNode;
 }
 
 /**
- * Mobile-only wrapper that reveals Schedule / Complete / Delete when a row is
- * swiped left. Gesture arbitration (see lib/row-swipe + the plan):
- * - only claims horizontal intent (`|dx| > |dy|`), leaving vertical to scroll;
- * - `stopPropagation` on the swipe so the container tab-swipe never sees it
- *   (+ a `rowSwipeActive` guard as backup);
- * - dnd-kit's TouchSensor needs a 250ms still-hold, so a quick swipe never
- *   triggers a drag. That third clause was aspirational until the sensor split
- *   in lib/dnd/sensors.ts: PointerSensor also fires for fingers and claimed the
- *   gesture at 5px, i.e. before this handler's own 10px delta, so a swipe and a
- *   drag ran on one finger. Nothing here had to change — the arbitration this
- *   comment describes simply started happening.
- * One row open at a time; tapping an open row closes it instead of opening edit.
+ * The phone's sorting swipes and its peek, around one row (mobile overhaul
+ * phase 3, mocks #d-r17 and #d-r12's G4):
  *
- * The row itself is transparent and the ACTION TRAY is what moves — see the
- * comment on it below, which is the whole reason for that arrangement.
+ *  · swipe right: back to the Braindump, the word and the drawer icon at the
+ *    left edge;
+ *  · swipe left: Tomorrow, the word and an arrow at the right edge (Skip today
+ *    for what can't be carried, a habit);
+ *  · pull further left: Pick a day.
+ *
+ * G4's look: no fill and no key. The word sits in the strip the row leaves, in
+ * grey until letting go would count, then in ink. Done is not a swipe: the
+ * checkbox is always there, so both directions go to moving things. What each
+ * side may do is asked of the item verbs (lib/phone-moves.ts); a side with
+ * nothing to do gives a little and shows no word.
+ *
+ * A still long-hold opens the row's peek (hooks/use-peek-hold.ts), and a hold
+ * that then moves is a drag (lib/dnd/hold-touch-sensor.ts). The thresholds
+ * that tell the four apart are in lib/mobile-gestures.ts.
+ *
+ * Gesture arbitration: the row only claims a sideways move made before the
+ * hold, and stops it propagating (with `rowSwipeActive` as a backup for the
+ * shell's own swipe). `touch-pan-y` leaves vertical moves to the page.
  */
-export function SwipeRow({ onComplete, onSchedule, onDelete, children }: SwipeRowProps) {
-  const [tx, setTx] = useState(0);
+export function SwipeRow({ item, dateStr, children }: SwipeRowProps) {
+  const [dx, setDx] = useState(0);
   const [swiping, setSwiping] = useState(false);
-  const openRef = useRef(false);
-  const baseRef = useRef(0);
+  /** The row's width, measured when a swipe starts (the thresholds scale with it). */
+  const [rowW, setRowW] = useState(360);
+  /** Sliding off after a commit: the word stays up until the write. */
+  const [leaving, setLeaving] = useState<SwipeAction | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number; t: number; intent: FirstMove } | null>(null);
+  const settling = useRef(false);
 
-  const close = useCallback(() => {
-    openRef.current = false;
-    setTx(0);
-  }, []);
+  // Asked at render for the words and the resistance; re-gated at the write.
+  const sides = useMemo(() => swipeSidesFor(item, phoneVerbContext(item, dateStr)), [item, dateStr]);
 
-  const clamp = (x: number) => Math.max(-REVEAL * 1.12, Math.min(0, x));
+  const peek = usePeekHold(
+    useCallback(() => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr }), [item.id, dateStr])
+  );
 
-  const handlers = useSwipeable({
-    onSwipeStart: () => {
-      setSwiping(true);
-      baseRef.current = openRef.current ? -REVEAL : 0;
-    },
-    onSwiping: (e) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; // vertical → let it scroll
-      e.event.stopPropagation();
-      rowSwipeActive.current = true;
-      openRowSwipe(close);
-      setTx(clamp(baseRef.current + e.deltaX));
-    },
-    onSwiped: (e) => {
-      setSwiping(false);
-      rowSwipeActive.current = false;
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-      const finalTx = clamp(baseRef.current + e.deltaX);
-      const open = finalTx < -REVEAL / 2 || (e.dir === 'Left' && e.velocity > 0.4);
-      openRef.current = open;
-      setTx(open ? -REVEAL : 0);
-      if (open) openRowSwipe(close);
-      else closeRowSwipe(close);
-    },
-    trackMouse: false,
-    delta: 10,
-    preventScrollOnSwipe: false,
-  });
+  const width = () => boxRef.current?.offsetWidth ?? 360;
 
-  const act = (fn: () => void) => {
-    fn();
-    close();
+  const onTouchStart = (e: ReactTouchEvent) => {
+    peek.onTouchStart?.(e);
+    if (settling.current || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    start.current = { x: t.clientX, y: t.clientY, t: performance.now(), intent: 'pending' };
   };
 
+  const onTouchMove = (e: ReactTouchEvent) => {
+    peek.onTouchMove?.(e);
+    const s = start.current;
+    if (!s) return;
+    const t = e.touches[0];
+    if (!t) return;
+    const rawX = t.clientX - s.x;
+    if (s.intent === 'pending') {
+      s.intent = firstMoveIntent(rawX, t.clientY - s.y, performance.now() - s.t);
+      if (s.intent === 'swipe') {
+        setSwiping(true);
+        setRowW(width());
+      }
+    }
+    if (s.intent !== 'swipe') return;
+    e.stopPropagation();
+    rowSwipeActive.current = true;
+    setDx(swipeState(rawX, width(), sides).dx);
+  };
+
+  const finish = (rawX: number | null) => {
+    const s = start.current;
+    start.current = null;
+    if (!s || s.intent !== 'swipe') return;
+    rowSwipeActive.current = false;
+    setSwiping(false);
+    const w = width();
+    const state = rawX === null ? null : swipeState(rawX, w, sides);
+    if (!state?.committed || !state.action) {
+      setDx(0);
+      return;
+    }
+    const action = state.action;
+    if (action === 'pick') {
+      setDx(0);
+      usePickDayStore.getState().open(item.id, dateStr);
+      return;
+    }
+    // Slide the row off the side it went, then write: the list closes up
+    // behind it when the store moves it.
+    settling.current = true;
+    setLeaving(action);
+    setDx(state.dx > 0 ? w : -w);
+    setTimeout(() => {
+      runSwipe(action, item.id, dateStr);
+      settling.current = false;
+      setLeaving(null);
+      // Still here (a refused write, or a row that stays, like a skip that
+      // turns into its strip): come back.
+      setDx(0);
+    }, SETTLE_MS);
+  };
+
+  const onTouchEnd = (e: ReactTouchEvent) => {
+    peek.onTouchEnd?.(e);
+    const s = start.current;
+    const t = e.changedTouches[0];
+    finish(s && t ? t.clientX - s.x : null);
+  };
+
+  const onTouchCancel = () => {
+    peek.onTouchCancel?.();
+    finish(null);
+  };
+
+  const state = swipeState(dx, rowW, sides);
+  const shownAction = leaving ?? (swiping ? state.action : null);
+  const committed = leaving !== null || state.committed;
+  const Icon = shownAction ? ICONS[shownAction] : null;
+  const right = dx > 0;
+
   return (
-    // data-sink-row: useSinkHold slides THIS box, not the row inside it — the
-    // overflow-hidden here would clip a row translated out of its own strip.
-    <div data-sink-row className="relative overflow-hidden rounded-[5px]">
-      {/* The tray is CLIPPED to the strip the row has vacated, rather than
-          standing still under an opaque row that hides it.
-
-          That opaque row is why this is written this way. To cover the tray at
-          rest the face had to be painted, and to be painted it had to NAME the
-          colour it was sliding over — it named `bg-canvas`, which is right on
-          the paper (the mobile shell aliases --canvas to the backdrop) and wrong
-          on a bucket card, where rows sit on --bkt-card. Light mode hid it:
-          canvas and card are within 0.004 of each other there. Dark puts them
-          0.105 apart, so every swiped row on Buckets dragged a dark strip behind
-          it. With nothing to hide, the face carries no fill at all and simply
-          reads whatever ground it is on, in either theme and on any surface.
-
-          `justify-end` + the clip keeps Delete the first button a swipe
-          uncovers, exactly as a static tray did; the width transition matches
-          the face's so the two stay edge to edge on the way back. */}
+    // data-sink-row: useSinkHold slides THIS box, not the row inside it, and
+    // the overflow-hidden here would clip a row translated out of its own strip.
+    // data-phone-row: no Safari callout or text selection on a held row
+    // (app/globals.css), so the browser's own preview never fires.
+    <div
+      ref={boxRef}
+      data-sink-row
+      data-phone-row
+      data-swipe-action={shownAction ?? undefined}
+      data-swipe-committed={shownAction && committed ? 'true' : undefined}
+      className="relative touch-pan-y overflow-hidden rounded-[5px]"
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchCancel}
+    >
+      {/* The word, in the strip the row has left. Clipped to that strip, so
+          it never shows through the row (whose face has no fill, to read
+          whatever ground it sits on: the paper, or a bucket card). */}
+      {shownAction && Icon && (
+        <div
+          aria-hidden
+          data-testid="swipe-word"
+          className={cn(
+            'pointer-events-none absolute inset-y-0 flex items-center overflow-hidden',
+            right ? 'left-0 justify-start border-r' : 'right-0 justify-end border-l',
+            'border-[var(--hairline,var(--border))]'
+          )}
+          style={{ width: Math.abs(dx) }}
+        >
+          <span
+            className={cn(
+              'flex shrink-0 items-center gap-[7px] px-[22px] text-[13.5px] font-medium tracking-[0.01em] transition-colors duration-100',
+              committed ? 'text-foreground' : 'text-muted-foreground'
+            )}
+          >
+            <Icon className="size-3.5" strokeWidth={2} />
+            {SWIPE_WORDS[shownAction]}
+          </span>
+        </div>
+      )}
       <div
-        className={cn(
-          'absolute inset-y-0 right-0 flex justify-end overflow-hidden',
-          !swiping && 'transition-[width] duration-200 ease-out'
-        )}
-        style={{ width: Math.min(REVEAL, -tx) }}
-      >
-        <button
-          type="button"
-          onClick={() => act(onSchedule)}
-          className="flex w-14 shrink-0 items-center justify-center bg-surface-3 text-foreground"
-          aria-label="Schedule"
-        >
-          <Clock className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => act(onComplete)}
-          className="flex w-14 shrink-0 items-center justify-center bg-primary text-primary-foreground"
-          aria-label="Complete"
-        >
-          <Check className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => act(onDelete)}
-          className="flex w-14 shrink-0 items-center justify-center bg-destructive text-destructive-foreground"
-          aria-label="Delete"
-        >
-          <Trash2 className="h-5 w-5" />
-        </button>
-      </div>
-      <div
-        {...handlers}
-        style={{ transform: `translateX(${tx}px)` }}
-        onClickCapture={(e) => {
-          // A tap while open just closes the actions — don't open the edit dialog.
-          if (openRef.current) {
-            e.stopPropagation();
-            e.preventDefault();
-            close();
-          }
-        }}
+        style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         className={cn('relative', !swiping && 'transition-transform duration-200 ease-out')}
       >
         {children}

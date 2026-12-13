@@ -93,8 +93,8 @@ describe('the goal pane', () => {
     openGoal();
     expect(id('goal-whisper')).toHaveTextContent('Goal');
     expect(id('goal-state-chip')).toHaveTextContent('Active');
-    expect(id('goal-window-chip')).toHaveTextContent('Aug 1');
-    expect(id('goal-window-chip')).toHaveTextContent('Mar 1');
+    // Read as a deadline now (the path, 2026-12-11); the start is set inside.
+    expect(id('goal-window-chip')).toHaveTextContent(/^By\s*Mar 1/);
     // The double DetailColumn (double padding, two scrollers) is gone.
     expect(screen.getAllByTestId('organize-detail')).toHaveLength(1);
   });
@@ -108,7 +108,9 @@ describe('the goal pane', () => {
     expect(milestones).not.toHaveTextContent('Nothing in here yet');
     expect(milestones).not.toHaveTextContent('·');
     expect(within(milestones).getByTestId('goal-new-milestone-new-name')).toBeInTheDocument();
-    expect(within(milestones).getByTestId('goal-milestone-member-add')).toHaveTextContent(
+    // The band heading's pill is the bare link icon, named for a reader.
+    expect(within(milestones).getByTestId('goal-milestone-member-add')).toHaveAttribute(
+      'aria-label',
       'Link existing'
     );
   });
@@ -153,7 +155,7 @@ describe('the goal pane', () => {
     expect(title.className).not.toContain('line-through');
   });
 
-  it('says when a check-in was last done', () => {
+  it('draws a check-in with its week columns, as a routine\'s habits', () => {
     seed({
       items: [
         task('c1', 'Sunday language review', {
@@ -166,7 +168,10 @@ describe('the goal pane', () => {
       goals: [goal({ checkinIds: ['c1'] })],
     });
     openGoal();
-    expect(id('goal-checkin-member')).toHaveTextContent('last Aug 9');
+    const row = id('goal-checkin-member');
+    expect(row).toHaveTextContent('Sunday language review');
+    // The week's day letters head the list, one per column.
+    expect(id('goal-checkin-members').querySelector('[data-week-today]')).not.toBeNull();
   });
 
   it('writes status through the chip', () => {

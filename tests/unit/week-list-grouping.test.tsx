@@ -105,7 +105,7 @@ const renderWeek = () =>
 
 /** Every section heading in the week, in render order. */
 const headings = () =>
-  [...document.querySelectorAll('button[aria-expanded]')].map((el) => el.textContent?.trim());
+  [...document.querySelectorAll<HTMLElement>('[data-group-heading]')].map((el) => el.dataset.groupHeading);
 
 afterEach(cleanup);
 beforeEach(() => seed('none'));

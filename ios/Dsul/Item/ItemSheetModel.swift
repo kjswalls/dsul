@@ -298,6 +298,31 @@ enum StreakPopoverStyle: Hashable, Sendable {
 }
 
 enum ItemSheetModel {
+    // MARK: The item's page (mobile overhaul phase 4)
+
+    /// The verbs the V2 foot keys hold (Tomorrow, Braindump, Pick a day,
+    /// Skip), and the tick, which is the title's box.
+    static let footVerbs: Set<SheetVerb> = [.tick, .nextDay, .braindump, .skip, .unskip]
+
+    /// The page's ⋯: what the sheet's bar and ⋯ hold that the foot keys and
+    /// the title's box don't (Resume, Pause, Pause until), then Delete last.
+    /// Reschedule stays where the foot's Pick a day can't stand in for it
+    /// (a series, whose new start day the picker sets; `footPicksDay` false).
+    static func pageMenu(_ verbs: SheetVerbs, footPicksDay: Bool) -> [SheetVerb] {
+        var out: [SheetVerb] = []
+        for verb in verbs.bar + verbs.menu where verb != .delete {
+            if footVerbs.contains(verb) || (verb == .reschedule && footPicksDay) || out.contains(verb) { continue }
+            out.append(verb)
+        }
+        if verbs.menu.contains(.delete) { out.append(.delete) }
+        return out
+    }
+
+    /// A container chip's lead row on the page: "Open Home".
+    static func openWord(_ name: String) -> String {
+        return "Open " + name
+    }
+
     // MARK: Verbs
 
     /// The bar and the ⋯ menu for `item` on `ctx`'s day, from the verbs the
@@ -676,6 +701,12 @@ enum ItemSheetModel {
 
     /// The subtask field's name to VoiceOver.
     static let subtaskFieldLabel = "New subtask"
+
+    /// The step field's name to VoiceOver, under a habit.
+    static let stepFieldLabel = "New step"
+
+    /// The step field's placeholder, under a habit.
+    static let stepPlaceholder = "Add step\u{2026}"
 
     /// The subtask field's placeholder: the web's ("Add subtask…",
     /// `EDIT_COPY.subtaskPlaceholder`).

@@ -1,21 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Inbox, LayoutGrid, Plus, Search, Sun } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useSwipeable, type SwipeEventData } from 'react-swipeable';
+import { LayoutGrid, Plus, Search, Sun } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { AnswererLabel, BoundComposer } from '@/components/ai/bound-composer';
-import { ProposalCard } from '@/components/ai/proposal-card';
+import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-card';
 import { useNeedsYouCount } from '@/components/ai/needs-you/needs-you-badge';
 import { Omnibar } from '@/components/sidebar/omnibar';
+import { RelayField } from '@/components/primitives/relay-field';
 import { DockNoticesMobile } from '@/components/sidebar/dock-notices';
 import { UndoStrip } from '@/components/notices/undo-strip';
 import { useToastAnchor } from '@/hooks/use-toast-anchor';
+import { useShellVar } from '@/hooks/use-shell-var';
 import { useAICapabilities } from '@/lib/ai-connection-store';
-import { inactiveItemIdsOn } from '@/lib/active';
-import { useAwayStore } from '@/lib/away-store';
-import { braindumpMembers } from '@/lib/braindump-members';
 import { useOpenConsole } from '@/lib/console-door';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
+import { RELAY } from '@/lib/relay-config';
 import {
   chatOffered,
   setupPageShown,
@@ -30,45 +31,42 @@ import {
   usePhoneComposerBinding,
 } from '@/lib/open-chat';
 import { usePlannerStore } from '@/lib/planner-store';
-import { selectPlannerSettled } from '@/lib/planner-ready';
 import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
-import { toDateStr } from '@/lib/recurrence';
-import { isRowCompletedOn } from '@/lib/sort-rows';
 import { useUIStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
-
-/** The raised paper the dock's capsules sit on: the iPhone's floating chrome. */
-const RAISED =
-  'bg-[var(--paper-3)] shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]';
 
 /** Copy shown when Organize is switched off; the key stays, inert, and says so. */
 const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
 
 /**
- * Mobile bottom dock: the iPhone app's chrome at phone-web width (mobile web
- * round 3, memory/handoffs/mobile-web.md, picked 2026-10-13). Two rows on the
- * paper, no well:
+ * Mobile bottom dock: bar D of the mobile overhaul (spec in
+ * /mnt/project-files/handoffs/mobile-overhaul-build.md, phase 1), drawn the
+ * same as the iPhone app's. It floats over Today's view, which scrolls under
+ * it:
  *
- *   1. The capture bar: the dock's omnibar drawn as the iPhone's capsule, a
- *      lime + in front ("Get it out of your head") and the braindump count
- *      after it, which opens the braindump sheet over Today. On the Ask tab
- *      the bar is Ask's composer instead, with who answers under it.
- *   2. The tab pill (Today · Ask · Organize) and the Search circle, which
- *      opens the ⌘K launcher.
+ *   1. The field: the dock's omnibar as a slim 50pt field with 16pt corners,
+ *      a plain grey + key on the left and, while there is text, the ↵ keycap
+ *      on a lime skirt on the right. On the Ask tab the field is Ask's
+ *      composer instead, with who answers under it.
+ *   2. Four label-less icon tabs: Today, Ask, Organize, Search. The one on
+ *      screen sits on a soft plate. Ask is drawn only while a model answers
+ *      (or one needs fixing); with no model connected the bar has three tabs,
+ *      centered, and nothing on it mentions AI.
  *
- * Scrolling Today's view folds the two rows into one (`dockMinimized`, set by
- * the shell): a lime circle for the tab you are on, which unfolds the dock,
- * the capture bar as "Capture", and Search. Ask never folds; its composer is
- * the bar. The omnibar keeps one place in the tree across both states, so a
- * fold never drops what is typed in it.
+ * Behind both, from the bottom edge up: the frosted tray (rows blur behind
+ * the field and the tabs with no gap) and the sunrise (the relay field rising
+ * 96pt behind the tabs, under heavy frost). The Braindump count moved to the
+ * top-left key (components/mobile/mobile-header.tsx).
  *
  * The app's notice strip, the undo strip and the catch-up card stay above
- * the capture bar on every tab, the one address they had in the old dock.
+ * the field on every tab, the one address they had in the old dock.
  * NOT overflow-hidden: the omnibar's results panel opens upward out of it.
+ *
+ * The dock publishes its own height as `--m-dock-h` on the shell, which the
+ * views read to end their column above it (app/globals.css, [data-m-under]).
  */
 export function MobileBottomDock() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
-  const minimizedState = useMobileNavStore((s) => s.dockMinimized);
   const dockRef = useRef<HTMLDivElement>(null);
 
   const caps = useAICapabilities();
@@ -82,7 +80,6 @@ export function MobileBottomDock() {
    * here would be a field that sends nowhere.
    */
   const chatBar = activeTab === 'chat' && canChat;
-  const minimized = minimizedState && activeTab === 'today';
   // The setup page (or the fix home) is what the chat tab shows: read by the
   // arrival rule below, which must tell arriving on Ask from Ask arriving.
   const onSetupPage = activeTab === 'chat' && setupPageShown(caps);
@@ -135,193 +132,167 @@ export function MobileBottomDock() {
 
   // Measured, not estimated: app/globals.css pins the mobile toast at
   // `--toast-bottom`, and this dock's height moves with the notice stack, the
-  // safe-area inset, the fold and the chat composer's wrapping. The ref sits
-  // on the OUTERMOST box so every one of those is inside what the
-  // ResizeObserver watches.
+  // safe-area inset and the chat composer's wrapping. The ref sits on the
+  // OUTERMOST box so every one of those is inside what the ResizeObserver
+  // watches.
   useToastAnchor(dockRef);
+  useShellVar(dockRef, '--m-dock-h');
 
-  const openSearch = () => useUIStore.getState().openDialog({ type: 'launcher' });
+  // A pull up from the bar opens the Braindump drawer (mobile overhaul phase
+  // 3), on Today only. Not from a field holding text, where a vertical drag
+  // is the caret's or the results panel's.
+  const pullUp = useSwipeable({
+    onSwipedUp: (e: SwipeEventData) => {
+      if (activeTab !== 'today') return;
+      const t = e.event.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) {
+        if (t.value) return;
+      }
+      useMobileNavStore.getState().setBraindumpOpen(true);
+    },
+    trackMouse: false,
+    delta: 30,
+    preventScrollOnSwipe: false,
+  });
 
   return (
     <div
       ref={dockRef}
       data-testid="mobile-dock"
-      data-minimized={minimized ? 'true' : 'false'}
-      // `max(12px, inset)` rather than `pb-safe`: a bare
-      // `env(safe-area-inset-bottom)` resolves to 0 on every device that
-      // reports no inset (Android, iPhone SE, devtools, the @mobile Playwright
-      // project), and the capsules' shadows would be clipped at the edge.
-      className="px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom,0px))]"
+      // Floats over the view; `isolate` so the tray and the sunrise behind the
+      // bar (z-0) sit under its rows (z-10) without leaving the dock.
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
     >
-      {/* The notice and undo strips, above the bar on every tab, chat
-          included: one voice with one address, so going quiet on the tab
-          where the user is talking to the AI would put the two halves of the
-          same conversation on different screens. */}
-      <DockNoticesMobile />
-      <UndoStrip className="mb-1.5" />
+      <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
+      <Sunrise />
 
-      {/* A plain overflow box, not ScrollArea: the Radix wrapper drops max-h.
-          The margin lives on the box, which exists only while the card shows. */}
-      {catchUpHost && (
-        <div className="mb-1.5 max-h-[50vh] overflow-y-auto" data-testid="mobile-catch-up-host">
-          <ProposalCard surface={hostSurface} />
-        </div>
-      )}
+      <div {...pullUp} data-testid="mobile-bar-pull" className="pointer-events-auto relative z-10">
+        {/* The notice and undo strips, above the bar on every tab, chat
+            included: one voice with one address, so going quiet on the tab
+            where the user is talking to the AI would put the two halves of the
+            same conversation on different screens. */}
+        <DockNoticesMobile />
+        <UndoStrip className="mb-1.5" />
 
-      <div
-        // Focus handoff target for a row that dismisses itself under the
-        // keyboard (lib/undo-strip-store.ts has the pattern).
-        data-dock-surface
-        className={cn('flex gap-2.5', chatBar ? 'items-end' : 'items-center')}
-      >
-        {minimized && <FoldedTabKey tab={activeTab} setupShown={onSetupPage} />}
-        <div className="min-w-0 flex-1">
+        {/* A plain overflow box, not ScrollArea: the Radix wrapper drops max-h.
+            The margin lives on the box, which exists only while the card shows. */}
+        {catchUpHost && (
+          <div className="mb-1.5 max-h-[50vh] overflow-y-auto" data-testid="mobile-catch-up-host">
+            <ProposalLookProvider look="rows">
+              <ProposalCard surface={hostSurface} />
+            </ProposalLookProvider>
+          </div>
+        )}
+
+        <div
+          // Focus handoff target for a row that dismisses itself under the
+          // keyboard (lib/undo-strip-store.ts has the pattern).
+          data-dock-surface
+          className="min-w-0"
+        >
           {chatBar ? (
             <AskDockComposer />
           ) : (
             // variant="dock" is explicit because the launcher (Search) mounts
             // the same component as variant="launcher", and the e2e helpers
             // select a shell by data-omnibar-variant. captureRelay: the relay
-            // lives inside the capsule and is struck once, when an item files
+            // lives inside the field and is struck once, when an item files
             // itself (components/primitives/relay-field.tsx).
             <Omnibar
               variant="dock"
               captureRelay
               onAskBeacon={() => revealChat(true)}
-              placeholder={minimized ? 'Capture' : 'Get it out of your head'}
-              capsule={{ leading: <CaptureDisc />, trailing: <BraindumpCount compact={minimized} /> }}
+              placeholder="Get it out of your head"
+              capsule={{ leading: <PlusKey />, enterKey: true }}
             />
           )}
         </div>
-        {minimized && <SearchKey onClick={openSearch} size="sm" />}
-      </div>
-      {/* Who answers, under the bar on the Ask tab at every view: the
-          capsule says "Ask" and a conversation's box says "Reply…", so this
-          is the phone's one sign of it. */}
-      {chatBar && <AnswererLabel className="mt-1 pl-[22px]" />}
+        {/* Who answers, under the bar on the Ask tab at every view: the
+            capsule says "Ask" and a conversation's box says "Reply…", so this
+            is the phone's one sign of it. */}
+        {chatBar && <AnswererLabel className="mt-1 pl-[22px]" />}
 
-      {!minimized && (
-        <div className="mt-2 flex items-center gap-2.5">
-          <TabPill activeTab={activeTab} offered={offered} setupShown={setupPageShown(caps)} askFix={caps.askFix} />
-          <SearchKey onClick={openSearch} size="lg" />
-        </div>
-      )}
+        <IconTabs activeTab={activeTab} showAsk={canChat || caps.askFix} setupShown={setupPageShown(caps)} />
+      </div>
     </div>
   );
 }
 
-/** The lime + in front of the capture bar's text. Decorative: the bar is the field. */
-function CaptureDisc() {
+/**
+ * The plain grey + key at the front of the field, its corners nested in the
+ * field's (16 less the 7pt inset). Attachments land here in a later phase;
+ * for now it is the field's own front, and a tap on it focuses the field
+ * (pointer-events-none lets it fall through to the pill's focus handler).
+ */
+function PlusKey() {
   return (
     <span
       aria-hidden
-      className="pointer-events-none flex size-6 flex-none items-center justify-center rounded-full bg-[var(--lime-solid)] text-[var(--lime-ink)]"
+      data-testid="mobile-plus-key"
+      className="pointer-events-none flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
     >
-      <Plus className="size-[15px]" strokeWidth={2.5} />
+      <Plus className="size-[18px]" strokeWidth={2} />
     </span>
   );
 }
 
 /**
- * How many braindump items are still open, the number the braindump's own
- * header says ("23 undated"): its members at today, less the finished ones.
- * Null until the planner has loaded, for the reason the header gives: "0"
- * over a list about to fill is a small lie on every launch.
+ * The sunrise: the relay field (the dock's and the day-done aurora's squares,
+ * components/primitives/relay-field.tsx) rising from the bottom edge behind
+ * the tabs, under heavy frost. It breathes slowly and never flares; under
+ * reduced motion the field holds one still frame, as it does everywhere.
  */
-function useBraindumpOpenCount(): number | null {
-  const tasks = usePlannerStore((s) => s.tasks);
-  const habits = usePlannerStore((s) => s.habits);
-  const items = usePlannerStore((s) => s.items);
-  const routines = usePlannerStore((s) => s.routines);
-  const seasons = usePlannerStore((s) => s.seasons);
-  const userTimezone = usePlannerStore((s) => s.userTimezone);
-  const loaded = usePlannerStore((s) => selectPlannerSettled(s) && !s.error);
-  const away = useAwayStore((s) => s.periods);
-  return useMemo(() => {
-    if (!loaded) return null;
-    const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const suppressed = inactiveItemIdsOn(items, toDateStr(new Date(), tz), {
-      userTimezone: tz,
-      routines,
-      seasons,
-      away,
-    });
-    return braindumpMembers(tasks, habits, suppressed).filter((r) => !isRowCompletedOn(r, null)).length;
-  }, [loaded, tasks, habits, items, routines, seasons, away, userTimezone]);
-}
-
-/** The braindump count at the end of the capture bar; opens the braindump sheet. */
-function BraindumpCount({ compact }: { compact: boolean }) {
-  const count = useBraindumpOpenCount();
-  const open = useMobileNavStore((s) => s.braindumpOpen);
+function Sunrise() {
+  // dsul's own animations switch holds the still frame too, not only the OS's.
+  const animationsEnabled = usePlannerStore((s) => s.animationsEnabled);
+  if (!RELAY.dock) return null;
   return (
-    <button
-      type="button"
-      data-testid="mobile-braindump-count"
-      aria-label={count === null ? 'Braindump' : `Braindump, ${count} ${count === 1 ? 'item' : 'items'}`}
-      aria-expanded={open}
-      onClick={() => useMobileNavStore.getState().setBraindumpOpen(!open)}
-      className={cn(
-        'flex flex-none items-center gap-1.5 rounded-full bg-surface-3 font-semibold tabular-nums text-foreground transition-colors hover:bg-accent',
-        compact ? 'h-[34px] px-2.5 text-[14px]' : 'h-[38px] px-3 text-[15px]'
-      )}
-    >
-      <Inbox className="size-[15px]" strokeWidth={1.75} />
-      {count !== null && <span className="font-num">{count}</span>}
-    </button>
+    <div aria-hidden className="m-sunrise pointer-events-none absolute inset-x-0 bottom-0 z-0 overflow-hidden">
+      <RelayField
+        className="absolute inset-0"
+        lightPalette="night"
+        focalY={1.05}
+        pitch={20}
+        period={7}
+        idleIntensity={0.7}
+        idleIntensityLight={0.85}
+        // It runs the whole time the shell is up, under a 13px backdrop blur that
+        // re-blurs on every repaint: a 7s breath needs no more than 20fps.
+        // Offscreen and hidden tabs already stop it (relay-field.tsx).
+        maxFps={20}
+        still={!animationsEnabled}
+      />
+      <span className="m-sunrise-frost absolute inset-0" />
+    </div>
   );
-}
-
-/** The Search circle: the ⌘K launcher, summoned. */
-function SearchKey({ onClick, size }: { onClick: () => void; size: 'sm' | 'lg' }) {
-  return (
-    <button
-      type="button"
-      data-testid="mobile-search"
-      aria-label="Search and commands"
-      onClick={onClick}
-      className={cn(
-        'flex flex-none items-center justify-center rounded-full text-foreground',
-        RAISED,
-        size === 'lg' ? 'size-[62px]' : 'size-[50px]'
-      )}
-    >
-      <Search className="size-[19px]" strokeWidth={1.75} />
-    </button>
-  );
-}
-
-/** The Ask key's name: Ask while something answers, else the page it holds. */
-function askLabel(setupShown: boolean, askFix: boolean): string {
-  return !setupShown ? 'Ask' : askFix ? 'Fix AI' : 'Set up AI';
 }
 
 /**
- * Today · Ask · Organize, the iPhone's floating tab bar. The tab you are on
- * wears the lime fill. Ask is there while the AI gate offers it (Ask, or the
- * setup page or the fix home in its place); a device that turned chat off, or
- * an account that said No AI, has no Ask key. Organize opens the Organize
- * console; while its extension is off the key stays, inert, and says why.
+ * Today · Ask · Organize · Search, label-less icons. The one on screen sits on
+ * a soft plate. Ask is there only while a model answers or needs fixing (the
+ * fix home); with no model connected there are three tabs, centered, and no AI
+ * copy. Organize opens the Organize console; while its extension is off the
+ * key stays, inert, and says why. Search opens the ⌘K launcher.
  *
  * `data-tour="mode-card"` is the onboarding tour's phone spotlight, kept from
  * the old dock's mode card so the tour's selector did not have to move.
  */
-function TabPill({
+function IconTabs({
   activeTab,
-  offered,
+  showAsk,
   setupShown,
-  askFix,
 }: {
   activeTab: 'today' | 'chat';
-  offered: boolean;
+  showAsk: boolean;
   setupShown: boolean;
-  askFix: boolean;
 }) {
   const setActiveTab = useMobileNavStore((s) => s.setActiveTab);
   const organizeOn = useOrganizeEnabled();
-  const organizeOpen = useUIStore((s) => s.activeDialog?.type === 'organize');
+  const dialog = useUIStore((s) => s.activeDialog?.type);
+  const organizeOpen = dialog === 'organize';
+  const searchOpen = dialog === 'launcher';
   const openConsole = useOpenConsole();
-  // What the pill reports as the surface on screen: the braindump sheet
+  // What the bar reports as the surface on screen: the braindump sheet
   // counts, since it covers Today's view while it is open.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
   const AskGlyph = setupShown ? AskMarkUnlitIcon : AskMarkIcon;
@@ -329,40 +300,52 @@ function TabPill({
   // Ask home lists it all.
   const { canChat } = useAICapabilities();
   const { open: waiting } = useNeedsYouCount();
+  const covered = organizeOpen || searchOpen;
 
   return (
     <nav
       aria-label="Surfaces"
       data-tour="mode-card"
       data-testid="mobile-tab-pill"
+      data-tabs={showAsk ? 4 : 3}
       data-surface={braindumpOpen && activeTab === 'today' ? 'braindump' : activeTab}
-      className={cn('flex h-[62px] min-w-0 flex-1 rounded-full p-[5px]', RAISED)}
+      className={cn(
+        'mt-2.5 flex items-center',
+        showAsk ? 'justify-around px-3.5' : 'justify-center gap-[34px]'
+      )}
     >
       <TabKey
         id="today"
         label="Today"
-        icon={<Sun className="size-[19px]" strokeWidth={1.75} />}
-        selected={activeTab === 'today' && !organizeOpen}
+        icon={<Sun className="size-[22px]" strokeWidth={1.75} />}
+        selected={activeTab === 'today' && !covered}
         onClick={() => setActiveTab('today')}
       />
-      {offered && (
+      {showAsk && (
         <TabKey
           id="chat"
-          label={askLabel(setupShown, askFix)}
-          icon={<AskGlyph className="size-[19px]" />}
+          label={setupShown ? 'Fix AI' : 'Ask'}
+          icon={<AskGlyph className="size-[22px]" />}
           count={canChat ? waiting : 0}
-          selected={activeTab === 'chat' && !organizeOpen}
+          selected={activeTab === 'chat' && !covered}
           onClick={() => setActiveTab('chat')}
         />
       )}
       <TabKey
         id="organize"
         label="Organize"
-        icon={<LayoutGrid className="size-[19px]" strokeWidth={1.75} />}
+        icon={<LayoutGrid className="size-[22px]" strokeWidth={1.75} />}
         selected={organizeOpen}
         disabled={!organizeOn}
         description={organizeOn ? undefined : ORGANIZE_OFF}
         onClick={() => openConsole({ section: 'projects' })}
+      />
+      <TabKey
+        id="search"
+        label="Search and commands"
+        icon={<Search className="size-[22px]" strokeWidth={1.75} />}
+        selected={searchOpen}
+        onClick={() => useUIStore.getState().openDialog({ type: 'launcher' })}
       />
     </nav>
   );
@@ -379,6 +362,7 @@ function TabKey({
   onClick,
 }: {
   id: string;
+  /** The tab's name, said rather than shown: the bar is icons only. */
   label: string;
   icon: React.ReactNode;
   selected: boolean;
@@ -393,16 +377,15 @@ function TabKey({
       type="button"
       data-testid={`mobile-tab-${id}`}
       data-tour={`tab-${id}`}
+      aria-label={label}
       aria-current={selected ? 'page' : undefined}
       aria-description={description}
       title={description}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11.5px] font-medium transition-colors',
-        selected
-          ? 'bg-[var(--lime-solid)] font-semibold text-[var(--lime-ink)]'
-          : 'text-muted-foreground hover:text-foreground',
+        'flex h-11 w-[62px] flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]',
+        selected ? 'bg-[var(--m-plate)] text-foreground' : 'text-muted-foreground hover:text-foreground',
         disabled && 'opacity-50'
       )}
     >
@@ -421,26 +404,6 @@ function TabKey({
           </span>
         )}
       </span>
-      <span className="max-w-full truncate px-1">{label}</span>
-    </button>
-  );
-}
-
-/**
- * The folded dock's first key: the tab you are on, in lime, as the iPhone's
- * minimized tab bar draws it. A tap unfolds the dock; it does not change tab.
- */
-function FoldedTabKey({ tab, setupShown }: { tab: 'today' | 'chat'; setupShown: boolean }) {
-  const Glyph = tab === 'chat' ? (setupShown ? AskMarkUnlitIcon : AskMarkIcon) : Sun;
-  return (
-    <button
-      type="button"
-      data-testid="mobile-dock-unfold"
-      aria-label="Show tabs"
-      onClick={() => useMobileNavStore.getState().setDockMinimized(false)}
-      className="flex size-[50px] flex-none items-center justify-center rounded-full bg-[var(--lime-solid)] text-[var(--lime-ink)] shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)]"
-    >
-      <Glyph className="size-5" strokeWidth={1.75} />
     </button>
   );
 }

@@ -219,6 +219,57 @@ describe('RoutineHabits', () => {
     expect(usePlannerStore.getState().routines[0].itemIds).toEqual(['h3', 'h2', 'h1', made.id]);
   });
 
+  describe('days on the add row (Kirby\'s pick C, 2026-12-12)', () => {
+    const made = (title: string) =>
+      usePlannerStore.getState().items.find((i) => i.title === title) as unknown as {
+        repeatFrequency: string;
+        repeatDays?: number[];
+      };
+
+    it('hides the day letters at rest and shows them once the row is in use, with no "Daily" word', () => {
+      seed([water], morning);
+      render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);
+      expect(screen.queryByTestId('routine-new-habit-days')).toBeNull();
+      const input = screen.getByPlaceholderText('Add a habit to Morning');
+      fireEvent.focus(input);
+      expect(screen.getByTestId('routine-new-habit-days')).toBeTruthy();
+      expect(screen.queryByTestId('routine-new-habit-days-label')).toBeNull();
+      fireEvent.blur(input);
+      expect(screen.queryByTestId('routine-new-habit-days')).toBeNull();
+      fireEvent.change(input, { target: { value: 'Journal' } });
+      expect(screen.getByTestId('routine-new-habit-days')).toBeTruthy();
+    });
+
+    it('makes a habit on the picked days, in the week order from settings, then resets to daily', () => {
+      seed([water], morning);
+      usePlannerStore.setState({ weekStartDay: 'monday' } as never);
+      render(<RoutineHabits routine={usePlannerStore.getState().routines[0]} />);
+      const input = screen.getByPlaceholderText('Add a habit to Morning');
+      fireEvent.change(input, { target: { value: 'Trash' } });
+      const days = screen.getByTestId('routine-new-habit-days');
+      const letters = within(days).getAllByRole('button');
+      expect(letters.map((b) => b.getAttribute('data-day'))).toEqual(['1', '2', '3', '4', '5', '6', '0']);
+      // Thursday only: turn off the other six.
+      for (const day of ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Fridays', 'Saturdays']) {
+        fireEvent.click(within(days).getByLabelText(day));
+      }
+      expect(screen.getByTestId('routine-new-habit-days-label').textContent).toBe('Thu only');
+      // The last day on stays on.
+      fireEvent.click(within(days).getByLabelText('Thursdays'));
+      expect(within(days).getByLabelText('Thursdays').getAttribute('aria-pressed')).toBe('true');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(made('Trash')).toMatchObject({ repeatFrequency: 'custom', repeatDays: [4] });
+
+      fireEvent.change(input, { target: { value: 'Sweep' } });
+      expect(screen.queryByTestId('routine-new-habit-days-label')).toBeNull();
+      fireEvent.click(within(screen.getByTestId('routine-new-habit-days')).getByLabelText('Saturdays'));
+      fireEvent.click(within(screen.getByTestId('routine-new-habit-days')).getByLabelText('Sundays'));
+      expect(screen.getByTestId('routine-new-habit-days-label').textContent).toBe('Weekdays');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(made('Sweep').repeatFrequency).toBe('weekdays');
+    });
+  });
+
   it('draws no checkboxes while the routine is paused: nothing of it is on today', () => {
     const paused = { ...morning, pausedAt: '2026-09-20T08:00:00Z' };
     seed([water, stretch, commute], paused);

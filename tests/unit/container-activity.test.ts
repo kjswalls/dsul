@@ -75,3 +75,22 @@ describe('deriveActivity', () => {
     expect(out.map((e) => `${e.kind}:${e.date}`)).toEqual(['completed:2026-09-26', 'added:2026-09-25']);
   });
 });
+
+describe('activityDays', () => {
+  it('lays the window out oldest first, today last, empty days kept', async () => {
+    const { activityDays, ACTIVITY_DAYS } = await import('@/lib/container-activity');
+    const days = activityDays(
+      [
+        { kind: 'completed', itemId: 'a', title: 'A', date: '2026-12-12', at: '' },
+        { kind: 'added', itemId: 'b', title: 'B', date: '2026-12-10', at: '' },
+        { kind: 'completed', itemId: 'c', title: 'C', date: '2026-11-01', at: '' },
+      ],
+      '2026-12-12'
+    );
+    expect(days).toHaveLength(ACTIVITY_DAYS);
+    expect(days[0].date).toBe('2026-11-29');
+    expect(days.at(-1)).toMatchObject({ date: '2026-12-12', completed: [{ itemId: 'a' }], added: [] });
+    expect(days.find((d) => d.date === '2026-12-10')?.added).toHaveLength(1);
+    expect(days.flatMap((d) => d.completed).map((e) => e.itemId)).toEqual(['a']);
+  });
+});

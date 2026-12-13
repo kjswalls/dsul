@@ -44,13 +44,12 @@ import {
   SectionWelcome,
   StatusStrip,
   TimeChip,
-  TitleRow,
 } from '../detail-parts';
 import { ContainerCreateForm } from '../container-create-form';
 import { ROUTINE_STATES } from '../container-fields';
 import { ContainerActivity } from '../container-activity';
-import { useWeekDotsFor, WeekProgress } from '@/components/planner/schedule/schedule-views';
 import { RoutineHabits } from '@/components/planner/routine-habits';
+import { RoutineIconChip, RoutineTitle } from '@/components/ai/rail/routine-head';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { cn } from '@/lib/utils';
 import type { Item, Season, Routine } from '@/lib/planner-types';
@@ -310,9 +309,6 @@ function RoutineDetail({
   // answering for it.
   const heldBy = standing.holders;
   const liveCount = countLive(routine.itemIds, liveIds);
-  // This week, per member, as the grid will draw it — the rhythm grid folded
-  // into the list it would otherwise repeat.
-  const week = useWeekDotsFor(routine.itemIds);
 
   /** Members not on the user's day right now — the resolver's answer, per item. */
   const hiddenIds = inactiveItemIdsOn(items, todayStr, ctx);
@@ -376,13 +372,18 @@ function RoutineDetail({
         ]}
       />
 
-      <TitleRow
-        id={routine.id}
-        name={routine.name}
-        icon={routine.icon}
-        label="Routine"
-        testPrefix="routine"
-        onPatch={(patch) => updateRoutine(routine.id, patch)}
+      {/* The item panel's title line and notes, as the rail's routine panel
+          has them (routine-head.tsx, Kirby's pick C, 2026-12-11). */}
+      <RoutineTitle routine={routine} testId="routine-name-input" />
+      {/* What it is for — a plain note, the goal's `why` for every container
+          (049). Buffered like every typed field here: committed on blur. */}
+      <BufferedTextarea
+        value={routine.notes ?? ''}
+        onCommit={(next) => updateRoutine(routine.id, { notes: next.trim() || undefined })}
+        placeholder="Notes"
+        ariaLabel="Routine note"
+        testId="routine-notes"
+        className="text-foreground/80"
       />
 
       {paused && (
@@ -461,23 +462,12 @@ function RoutineDetail({
           testId="routine-color"
           onChange={(color) => updateRoutine(routine.id, { color })}
         />
+        <RoutineIconChip routine={routine} />
       </div>
-
-      {/* What it is for — a plain note, the goal's `why` for every container
-          (049). Buffered like every typed field here: committed on blur. */}
-      <BufferedTextarea
-        value={routine.notes ?? ''}
-        onCommit={(next) => updateRoutine(routine.id, { notes: next.trim() || undefined })}
-        placeholder="Add a note…"
-        ariaLabel="Routine note"
-        testId="routine-notes"
-      />
-
-      <WeekProgress totals={week.weekTotals(routine.itemIds)} />
 
       <div className="mt-1.5 flex flex-col gap-5">
         {/* Today and the routine's habits, one list (routine-habits.tsx). */}
-        <RoutineHabits routine={routine} />
+        <RoutineHabits routine={routine} rail />
 
         {heldBy.length > 0 && (
           <SeasonHolders

@@ -58,6 +58,44 @@ describe('proxy auth gate, signed out', () => {
   });
 });
 
+// A page opened inside the running app (Next's flight fetch for a <Link>,
+// router.push or a prefetch) skips getUser(), a Supabase Auth round trip paid
+// before the page could draw. The browser marks those Sec-Fetch-Dest: empty.
+describe('proxy, in-app navigation', () => {
+  async function fetched(path: string, dest: string | null, cookie?: string) {
+    const headers = new Headers();
+    if (dest) headers.set('sec-fetch-dest', dest);
+    if (cookie) headers.set('cookie', cookie);
+    const res = await proxy(new NextRequest(`https://do.dsul.app${path}`, { headers }));
+    return { status: res.status, location: res.headers.get('location') };
+  }
+  // A session cookie whose token would send getUser() to the network: the
+  // closed loopback port fails it, so a gate that still asked would read
+  // "signed out" and redirect.
+  const session = `sb-127-auth-token=base64-${Buffer.from(
+    JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', expires_at: 9999999999 })
+  ).toString('base64url')}`;
+
+  it.each(['/item/i1', '/routine/r1', '/settings/look', '/'])('lets a fetch for %s through without asking Auth', async (path) => {
+    expect(await fetched(path, 'empty', session)).toEqual({ status: 200, location: null });
+  });
+
+  it('still gates a page LOAD, and a client that names no destination', async () => {
+    expect((await fetched('/item/i1', 'document')).location).toBe('https://do.dsul.app/login?redirect=%2Fitem%2Fi1');
+    expect((await fetched('/item/i1', null)).location).toBe('https://do.dsul.app/login?redirect=%2Fitem%2Fi1');
+  });
+
+  it('keeps /login on the server path, so a signed-in visitor is still sent home', async () => {
+    // Signed out here, so /login passes either way; what matters is that it is
+    // not short-circuited, which the signed-in hint below would show.
+    const res = await proxy(
+      new NextRequest('https://do.dsul.app/login', { headers: { 'sec-fetch-dest': 'empty', cookie: 'dsul_in=1' } })
+    );
+    // The gate ran: with no session it clears the signed-in hint.
+    expect(res.headers.get('set-cookie') ?? '').toMatch(/dsul_in=;/);
+  });
+});
+
 // The matcher, through Next's own reading of it: calling proxy() above skips
 // the matcher altogether, so it cannot say which requests never reach the gate.
 describe('proxy matcher', () => {

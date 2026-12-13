@@ -8,7 +8,7 @@ import {
   searchItems,
 } from '@/lib/search';
 import { hydrateCustomTypes } from '@/lib/item-registry';
-import type { ItemTypeDef, Task } from '@/lib/planner-types';
+import type { HabitItem, ItemTypeDef, Task } from '@/lib/planner-types';
 
 describe('type:<name> grammar (Phase 6)', () => {
   it('type:goal sets the type filter to the slug', () => {
@@ -245,6 +245,14 @@ describe('searchItems finds subtasks', () => {
 
   it('skips a subtask whose parent is not in the list', () => {
     expect(searchItems('imac', [parent], [], [sub('s1', 'iMac', 'gone')]).tasks).toEqual([]);
+  });
+
+  it('finds a habit by one of its steps, and names the step', () => {
+    const stretch = { id: 'h1', title: 'Morning stretch', streak: 0, status: 'pending' } as unknown as HabitItem;
+    const r = searchItems('hamstring', [parent], [stretch], [sub('s1', 'Hamstrings', 'h1')]);
+    expect(r.habits.map((h) => h.id)).toEqual(['h1']);
+    expect(r.tasks).toEqual([]);
+    expect(r.viaSubtask).toEqual({ h1: 'Hamstrings' });
   });
 });
 

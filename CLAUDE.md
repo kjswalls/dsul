@@ -311,6 +311,19 @@ rather than taking the flag.
 
 ## Conventions and gotchas
 
+- **Detail pages are prerendered shells.** `/routine|season|project|goal|item|chat/<id>` are
+  rewritten (next.config.mjs `beforeFiles`) to one static `/<kind>/_` page each, so opening one
+  costs no serverless render and a `<Link>` can prefetch it. Such a page reads its id with
+  `useDetailId()` ([lib/use-detail-id.ts](lib/use-detail-id.ts)), never `useParams()`, which
+  answers `_`. A new `app/<kind>/[id]` page joins `DETAIL_ROUTES` in
+  [lib/detail-routes.mjs](lib/detail-routes.mjs) (a test holds the list to the folders).
+  Settings is prerendered too, one page per pane with NO rewrite (a rewrite onto its
+  optional catch-all made its own `router.replace` reload the document): a new pane or
+  alias joins [lib/settings/static-panes.ts](lib/settings/static-panes.ts), and a test
+  holds that list to the manifest.
+  `proxy.ts` gates only page LOADS: a fetch from inside the running app (`Sec-Fetch-Dest:
+  empty`, which is every `<Link>`, push and prefetch) skips its `getUser()` round trip, so
+  no page may read auth or account data on the server.
 - **`<ScrollArea>` ignores `max-h`.** The Radix wrapper silently drops the cap; use a
   plain `overflow-y-auto` container when you need a real height limit.
 - **The lime accent never dims in dark mode**, and must never be faded through a parent's
@@ -375,8 +388,8 @@ rather than taking the flag.
   (`keys.<shortcutId>`), so renaming one breaks two things at once. Tests scope by
   `data-shortcuts-variant`. See [keyboard-shortcuts.md](memory/plans/keyboard-shortcuts.md).
 - **The Organize console is a component, not a route**, mounted once inside `AppShell` —
-  which only `app/page.tsx` renders. So on every other route the console does not
-  exist, and `openDialog({type:'organize'})` there is worse
+  which only `/` shows. So on every other route the console is not there (never mounted,
+  or kept hidden with its effects torn down, see the next bullet), and `openDialog({type:'organize'})` there is worse
   than a no-op: `ui-store` is a module singleton, so the armed slot survives the navigation
   and springs the console open unasked on the next trip home. Open it through
   `useOpenConsole()` ([lib/console-door.ts](lib/console-door.ts)), which arms the slot and
@@ -386,6 +399,16 @@ rather than taking the flag.
   `closeDialog()` on the way out (via `onNavigate`, so a ⌘-click into a new tab
   doesn't shut the one you are looking at), and `ConsoleSlotGuard` in the root
   layout drops a stranded slot when you leave `/` by any other means.
+- **The planner is kept alive behind other pages.** `AppShell` is not app/page.tsx's body
+  (that page renders nothing); it lives in the root layout's
+  [PlannerKeeper](components/shell/planner-keeper.tsx), mounted the first time `/` shows and
+  held in a hidden React `<Activity>` on every other page, so going back re-runs its effects
+  instead of rebuilding every row (Kirby, 2026-12-11). Hidden means `display: none` (portals
+  too) and every effect and ref torn down, so code inside the shell must keep its
+  listeners, observers and registrations in effects, as it would for an unmount; state and
+  DOM survive. A deep link that never passes `/` never mounts it, and a signed-out page
+  drops it. It carries its own copy of app/error.tsx's boundary, since it sits outside the
+  page segment's.
 - **An item verb is declared once, in [lib/item-verbs.ts](lib/item-verbs.ts)** — its gate
   and its write, with the day it acts on passed in by the caller. The ⌘K item commands,
   the Organize console's member rows and the right-click menu
@@ -409,8 +432,10 @@ rather than taking the flag.
   visibility rule. On the phone, while the Ask tab is mounted (rail-store's
   `hostPhoneAsk()`, a count whose last release uninstalls it), `openEditFor` goes through
   ui-store's `setEditItemInterceptor` slot and pushes `{kind:'item'}` onto `stacks.phone`
-  instead of filling the slot; Today and Braindump never mount the tab, so they keep the
-  drawer. **Ask starts closed.** Whether it is open is sidebar-store v3's
+  instead of filling the slot. Anywhere else on the phone an item or container opens as its
+  page (`/item/<id>`, `/<kind>/<id>`, pushed through [phone-pages.ts](lib/phone-pages.ts), whose
+  router the root layout's `PhonePageNavigator` registers); the phone has no item drawer and no
+  container sheet any more. **Ask starts closed.** Whether it is open is sidebar-store v3's
   persisted `askOpen`: every explicit open writes it (the Ask button at the end of the
   canvas's header row, [ask-opener.tsx](components/ai/rail/ask-opener.tsx); Ctrl+J; `?` in
   the dock), Ctrl+J or the rail's ✕ clears it, and the tour's summon never touches it

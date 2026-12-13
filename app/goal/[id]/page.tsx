@@ -1,29 +1,26 @@
 'use client';
 
-import { useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useDetailId } from '@/lib/use-detail-id';
 import Link from 'next/link';
 import { ChevronLeft, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  CheckinHistory,
-  GoalMemberGroups,
-  GoalMemberNote,
-  GoalSummary,
-  MilestoneTimeline,
-} from '@/components/planner/goal-sections';
+import { GoalIconChip, GoalTargetChip, GoalTitle, GoalWhy } from '@/components/ai/rail/goal-head';
+import { GoalPath } from '@/components/planner/goal-path';
+import { ContainerActivityOf } from '@/components/planner/organize/container-activity';
 import { usePlannerStore } from '@/lib/planner-store';
 import { usePlannerSettled } from '@/lib/planner-ready';
-import { BufferedTextarea, TitleRow } from '@/components/planner/organize/detail-parts';
 import { GOAL_STATES } from '@/components/planner/organize/container-fields';
-import { ChoiceChip, ColorChip, DateRangeChip } from '@/components/primitives/organizer-chips';
+import { ChoiceChip, ColorChip } from '@/components/primitives/organizer-chips';
 import { useUIStore } from '@/lib/ui-store';
-import { checkinStanding, isGoalActive } from '@/lib/goals';
+import { isGoalActive } from '@/lib/goals';
 import { useGoalsEnabled } from '@/lib/extension-gates';
-import { GOALS_OFF, NO_CHECKIN_YET, NO_SUPPORTING_WORK, goalEndedNote } from '@/lib/organize-copy';
-import { useToday } from '@/lib/collections';
-import { formatDay } from '@/lib/active';
+import { GOALS_OFF, goalEndedNote } from '@/lib/organize-copy';
 import { accentColorForName } from '@/lib/accent-colors';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneContainerPage } from '@/components/mobile/phone-container-page';
 
 /**
  * The goal page — a goal's reading surface, and the one container detail that
@@ -50,32 +47,20 @@ function Square({ color }: { color: string }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 export default function GoalPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id;
+  const id = useDetailId();
   const goals = usePlannerStore((s) => s.goals);
-  const items = usePlannerStore((s) => s.items);
   const userId = usePlannerStore((s) => s.userId);
   const openDialog = useUIStore((s) => s.openDialog);
   const updateGoal = usePlannerStore((s) => s.updateGoal);
   const setGoalState = usePlannerStore((s) => s.setGoalState);
   const router = useRouter();
-  const { todayStr, tz } = useToday();
 
   const goalsOn = useGoalsEnabled();
+  // The phone opens the goal in its own frame (mobile overhaul phase 4).
+  const isMobile = useIsMobile();
+  const framed = (node: ReactNode) => (isMobile ? <PhonePage>{node}</PhonePage> : node);
 
-  const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   // Only once SETTLED: during the look-only preview (reached by client
   // navigation from `/`) `goals` is cached, and every field here writes.
   const settled = usePlannerSettled();
@@ -92,7 +77,7 @@ export default function GoalPage() {
    * goal, so an inert page cannot leak one either.
    */
   if (!goalsOn) {
-    return (
+    return framed(
       <main
         className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16"
         data-testid="goal-page-extension-off"
@@ -115,7 +100,7 @@ export default function GoalPage() {
     // Same reasoning as the item page: initializeStore stamps userId BEFORE the
     // fetches resolve, so "signed in" alone is not "loaded" — without the
     // settled check a valid deep link flashes not-found for the whole fetch.
-    return (
+    return framed(
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
         <h1 className="text-foreground text-lg font-semibold">
           {settled ? 'Goal not found' : 'Loading…'}
@@ -141,8 +126,9 @@ export default function GoalPage() {
     );
   }
 
+  if (isMobile) return <PhoneContainerPage kind="goal" id={goal.id} />;
+
   const accent = goal.color ?? accentColorForName(goal.name);
-  const checkin = checkinStanding(goal, itemsById, todayStr, tz);
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-8 px-6 py-8 pt-[max(2rem,env(titlebar-area-height,0px))]">
@@ -166,27 +152,8 @@ export default function GoalPage() {
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             {/* The title is a field now; the heading stays for the outline. */}
             <h1 className="sr-only">{goal.name}</h1>
-            <TitleRow
-              id={goal.id}
-              name={goal.name}
-              icon={goal.icon}
-              label="Goal"
-              testPrefix="goal-page"
-              size="page"
-              onPatch={(patch) => updateGoal(goal.id, patch)}
-            />
-            {/* The why sits directly under the name and above every number.
-                It is the reason a three-year goal survives, and the numbers
-                below only mean anything in its light. Buffered, as in the
-                pane; emptying it removes it. */}
-            <BufferedTextarea
-              value={goal.why ?? ''}
-              onCommit={(next) => updateGoal(goal.id, { why: next.trim() || undefined })}
-              placeholder="Why this matters…"
-              ariaLabel="Why this goal matters"
-              testId="goal-page-why"
-              className="text-muted-foreground focus:text-foreground max-w-prose"
-            />
+            <GoalTitle goal={goal} testId="goal-page-name-input" large />
+            <GoalWhy goal={goal} testId="goal-page-why" />
             <div className="flex flex-wrap items-center gap-1.5" data-testid="goal-page-properties">
               {/* setGoalState directly — it stamps achievedAt and its own label. */}
               <ChoiceChip
@@ -196,20 +163,13 @@ export default function GoalPage() {
                 testIdPrefix="goal-page-state"
                 onChange={(state) => setGoalState(goal.id, state)}
               />
-              <DateRangeChip
-                start={goal.startsOn}
-                end={goal.targetOn}
-                startLabel="Started"
-                endLabel="Target"
-                emptyLabel="Target"
-                testIdPrefix="goal-page-window"
-                onChange={(startsOn, targetOn) => updateGoal(goal.id, { startsOn, targetOn })}
-              />
+              <GoalTargetChip goal={goal} testIdPrefix="goal-page-window" />
               <ColorChip
                 value={goal.color}
                 testId="goal-page-color"
                 onChange={(color) => updateGoal(goal.id, { color })}
               />
+              <GoalIconChip goal={goal} testId="goal-page-icon" />
             </div>
           </div>
           {/* Editing lives in one place, and getting there means NAVIGATING
@@ -242,55 +202,16 @@ export default function GoalPage() {
           </p>
         )}
 
-        <GoalSummary goal={goal} itemsById={itemsById} />
       </header>
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
-        <div className="flex flex-col gap-8">
-          <Section title="Milestones">
-            <MilestoneTimeline goal={goal} itemsById={itemsById} />
-          </Section>
-
-          <CheckinHistory goal={goal} itemsById={itemsById} />
-
-          <Section title="Supporting work">
-            <GoalMemberGroups
-              ids={goal.memberIds}
-              itemsById={itemsById}
-              empty={NO_SUPPORTING_WORK}
-            />
-          </Section>
-        </div>
-
-        <aside className="lg:border-border flex flex-col gap-8 lg:border-l lg:pl-6">
-          <Section title="Check-in">
-            {checkin.item ? (
-              <div className="flex flex-col gap-1.5 text-sm">
-                <span className="font-medium">{checkin.item.title}</span>
-                {/* The one member surface that skipped this, and it is the one
-                    that makes a claim about a DATE. A check-in inside a paused
-                    routine reads "Due today" while rendering on no column —
-                    the exact silent lie the annotation exists to prevent. */}
-                <GoalMemberNote item={checkin.item} />
-                <span className="text-muted-foreground text-[13px]">
-                  {checkin.dueToday
-                    ? 'Due today'
-                    : checkin.nextDue
-                      ? `Next on ${formatDay(checkin.nextDue)}`
-                      : 'No upcoming date'}
-                </span>
-                <span className="text-muted-foreground text-[13px]">
-                  {checkin.lastDone
-                    ? `Last one ${formatDay(checkin.lastDone)}`
-                    : 'No check-ins yet'}
-                </span>
-              </div>
-            ) : (
-              <p className="text-muted-foreground text-sm">{NO_CHECKIN_YET}</p>
-            )}
-          </Section>
-
-        </aside>
+      {/* The path (Kirby's pick A, 2026-12-11): the same body as the rail's
+          panel and Organize's pane. */}
+      <div className="flex max-w-2xl flex-col gap-6" data-testid="goal-page-path">
+        <GoalPath goal={goal} testPrefix="goal-page" />
+        <ContainerActivityOf
+          ids={[...goal.milestoneIds, ...goal.checkinIds, ...goal.memberIds]}
+          testId="goal-page-activity"
+        />
       </div>
     </main>
   );

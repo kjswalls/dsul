@@ -45,7 +45,7 @@ import { useEffect, type RefObject } from 'react';
  *
  * A key moving focus along the row the box slid for keeps the slide too, for a
  * control that shows whole there, even where it would show at rest, for as long
- * as it keeps focus and shows whole. A row is a child of the box, and the one
+ * as it keeps focus and shows whole. A row is a child of the box (of its canvas box, when it has one), and the one
  * that slides is the canvas header's. So Tab from Zen across the Display shelf
  * moves nothing while each of its ✕s shows whole at Zen's slide: they show at
  * rest, and going there would close each one's tooltip, and then bring the
@@ -139,8 +139,12 @@ export function useFocusOnlyScroll(ref: RefObject<HTMLElement | null>) {
     let frame = 0;
     // How the hook last left the box: its slide, its width, and where the
     // focused element sat at rest. Something else has moved what differs.
-    let placed = box.scrollLeft;
-    let width = box.clientWidth;
+    // Noted at the first pass, not here: reading the box's slide and width as
+    // the planner mounts forced a layout of the whole new page in this effect,
+    // ahead of the browser's own. A fresh box sits at rest, and nothing can
+    // move it before the observers below report it once.
+    let placed = 0;
+    let width = -1;
     let last: Span | null = null;
     // The slide the hook last placed, other than one it held or kept unchanged
     // for a control that stayed put: the row it was placed in, where each
@@ -177,6 +181,10 @@ export function useFocusOnlyScroll(ref: RefObject<HTMLElement | null>) {
     // One pass: place the box for whatever has focus. `keyed` is a key going
     // down on that control now, which draws it.
     const pass = (keyed: boolean) => {
+      if (width < 0) {
+        placed = box.scrollLeft;
+        width = box.clientWidth;
+      }
       handedTo = null;
       const focused = document.activeElement;
       const inside = focused && box.contains(focused) ? focused : null;
@@ -422,8 +430,17 @@ function measure(box: HTMLElement, el: Element): Span | null {
 
 /** The child of `box` that holds `el`: its row, such as the canvas header's. */
 function rowOf(box: Element, el: Element) {
+  // DesktopShell's rows (the header row, the view) sit in the canvas box
+  // inside <main> (`data-canvas-hold`, the box the ease hold sizes), so a row
+  // is a child of that box when it is there.
+  const rows = box.querySelector(':scope > [data-canvas-hold]') ?? box;
+  if (!rows.contains(el)) return rowOfIn(box, el);
+  return rowOfIn(rows, el);
+}
+
+function rowOfIn(parent: Element, el: Element) {
   let p: Element | null = el;
-  while (p && p.parentElement !== box) p = p.parentElement;
+  while (p && p.parentElement !== parent) p = p.parentElement;
   return p;
 }
 

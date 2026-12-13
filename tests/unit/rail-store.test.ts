@@ -1076,3 +1076,63 @@ describe('backLabel', () => {
     }
   });
 });
+
+describe('a container in the column (lib/open-container.ts)', () => {
+  const work = { kind: 'project' as const, id: 'p1' };
+  const water = { modId: 'm1', panelId: 'water' };
+  let unseed: () => void = () => {};
+  beforeEach(() => {
+    installViewport();
+    setNarrow(false);
+    unseed = seedAI(CONNECTED_MODEL);
+    useSidebarStore.setState({ askOpen: true });
+    useViewStore.setState({ zenOpen: false, zenMoving: false });
+  });
+  afterEach(() => {
+    unseed();
+    rail().reset();
+    useUIStore.setState({ activeDialog: null });
+    window.matchMedia = realMatchMedia;
+    viewport.listeners.clear();
+    useSidebarStore.setState({ askOpen: true });
+  });
+
+  it('ranks under an item and over a mod and Ask', () => {
+    const base = { itemOpen: false, askOpen: true, canChat: true, overlays: false, summoned: true };
+    expect(railMode({ ...base, containerOpen: true, modOpen: true })).toBe('container');
+    expect(railMode({ ...base, containerOpen: true, itemOpen: true })).toBe('item');
+    expect(railMode({ ...base, containerOpen: true, canChat: false, askOpen: false, summoned: false })).toBe('container');
+  });
+
+  it('shows over a kept-open Ask, an item opened from it shows over it, and closing it gives Ask back', () => {
+    rail().openContainerPanel(work);
+    expect(railModeNow()).toBe('container');
+    useUIStore.setState({ activeDialog: { type: 'edit-item', item: { id: 'i1' } } as never });
+    expect(railModeNow()).toBe('item');
+    useUIStore.setState({ activeDialog: null });
+    expect(railModeNow()).toBe('container');
+    rail().closeContainerPanel();
+    expect(railModeNow()).toBe('ask');
+    expect(useSidebarStore.getState().askOpen).toBe(true);
+  });
+
+  it("replaces a mod's panel and is replaced by one; a summon of Ask clears it", () => {
+    rail().openModPanel(water);
+    rail().openContainerPanel(work);
+    expect(rail().modPanel).toBeNull();
+    rail().openModPanel(water);
+    expect(rail().containerPanel).toBeNull();
+    rail().openContainerPanel(work);
+    rail().summon();
+    expect(rail().containerPanel).toBeNull();
+    expect(railModeNow()).toBe('ask');
+  });
+
+  it('an overlay given back closes it', () => {
+    setNarrow(true);
+    rail().openContainerPanel(work);
+    expect(railModeNow()).toBe('container');
+    rail().parkOverlay(true);
+    expect(rail().containerPanel).toBeNull();
+  });
+});

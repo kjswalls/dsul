@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { testEnv, STORAGE_STATE, SETUP_ARTIFACT, TEST_TITLE_PREFIX, BASE_URL } from './helpers/env';
 import { passwordGrant, sessionCookies, seededLocalStorage } from './helpers/session';
 import { NUDGES } from '../../lib/nudges/registry';
+import { PHONE_HINTS } from '../../lib/phone-hint-keys';
 
 /**
  * Runs ONCE before the whole suite.
@@ -56,7 +57,9 @@ export default async function globalSetup() {
   // user enrolled in every later run's tick.
   // dismissed_nudges holds every one-time nudge: a nudge is a toast, and the
   // toaster sits where the dock omnibar's panel opens, so "Streaks are on"
-  // swallowed the clicks on omnibar rows in omnibar.spec and pause.spec.
+  // swallowed the clicks on omnibar rows in omnibar.spec and pause.spec. The
+  // phone's one-time hints (lib/phone-hint-keys.ts) sit just above the bar
+  // too, so every @mobile spec starts with them seen.
   //
   // The agent key lives in user_secrets (migration 059), never user_settings,
   // which CHECKs its old column null.
@@ -83,7 +86,7 @@ export default async function globalSetup() {
       default_view: 'day',
       time_format: '12h',
       week_start_day: 'sunday',
-      dismissed_nudges: NUDGES.map((nudge) => nudge.id),
+      dismissed_nudges: [...NUDGES.map((nudge) => nudge.id), ...PHONE_HINTS],
     }),
   });
   if (!settingsRes.ok) {

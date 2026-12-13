@@ -663,7 +663,7 @@ describe('each surface renders only what it can honour', () => {
  */
 describe('the mobile header mount', () => {
   const renderHeader = () =>
-    render(<MobileHeader settingsHref="/settings/day" onOpenBugReport={() => {}} />);
+    render(<MobileHeader settingsHref="/settings/day" />);
 
   afterEach(() => useMobileNavStore.setState({ activeTab: 'today' }));
 
@@ -687,17 +687,17 @@ describe('the mobile header mount', () => {
     expect(screen.getByTestId('display-trigger-canvas')).toBeInTheDocument();
   });
 
-  it('answers for DAY under a stale week scope, because the phone is day-only', async () => {
+  it('answers for DAY under a stale Atlas scope, because the phone draws Atlas as Day', async () => {
     // `scope` persists across the 768px breakpoint, and useIsMobile is a live
     // matchMedia listener — a narrowed desktop window, a snapped half-screen or
     // a rotated tablet all reach the phone shell carrying whatever scope was
-    // last set. MobileViewRouter ignores it and renders day either way, so the
-    // menu must too.
+    // last set. The phone has no Atlas (lib/phone-today.ts phoneView draws it
+    // as Day), so the menu must answer for Day too.
     //
     // Buckets, not list: that is the only layout whose answer differs by scope
     // (see the DisplayMenu case above), and it is the phone's default. On list
     // this asserted something true with or without the prop.
-    seed({ scope: 'week', layout: 'buckets' });
+    seed({ scope: 'atlas', layout: 'buckets' });
     useMobileNavStore.setState({ activeTab: 'today' });
     renderHeader();
 
@@ -1068,6 +1068,19 @@ describe('the touch shell', () => {
     await waitFor(() =>
       expect(screen.getByTestId('display-menu')).toHaveAttribute('data-state', 'closed')
     );
+  });
+
+  it('draws one Show section: Hide finished and Show paused first, then the containers', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    openSheet();
+    const rows = (await screen.findAllByRole('menuitemcheckbox')).map((r) => r.textContent ?? '');
+    const at = (label: string) => rows.findIndex((t) => t.startsWith(label));
+    expect(at('Hide finished')).toBeGreaterThanOrEqual(0);
+    expect(at('Show paused')).toBe(at('Hide finished') + 1);
+    expect(at('Routines')).toBe(at('Show paused') + 1);
+    expect(at('Projects')).toBe(at('Routines') + 1);
+    expect(screen.queryByText('On the planner')).toBeNull();
+    expect(screen.queryByText('Everywhere')).toBeNull();
   });
 
   it('writes the flat Show rows, which only the sheet root ever draws', async () => {

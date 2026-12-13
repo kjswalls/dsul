@@ -304,6 +304,246 @@ interaction, and `expo-vs-swiftui.md` ends with the fact-check.
   Ask; a compact rendering for the `.inline` placement. The drag probe moved
   from Today's toolbar into the avatar menu.
 
+## Mobile overhaul shell (phase 1)
+The shared folder's `handoffs/mobile-overhaul-build.md` holds the spec; this
+is the iPhone's port of its Shell table. The system `TabView` and its bottom
+accessory are gone: `RootView` keeps each tab once it has shown, in a ZStack,
+under bar D (`App/Shell/ShellBar.swift`), a real 50pt field over label-less
+icon tabs. The field captures on Today and Organize (Return or the lime-skirted
+↵ keycap; the + key opens `CaptureSheet`, today's capture), is the query on
+Search, and is absent on Ask. While typing, the tabs step aside and the field
+rides on the keyboard. A tap on the current Organize tab pops it
+(`resetSignal`). Behind the bar, `ShellBackdrop` draws the frosted tray and
+the sunrise, a Canvas port of the web's relay field (`RelayField.swift`,
+citing relay-field.tsx and lib/relay-palettes.ts, both now in ios.yml's
+filter). Today hides the nav bar for `shellTopChrome`: the K5 Braindump key
+(it opens the braindump sheet over Schedule, as the old tray count did), the
+avatar key, the title between them ("List ⌄" is the `LayoutSwitcher`, inline),
+and the top fade; content starts 118pt from the screen top (`ShellMetrics`,
+read against the root's `shellSafeTop`). List rows are Snug, 40pt with 15pt
+titles. With nothing to answer chat the bar shows three tabs
+(`AppTab.shown`); since phase 5 the phone knows from the planner payload's
+`ai.chat` (see below). The bottom-row key shape
+for device corners uses `ConcentricRectangle`, since iOS has no public display
+corner radius.
+This replaces the capture bar described under Today (PR 2) below.
+
+## Mobile overhaul Today and Week (phase 2)
+The spec's Today and Week rows, on the phone. The title is one button
+(`TodayTitle`): "Today" over "Sat, Dec 12 · List ⌄", or in Week the range in
+words over "Week · List ⌄" ("Dec 6 to 12", `PlannerFormat.weekRangeTitle`). A
+tap opens the title menu (E2, `Today/TitleMenu.swift`) as a top safe-area
+inset under the shell's top, so the layout moves down and keeps its scroll:
+the week strip (today's number lime, a deeper lime on Paper; the chosen day on
+a plate; a swipe moves a week), Day or Week as two words, the layouts on an
+`IconTrack`, and a calendar key for Go to date. A second tap folds it; a swipe
+across the title moves a day (a week in Week). `LayoutSwitcher` is gone; its
+VoiceOver adjustable action and Show week / Show day live on the title.
+Week offers List and Schedule (`TodayLayout.shown(in:)`); Week Buckets is
+computer only, so `buckets.hasWeek` is false and `WeekBuckets` is unreachable,
+kept until the phone's Week settles. Schedule still has no week form, so Week
+on Schedule draws Day, as before (W17).
+Buckets (`BucketsLayout`) is one part at a time: a horizontal paging scroll of
+five pages (All, then Anytime to Evening, the web's order) under an
+`IconTrack` pinned under the title (S1: the chosen part widens to its name,
+no counts; N3: the part it is now, DsulCore `currentBucket` from
+hooks/use-current-bucket.ts, wears a lime skirt, along the plate or under the
+icon). Each page reads the shell's insets once (a GeometryReader that keeps to
+the safe area while the pages inside ignore it) and pads itself by them and
+the track's row, so rows scroll under the keys,
+the track and bar D. A part's page is its heading and count, its rows with the
+now tick among them on today, and a Next card (the next part's first row, or
+tomorrow's count after Evening). All is B2's day line: a rail lime up to now, a
+ring on each part (lime on now), the now tick between rows. Today opens on the
+part it is now, other days on All, and All once picked is remembered
+(`today.buckets.all`, set by a tap or a swipe that settles, never by the app's
+own scroll). The checkbox's open box is now the desktop's ring box for a task
+and a habit alike (`TickBox`); the ghost's box stays dashed.
+
+## Mobile overhaul moves (phase 3)
+The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
+#d-r17, #d-r12 and #d-r19. What each surface offers is
+`Model/RowMovesModel.swift` (pinned by RowMovesTests); the views only draw it.
+- **The drawer replaces the braindump sheet.** `SamplePlanner.drawer`
+  (`closed`, `open`, `strip`); `Today/BraindumpDrawerView` sits in RootView's
+  bar stack just above the field, on Today only, so the field stays live and
+  the drawer rides the keyboard; its panel runs on behind the field and tabs.
+  The Braindump key toggles it (`toggleDrawer`), a pull up on the field opens
+  it, a pull down on its grabber or header closes it. It opens over any layout
+  (the sheet forced Schedule). With no sheet left, `sheetOverApp` and
+  `sheetOverBraindump` are gone: RootView presents `activeSheet` directly.
+- **Drag from the drawer** keeps the spike's system drag (`draggable` in a
+  `dragContainer`, `ItemRef`), its `DragHold` and the edge autoscroll (read
+  against `drawerTopGlobal`). The one `ScheduleDrag` is RootView's, in the
+  environment. On lift the drawer sinks to a strip (the list stays in the
+  hierarchy, cut to nothing, so `.ended` still arrives); a cancel puts it back,
+  a drop leaves the strip. Targets: the Schedule grid as before, now with a
+  `DropLine` at the ghost's start; the Day List (`placeOnDay(_, bucket: nil)`,
+  the line following the finger); a Buckets part's page (`placeOnDay(_,
+  bucket:)`, `move` then the Time chip's write when the row's part differs,
+  Anytime included, the line following the finger; on All the row keeps its
+  own part). Held over a part's stop on the track (`IconTrackDrop`), Buckets
+  pages to that part; let go on the stop, it files there.
+- **Sorting swipes (G4)** on Day List and Buckets rows (both a part's page
+  and All) (`rowMoves`):
+  `swipeMoves` right Back to Braindump (`offers(.braindump)`), left Tomorrow
+  (`offers(.nextDay)`, the bar's word) with Pick a day past `SwipeMoves.far`
+  (`offers(.reschedule)`, `PlannerSheet.pickDay`); a habit or series swipes
+  left to Skip today instead and has no pull further (a series' new start
+  day stays behind the sheet's ⋯). The pan is a `UIPanGestureRecognizer`
+  through `UIGestureRecognizerRepresentable` whose delegate begins only on a
+  sideways velocity toward a side the row has a move on, so the List keeps its
+  scroll and a still hold its peek. Buckets' paging scroll waits for it to
+  fail (`shouldBeRequiredToFailBy`, for any sideways-scrolling scroll view):
+  a sideways swipe on a row sorts it, off the rows (or toward a side with no
+  move) it pages, as on the web.
+  The word is grey until `SwipeMoves.commit`, then ink, with a light impact.
+- **Peek** is `contextMenu(menuItems:preview:)` on the same rows: Open, then
+  `peekMoves` (Tomorrow or Skip today, Back to Braindump, Pick a day, Delete);
+  Delete asks through `planner.deleteAsk`, RootView's confirmation dialog, in
+  the item sheet's words. A routine's fold header peeks its rows (`routinePeek`):
+  Open (`organizeRequest`, which switches to Organize and pushes the routine's
+  page), Tick the next open habit, Skip today, Pause routine. Today rows carry
+  no drag, so nothing fights the peek's hold.
+- **Not yet:** moves on Week rows, Schedule blocks and the Anytime band, an undo
+  after a swipe, and an exact slot for a List drop (it lands by sort).
+
+## Mobile overhaul pages (phase 4)
+The spec's "Item and container pages", mock #d-r19 and #d-r18. Items and
+containers open as full pages pushed on the tab's own `NavigationStack`, never
+the item sheet:
+- **One route, every stack.** `OrganizeRoute` gains `.item(UUID, day:)`
+  (`SheetDay` moved beside it, Foundation only), and Today's and Organize's
+  paths live in RootView. `SamplePlanner.open` and `openContainer` set
+  `pageRequest` while `pagesHosted` (RootView: Today and Organize), and RootView
+  appends it to the tab on screen; elsewhere (Search, Ask, the hosted tests)
+  `open` still raises the item sheet and a container goes to Organize
+  (`organizeRequest`, now handled in RootView). So a row, a block, the drawer,
+  a peek's Open, a routine fold's Open and a row on a container's page all push
+  a page, and pages stack (routine, habit, back). `isGone` takes a page whose
+  item went off the stack. Search joined `RootView.hostsPages` in phase 5
+  (its own `searchPath`, the same destination), so only Ask still opens the
+  sheet.
+- **The chrome** (`App/Shell/PageChrome.swift`): `pageChrome` is the shell's
+  top (`shellTopChrome`) with the K5 back key and trailing K5 keys (⋯, Done,
+  Edit), content from 118pt; `PopGestureHook` puts the edge swipe back, which
+  hiding the system bar turns off.
+- **The item page** (`Item/ItemPage.swift`) is `ItemDetail` with `asPage`: the
+  kind chip in place of the eyebrow, the serif title with its box, the chips
+  (the project, routine and season chips' menus lead with "Open <name>"), the
+  notes, the subtasks (a subtask pushes its own page). The verb bar gives way
+  to the V2 foot keys (`FootKeyRow`, `footKeyModels`): Tomorrow, Braindump, Pick
+  a day, Skip (Unskip on a day skipped), always four, each enabled only where
+  the phase 3 move writes, and run through `runMove`. ⋯ holds the rest
+  (`ItemSheetModel.pageMenu`: Resume, Pause, Pause until, a series'
+  Reschedule, Delete). The item sheet's own sheets moved into
+  `ItemEditorSheets`, shared by both. Bar D and its tray step aside while an
+  item's page is on top; a container's page keeps the bar (#d-r18 P1).
+  Attachments are not drawn: the payload carries none.
+- **Container pages** keep their O2 to O15 rows in the same host, now with
+  the K5 chrome, Edit and ⋯ as keys, and a new header (`PageHeaderView`): the
+  kind chip in the container's colour (its menu is Icon and color…), the serif
+  name, and the fill box (a routine's share done today, a goal's milestones).
+  A routine's Today and Other days are one Habits table
+  (components/planner/routine-habits.tsx): today's habits with "next", "Not on
+  today" folded, and each row ends in this week's seven 16pt columns
+  (`WeekTable`, `WeekDotsView`), today's in a well.
+- **Not yet:** a new habit made from the routine page (the add row still adds
+  from your items), the four-week strip (still the last 14 days), the goal's
+  on-pace bar and check-in week columns, attachments.
+
+## Mobile overhaul Ask, Settings and Search (phase 5)
+The spec's "Ask and Organize" and "Settings, Search" rows, mock #d-r14, #d-r15
+H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
+- **The AI gate, for the phone.** `/api/app/planner` carries `ai: { chat }`:
+  `lib/ai-server/connection-answer.ts` reads what GET /api/ai/connection reads
+  (`readConnectionAnswer`, which that route now calls too) and asks the web's
+  one gate (`resolveAICapabilities`, choice `model`, which falls back to a
+  paired gateway) whether anything answers. Nothing about the key or the
+  provider is sent. The planner route hands the reader to `getPlanner`
+  (lib/ can't import lib/ai-server). Null (unread) and an older server's
+  missing field read as no on the phone (`PlannerPayload.chatAvailable`,
+  `SamplePlanner.chatAvailable`, false until the first fetch): three tabs, no
+  AI copy. The sample shows Ask.
+- **Ask home** (`Tabs/PlaceholderTabs.swift` `AskView`): the aurora mark
+  (`AskMark`, components/ai/ask-mark.tsx) and the greeting (DsulCore
+  `AskHome`, lib/ask-home.ts), the name from the access token's
+  user_metadata (`Session.displayName`). Bar D's field asks ("Ask about your
+  day"); its + is drawn off. The phone can't send yet (chat's routes take a
+  browser session), so a question is shown, copied, and the web is a tap away.
+  The change card (C2) waits for chat on the phone.
+- **Settings page** (`Settings/SettingsPage.swift`), RootView's overlay from
+  the avatar key (`openSettings` in the environment; a long press keeps
+  Today's drag spike switches). Account row (initials, name, "Signed in with
+  Google/Apple" from the token's app_metadata; Account ▸ Delete account…),
+  Look (Paper and Night tiles, Match the phone: `App/AppLook.swift`, kept on
+  the device, `LookRoot` holds the window to it), Reminders (Habit
+  reminders, Last call and its time), Today (Leftovers on Today; Vacation mode
+  as a value, trips are set on the computer), AI (On, or Connect a model,
+  which opens the web's Settings ▸ AI), Help (the web's /docs), a line that
+  the rest is on the computer, Sign out. The switches write through POST
+  /api/app/settings (`SETTINGS_WRITES`, DsulCore `SettingChange` /
+  `SettingsWriteBody`): optimistic, then a refetch; a refusal puts the value
+  back and says so on the page. A switch the server doesn't list
+  (`settingsWrites`) is drawn as its value. The relay field glows behind the
+  header and account row under heavy frost and fades by the first group.
+- **Search**: a result opens as a page on Search's own stack (phase 4's
+  pages; `searchPath`), acting on today. The field carries the relay field under thin frost
+  (`SearchGlow`), brighter while focused or typed in. No match: "Nothing
+  matches “q”." and "Add q to today" (`captureToToday`: a capture, then the
+  move onto today).
+- **Not yet:** chat and the change card on the phone, attachments, the web's
+  other looks, setting a trip from the phone.
+
+## Mobile overhaul first run and empty screens (phase 6)
+The spec's "first run, empty screens" rows, mock #d-r16.
+- **The tour's flag is the web's.** The planner payload's `settings` gains
+  `onboardingCompleted` (user_settings.onboarding_completed: false with no row
+  or a null column, as isOnboardingComplete reads it) and `dismissedNudges`
+  (dismissed_nudges, migration 043, read with the newer columns, so null when
+  unread). POST /api/app/settings takes `onboardingCompleted` (true only) and
+  `dismissNudges` (lib/app-api.ts `PHONE_HINT_NUDGES` only), which the route
+  appends to the stored set as a compare-and-swap (`appendDismissedNudges`: an
+  update filtered on the jsonb value it read, re-read up to 4 times, 409 after),
+  so the web's own dismissals stay and two racing dismissals both land. The
+  web's own saveDismissedNudges still writes its whole set unconditionally;
+  only an SQL append (a migration) would close that side.
+  An older server's missing flag reads as done: the phone never tours an
+  account it can't mark. DsulCore `SettingChange.onboardingCompleted` /
+  `.dismissNudge` are never put back on a refusal.
+- **F2 tour** (`FirstRun/FirstRunTour.swift`, words in DsulCore `FirstRun`):
+  RootView's top overlay while `SamplePlanner.tourDue` (signed in, after the
+  first read, account says false, that first read held no items at all,
+  `freshAtFirstRead`, and not ended on this planner, `tourEndedHere`, so a
+  read that raced the write never brings it back). The items rule is stricter
+  than the web: an account that only ever used the iPhone has a row with the
+  column's default false and months of items, and must not be toured.
+  Three cards over the relay field under frost (64%), a sample on frosted
+  glass, Next and Skip; card 3 is "Ask about your day." with `ai.chat`, else
+  "Bring your own AI." with Start and Set up AI (the web's /settings/ai).
+  Every ending lands on today's Today with nothing over it.
+- **Hints** (`FirstRun/HintPill.swift`, DsulCore `PhoneHint`): one at a time
+  above the field on Today (on today, nothing over it, keyboard down), 1.2s
+  after it applies. As the web's (lib/phone-hints.ts): tick and drawer answer
+  an add (`PhoneHint.forCreated` = `hintForCreated`; the planner's
+  `addedHint`, set by `capture` and `captureToToday`, waits until Today can
+  show it), swipe is two rows that swipe on List or Buckets. Spent as it shows (`markHintShown`, the
+  planner's `hintsShown` plus the write); gone after 6s or a tap, kept while
+  VoiceOver runs. Nothing while the tour is due or the set is unread.
+- **Q1 empties** (`EmptyLine`): Day List and Buckets' All "Nothing planned."
+  over "Type below, or bring 3 in from Braindump." (the link opens the drawer;
+  with Braindump empty "Type below to add something.", lib/phone-empty.ts).
+  The field captures to Braindump on both the web and the phone, so "Type
+  below" means the same on each; Week List keeps each day's plain "Nothing planned." (no link, no italics, as
+  the web's phone week) The
+  drawer's line was already there; container pages keep their one line.
+- **Day done**: DsulCore `dayDoneCount` (DayDone.swift, lib/day-done.ts, now
+  in ios.yml's filter). Day List on today under All: `DayDoneGlow` (relay field
+  under 74% frost), serif "That's the day.", "All 9 done. Tomorrow has 4 so
+  far.", the done rows folded under "Done · 9".
+- **Not yet:** the home-screen icon's day-done lime (still not ported, see
+  Data), day done on Buckets and Schedule, a link action on container pages.
+
 ## Leftovers on Today (ghost rows phase 3)
 The web's fold, on the phone (memory/plans/ghost-rows.md has the design and
 the phase 3 notes). `Today/GhostFold.swift` draws it as the first section of
@@ -2223,7 +2463,8 @@ on the phone calls it yet, so the app draws and does nothing new.
   file, view or hosted test, and no new device check in ios/README.md.
 
 ## The drag spike
-The braindump sheet (detents `.peek` = 96pt, `.medium`, `.large`; background
+(Superseded in part by the mobile overhaul's drawer, phase 3 above: the source
+is now the drawer, and the detents are gone.) The braindump sheet (detents `.peek` = 96pt, `.medium`, `.large`; background
 interaction up through `.medium`) sits over the Schedule grid. Rows use the
 system drag (`draggable(containerItemID:)` in a `dragContainer` of `ItemRef`,
 an in-app-only id payload). The grid's 24-hour content is the drop target, so
@@ -2246,8 +2487,7 @@ animations.
 
 ## Not yet
 Week × Schedule (Schedule draws Day in Week; the design's PR 10), density
-(`DensityMetrics`), swipe actions on rows, the zoom transition
-from the bar to the braindump sheet, the rest of Organize (a project's
+(`DensityMetrics`), the rest of Organize (a project's
 time block stays the web's), undo right after a delete, an item's
 or a container's (Organize's Trash restores either, O14),
 Change type, Duplicate and Copy link, the rest of the sheet

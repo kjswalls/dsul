@@ -1250,12 +1250,16 @@ async function writeWithoutNotesFallback(
   write: (row: Record<string, unknown>) => PromiseLike<{ error: { code?: string; message?: string } | null }>,
 ): Promise<boolean> {
   let { error } = await write(row);
-  if (error && isMissingColumnError(error) && 'notes' in row) {
+  // 091's task_order rides the same fallback: a drag in a project's panel
+  // against a database without it drops the order and keeps the rest.
+  const late = ['notes', 'task_order'].filter((k) => k in row);
+  if (error && isMissingColumnError(error) && late.length > 0) {
     const rest = { ...row };
-    delete rest.notes;
+    for (const k of late) delete rest[k];
     console.warn(
       `[db] ${table} is missing a column this build writes (${error.message}). ` +
-        'Retrying without the note — apply supabase/migrations/049_container_notes.sql.',
+        `Retrying without ${late.join(', ')} — apply supabase/migrations/049_container_notes.sql ` +
+        'and 091_project_task_order.sql.',
     );
     if (Object.keys(rest).length === 0) return false;
     ({ error } = await write(rest));
@@ -1547,7 +1551,8 @@ export async function deleteItem(id: string, type: string, userId?: string, clie
   // child with their own instant, which is harmless because NOTHING keys on the
   // two stamps agreeing. Phase 4's restore cascade tried to and had to stop —
   // see restoreItem.
-  if (type !== 'habit') {
+  // Every type, habits included: a habit's steps are subtasks too.
+  {
     const { error: childError } = await supabase
       .from('items')
       .update({ deleted_at: deletedAt })
@@ -1561,8 +1566,8 @@ export async function deleteItem(id: string, type: string, userId?: string, clie
 
 /**
  * Referential guard for parentItemId writes (agent API): the parent must be
- * the caller's own live task-like item that is not itself a subtask — the
- * single-level rule is what makes cycles impossible — and an item can never
+ * the caller's own live item whose type grows subtasks (a habit's are its
+ * steps) and that is not itself a subtask — the single-level rule is what makes cycles impossible — and an item can never
  * be its own parent. Returns a human-readable problem, or null when valid.
  */
 export async function validateParentItemId(
@@ -1579,7 +1584,7 @@ export async function validateParentItemId(
     .eq('user_id', userId)
     .maybeSingle();
   if (error || !data || data.deleted_at) return 'parent item not found';
-  if (data.type === 'habit') return 'a habit cannot have subtasks';
+  if (!getItemTypeConfig(data.type).subtasks) return `${data.type} items cannot have subtasks`;
   if (data.parent_item_id) return 'subtasks cannot be nested';
   return null;
 }
@@ -1623,7 +1628,8 @@ export async function restoreItem(id: string, type: string, client?: DbClient): 
     .eq('type', type);
   if (error) throw error;
 
-  if (type !== 'habit') {
+  // Every type, habits included (deleteItem's cascade, mirrored).
+  {
     const { error: childError } = await supabase
       .from('items')
       .update({ deleted_at: null })
@@ -3402,6 +3408,8 @@ export interface ProjectRow {
   duration?: number | null;
   /** 049. */
   notes?: string | null;
+  /** 091: item ids in the project's own order. */
+  task_order?: string[] | null;
 }
 
 /** One projects row as a Project (exported for the iPhone's container route, as routineFromRow). */
@@ -3418,6 +3426,7 @@ export function projectFromRow(row: ProjectRow): Project {
     startTime: row.start_time ?? undefined,
     duration: row.duration ?? undefined,
     notes: row.notes ?? undefined,
+    taskOrder: row.task_order ?? undefined,
   };
 }
 
@@ -3436,6 +3445,8 @@ function projectToRow(userId: string, project: Project): ProjectRow {
     duration: project.duration ?? null,
     // Only when set: a build that lands before 049 must still create.
     ...(project.notes ? { notes: project.notes } : {}),
+    // The same for 091 (an undo's full restore of a project that had one).
+    ...(project.taskOrder?.length ? { task_order: project.taskOrder } : {}),
   };
 }
 
@@ -3451,6 +3462,7 @@ function projectUpdatesToRow(updates: Partial<Project>): Record<string, unknown>
   if ('startTime' in updates) row.start_time = updates.startTime ?? null;
   if ('duration' in updates) row.duration = updates.duration ?? null;
   if ('notes' in updates) row.notes = updates.notes ?? null;
+  if ('taskOrder' in updates) row.task_order = updates.taskOrder?.length ? updates.taskOrder : null;
   return row;
 }
 

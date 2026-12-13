@@ -87,6 +87,11 @@ struct PageHeader: Hashable, Sendable {
     /// The tile's colour (`containerAccent`): the tile, the glyph and a goal's
     /// ring only, never text.
     let accent: ContainerAccent
+    /// (Mobile overhaul phase 4) The title's fill box: the share of today's
+    /// members done (a routine's, routine-head.tsx); nil draws no box.
+    var fill: Double? = nil
+    /// The box as VoiceOver says it: "2 of 3 done today".
+    var fillSpoken: String? = nil
 }
 
 /// One chip under a page's header. Its words are the label colour and its
@@ -283,9 +288,26 @@ struct RoutinePage: OrganizePageModel {
     let strip: DayStrip?
     /// "Nothing is in it yet." with no live member.
     let empty: String?
+    /// (Mobile overhaul phase 4) This week's columns for the habits table;
+    /// nil with no live member.
+    var week: WeekTable? = nil
 }
 
-/// The season page (O2).
+/// (Mobile overhaul phase 4, mock #d-r18) A routine's habits as the desktop's
+/// week table (components/planner/routine-habits.tsx with
+/// `useWeekDotsFor`, components/planner/schedule/schedule-views.tsx): this
+/// week's seven days by Week starts on, and for each member, each day's
+/// occurrence state (nil where it isn't on): done days and set days.
+struct WeekTable: Hashable, Sendable {
+    /// The week's days, first to last.
+    let days: [DayString]
+    /// Today's column, when today is in the week (always, for this week).
+    let todayIndex: Int?
+    /// Each member's seven marks, by item id.
+    let marks: [UUID: [OccurrenceState?]]
+    /// The day letters over the columns ("S", "M", …).
+    let letters: [String]
+}
 struct SeasonPage: OrganizePageModel {
     let header: PageHeader
     let notes: String?
@@ -434,6 +456,9 @@ enum ContainerPageModel {
     static let heldByTitle = "Held by"
     static let todayTitle = "Today"
     static let otherDaysTitle = "Other days"
+    /// (Phase 4) The habits table's heading and its fold, routine-habits.tsx's.
+    static let habitsTitle = "Habits"
+    static let notOnTodayTitle = "Not on today"
     static let itemsTitle = "Items"
     static let milestonesTitle = "Milestones"
     static let checkinsTitle = "Check-ins"
@@ -492,6 +517,32 @@ enum ContainerPageModel {
     static func onToday(_ schedule: ContainerSchedule, today: DayString) -> [UUID: OccurrenceState] {
         let occurrences = schedule.days.first { $0.date == today }?.occurrences ?? []
         return Dictionary(occurrences.map { ($0.itemId, $0.state) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// (Phase 4) This week's table for `memberIds`, by Week starts on: one
+    /// `deriveContainerSchedule` over the week's seven days, each member's
+    /// first occurrence a day (as `occurrencesByItem` keeps it).
+    static func weekTable(_ memberIds: [UUID], _ s: OrganizeSnapshot, source: ScheduleSource) -> WeekTable {
+        let start = weekStartOf(s.today, s.settings.weekStartDay)
+        let days = (0..<7).map { start.adding(days: $0) }
+        let schedule = deriveContainerSchedule(memberIds: memberIds, source: source, from: start, days: 7,
+                                               today: s.today, block: nil)
+        var marks: [UUID: [OccurrenceState?]] = [:]
+        for id in memberIds { marks[id] = Array(repeating: nil, count: 7) }
+        for day in schedule.days {
+            guard let index = days.firstIndex(of: day.date) else { continue }
+            for occurrence in day.occurrences where marks[occurrence.itemId]?[index] == nil {
+                marks[occurrence.itemId]?[index] = occurrence.state
+            }
+        }
+        let letters = days.map { weekLetter($0) }
+        return WeekTable(days: days, todayIndex: days.firstIndex(of: s.today), marks: marks, letters: letters)
+    }
+
+    /// A day's letter over its column: lib/repeat-days.ts `DAY_LETTER`.
+    static func weekLetter(_ day: DayString) -> String {
+        let letters = ["S", "M", "T", "W", "T", "F", "S"]
+        return letters[day.weekday]
     }
 
     /// The strip's schedule: `memberIds` over the 14 days ending today.
@@ -634,6 +685,8 @@ enum ContainerPageModel {
         var otherDays: [MemberRow] = []
         var editRows: [MemberRow] = []
         var strip: DayStrip? = nil
+        var week: WeekTable? = nil
+        var pageHeader = header(.routine, name: routine.name, glyph: routine.icon, color: routine.color)
         if !members.isEmpty {
             let schedule = stripSchedule(routine.itemIds, s, source: source)
             let on = onToday(schedule, today: today)
@@ -652,6 +705,11 @@ enum ContainerPageModel {
                     : nil,
                 finished: run.finished ? OrganizeCopy.routineTodayFinished : nil
             )
+            // (Phase 4) The title's box fills as today's habits are done.
+            if !rows.isEmpty {
+                pageHeader.fill = Double(run.done) / Double(rows.count)
+                pageHeader.fillSpoken = "\(run.done) of \(rows.count) done today"
+            }
             // A member held off today (the routine paused, a season off, its
             // own pause, a trip) says why beside its cadence, so "Other days"
             // never reads "Daily" with nothing to explain it. One merely off
@@ -669,10 +727,11 @@ enum ContainerPageModel {
                           removable: ContainerEditModel.mayRemoveStep(item, s))
             }
             strip = dayStrip(schedule, today: today)
+            week = weekTable(routine.itemIds, s, source: source)
         }
 
         return .page(RoutinePage(
-            header: header(.routine, name: routine.name, glyph: routine.icon, color: routine.color),
+            header: pageHeader,
             notes: notes(routine.notes),
             chips: chips,
             statusNote: statusNote,
@@ -685,7 +744,8 @@ enum ContainerPageModel {
             today: checklist,
             otherDays: otherDays,
             strip: strip,
-            empty: members.isEmpty ? OrganizeCopy.nothingInItYet : nil
+            empty: members.isEmpty ? OrganizeCopy.nothingInItYet : nil,
+            week: week
         ))
     }
 
@@ -1021,6 +1081,8 @@ extension SamplePlanner {
             return itemTypesPage == nil
         case .paused, .trash:
             return false
+        case .item(let id, _):
+            return item(id) == nil
         }
     }
 

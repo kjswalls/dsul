@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useRouter } from 'next/navigation';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -19,6 +20,7 @@ import { AskMark, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { captureTask } from '@/lib/held-captures';
+import { selectPlannerSettled } from '@/lib/planner-ready';
 import { useUIStore, openEditFor, openAddDialog, openBulkAdd } from '@/lib/ui-store';
 import { isBulkPaste } from '@/lib/bulk-add';
 import { isParagraphPaste, splitterFor } from '@/lib/braindump-split';
@@ -197,6 +199,7 @@ export function Omnibar({
   captureRelay = false,
   placeholder: placeholderOverride,
   capsule,
+  page = false,
 }: {
   variant?: OmnibarVariant;
   initialQuery?: string;
@@ -208,15 +211,29 @@ export function Omnibar({
   /** Dock only: a layout's own resting line ("write a line…"). Commands still name theirs. */
   placeholder?: string;
   /**
-   * Dock only: draw the bar as the phone's capture capsule (mobile web round
-   * 3, the iPhone app's capture bar) rather than the desktop's keycap: fully
-   * round, raised on the paper, with `leading` in front of the text (the lime
-   * + disc) and `trailing` after it (the braindump count). Behaviour is the
-   * dock's, unchanged.
+   * Dock only: draw the bar as the phone's capture field (the mobile
+   * overhaul's bar D, the iPhone app's capture bar) rather than the desktop's
+   * keycap: 50pt tall with 16pt corners, raised on the paper, with `leading`
+   * in front of the text (the grey + key) and `trailing` after it. With
+   * `enterKey`, a ↵ keycap on a lime skirt stands at the right while there is
+   * text, its corners nested in the field's; a tap on it is Enter, so it does
+   * whatever Enter would (add, open the highlighted row, run a command).
+   * Behaviour is the dock's, unchanged.
    */
-  capsule?: { leading?: ReactNode; trailing?: ReactNode };
+  capsule?: { leading?: ReactNode; trailing?: ReactNode; enterKey?: boolean };
+  /**
+   * Launcher only: drawn as the phone's Search page (mobile overhaul phase 5,
+   * components/shell/omni-launcher.tsx) rather than a floating card. The
+   * results fill the page, the field sits at its foot as bar D's field and
+   * carries the relay field under thin frost, brighter while typing. A query
+   * nothing answers says so ("Nothing matches “q”.") over the add row, which
+   * here reads "Add q to today" and adds it to today. Behaviour is the
+   * launcher's otherwise.
+   */
+  page?: boolean;
 } = {}) {
   const isLauncher = variant === 'launcher';
+  const isPage = isLauncher && page;
   const {
     items: allItems,
     tasks,
@@ -228,7 +245,7 @@ export function Omnibar({
     seasons,
     goals,
     animationsEnabled,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, tasks: s.tasks, habits: s.habits, userTimezone: s.userTimezone, userId: s.userId, projects: s.projects, routines: s.routines, seasons: s.seasons, goals: s.goals, animationsEnabled: s.animationsEnabled })));
   const away = useAwayStore((s) => s.periods);
   const router = useRouter();
   // Today, not selectedDate — the omnibar carries no date of its own.
@@ -314,7 +331,11 @@ export function Omnibar({
   // status is unknown, `?` is just search text. With nothing connected yet
   // (`askInvite`), `?` is setup's door instead, and Ctrl+K's AI row is "Set
   // up AI" (or "Fix AI" while a saved key needs attention, `askFix`).
-  const { canChat, answererName, askInvite, askFix } = useAICapabilities();
+  const { canChat, answererName, askInvite: invited, askFix } = useAICapabilities();
+  // Not on the phone: with no model connected it stays quiet, so `?` is plain
+  // search text there and no row offers to set AI up (Settings holds Connect a
+  // model; mobile overhaul phase 5).
+  const askInvite = invited && !ctx.isMobile;
   // `?` starts from Ask home, so it writes to whoever home's To chip names
   // (lib/ask-to-store.ts): "Ask Claude" when that is a connected app.
   const homeTo = useAskToStore((st) => st.home);
@@ -809,6 +830,21 @@ export function Omnibar({
     inputRef.current?.focus();
   };
 
+  /**
+   * The Search page's add row: the words as a task on today, not the
+   * braindump (the page names the day). Before the planner has settled it is
+   * held as any capture is (lib/held-captures.ts), with no day.
+   */
+  const addToToday = () => {
+    if (!addTitle) return quickAdd();
+    const s = usePlannerStore.getState();
+    if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
+    else captureTask(addTitle);
+    useCommandUsageStore.getState().record('create.task');
+    closeAndClear();
+    closeLauncher();
+  };
+
   const askBeacon = () => {
     // Read fresh, not from the render: the gate can drop (a key rejected
     // mid-session) between the render that drew a row and the keypress on it.
@@ -1020,6 +1056,17 @@ export function Omnibar({
    * top, where it is the whole point and would otherwise be buried under
    * thirty rows nobody scrolls to.
    */
+  /** The Search page's miss: plain text that nothing answers, commands included. */
+  const noMatch =
+    isPage &&
+    plainSearch &&
+    results.length === 0 &&
+    goalHits.length === 0 &&
+    containerHits.length === 0 &&
+    chatHits.length === 0 &&
+    binHits.length === 0 &&
+    commandRows.length === 0;
+
   const recentGroup =
     recentCommandRows.length > 0 ? (
       <CommandGroup heading={RECENT_HEADING}>
@@ -1144,7 +1191,13 @@ export function Omnibar({
   };
 
   return (
-    <div ref={containerRef} className="relative" data-tour="omnibar" data-omnibar-variant={variant}>
+    <div
+      ref={containerRef}
+      className={cn('relative', isPage && 'flex h-full min-h-0 flex-col')}
+      data-tour="omnibar"
+      data-omnibar-variant={variant}
+      data-omnibar-page={isPage || undefined}
+    >
       <Command
         shouldFilter={false}
         loop
@@ -1162,9 +1215,11 @@ export function Omnibar({
           // arbitrary form IS recognised, so it drops the base rounded-md.
           // --shadow-elev-lg is declared OUTSIDE @theme, so `shadow-elev-lg`
           // mints nothing; the var form is how the rest of the app spends it.
-          isLauncher
-            ? 'h-auto overflow-hidden rounded-[var(--radius-card)] border border-border bg-popover shadow-[var(--shadow-elev-lg)]'
-            : 'overflow-visible bg-transparent',
+          isPage
+            ? 'min-h-0 flex-1 overflow-hidden rounded-none bg-transparent'
+            : isLauncher
+              ? 'h-auto overflow-hidden rounded-[var(--radius-card)] border border-border bg-popover shadow-[var(--shadow-elev-lg)]'
+              : 'overflow-visible bg-transparent',
         )}
       >
         {/* Results panel. Dock: floats above the pill (absolute). Launcher: a
@@ -1175,7 +1230,11 @@ export function Omnibar({
               data-testid="omnibar-panel"
               className={cn(
                 'overflow-y-auto p-1',
-                isLauncher ? 'order-2 max-h-[min(20rem,55vh)] border-t border-border' : 'max-h-80',
+                isPage
+                  ? 'order-1 max-h-none min-h-0 flex-1 px-2'
+                  : isLauncher
+                    ? 'order-2 max-h-[min(20rem,55vh)] border-t border-border'
+                    : 'max-h-80',
               )}
             >
               {/* Argument mode owns the whole panel — nothing else is relevant
@@ -1236,6 +1295,18 @@ export function Omnibar({
                 </>
               ) : (
                 <>
+                  {/* The Search page's miss: what was searched, and what search
+                      covers, over the add row. Not an option, so no cmdk item. */}
+                  {noMatch && (
+                    <div data-testid="omnibar-no-match" className="px-3 pt-3 pb-2">
+                      <p className="text-sm font-semibold text-muted-foreground">
+                        Nothing matches “{trimmed}”.
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground/80">
+                        Search covers items, subtasks, notes and projects.
+                      </p>
+                    </div>
+                  )}
                   {isChatMode && (
                     <CommandGroup heading="Chat">
                       <CommandItem value="action-chat" className="group" onSelect={askBeacon}>
@@ -1528,8 +1599,19 @@ export function Omnibar({
                         </CommandItem>
                       )}
                       {!isCommandMode && (
-                        <CommandItem value="action-add" data-testid="omnibar-add-row" className="group" onSelect={quickAdd}>
+                        <CommandItem
+                          value="action-add"
+                          data-testid="omnibar-add-row"
+                          className="group"
+                          onSelect={isPage ? addToToday : quickAdd}
+                        >
                           <Plus className="h-4 w-4 text-success-text" />
+                          {isPage && addTitle ? (
+                            // The page names the day: the words go on today.
+                            <span className="truncate">
+                              Add <span className="font-semibold text-foreground">{addTitle}</span> to today
+                            </span>
+                          ) : (
                           <span className="truncate">
                             Add task
                             {addTitle ? (
@@ -1541,6 +1623,7 @@ export function Omnibar({
                               '…'
                             )}
                           </span>
+                          )}
                           {trailing('add')}
                         </CommandItem>
                       )}
@@ -1636,7 +1719,7 @@ export function Omnibar({
           </PanelShell>
         )}
 
-        <div className={cn('relative isolate', isLauncher && 'order-1')}>
+        <div className={cn('relative isolate', isPage ? 'order-2 shrink-0 px-[var(--m-inset,14px)] pt-2 pb-[max(12px,env(safe-area-inset-bottom))]' : isLauncher && 'order-1')}>
           {/* The pill halo is a DOCK affordance: it's a glow around a floating
               pill. In the launcher there is no pill — the card is the surface —
               so it's suppressed, and the card's own elevation does the lifting. */}
@@ -1689,11 +1772,19 @@ export function Omnibar({
             data-omnibar-pill=""
             className={cn(
               'relative z-10 flex w-full items-center',
-              isLauncher
+              isPage
+                ? cn(
+                    // Bar D's field, as on the other tabs, carrying the relay
+                    // field (below) under thin frost.
+                    'isolate h-[var(--m-field-h,50px)] gap-2 overflow-hidden rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] px-[var(--m-field-pad,7px)]',
+                    'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]',
+                  )
+                : isLauncher
                 ? cn('h-[54px] gap-3 bg-transparent', activeCommand ? 'pl-3 pr-4' : 'px-4')
                 : capsule
                   ? cn(
-                      'h-[50px] gap-2.5 rounded-full bg-[var(--paper-3)] pl-[13px] pr-1.5',
+                      // The phone's tokens (app/globals.css, .mobile-ground).
+                      'h-[var(--m-field-h,50px)] gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] px-[var(--m-field-pad,7px)]',
                       'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]',
                       'transition-[translate] duration-150 ease-[var(--ease-out-soft)]',
                       focused && 'translate-y-px',
@@ -1724,7 +1815,38 @@ export function Omnibar({
                 pointer-events-none lets a click fall through to the wrapper's
                 focus handler. Hidden while an argument chip owns the lead slot. */}
             {!isLauncher && !activeCommand && capsule?.leading}
-            {isLauncher && !activeCommand && (
+            {/* The Search page's field glows: the relay field under thin
+                frost, resting low and brighter while there is text. It breathes
+                slowly and never flares; with animations off it holds still. */}
+            {isPage && RELAY.dock && (
+              <span aria-hidden data-testid="omnibar-search-glow" className="pointer-events-none absolute inset-0 -z-10">
+                <RelayField
+                  className="absolute inset-0"
+                  lightPalette="night"
+                  focalY={0.5}
+                  pitch={16}
+                  period={7}
+                  idleIntensity={0.35}
+                  idleIntensityLight={0.45}
+                  activeIntensity={0.85}
+                  activeIntensityLight={0.95}
+                  active={trimmed !== ''}
+                  maxFps={20}
+                  still={!animationsEnabled}
+                />
+                <span className="m-search-frost absolute inset-0" />
+              </span>
+            )}
+            {isPage && !activeCommand && (
+              <span
+                aria-hidden
+                data-testid="omnibar-launcher-tile"
+                className="pointer-events-none flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
+              >
+                <Search className="size-[18px]" />
+              </span>
+            )}
+            {isLauncher && !isPage && !activeCommand && (
               <span
                 aria-hidden
                 data-testid="omnibar-launcher-tile"
@@ -1950,7 +2072,9 @@ export function Omnibar({
               placeholder={
                 activeCommand
                   ? (activeCommand.argument?.placeholder ?? '')
-                  : isLauncher
+                  : isPage
+                    ? 'Search'
+                    : isLauncher
                     ? `${launcherDescription(canChat, answererName)}…`
                     : placeholderOverride ?? // Dock leans capture: LEAD with the everyday action, then
                       // name enough of the rest that the bar does not read as a
@@ -2019,11 +2143,35 @@ export function Omnibar({
               // visually. See the wrapper's onMouseDown for the side padding.
               className={cn(
                 '-mx-1 min-w-0 flex-1 self-stretch bg-transparent px-1 text-foreground outline-none',
-                capsule
+                capsule || isPage
                   ? 'text-[16px] placeholder:text-muted-foreground'
                   : 'text-sm placeholder:text-muted-foreground/70'
               )}
             />
+            {!isLauncher && capsule?.enterKey && query.trim() !== '' && (
+              <button
+                type="button"
+                data-testid="omnibar-enter-key"
+                aria-label="Enter"
+                // Keep the caret (and the phone's keyboard) where it is: the
+                // key is pressed beside the field, not instead of it.
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  // Enter itself, on the field, so the key can never mean
+                  // anything Enter does not: cmdk's root and this input's own
+                  // handler both hear it exactly as a typed one.
+                  inputRef.current?.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
+                  );
+                }}
+                // Desktop's raised keycap (.key-main: a paper face on a lime
+                // skirt), squared to nest in the field's corners.
+                className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+              >
+                <span aria-hidden>↵</span>
+              </button>
+            )}
             {!isLauncher && capsule?.trailing}
           </div>
         </div>
@@ -2033,7 +2181,7 @@ export function Omnibar({
             the Enter / ask / Escape keys (the chat parts only while something
             can answer). Dock renders no footer — its hint lives inside the
             panel. */}
-        {isLauncher && (
+        {isLauncher && !isPage && (
           <div
             data-testid="omnibar-launcher-footer"
             className="order-3 flex items-center justify-between gap-3 border-t border-border px-4 py-2 text-2xs text-muted-foreground/70"

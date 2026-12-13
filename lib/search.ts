@@ -183,6 +183,13 @@ export function searchItems(
    * Health instead of silently returning none. One axis, resolved per type
    * (see lib/filters.ts containerRefOf), and since 039 one kind as well.
    */
+  /** A habit's steps are its subtasks: it is found by a step's title too. */
+  const matchStep = (id: string) => {
+    const hit = subtaskHit.get(id);
+    if (hit === undefined) return false;
+    viaSubtask[id] = hit;
+    return true;
+  };
   const matchedHabits =
     (query.type !== null && query.type !== 'habit') || query.priority !== null
       ? []
@@ -190,7 +197,7 @@ export function searchItems(
           (h) =>
             (query.project === null ||
               passesContainerFilter(h, [containerRef('project', query.project)])) &&
-            (matchText(h.title, h.project) || matchNotes(h.id, h.notes))
+            (matchText(h.title, h.project) || matchStep(h.id) || matchNotes(h.id, h.notes))
         );
 
   const results: SearchResults = { tasks: matchedTasks, habits: matchedHabits };

@@ -124,10 +124,17 @@ function GhostFoldSettle({ count, children, onGone }: { count: number; children:
   useLayoutEffect(() => {
     const el = inner.current;
     if (!el) return;
-    lastHeight.current = el.offsetHeight;
     // Mounted empty (nothing to close): let it go at once.
     if (count === 0) goneRef.current();
-    if (typeof ResizeObserver === 'undefined') return;
+    // The first height comes from the observer's first report, which always
+    // arrives after the browser's own layout, never from a read here: a read
+    // in a layout effect forced a layout of the whole planner as it mounted,
+    // ahead of the one the browser was about to do anyway. Without an
+    // observer (jsdom), read it.
+    if (typeof ResizeObserver === 'undefined') {
+      lastHeight.current = el.offsetHeight;
+      return;
+    }
     const ro = new ResizeObserver(() => {
       if (!running.current) lastHeight.current = el.offsetHeight;
     });

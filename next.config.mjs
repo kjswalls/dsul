@@ -1,5 +1,6 @@
 import withSerwistInit from '@serwist/next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js';
+import { detailRewrites } from './lib/detail-routes.mjs';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -27,13 +28,19 @@ const nextConfig = {
     ];
   },
   async rewrites() {
-    return [
-      { source: '/.well-known/oauth-protected-resource', destination: '/api/oauth/protected-resource' },
-      { source: '/.well-known/oauth-protected-resource/:path*', destination: '/api/oauth/protected-resource' },
-      { source: '/.well-known/oauth-authorization-server', destination: '/api/oauth/authorization-server' },
-      { source: '/.well-known/oauth-authorization-server/:path*', destination: '/api/oauth/authorization-server' },
-      { source: '/.well-known/openid-configuration', destination: '/api/oauth/authorization-server' },
-    ];
+    return {
+      // Every detail page (/routine/<id>, /item/<id>, …) is one prerendered
+      // shell per kind, reached before the [id] route can match. Why:
+      // lib/detail-routes.mjs.
+      beforeFiles: detailRewrites(),
+      afterFiles: [
+        { source: '/.well-known/oauth-protected-resource', destination: '/api/oauth/protected-resource' },
+        { source: '/.well-known/oauth-protected-resource/:path*', destination: '/api/oauth/protected-resource' },
+        { source: '/.well-known/oauth-authorization-server', destination: '/api/oauth/authorization-server' },
+        { source: '/.well-known/oauth-authorization-server/:path*', destination: '/api/oauth/authorization-server' },
+        { source: '/.well-known/openid-configuration', destination: '/api/oauth/authorization-server' },
+      ],
+    };
   },
   async redirects() {
     return [

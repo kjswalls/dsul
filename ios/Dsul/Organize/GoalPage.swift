@@ -44,7 +44,7 @@ private struct GoalPageRows: View {
 
     var body: some View {
         Section {
-            PageHeaderView(header: page.header, ring: page.ring)
+            PageHeaderView(header: page.header, ring: page.ring, look: page.edits?.look)
                 .pageTopRow()
             if page.why != nil || page.edits?.notes != nil {
                 PageNotesView(text: page.why, edit: page.edits?.notes, onEdit: { editingWhy = page.edits?.notes })

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState, type UIEvent } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
@@ -12,6 +12,14 @@ import { SetupTab } from '@/components/mobile/setup-tab';
 import { ScheduleSheet } from '@/components/mobile/schedule-sheet';
 import { BraindumpSheet } from '@/components/mobile/braindump-sheet';
 import { ModSheet } from '@/components/mods/mod-sheet';
+import { PeekOverlay } from '@/components/mobile/peek-overlay';
+import { PickDaySheet } from '@/components/mobile/pick-day-sheet';
+import { PhoneHints } from '@/components/mobile/phone-hints';
+import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
+import { usePeekStore } from '@/lib/peek-store';
+import { useDragJump } from '@/hooks/use-drag-jump';
+import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
+import { browserStores, countVisit } from '@/lib/phone-web';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import {
@@ -85,24 +93,17 @@ function startedInSideScroller(e: SwipeEventData | undefined): boolean {
   return false;
 }
 
-/** How far a view must scroll in one direction before the dock folds or unfolds. */
-const FOLD_DELTA_PX = 12;
-/** Scrolled less than this from the top, the dock is always unfolded. */
-const FOLD_TOP_PX = 40;
 /**
- * After a fold or an unfold, scroll events are ignored this long: the dock's
- * height change resizes the view under it, and the scroll that resize causes
- * is not the person's.
- */
-const FOLD_SETTLE_MS = 300;
-
-/**
- * Mobile layout: the iPhone app's chrome around the web's own views (mobile
- * web round 3, memory/handoffs/mobile-web.md, picked 2026-10-13). The top row
- * (date, layout capsule, avatar) on Today, the surface, and the dock: the
- * capture bar, the Today · Ask · Organize tab pill and Search. Braindump is a
- * sheet over Today (components/mobile/braindump-sheet.tsx), opened from the
- * capture bar's count, not a tab.
+ * Mobile layout: the iPhone app's chrome around the web's own views (the
+ * mobile overhaul's shell, phase 1, spec in
+ * /mnt/project-files/handoffs/mobile-overhaul-build.md). On Today the view is
+ * the whole screen and scrolls under two floating layers: the header (the K5
+ * Braindump and avatar keys and the title, components/mobile/mobile-header.tsx)
+ * and bar D (the field over the icon tabs, on a frosted tray with the sunrise
+ * behind it, components/mobile/mobile-bottom-dock.tsx). Braindump is a sheet
+ * over Today (components/mobile/braindump-sheet.tsx), opened from the
+ * top-left key, not a tab. The spacing and corner numbers are tokens on this
+ * element (app/globals.css, `.mobile-ground`).
  *
  * Ask is there while the AI gate offers it (lib/ai-registry.ts): Ask while
  * something answers, and in its place the setup page or the fix home
@@ -124,6 +125,15 @@ export const MobileShell = memo(function MobileShell() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const openDialog = useUIStore((s) => s.openDialog);
   const shellHeight = useKeyboardSafeHeight();
+  // In a Safari tab, bar D sits above Safari's floating bar (phase 7).
+  const groundRef = useRef<HTMLDivElement>(null);
+  useSafariBarLift(groundRef);
+  // One visit per browser session, device-local: the home-screen hint on
+  // Today waits for the third (lib/phone-web.ts, home-screen-hint.tsx).
+  useEffect(() => {
+    const { local, session } = browserStores();
+    countVisit(local, session);
+  }, []);
   const density = useViewStore((s) => s.phoneDensity);
   const caps = useAICapabilities();
   const { known, canChat } = caps;
@@ -150,8 +160,18 @@ export const MobileShell = memo(function MobileShell() {
     }
   }, [known, offered, storedTab]);
 
-  // Close any open row swipe-actions when switching tabs.
-  useEffect(() => closeAllRowSwipes(), [activeTab]);
+  // Close any open row swipe-actions, and a peek, when switching tabs.
+  useEffect(() => {
+    closeAllRowSwipes();
+    usePeekStore.getState().close();
+  }, [activeTab]);
+
+  // On the phone a touch hold arms a drag and a move starts it, so a still
+  // hold can open the peek instead (lib/dnd/hold-touch-sensor.ts).
+  useEffect(() => setPhoneHoldMode(true), []);
+
+  // A row dragged over a Buckets part tab opens that part (hooks/use-drag-jump.ts).
+  useDragJump(activeTab === 'today');
 
   // A mod's panel opens in this shell's sheet while it is mounted, never in
   // the desktop rail (lib/mods/ui/open-panel.ts).
@@ -174,39 +194,11 @@ export const MobileShell = memo(function MobileShell() {
   });
 
   /**
-   * The dock's fold (round 3's minimized dock): scrolling Today's view down
-   * folds it into one row, scrolling up or reaching the top unfolds it. Read
-   * off the scroll of whichever box scrolled (scroll does not bubble, but it
-   * is captured), keyed per box, so a view's inner scrollers each count from
-   * their own position.
-   */
-  const lastScroll = useRef(new WeakMap<EventTarget, number>());
-  const foldSettledAt = useRef(0);
-  const onContentScroll = (e: UIEvent<HTMLDivElement>) => {
-    if (activeTab !== 'today') return;
-    const el = e.target as HTMLElement;
-    // The braindump sheet scrolls its own list, which is not the day's.
-    if (el.closest?.('[data-testid="braindump-sheet"]')) return;
-    const top = el.scrollTop;
-    const prev = lastScroll.current.get(el);
-    lastScroll.current.set(el, top);
-    if (prev === undefined || performance.now() - foldSettledAt.current < FOLD_SETTLE_MS) return;
-    const nav = useMobileNavStore.getState();
-    // Never while the capture bar is in use: folding would move it under the
-    // thumb, and its placeholder would change mid-thought.
-    if (document.activeElement?.closest('[data-testid="mobile-dock"]')) return;
-    const fold =
-      top < FOLD_TOP_PX ? false : top - prev > FOLD_DELTA_PX ? true : prev - top > FOLD_DELTA_PX ? false : null;
-    if (fold === null || fold === nav.dockMinimized) return;
-    foldSettledAt.current = performance.now();
-    nav.setDockMinimized(fold);
-  };
-
-  /**
    * The one user menu for Ask, or the setup page in its place, whose header is
-   * a capsule rather than Today's top row. MobileHeader mounts its own on
-   * Today, so exactly one is in the tree at a time — which is also the
-   * contract `waitForAppReady` leans on when it looks up "User menu" without
+   * a capsule rather than Today's top row. Today has no user menu: its
+   * avatar key goes to Settings (mobile-header.tsx), so at most one menu is
+   * in the tree at a time — which is also the contract `waitForAppReady`
+   * leans on when it looks up "User menu" (or the avatar key) without
    * disambiguating.
    */
   const userMenu = (
@@ -222,7 +214,7 @@ export const MobileShell = memo(function MobileShell() {
     // and the Today card's copy keep the default.
     <span className="flex [&>button]:size-7 [&_[data-slot=avatar]]:size-6">
       <UserProfileDropdown
-        settingsHref="/settings/day"
+        settingsHref="/settings"
         onOpenBugReport={() => openDialog({ type: 'bug-report' })}
       />
     </span>
@@ -230,6 +222,7 @@ export const MobileShell = memo(function MobileShell() {
 
   return (
     <div
+      ref={groundRef}
       // mobile-ground: the CSS half of the --canvas alias below. A token whose
       // value was already color-mixed on <html> cannot see an inline override
       // here, so the two --bkt-tray* tokens are re-cut against this element in
@@ -259,10 +252,10 @@ export const MobileShell = memo(function MobileShell() {
         ['--canvas' as string]: 'var(--background)',
       }}
     >
-      <MobileHeader
-        settingsHref="/settings/day"
-        onOpenBugReport={() => openDialog({ type: 'bug-report' })}
-      />
+      {/* Today's header floats over the view (the K5 keys and the title,
+          components/mobile/mobile-header.tsx), which scrolls under it. Ask and
+          the setup page bring their own header, in flow, under the inset. */}
+      {activeTab === 'today' ? <MobileHeader settingsHref="/settings" /> : <div className="pt-safe flex-none" />}
 
       {/* The past-due pill used to sit here, mounted on Today only — which is
           also what made it a per-tab surface with a single global open flag, and
@@ -275,9 +268,16 @@ export const MobileShell = memo(function MobileShell() {
           holds the pile. */}
 
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        // On Today the view is the whole screen and scrolls under the header
+        // and the bar (`data-m-under`: app/globals.css starts its column under
+        // the title and ends it above the bar). Ask and the setup page end
+        // above the bar instead.
+        data-m-under={activeTab === 'today' ? '' : undefined}
+        className={cn(
+          'relative flex min-h-0 flex-1 flex-col overflow-hidden',
+          activeTab !== 'today' && 'pb-[var(--m-dock-h,132px)]'
+        )}
         {...swipeHandlers}
-        onScrollCapture={onContentScroll}
       >
         {/* The braindump sheet, over Today's view and above the dock, so
             the capture bar, its count and the tabs stay in reach while it is
@@ -287,7 +287,12 @@ export const MobileShell = memo(function MobileShell() {
         {/* The look-only preview's sync line (planner-sync-line.tsx), along the
             content's top edge under the header card. Here, outside the keyed
             tab below, so a tab change neither remounts it nor fades it. */}
-        <PlannerSyncLine className="absolute inset-x-6 top-0 z-[5]" />
+        <PlannerSyncLine
+          className={cn(
+            'absolute inset-x-6 z-[5]',
+            activeTab === 'today' ? 'top-[calc(var(--m-content-top)-6px)]' : 'top-0'
+          )}
+        />
 
         {/* Keyed on activeTab → a soft cross-fade on tab change (auto-disabled
             under [data-reduce-motion]). Not into Ask: its home carries the lime
@@ -321,7 +326,15 @@ export const MobileShell = memo(function MobileShell() {
 
       <MobileBottomDock />
 
+      {/* The one-time hints above the bar (lib/phone-hints.ts), each once,
+          never before the first-run tour is done. */}
+      <PhoneHints />
+
+      {/* The long-hold peek, over everything in the shell, the bar included. */}
+      <PeekOverlay />
+
       <ScheduleSheet />
+      <PickDaySheet />
       <ModSheet />
     </div>
   );

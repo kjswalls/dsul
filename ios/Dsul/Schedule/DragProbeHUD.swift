@@ -4,7 +4,7 @@ import SwiftUI
 /// On-phone readings for the drag spike, so its pass/fail tests can be read
 /// without a debugger. Toggled from the Today toolbar.
 struct DragProbeHUD: View {
-    var detent: PresentationDetent
+    var drawer: BraindumpDrawer
     /// Fills the day to 40 blocks; nil hides the button (signed in, where
     /// `stress()` does nothing).
     var onStress: (() -> Void)?
@@ -15,7 +15,7 @@ struct DragProbeHUD: View {
         VStack(alignment: .leading, spacing: 3) {
             Text("phase \(drag.phase) · drop updates \(drag.dropUpdates) · \(drag.updatesPerSecond)/s")
             Text("ghost \(drag.ghostStartMin.map(minutesToTime) ?? "–") · finger y \(drag.contentY.map { String(Int($0)) } ?? "–")")
-            Text("sheet \(detentName) · sheet top \(Int(drag.sheetTopGlobal.isFinite ? drag.sheetTopGlobal : -1)) · grid bottom \(Int(drag.viewportBottomGlobal))")
+            Text("drawer \(drawerName) · drawer top \(Int(drag.drawerTopGlobal.isFinite ? drag.drawerTopGlobal : -1)) · grid bottom \(Int(drag.viewportBottomGlobal))")
             Text("autoscroll steps \(drag.autoscrollSteps) · offset \(Int(drag.offsetY))")
             Text(drag.events.joined(separator: " › "))
                 .lineLimit(2)
@@ -31,12 +31,11 @@ struct DragProbeHUD: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    private var detentName: String {
-        switch detent {
-        case .large: "large"
-        case .medium: "medium"
-        case .peek: "peek"
-        default: "other"
+    private var drawerName: String {
+        switch drawer {
+        case .closed: "closed"
+        case .open: "open"
+        case .strip: "strip"
         }
     }
 }

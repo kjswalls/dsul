@@ -99,7 +99,7 @@ vi.mock('@/lib/conversations-store', () => ({
     sel({ threads: Object.fromEntries([...streamingThreads.ids].map((id) => [id, { streaming: true }])) }),
 }));
 
-import { ProposalCard } from '@/components/ai/proposal-card';
+import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-card';
 import {
   seedAI,
   CONNECTED_MODEL,
@@ -545,5 +545,43 @@ describe('a card chat offered: answered in words', () => {
     render(<ProposalCard surface="conv:c1" />);
     expect(screen.queryByTestId('proposal-something-else')).toBeNull();
     expect(screen.getByTestId('proposal-retry')).toBeInTheDocument();
+  });
+});
+
+describe('the phone\'s change card (C2): rows with ticks', () => {
+  const renderRows = () =>
+    render(
+      <ProposalLookProvider look="rows">
+        <ProposalCard />
+      </ProposalLookProvider>
+    );
+
+  it('draws one row per change, each with a tick, and the buttons in a footer band', () => {
+    renderRows();
+    const card = screen.getByTestId('proposal-card');
+    expect(card).toHaveAttribute('data-look', 'rows');
+    expect(lines()).toHaveLength(3);
+    for (const line of lines()) expect(line.querySelector('svg')).not.toBeNull();
+    const foot = card.querySelector('[data-proposal-foot]')!;
+    expect(foot).toContainElement(acceptButton());
+    expect(foot).toContainElement(screen.getByRole('button', { name: 'Not now' }));
+    expect(foot).toContainElement(screen.getByRole('button', { name: 'Something else' }));
+  });
+
+  it('is the same card: a dropped row loses its tick and the button counts what is left', () => {
+    renderRows();
+    fireEvent.click(lines()[1]);
+    expect(lines()[1]).toHaveAttribute('aria-pressed', 'false');
+    expect(lines()[1].querySelector('svg')).toBeNull();
+    expect(acceptButton().textContent).toContain('Do these 2');
+    fireEvent.click(acceptButton());
+    expect((accept.mock.calls[0][0] as Array<{ title: string }>).map((o) => o.title)).toEqual(['one', 'three']);
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(dismiss).toHaveBeenCalled();
+  });
+
+  it('is the list everywhere else', () => {
+    render(<ProposalCard />);
+    expect(screen.getByTestId('proposal-card')).not.toHaveAttribute('data-look');
   });
 });

@@ -157,7 +157,7 @@ final class APIClient {
     }
 
     /// POST /api/app/items/:id `delete`: the item to the Trash, with its
-    /// subtasks unless it is a habit. A 404 `not_found` is thrown like any
+    /// subtasks (a habit's steps too). A 404 `not_found` is thrown like any
     /// refusal; PlannerSync reads it as landed.
     func delete(id: UUID) async throws {
         _ = try await send("POST", Self.itemPath(id), body: try Self.encode(ItemWriteBody.delete))
@@ -288,6 +288,12 @@ final class APIClient {
     /// the same for a browser).
     func saveTimeZone(_ timeZone: String) async throws {
         _ = try await send("POST", "/api/app/timezone", body: try Self.encode(TimeZoneBody(timezone: timeZone)))
+    }
+
+    /// POST /api/app/settings: the Settings page's switches (lib/app-api.ts
+    /// `SETTINGS_WRITES`), only the keys set.
+    func saveSettings(_ body: SettingsWriteBody) async throws {
+        _ = try await send("POST", "/api/app/settings", body: try Self.encode(body))
     }
 
     /// POST /api/app/items: a capture, under the phone's own id, so a retry

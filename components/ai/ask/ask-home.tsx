@@ -5,6 +5,7 @@ import { ProposalCard } from '@/components/ai/proposal-card';
 import { BoundComposer, ComposerAwakeContext } from '@/components/ai/bound-composer';
 import { OpenerChips } from '@/components/ai/opener-chips';
 import { AskGreeting } from '@/components/ai/ask/ask-greeting';
+import { AskMark } from '@/components/ai/ask-mark';
 import { NeedsYou } from '@/components/ai/ask/needs-you';
 import { AIActivity } from '@/components/ai/ask/ai-activity';
 import { AskFlowNote, ItWorksCard, useItWorksShown } from '@/components/ai/ask/it-works-card';
@@ -99,7 +100,9 @@ function useScrollsBeneath(ref: RefObject<HTMLElement | null>): boolean {
  * (AskFlowNote, beside the card), and leaves the chips be.
  *
  * `variant="mobile"` is the phone's Ask tab: the same home, pushing on the
- * phone's stack, with no box of its own (the dock's bar is the tab's box).
+ * phone's stack, with no box of its own (the dock's bar is the tab's box,
+ * "Ask about your day", whose + attaches pictures). It leads with the mark
+ * over a larger greeting.
  */
 export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
   const phone = variant === 'mobile';
@@ -165,8 +168,11 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-1 pb-1"
       >
         <ProposalCard surface="chat" />
-        <div className="flex flex-col gap-0.5">
-          <AskGreeting variant="home" />
+        <div className={cn('flex flex-col', phone ? 'gap-1 pt-3' : 'gap-0.5')}>
+          {/* The phone's home leads with the mark over a short greeting (mobile
+              overhaul phase 5): its capsule says "Ask" and nothing else. */}
+          {phone && <AskMark data-ask-home-mark="" className="mb-1.5 size-6" />}
+          <AskGreeting variant="home" className={phone ? 'text-[22px] leading-tight' : undefined} />
           {load && (
             <p data-ask-load="" className="text-xs text-muted-foreground">
               {load}

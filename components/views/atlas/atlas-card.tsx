@@ -6,7 +6,15 @@ import { ChevronDown, Crosshair, ExternalLink, Maximize2, Pin, PinOff } from 'lu
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { ItemMenuRow } from '@/components/planner/item-context-menu';
 import { AtlasRow } from '@/components/views/atlas/atlas-row';
-import { AtlasTileStrip } from '@/components/views/atlas/atlas-tile-strip';
+import {
+  AtlasGoalPath,
+  AtlasProgressRing,
+  AtlasRoutineWeek,
+  AtlasSeasonMonths,
+  AtlasSeasonRoutines,
+  nextDateAfter,
+  seasonChip,
+} from '@/components/views/atlas/atlas-card-faces';
 import { AtlasReason } from '@/components/views/atlas/atlas-reason';
 import { AtlasCardDrop } from '@/components/views/atlas/atlas-card-drop';
 import { MOMENTUM_BANDS, bandLabel } from '@/lib/atlas-momentum';
@@ -14,7 +22,7 @@ import type { AtlasBand } from '@/lib/atlas-positions';
 import { useAtlasPointer } from '@/components/views/atlas/use-atlas-pointer';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { touchDay, type AtlasCard as AtlasCardModel, type AtlasMember } from '@/lib/atlas-model';
-import { ATLAS_CARD_W } from '@/lib/atlas-seed';
+import { ATLAS_CARD_SIZES, atlasCardWidth, type AtlasCardSize } from '@/lib/atlas-seed';
 import { formatDay } from '@/lib/active';
 import { formatCueTime, type TimeFormat } from '@/lib/reminders/copy';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -91,6 +99,8 @@ export const AtlasCard = memo(function AtlasCard({
   onTick,
   handoff,
   glideDelay = 0,
+  size = 'm',
+  onSize,
 }: {
   card: AtlasCardModel;
   at: Point;
@@ -100,7 +110,7 @@ export const AtlasCard = memo(function AtlasCard({
   onMove: (key: string, to: Point) => void;
   onToggleExpanded: (key: string) => void;
   onCenter: (rect: Rect) => void;
-  /** Grow this card into the focus sheet (double-click, Enter, or Focus). */
+  /** Open this card in the right rail (double-click, Enter, or Focus). */
   onOpenSheet: (key: string, el: HTMLElement) => void;
   /** Glide to a new place (a layout switch, a spring back). */
   glide?: boolean;
@@ -134,7 +144,12 @@ export const AtlasCard = memo(function AtlasCard({
   handoff?: boolean;
   /** A layout switch's cascade: this card's glide starts this many ms late. */
   glideDelay?: number;
+  /** The size it is drawn at (Your map keeps one per card; other layouts draw medium). */
+  size?: AtlasCardSize;
+  /** Your map only: pick this card's size (the hover bar's S M L). */
+  onSize?: (key: string, size: AtlasCardSize) => void;
 }) {
+  const width = atlasCardWidth(size);
   const ref = useRef<HTMLElement>(null);
   const commit = useCallback((to: Point) => onMove(card.key, to), [onMove, card.key]);
   const drag = useCallback((pos: Point | null) => onDrag?.(card.key, pos), [onDrag, card.key]);
@@ -156,29 +171,61 @@ export const AtlasCard = memo(function AtlasCard({
     ref.current?.focus({ preventScroll: true });
     onPin?.(card.key, null);
   }, [onPin, card.key]);
+  // What the card offers before it is expanded, by kind: a project its next
+  // two steps (P2), a goal its next milestone (G1), a routine its next step
+  // (R3), a season the routines it turns on instead of rows (S3).
+  const collapsed = useMemo(() => collapsedRows(card, size), [card, size]);
+  // Expanded: what the card offered, then every other open step.
+  const all = useMemo(() => {
+    const ids = new Set(collapsed.map((m) => m.item.id));
+    return [...collapsed, ...card.openRows.filter((m) => !ids.has(m.item.id))];
+  }, [collapsed, card.openRows]);
   const rows = useMemo(() => {
-    const base = expanded ? card.openRows : card.next ? [card.next] : [];
+    const base = expanded ? all : collapsed;
     if (!held.member) return base;
     // The ticked row stays in its slot, drawn with its new state, so a second
     // click lands on it and never on the next item's box.
-    if (!expanded) return [held.member];
     const rest = base.filter((m) => m.item.id !== held.member!.item.id);
-    return [...rest.slice(0, held.index), held.member, ...rest.slice(held.index)];
-  }, [expanded, card.openRows, card.next, held.member, held.index]);
+    const at = Math.min(held.index, rest.length);
+    const out = [...rest.slice(0, at), held.member, ...rest.slice(at)];
+    return expanded ? out : out.slice(0, Math.max(1, collapsed.length));
+  }, [expanded, all, collapsed, held.member, held.index]);
   const rowIds = useMemo(() => rows.map((m) => m.item.id), [rows]);
+  const shownIds = useMemo(() => new Set(rowIds), [rowIds]);
+  const countLine =
+    card.total > 0 || card.lit > 0 ? ATLAS_COPY.count(card.lit, card.total) : card.members.length === 0 ? ATLAS_COPY.noMembers : '';
+  // The count rides in the header on a project (P2), so its footer says what
+  // comes next instead.
   const footerLeft =
     card.kind === 'goal'
       ? [ATLAS_COPY.milestones(card.lit, card.total), ATLAS_COPY.feeds(card.feeds ?? 0)].join(' · ')
-      : card.total > 0 || card.lit > 0
-        ? ATLAS_COPY.count(card.lit, card.total)
-        : card.members.length === 0
-          ? ATLAS_COPY.noMembers
-          : '';
+      : card.kind === 'project'
+        ? (nextDateAfter(card, shownIds, todayStr) ?? '')
+        : card.kind === 'routine'
+          ? card.total > 0 || card.lit > 0
+            ? ATLAS_COPY.todayCount(card.lit, card.total)
+            : countLine
+          : card.kind === 'season' && (card.routines?.length || card.ownItems)
+            ? ATLAS_COPY.seasonHolds(card.routines?.length ?? 0, card.ownItems ?? 0)
+            : countLine;
   const timeFormat = usePlannerStore((s) => s.timeFormat);
   // In Momentum the reason line says what the app read (with the server's
   // activity), so the footer keeps only a routine's usual time and never
-  // contradicts it.
-  const footerRight = touchLine(card, timeFormat, !momentumAppBand);
+  // contradicts it. A routine's usual time is its header chip (R3).
+  const footerRight = touchLine(card, timeFormat, !momentumAppBand, card.kind !== 'routine');
+  const chip =
+    card.kind === 'goal'
+      ? card.targetOn
+        ? formatDay(card.targetOn)
+        : null
+      : card.kind === 'routine'
+        ? card.usualTime
+          ? formatCueTime(card.usualTime, timeFormat)
+          : null
+        : card.kind === 'season'
+          ? seasonChip(card, todayStr)
+          : null;
+  const countEl = card.kind === 'project' ? 'header' : 'footer';
   // Momentum draws the square from its own band (the activity side channel
   // knows more than the store); every other layout from the store's touch.
   const resting = momentumAppBand ? momentumAppBand === 'resting' : card.resting;
@@ -237,7 +284,7 @@ export const AtlasCard = memo(function AtlasCard({
 
   const center = () => {
     const h = ref.current?.offsetHeight ?? 0;
-    onCenter({ x: at.x, y: at.y, w: ATLAS_CARD_W, h });
+    onCenter({ x: at.x, y: at.y, w: width, h });
   };
 
   return (
@@ -245,6 +292,7 @@ export const AtlasCard = memo(function AtlasCard({
       ref={ref}
       data-atlas-card={card.key}
       data-atlas-kind={card.kind}
+      data-atlas-size={size}
       data-resting={resting ? 'true' : undefined}
       data-all-done={card.allDone ? 'true' : undefined}
       data-click-away-ignore=""
@@ -277,7 +325,7 @@ export const AtlasCard = memo(function AtlasCard({
       data-leaving={leaving ? 'true' : undefined}
       data-pinned={pinned ? 'true' : undefined}
       style={{
-        width: ATLAS_CARD_W,
+        width,
         transform: `translate(${pos.x}px, ${pos.y}px)${leaving ? ' scale(.96)' : handoff ? ' scale(var(--atlas-fold-x, 1), var(--atlas-fold-y, 1))' : ''}`,
         // Transform only (D8). A hidden card scales down quickly; the glide
         // carries a layout switch (with its cascade) or a spring back;
@@ -293,7 +341,7 @@ export const AtlasCard = memo(function AtlasCard({
         pointerEvents: leaving ? 'none' : undefined,
         // The handoff folds the card flat onto its tile strip, whose tiles
         // then fly to the grid (atlas-handoff-canvas.tsx), so it closes there.
-        transformOrigin: handoff && !leaving ? `${ATLAS_CARD_W / 2}px ${ATLAS_FOLD_Y}px` : undefined,
+        transformOrigin: handoff && !leaving ? `${width / 2}px ${ATLAS_FOLD_Y}px` : undefined,
       }}
     >
       {/* The drop target (PR4): a braindump row, or a row from another card,
@@ -349,22 +397,51 @@ export const AtlasCard = memo(function AtlasCard({
         }
       >
         <header className="flex items-center gap-2 pl-3.5 pr-2 pt-3" data-testid="atlas-card-header">
-          <span
-            aria-hidden
-            data-testid="atlas-card-square"
-            className="size-[9px] flex-none rounded-[3px]"
-            style={
-              resting
-                ? { boxShadow: `inset 0 0 0 1.5px ${card.color}`, background: 'var(--card)' }
-                : { background: card.color }
-            }
-          />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{card.name}</span>
-          <span className="flex-none text-2xs text-muted-foreground">
-            {card.kindLabel}
-            {card.targetOn ? ` · ${ATLAS_COPY.target(formatDay(card.targetOn))}` : ''}
-          </span>
-          {card.openRows.length > 1 && (
+          {card.kind === 'project' ? (
+            <AtlasProgressRing card={card} resting={resting} />
+          ) : (
+            <span
+              aria-hidden
+              data-testid="atlas-card-square"
+              className={cn('size-[9px] flex-none', card.kind === 'goal' ? 'rotate-45 rounded-[2px]' : 'rounded-[3px]')}
+              style={
+                resting
+                  ? { boxShadow: `inset 0 0 0 1.5px ${card.color}`, background: 'var(--card)' }
+                  : { background: card.color }
+              }
+            />
+          )}
+          {card.kind === 'project' ? (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[13px] font-semibold">{card.name}</span>
+              <span className="truncate text-2xs text-muted-foreground">
+                {card.kindLabel}
+                {countLine && (
+                  <>
+                    {' · '}
+                    <span ref={countRef} className="inline-block origin-left" data-testid="atlas-count">
+                      {countLine}
+                    </span>
+                  </>
+                )}
+              </span>
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{card.name}</span>
+          )}
+          {card.kind !== 'project' &&
+            (chip ? (
+              <span
+                className="flex-none rounded-md bg-accent px-1.5 py-px text-2xs tabular-nums text-foreground"
+                data-testid="atlas-card-chip"
+                title={card.kind === 'goal' && card.targetOn ? ATLAS_COPY.target(formatDay(card.targetOn)) : undefined}
+              >
+                {chip}
+              </span>
+            ) : (
+              <span className="flex-none text-2xs text-muted-foreground">{card.kindLabel}</span>
+            ))}
+          {size !== 's' && all.length > collapsed.length && (
             <button
               type="button"
               aria-expanded={expanded}
@@ -386,6 +463,27 @@ export const AtlasCard = memo(function AtlasCard({
         data-testid="atlas-card-hoverbar"
         className="invisible absolute -top-8 right-1.5 flex gap-0.5 rounded-[10px] border border-border bg-card p-0.5 shadow-[var(--shadow-elev-sm)] after:absolute after:inset-x-0 after:top-full after:h-2 group-hover/card:visible group-focus-within/card:visible"
       >
+        {onSize && (
+          <span role="group" aria-label={ATLAS_COPY.cardSize} className="flex gap-px border-r border-border pr-0.5" data-testid="atlas-card-size">
+            {ATLAS_CARD_SIZES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={size === s}
+                aria-label={ATLAS_COPY.sizeName(s)}
+                title={ATLAS_COPY.sizeName(s)}
+                data-size={s}
+                onClick={() => onSize(card.key, s)}
+                className={cn(
+                  'grid h-6 min-w-6 place-items-center rounded-[7px] px-1 text-2xs font-medium',
+                  size === s ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                )}
+              >
+                {s === 's' ? ATLAS_COPY.sizeS : s === 'l' ? ATLAS_COPY.sizeL : ATLAS_COPY.sizeM}
+              </button>
+            ))}
+          </span>
+        )}
         <button
           type="button"
           data-testid="atlas-card-focus"
@@ -407,7 +505,17 @@ export const AtlasCard = memo(function AtlasCard({
       </div>
 
       <div className="flex flex-col gap-2 px-3.5 pb-3 pt-2">
-        {card.kind === 'goal' ? <MilestoneTrack card={card} /> : <AtlasTileStrip card={card} reduced={still} steady={steady} />}
+        {card.kind === 'goal' && <AtlasGoalPath card={card} />}
+        {card.kind === 'routine' && <AtlasRoutineWeek card={card} todayStr={todayStr} compact={size === 's'} />}
+        {card.kind === 'season' && <AtlasSeasonMonths card={card} todayStr={todayStr} compact={size === 's'} />}
+        {card.kind === 'season' && !expanded && size !== 's' && (
+          <AtlasSeasonRoutines card={card} max={size === 'l' ? 6 : 3} />
+        )}
+        {card.kind === 'goal' && !expanded && collapsed[0] && card.milestones?.some((m) => m.id === collapsed[0].item.id) && (
+          <span className="text-[10px] uppercase tracking-[.04em] text-muted-foreground">
+            {size === 'l' ? ATLAS_COPY.milestonePath : ATLAS_COPY.nextMilestone}
+          </span>
+        )}
 
         {rows.length > 0 ? (
           <div className="-mx-[7px] flex flex-col" data-testid="atlas-card-rows">
@@ -445,11 +553,17 @@ export const AtlasCard = memo(function AtlasCard({
           />
         )}
 
-        {(footerLeft || footerRight) && (
+        {size !== 's' && (footerLeft || footerRight) && (
           <footer data-testid="atlas-card-footer" className="flex justify-between gap-2 text-2xs text-muted-foreground">
-            <span ref={countRef} className="origin-left truncate" data-testid="atlas-count">
-              {footerLeft}
-            </span>
+            {countEl === 'footer' ? (
+              <span ref={countRef} className="origin-left truncate" data-testid="atlas-count">
+                {footerLeft}
+              </span>
+            ) : (
+              <span className="truncate" data-testid="atlas-next-date">
+                {footerLeft}
+              </span>
+            )}
             {footerRight && (
               <span className="flex-none" data-testid="atlas-touch">
                 {footerRight}
@@ -463,11 +577,12 @@ export const AtlasCard = memo(function AtlasCard({
 });
 
 /** The footer's right side: the touch line, or a routine's usual time. */
-export function touchLine(card: AtlasCardModel, timeFormat: TimeFormat, withTouch = true): string {
+export function touchLine(card: AtlasCardModel, timeFormat: TimeFormat, withTouch = true, withUsual = true): string {
   const t = card.touch;
   const day = touchDay(t);
   const parts: string[] = [];
-  if (!withTouch) return card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : '';
+  const usual = withUsual && card.usualTime ? ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)) : '';
+  if (!withTouch) return usual;
   if (t.kind === 'touched') parts.push(t.days === 0 ? ATLAS_COPY.touchedToday : ATLAS_COPY.touchedAgo(t.days));
   else if (t.kind === 'resting' && day) parts.push(ATLAS_COPY.restingSince(day));
   else if (t.kind === 'paused') parts.push(day ? ATLAS_COPY.pausedTill(day) : ATLAS_COPY.paused);
@@ -476,8 +591,34 @@ export function touchLine(card: AtlasCardModel, timeFormat: TimeFormat, withTouc
     else if (t.reason === 'achieved') parts.push(day ? ATLAS_COPY.achievedOn(day) : ATLAS_COPY.achieved);
     else if (day) parts.push(ATLAS_COPY.seasonEnded(day));
   }
-  if (card.usualTime) parts.push(ATLAS_COPY.usually(formatCueTime(card.usualTime, timeFormat)));
+  if (usual) parts.push(usual);
   return parts.join(' · ');
+}
+
+/** The rows a card shows before it is expanded (see the card's `collapsed`). */
+export function collapsedRows(card: AtlasCardModel, size: AtlasCardSize = 'm'): AtlasMember[] {
+  // Small is the shape alone (D's S): no rows.
+  if (size === 's') return [];
+  const large = size === 'l';
+  if (card.kind === 'project') return card.openRows.slice(0, large ? 5 : 2);
+  if (card.kind === 'season' && (card.routines?.length ?? 0) > 0) return [];
+  if (card.kind === 'goal') {
+    if (large) {
+      // Every open milestone in path order, then the next feeder step.
+      const open = (card.milestones ?? [])
+        .filter((m) => !m.done)
+        .map((m) => card.members.find((x) => x.item.id === m.id))
+        .filter((m): m is AtlasMember => !!m)
+        .slice(0, 4);
+      const rest = card.next && !open.includes(card.next) ? [card.next] : [];
+      if (open.length > 0) return [...open, ...rest];
+    }
+    const nextMs = card.milestones?.find((m) => m.next && !m.done);
+    const member = nextMs ? card.members.find((m) => m.item.id === nextMs.id) : undefined;
+    if (member) return [member];
+  }
+  if (large) return card.openRows.slice(0, 3);
+  return card.next ? [card.next] : [];
 }
 
 /**
@@ -522,29 +663,4 @@ function useTickHold(card: AtlasCardModel) {
     ? (card.members.find((m) => m.item.id === heldId.id) ?? null)
     : null;
   return { member, index: heldId?.index ?? 0, hold, onEnter, onLeave };
-}
-
-/** A goal's milestones as diamonds with their dates. Information only. */
-function MilestoneTrack({ card }: { card: AtlasCardModel }) {
-  const list = card.milestones ?? [];
-  if (list.length === 0) return null;
-  return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="atlas-milestones">
-      {list.map((m) => (
-        <li key={m.id} className="flex items-center gap-1 text-2xs text-muted-foreground" data-milestone-next={m.next ? 'true' : undefined}>
-          <i
-            aria-hidden
-            className="size-2 rotate-45 rounded-[2px]"
-            style={
-              m.done
-                ? { background: card.color }
-                : { boxShadow: `inset 0 0 0 1.5px ${m.next ? card.color : 'var(--muted-foreground)'}` }
-            }
-          />
-          <span className="sr-only">{m.title}</span>
-          {m.day && <span className="tabular-nums">{formatDay(m.day)}</span>}
-        </li>
-      ))}
-    </ol>
-  );
 }

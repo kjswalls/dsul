@@ -41,6 +41,7 @@ export function useAtlasCards(): {
   const storeGoals = usePlannerStore((s) => s.goals);
   const collectionsAvailable = usePlannerStore((s) => s.collectionsAvailable);
   const goalsAvailable = usePlannerStore((s) => s.goalsAvailable);
+  const weekStartDay = usePlannerStore((s) => s.weekStartDay);
   const away = useAwayStore((s) => s.periods);
   // Goals start OFF (an extension): empty while it is.
   const goals = useGoalsForDisplay(storeGoals ?? NO_GOALS);
@@ -66,9 +67,10 @@ export function useAtlasCards(): {
       collectionsAvailable,
       goalsAvailable,
       milestoneIds,
+      weekStartDay,
     });
     return share(built);
-  }, [share, items, tasks, habits, projects, routines, seasons, goals, away, tz, todayStr, collectionsAvailable, goalsAvailable, milestoneIds]);
+  }, [share, items, tasks, habits, projects, routines, seasons, goals, away, tz, todayStr, collectionsAvailable, goalsAvailable, milestoneIds, weekStartDay]);
   return {
     cards,
     todayStr,

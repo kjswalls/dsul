@@ -10,21 +10,26 @@ import { useMobileNavStore } from '@/lib/mobile-nav-store';
 import { cn } from '@/lib/utils';
 
 /**
- * The braindump, as a sheet over Today (mobile web round 3, the iPhone app's
- * braindump sheet). Opened by the capture bar's count, `goto.braindump` and
- * the onboarding tour (lib/mobile-nav-store.ts `showMobileSurface`); closed
- * by its handle, a swipe down on its top edge, Escape, the count again, or
- * any tab change.
+ * The braindump, as a half-height drawer above the field (mobile overhaul
+ * phase 3, mock #d-r2's "Drawer" and #d-r16's empty drawer). Opened by the
+ * top-left Braindump key, a pull up from the bar
+ * (components/mobile/mobile-bottom-dock.tsx), `goto.braindump` and the
+ * onboarding tour (lib/mobile-nav-store.ts `showMobileSurface`); closed by its
+ * handle, a swipe down on its top edge, Escape, the key again, or any tab
+ * change.
  *
- * It sits in the content area, over the view and above the dock, so the
- * capture bar, its count and the tabs stay in reach while it is open.
+ * It rises from the bottom edge to about half the screen and runs on under
+ * the bar, so the field and the tabs sit on top of its foot and stay live:
+ * whatever is typed there with nowhere to go lands in this list. The day above
+ * stays live too (no scrim), because the point of the drawer is dragging a
+ * thought onto the day.
  *
- * No scrim: the schedule above stays live, because the point of the sheet is
- * dragging a thought onto an hour. While a drag is under way the sheet drops
- * to a peek, so the whole day is a drop target, and comes back when it ends.
+ * While a row is dragged out of it the drawer sinks to a strip just above the
+ * field ("drop on the day, or a tab", mock #d-r12), so the whole day is a drop
+ * target, and comes back when the drag ends.
  *
- * It holds the real `<Braindump variant="mobile" />`, header capsule, Display
- * menu and shelf included, so nothing the braindump tab could do is lost.
+ * It holds the real `<Braindump variant="mobile" drawer />`, Display menu and
+ * shelf included, so nothing the old braindump tab could do is lost.
  */
 function closeBraindump(): void {
   useMobileNavStore.getState().setBraindumpOpen(false);
@@ -62,28 +67,35 @@ export function BraindumpSheet() {
       data-testid="braindump-sheet"
       data-peek={dragging ? 'true' : 'false'}
       className={cn(
-        'absolute inset-x-0 bottom-0 z-20 flex h-[78%] flex-col rounded-t-[22px] bg-[var(--paper-3)]',
-        'shadow-[0_-6px_30px_rgb(0_0_0/18%)] dark:shadow-[0_-6px_30px_rgb(0_0_0/45%)]',
+        // From about half the screen down to the bottom edge, under the bar
+        // (z-30), whose height it keeps clear at its foot (`--m-dock-h`), so
+        // its last row scrolls up above the field.
+        'absolute bottom-0 z-20 flex flex-col pt-[9px] pb-[var(--m-dock-h,132px)]',
+        'top-[max(calc(var(--m-content-top,118px)+40px),46%)]',
+        'bg-[var(--paper-3,var(--card))] shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/12%)] dark:shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/45%)]',
         'animate-in slide-in-from-bottom duration-200',
-        'transition-transform duration-200 ease-[var(--ease-out-soft)]',
-        // A peek of the header while an item is dragged out of it.
-        dragging && 'translate-y-[calc(100%-88px)]'
+        'transition-[transform,left,right,border-radius] duration-200 ease-[var(--ease-out-soft)]',
+        dragging
+          ? // Sunk to a strip: the head and about two rows show above the
+            // field, inset off the edges like a card.
+            'inset-x-[10px] translate-y-[calc(100%-var(--m-dock-h,132px)-150px)] rounded-[22px]'
+          : 'inset-x-0 rounded-t-[26px]'
       )}
     >
-      <div {...swipe} className="flex-none touch-none pt-2 pb-1">
+      <div {...swipe} className="flex-none touch-none pb-1">
         <button
           type="button"
           onClick={closeBraindump}
           aria-label="Close braindump"
           data-testid="braindump-sheet-close"
-          className="mx-auto flex h-5 w-16 items-center justify-center"
+          className="mx-auto flex h-4 w-16 items-start justify-center"
         >
-          <span aria-hidden className="h-[5px] w-10 rounded-full bg-muted-foreground/40" />
+          <span aria-hidden className="h-[5px] w-[38px] rounded-full bg-muted-foreground/30" />
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <SectionBoundary label="braindump">
-          <Braindump variant="mobile" />
+          <Braindump variant="mobile" drawer />
         </SectionBoundary>
       </div>
     </section>

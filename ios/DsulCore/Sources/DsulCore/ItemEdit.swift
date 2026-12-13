@@ -658,18 +658,14 @@ public func isDeletedWith(_ item: Item, parent: UUID) -> Bool {
 }
 
 /// lib/planner-store.ts `deleteTask` / `deleteHabit` (lib/item-verbs.ts `del`
-/// picks between them by `isHabit`): the list without `id`, and, unless it is
-/// a habit, without its subtasks (`isDeletedWith`). `removed` is in the order
+/// picks between them by `isHabit`): the list without `id`, and without its
+/// subtasks (`isDeletedWith`), a habit's steps included. `removed` is in the order
 /// the store calls `dbDeleteItem` and the route `deleteItem`: the item, then
 /// its subtasks in list order, each with the place it held in `items`. An id
 /// not in `items` removes nothing.
 public func deleting(_ id: UUID, from items: [Item]) -> (kept: [Item], removed: [PlacedItem]) {
     guard let index = items.firstIndex(where: { $0.id == id }) else { return (items, []) }
-    let target = items[index]
-    var removedAt = [index]
-    if !target.isHabit {
-        removedAt += items.indices.filter { isDeletedWith(items[$0], parent: id) }
-    }
+    let removedAt = [index] + items.indices.filter { isDeletedWith(items[$0], parent: id) }
     let removed = removedAt.map { i in
         PlacedItem(place: Place(index: i, after: i > 0 ? items[i - 1].id : nil), item: items[i])
     }

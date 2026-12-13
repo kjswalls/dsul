@@ -47,15 +47,28 @@ import type { Item, Routine } from '@/lib/planner-types';
  * sub-24px targets are a mis-tap away from swapping in the wrong direction, and
  * the write goes straight to the DB.
  */
-function ControlRail({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+function ControlRail({
+  children,
+  wide = false,
+  float = false,
+}: {
+  children: React.ReactNode;
+  wide?: boolean;
+  float?: boolean;
+}) {
   return (
     <div
+      data-member-controls=""
       className={cn(
         'flex shrink-0 items-center justify-end gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
         // Sized for three 24px boxes (plus the ⋯ menu when wide). Reordering
         // moved to the grip in the left gutter, but the width stays: the week
         // dots' header is padded by MEMBER_ROW_TRAILING_PAD to line up with it.
-        wide ? 'w-[102px]' : 'w-[76px]'
+        wide ? 'w-[102px]' : 'w-[76px]',
+        // A roomy row (row.roomy) holds no column for it above md: it shows
+        // over the row's right end on hover or focus, on the row's own wash.
+        float &&
+          'md:bg-accent md:pointer-events-none md:absolute md:top-1/2 md:right-[7px] md:w-auto md:-translate-y-1/2 md:gap-1 md:rounded-[5px] md:pl-1 md:group-hover:pointer-events-auto md:group-focus-within:pointer-events-auto'
       )}
     >
       {children}
@@ -204,6 +217,22 @@ export interface MemberRowParts {
   menu?: (item: Item) => ReactNode;
   /** Wraps the row in its right-click menu (components/planner/item-context-menu.tsx). */
   contextMenu?: (item: Item, row: ReactElement) => ReactElement;
+  /**
+   * For a narrow pane (the right rail's routine panel, Kirby 2026-12-10): the
+   * title wraps to two lines rather than cutting off, and above md the control
+   * rail floats over the row's right end on hover instead of holding an empty
+   * column, so the trailing dots sit at the edge. Header pad:
+   * MEMBER_ROW_TRAILING_PAD_ROOMY.
+   */
+  roomy?: boolean;
+  /** A quiet second line under the title — a milestone's "Jan 10 · next, in 30 days". */
+  sub?: (item: Item) => ReactNode;
+  /**
+   * Join the leading marks with one line down the list — a goal's milestone
+   * path. Drawn per row (half above, half below the mark), so the first row's
+   * starts at its mark and the last row's ends there.
+   */
+  path?: boolean;
 }
 
 /**
@@ -214,6 +243,8 @@ export interface MemberRowParts {
 export const MEMBER_ROW_TRAILING_PAD = 76 + 9 + 7;
 /** The same, for a list whose rail carries a ⋯ menu (`row.menu`). */
 export const MEMBER_ROW_TRAILING_PAD_WITH_MENU = 102 + 9 + 7;
+/** A roomy row (`row.roomy`) with a ⋯ menu: the rail's column below md, the row's padding alone above it. */
+export const MEMBER_ROW_TRAILING_PAD_ROOMY = { base: MEMBER_ROW_TRAILING_PAD_WITH_MENU, md: 7 } as const;
 
 export function ItemMemberList({
   label,
@@ -234,10 +265,12 @@ export function ItemMemberList({
   emptyHint,
   removable,
   openItems = false,
+  onOpenItem,
   picker = 'well',
   removeIcon = 'trash',
   divider,
   capped = true,
+  band = false,
   onChange,
 }: {
   /** The section heading — "Items", "Milestones". */
@@ -284,6 +317,12 @@ export function ItemMemberList({
    * navigate (onNavigate, so a ⌘-click to a new tab keeps this one open).
    */
   openItems?: boolean;
+  /**
+   * With `openItems`, where a plain click on a title goes instead of the
+   * item's page: the right rail's container panel opens the item over itself.
+   * A modified click (new tab, new window) still follows the link.
+   */
+  onOpenItem?: (item: Item) => void;
   /**
    * Which items may be added, when plain collectibility is not the question.
    *
@@ -336,6 +375,11 @@ export function ItemMemberList({
    * page's own scroll hides the routine's tail.
    */
   capped?: boolean;
+  /**
+   * The rail's container panel: the heading in the item panel's band dress
+   * and "Link existing" as a bare icon beside it (OrganizerSection `band`).
+   */
+  band?: boolean;
   onChange: (ids: string[]) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -382,6 +426,7 @@ export function ItemMemberList({
   const pill = (
     <LinkExistingPill
       testId={`${testPrefix}-member-add`}
+      compact={band}
       aria-expanded={adding}
       onClick={
         picker === 'popover'
@@ -391,10 +436,49 @@ export function ItemMemberList({
     />
   );
 
+  /** A row's title: a link to the item where rows open, else plain words. */
+  const title = (item: Item, done: boolean) =>
+    openItems ? (
+      <Link
+        href={`/item/${item.id}`}
+        onNavigate={() => useUIStore.getState().closeDialog()}
+        onClick={
+          onOpenItem
+            ? (e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onOpenItem(item);
+              }
+            : undefined
+        }
+        title={row?.metaInTooltip ? rowTip(item) : item.title}
+        data-testid={`${testPrefix}-member-open`}
+        className={cn(
+          'font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
+          row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
+          hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
+        )}
+      >
+        {item.title}
+      </Link>
+    ) : (
+      <span
+        title={row?.metaInTooltip ? rowTip(item) : item.title}
+        className={cn(
+          'font-content text-content min-w-0 flex-1',
+          row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
+          hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
+        )}
+      >
+        {item.title}
+      </span>
+    );
+
   return (
     <div ref={rootRef}>
       <OrganizerSection
         label={label}
+        band={band}
         count={members.length > 0 ? (count ?? members.length) : undefined}
         testId={`${testPrefix}-members`}
         hint={members.length === 0 && !adding ? emptyHint : undefined}
@@ -438,7 +522,10 @@ export function ItemMemberList({
                   data-done={done || undefined}
                   data-dragging={draggingId === item.id || undefined}
                   onKeyDown={orderable ? (e) => onRowKey(e, item.id) : undefined}
-                  className="hover:bg-accent group relative flex h-[30px] items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50"
+                  className={cn(
+                    'hover:bg-accent group relative flex items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50',
+                    row?.roomy ? 'min-h-[30px] py-[5px]' : 'h-[30px]'
+                  )}
                 >
                   {orderable && (
                     <MemberGrip
@@ -448,7 +535,23 @@ export function ItemMemberList({
                     />
                   )}
                   {row?.leading ? (
-                    <span className="flex w-[18px] shrink-0 justify-center">{row.leading(item)}</span>
+                    <span className={cn('relative flex w-[18px] shrink-0 justify-center', row.sub && 'items-start self-stretch pt-[3px]')}>
+                      {row.path && members.length > 1 && (
+                        <span
+                          aria-hidden
+                          data-testid={`${testPrefix}-member-path`}
+                          className="bg-border absolute left-1/2 w-[1.5px] -translate-x-1/2"
+                          // The row's 5px padding and the list's 1px gap reach
+                          // the next row; 12px is the mark's centre.
+                          style={{
+                            top: i === 0 ? 12 : -6,
+                            bottom: i === members.length - 1 ? undefined : -6,
+                            height: i === members.length - 1 ? 18 : undefined,
+                          }}
+                        />
+                      )}
+                      <span className="relative">{row.leading(item)}</span>
+                    </span>
                   ) : (
                     <TypeGlyph item={item} />
                   )}
@@ -458,34 +561,21 @@ export function ItemMemberList({
                       aside. A DONE milestone is muted the same way and for the
                       mirror reason: its check already says done, and a strike
                       on top would say it twice. */}
-                  {openItems ? (
-                    <Link
-                      href={`/item/${item.id}`}
-                      onNavigate={() => useUIStore.getState().closeDialog()}
-                      title={row?.metaInTooltip ? rowTip(item) : item.title}
-                      data-testid={`${testPrefix}-member-open`}
-                      className={cn(
-                        'font-content text-content min-w-0 flex-1 truncate underline-offset-2 hover:underline',
-                        hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
-                      )}
-                    >
-                      {item.title}
-                    </Link>
-                  ) : (
-                    <span
-                      title={row?.metaInTooltip ? rowTip(item) : item.title}
-                      className={cn(
-                        'font-content text-content min-w-0 flex-1 truncate',
-                        hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
-                      )}
-                    >
-                      {item.title}
+                  {row?.sub ? (
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      {title(item, done)}
+                      <span data-testid={`${testPrefix}-member-sub`} className="text-muted-foreground truncate text-2xs">
+                        {row.sub(item)}
+                      </span>
                     </span>
+                  ) : (
+                    title(item, done)
                   )}
                   {row?.badge?.(item)}
 
                   <span
                     data-testid={`${testPrefix}-member-meta`}
+                    data-meta-tip={row?.metaInTooltip ? '' : undefined}
                     className={cn(
                       'text-muted-foreground shrink-0 truncate text-right text-2xs',
                       // In the tooltip from sm up, where the dots show; kept on a
@@ -499,10 +589,19 @@ export function ItemMemberList({
                     {meta.text}
                   </span>
 
-                  {row?.trailing?.(item)}
-                  {row?.capsule?.(item)}
+                  {row?.roomy ? (
+                    // The floating rail covers the dots on hover; hide them
+                    // under it, so nothing shows through.
+                    <span className="flex shrink-0 md:group-focus-within:invisible md:group-hover:invisible">
+                      {row.trailing?.(item)}
+                    </span>
+                  ) : (
+                    row?.trailing?.(item)
+                  )}
+                  {!row?.roomy && row?.capsule?.(item)}
 
-                  <ControlRail wide={!!row?.menu}>
+                  <ControlRail wide={!!row?.menu} float={row?.roomy}>
+                    {row?.roomy && row.capsule?.(item)}
                     {(removable?.(item) ?? true) && <RailButton
                       onClick={() => onChange(memberIds.filter((m) => m !== item.id))}
                       label={`Remove ${item.title} from ${ownerName}`}

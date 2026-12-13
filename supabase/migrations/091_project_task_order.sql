@@ -1,0 +1,26 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 091_project_task_order.sql — a project's own order for its tasks
+--
+-- WHY. A project's panel lists its tasks as one list, like an item's subtasks
+-- (Kirby's pick B, 2026-12-11), and Kirby wants to drag them into an order.
+-- Items carry no per-project position: `items.order` is the planner's list
+-- order, shared with the day and the braindump, so reusing it would move a
+-- task on Today when it is dragged in its project.
+--
+-- So the PROJECT holds the order, as an array of item ids: the ids its panel
+-- has placed, first to last. Ids, never names, so a rename keeps it; an id
+-- that left the project (or was deleted) is simply skipped by the reader, and
+-- a task never placed sorts after the placed ones, by day. Nothing is
+-- backfilled: null means "no order yet", and every project starts sorted by
+-- day exactly as before.
+--
+-- text[], not uuid[]: one malformed id from an agent write must not sink the
+-- whole update. Nothing reads it server-side: no RLS change (the row's own
+-- policies cover it), no index, no trigger. load_planner (050) serves
+-- `p.*`, so the column reaches the client with no RPC change.
+--
+-- Idempotent, and replays onto an empty database (000_baseline creates
+-- `projects`).
+-- ─────────────────────────────────────────────────────────────────────────────
+
+alter table public.projects add column if not exists task_order text[];

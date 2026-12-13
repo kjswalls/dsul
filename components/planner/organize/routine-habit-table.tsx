@@ -1,12 +1,13 @@
 'use client';
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, Link2, X } from 'lucide-react';
+import { ChevronDown, Link2, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ChipOption, ChipSectionLabel } from '@/components/primitives/property-chip';
-import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter } from '@/components/primitives/quick-add-row';
+import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/components/primitives/quick-add-row';
 import { TimeList } from '@/components/ui/time-picker';
 import { useWeekStartDay } from '@/components/planner/schedule/schedule-views';
+import { MemberGrip, useMemberReorder } from '@/components/planner/organize/member-reorder';
 import { usePlannerStore } from '@/lib/planner-store';
 import { isBulkPaste, splitBulkLinesWithMeta } from '@/lib/bulk-add';
 import { weekdayOf } from '@/lib/container-schedule';
@@ -15,6 +16,7 @@ import { getBucketForTime } from '@/lib/time-bucket';
 import { TIME_BUCKET_RANGES, type HabitItem, type Item, type TimeBucket } from '@/lib/planner-types';
 import { defaultWhen, type NewItemWhen, type RepeatWhen } from '@/lib/new-item-shape';
 import { cn } from '@/lib/utils';
+import { DAY_LETTER, DAY_PLURAL, REPEAT_PRESETS, ruleFor, weekOrder } from '@/lib/repeat-days';
 import {
   routineRowKeys,
   type ContainerDraft,
@@ -39,14 +41,6 @@ import {
  * the create as one ⌘Z.
  */
 
-const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const DAY_PLURAL = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
-const PRESETS: { value: RepeatWhen; label: string; days: number[] }[] = [
-  { value: 'daily', label: 'Daily', days: ALL_DAYS },
-  { value: 'weekdays', label: 'Weekdays', days: [1, 2, 3, 4, 5] },
-  { value: 'weekends', label: 'Weekends', days: [0, 6] },
-];
 const BUCKETS = Object.keys(TIME_BUCKET_RANGES) as TimeBucket[];
 const LENGTHS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 const MAX_PER_DAY = 12;
@@ -54,22 +48,9 @@ const MAX_PER_DAY = 12;
 /** Fixed columns, so a short value never moves the ones after it. */
 const COLS = 'grid-cols-[20px_minmax(0,1fr)_160px_80px_56px_44px_64px_56px]';
 
-/** The week as the user starts it: Sunday, Monday or Saturday first. */
-function weekOrder(start: 'sunday' | 'monday' | 'saturday'): number[] {
-  const first = start === 'monday' ? 1 : start === 'saturday' ? 6 : 0;
-  return ALL_DAYS.map((i) => (first + i) % 7);
-}
-
-/** Days on → the repeat rule the item stores ('custom' only when no preset fits). */
-function ruleFor(days: number[]): { frequency: RepeatWhen; days?: number[] } {
-  const key = [...days].sort((a, b) => a - b).join();
-  const preset = PRESETS.find((p) => p.days.join() === key);
-  return preset ? { frequency: preset.value } : { frequency: 'custom', days: [...days].sort((a, b) => a - b) };
-}
-
 function daysOf(frequency: string | undefined, days: number[] | undefined): number[] {
   if (frequency === 'custom') return days ?? [];
-  return PRESETS.find((p) => p.value === frequency)?.days ?? [];
+  return REPEAT_PRESETS.find((p) => p.value === frequency)?.days ?? [];
 }
 
 function lengthLabel(min: number): string {
@@ -222,13 +203,14 @@ export function RoutineHabitTable({
       onChange({ newItems: draft.newItems.filter((n) => n.key !== row.key) });
     }
   };
-  const move = (index: number, by: -1 | 1) => {
-    const next = [...keys];
-    const to = index + by;
-    if (to < 0 || to >= next.length) return;
-    [next[index], next[to]] = [next[to], next[index]];
-    onChange({ rowOrder: next });
-  };
+  // Drag by the grip in the left gutter, or Up/Down on it (Alt+Up/Down
+  // anywhere in the row): Organize's own reorder, keyed by the row's key.
+  const { listRef, draggingId, lineY, onGripDown, onRowKey } = useMemberReorder({
+    members: rows.map((r) => ({ id: r.key }) as Item),
+    memberIds: keys,
+    onChange: (next) => onChange({ rowOrder: next }),
+    enabled: rows.length > 1,
+  });
 
   // One write for any number of titles: a pasted list calls this once, since
   // each onChange merges over the same `draft` and a write per line would keep
@@ -264,10 +246,12 @@ export function RoutineHabitTable({
 
   const p = `${testPrefix}-habits`;
   const hasRows = rows.length > 0;
+  const [keepTyping, setKeepTyping] = useState(false);
 
   return (
     <div
-      className="flex flex-col"
+      ref={listRef}
+      className="relative flex flex-col"
       data-testid={`${p}-table`}
       // The dialog widens to fit the columns while there is a row to lay out.
       data-routine-table={hasRows ? '' : undefined}
@@ -303,7 +287,7 @@ export function RoutineHabitTable({
               {(close) => (
                 <>
                   <ChipSectionLabel>Every habit</ChipSectionLabel>
-                  {PRESETS.map((o) => (
+                  {REPEAT_PRESETS.map((o) => (
                     <ChipOption
                       key={o.value}
                       value={o.value}
@@ -332,11 +316,22 @@ export function RoutineHabitTable({
           key={row.key}
           data-testid={`${p}-row`}
           data-linked={row.linked || undefined}
+          data-item-id={row.key}
+          data-member-index={i}
+          data-dragging={draggingId === row.key || undefined}
+          onKeyDown={(e) => onRowKey(e, row.key)}
           className={cn(
-            'group/hrow hover:bg-accent grid h-10 items-center gap-x-1.5 rounded-[5px] border-t px-2',
+            'group/hrow group hover:bg-accent relative grid h-10 items-center gap-x-1.5 rounded-[5px] border-t px-2 data-[dragging]:opacity-50',
             COLS
           )}
         >
+          {rows.length > 1 && (
+            <MemberGrip
+              label={`Reorder ${row.title || 'habit'}`}
+              testId={`${p}-grip`}
+              onPointerDown={(e) => onGripDown(e, row.key)}
+            />
+          )}
           <span aria-hidden className="border-muted-foreground/60 size-4 rounded-full border-[1.5px]" />
 
           <span className="flex min-w-0 items-center gap-1.5">
@@ -405,7 +400,7 @@ export function RoutineHabitTable({
               >
                 {(close) => (
                   <>
-                    {PRESETS.map((o) => (
+                    {REPEAT_PRESETS.map((o) => (
                       <ChipOption
                         key={o.value}
                         value={o.value}
@@ -585,20 +580,8 @@ export function RoutineHabitTable({
             )}
           </CellPopover>
 
-          {/* Order and remove: a routine runs in order. Buttons, not drag, as
-              the member list does (the console's DndContext would compete). */}
+          {/* Remove. Order is the grip in the gutter. */}
           <span className="flex items-center justify-end opacity-0 group-hover/hrow:opacity-100 focus-within:opacity-100">
-            <RailButton label={`Move ${row.title} up`} disabled={i === 0} onClick={() => move(i, -1)} testId={`${p}-up`}>
-              <ChevronUp className="size-3.5" />
-            </RailButton>
-            <RailButton
-              label={`Move ${row.title} down`}
-              disabled={i === rows.length - 1}
-              onClick={() => move(i, 1)}
-              testId={`${p}-down`}
-            >
-              <ChevronDown className="size-3.5" />
-            </RailButton>
             <RailButton
               label={`Take ${row.title} out of the routine`}
               onClick={() => remove(row)}
@@ -611,7 +594,29 @@ export function RoutineHabitTable({
         </div>
       ))}
 
-      <AddRow onAdd={add} autoFocus={autoFocus} testId={`${testPrefix}-create-item`} withBorder={hasRows} />
+      {lineY !== null && (
+        <div
+          aria-hidden
+          data-testid={`${p}-drop-line`}
+          className="bg-primary pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full"
+          style={{ top: lineY }}
+        >
+          <span className="bg-primary absolute -left-1 top-1/2 size-2 -translate-y-1/2 rounded-full" />
+        </div>
+      )}
+
+      <AddRow
+        // The empty table's row gives way to the table's own once a habit is
+        // in, a new element: keep typing in it, as the one it replaced.
+        onAdd={(titles) => {
+          if (!hasRows) setKeepTyping(true);
+          add(titles);
+        }}
+        autoFocus={autoFocus || keepTyping}
+        testId={`${testPrefix}-create-item`}
+        withBorder={hasRows}
+        wide={hasRows}
+      />
 
       {anyLinkedEdited && (
         <p className="text-muted-foreground mt-1.5 px-2 text-xs" data-testid={`${p}-linked-note`}>
@@ -785,17 +790,25 @@ function RailButton({
  * The add row as a row of the table: the + in the tick column, the words where
  * names start, the same 40px. Flush under the last habit, as quick add is
  * everywhere (#715). While a name is typed it shows what Enter makes.
+ *
+ * Until the first habit is in, the dialog keeps its narrow width (it widens
+ * only for a row to lay out), and the table's fixed columns would leave the
+ * name none at all: a bare + with no words. So the empty table's add row is
+ * the dialog's ordinary quick-add row (InlineAddRow), sized like every other.
  */
 function AddRow({
   onAdd,
   autoFocus,
   testId,
   withBorder,
+  wide,
 }: {
   onAdd: (titles: string[]) => void;
   autoFocus?: boolean;
   testId: string;
   withBorder: boolean;
+  /** Lay out in the table's columns (there are rows above to line up with). */
+  wide: boolean;
 }) {
   const [text, setText] = useState('');
   const ref = useRef<HTMLInputElement>(null);
@@ -806,6 +819,59 @@ function AddRow({
     setText('');
   };
   const typing = !!text.trim();
+  const box = (
+    <QuickAddBox
+      aria-label="Add a habit"
+      title="Add a habit"
+      onClick={() => (typing ? submit() : ref.current?.focus())}
+      className={wide ? 'ml-px' : undefined}
+    />
+  );
+  const field = (
+    <input
+      ref={ref}
+      value={text}
+      autoFocus={autoFocus}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          submit();
+        } else if (e.key === 'Escape' && text) {
+          e.preventDefault();
+          e.stopPropagation();
+          setText('');
+        }
+      }}
+      onPaste={(e) => {
+        const pasted = e.clipboardData.getData('text/plain');
+        if (!isBulkPaste(pasted)) return;
+        e.preventDefault();
+        onAdd(splitBulkLinesWithMeta(pasted).titles);
+        setText('');
+      }}
+      placeholder="Add a habit…"
+      aria-label="Add a habit"
+      data-testid={`${testId}-new-name`}
+      className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px]')}
+    />
+  );
+  if (!wide) {
+    // The dialog's ordinary quick-add row (InlineAddRow's look): its 30px, its
+    // type and its raised draft, on the section's own inset. Its own handlers,
+    // not InlineAddRow's: a pasted list must land as one change.
+    return (
+      <div className="px-2" data-testid={`${testId}-row`}>
+        <QuickAddRow className="-mx-1.5 h-[30px] gap-2 px-1.5">
+          {box}
+          {field}
+          {typing && <QuickAddEnter onClick={submit} data-testid={`${testId}-add`} />}
+        </QuickAddRow>
+      </div>
+    );
+  }
   return (
     <div
       data-quick-add=""
@@ -814,42 +880,10 @@ function AddRow({
         withBorder && 'border-t',
         COLS
       )}
+      data-testid={`${testId}-row`}
     >
-      <QuickAddBox
-        aria-label="Add a habit"
-        title="Add a habit"
-        onClick={() => (typing ? submit() : ref.current?.focus())}
-        className="ml-px"
-      />
-      <input
-        ref={ref}
-        value={text}
-        autoFocus={autoFocus}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            e.stopPropagation();
-            submit();
-          } else if (e.key === 'Escape' && text) {
-            e.preventDefault();
-            e.stopPropagation();
-            setText('');
-          }
-        }}
-        onPaste={(e) => {
-          const pasted = e.clipboardData.getData('text/plain');
-          if (!isBulkPaste(pasted)) return;
-          e.preventDefault();
-          onAdd(splitBulkLinesWithMeta(pasted).titles);
-          setText('');
-        }}
-        placeholder="Add a habit…"
-        aria-label="Add a habit"
-        data-testid={`${testId}-new-name`}
-        className={cn(QUICK_ADD_INPUT, '-mx-1 px-1 text-[13.5px]')}
-      />
+      {box}
+      {field}
       {/* What a new habit starts as, in the columns it lands in. */}
       <span aria-hidden className={cn('text-muted-foreground/60 text-xs', !typing && 'invisible')}>
         Daily

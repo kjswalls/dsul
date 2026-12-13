@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 /**
  * /routine/[id], /season/[id], /project/[id] (Kirby, 2026-09-26) — the goal
@@ -224,10 +224,12 @@ describe('editing on the page', () => {
 describe('the season page', () => {
   it('leads with its season, counting its routines\' members', () => {
     render(<ContainerPage kind="season" id="p1" />);
+    // The rail's switch card and body (Kirby's pick A with C's card, 2026-12-12).
     expect(screen.getByTestId('container-page-calendar')).toBeTruthy();
     expect(screen.getByTestId('container-page-summary').textContent).toContain('Runs');
-    expect(screen.getByTestId('container-page-summary').textContent).toContain('On now');
-    expect(screen.getAllByTestId('container-page-rhythm-row')).toHaveLength(1);
+    expect(screen.getByTestId('container-page-season-switch-title')).toHaveTextContent('On now, by its dates');
+    expect(screen.getAllByTestId('container-page-routine-member')).toHaveLength(1);
+    expect(screen.queryByTestId('container-page-rhythm')).toBeNull();
   });
 });
 
@@ -254,7 +256,9 @@ describe('the project page', () => {
   it('holds its items by name, and does not need Organize to be read', () => {
     disableExtensions(EXT_ORGANIZE);
     render(<ContainerPage kind="project" id="pr1" />);
-    expect(screen.getByRole('link', { name: 'Journal' })).toBeTruthy();
+    // In the tasks list (Kirby's pick B, 2026-12-11) and the rhythm grid.
+    expect(screen.getAllByRole('link', { name: 'Journal' }).length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('container-page-tasks')).getByText('Journal')).toBeTruthy();
     expect(screen.queryByTestId('container-page-organize')).toBeNull();
   });
 });

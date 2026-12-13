@@ -30,7 +30,7 @@ private struct ProjectPageRows: View {
 
     var body: some View {
         Section {
-            PageHeaderView(header: page.header)
+            PageHeaderView(header: page.header, look: page.edits?.look)
                 .pageTopRow()
             PageChipsView(chips: page.chips)
                 .pageTopRow()

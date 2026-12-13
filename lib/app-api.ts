@@ -43,6 +43,7 @@ import {
   completedOn,
   nextTaskOrder,
   writeContextFor,
+  withStepDays,
   WRITE_ROW_COLUMNS,
   type IntentResult,
   type WriteContext,
@@ -405,6 +406,24 @@ export interface AppPlannerPayload {
      */
     leftoversOnToday: boolean;
     /**
+     * Whether this account has finished (or skipped) the first-run tour
+     * (user_settings.onboarding_completed, the one flag the web's tour reads:
+     * lib/user-profile.ts isOnboardingComplete). False with no row yet or a
+     * null column, as the web reads it. The iPhone shows its own tour (mobile
+     * overhaul phase 6, F2) only on false; absent, from an older server, it
+     * reads as done, so a phone never tours an account it can't mark.
+     */
+    onboardingCompleted: boolean;
+    /**
+     * The one-time nudges this account has dismissed (user_settings.
+     * dismissed_nudges, migration 043; lib/nudges/service.ts is the web's
+     * reader), strings only. The phone's hints (PHONE_HINT_NUDGES) show only
+     * when their id is missing here. Null when the column couldn't be read,
+     * which keeps every hint quiet (a hint that can't prove it hasn't shown
+     * must not show), as the web's store does on null.
+     */
+    dismissedNudges: string[] | null;
+    /**
      * How long after its minute a missed cue may still ring (the scan's
      * REMINDER_GRACE_MINUTES): the phone's catch-up window, so the two agree.
      */
@@ -446,6 +465,21 @@ export interface AppPlannerPayload {
    * nothing, and Paused offers no Resume for a routine or a season.
    */
   containerWrites: ContainerWrites;
+  /**
+   * The settings POST /api/app/settings takes (SETTINGS_WRITES). The phone
+   * draws a switch it cannot write as a plain value. Absent, from an older
+   * server, means none.
+   */
+  settingsWrites: AppSettingsWrite[];
+  /**
+   * The AI gate, as far as the phone needs it: whether anything answers chat
+   * for this account (lib/ai-server/connection-answer.ts `phoneChatFrom`,
+   * the web's one gate asked with no device choice). Nothing about the key,
+   * the provider or the model. Null when it could not be read; the phone
+   * reads null, and an older server's absent field, as no (the gate fails
+   * closed): three tabs and no AI copy.
+   */
+  ai: { chat: boolean } | null;
   items: Item[];
   projects: Project[];
   routines: Routine[] | null;
@@ -509,15 +543,16 @@ export interface AppItemType {
  * 008, all stable.
  */
 const STABLE_SETTINGS_COLUMNS =
-  'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled';
+  'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled, onboarding_completed';
 /**
- * `app_icon` is migration 056 and the three reminder switches 032; all sit in
- * lib/settings-service.ts PENDING_SCHEMA_COLUMNS. PostgREST refuses the whole
+ * `app_icon` is migration 056, the three reminder switches 032 and
+ * `dismissed_nudges` 043; the first four sit in lib/settings-service.ts
+ * PENDING_SCHEMA_COLUMNS. onboarding_completed is migration 001, stable. PostgREST refuses the whole
  * select over one unknown column, so a missing one is read again without
  * any of them (`full` is then false).
  */
 const SETTINGS_COLUMNS =
-  `${STABLE_SETTINGS_COLUMNS}, app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time`;
+  `${STABLE_SETTINGS_COLUMNS}, app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time, dismissed_nudges`;
 
 interface SettingsRow {
   timezone?: string | null;
@@ -529,6 +564,13 @@ interface SettingsRow {
   habit_last_call_enabled?: boolean | null;
   habit_last_call_time?: string | null;
   morning_check_enabled?: boolean | null;
+  onboarding_completed?: boolean | null;
+  dismissed_nudges?: unknown;
+}
+
+/** A jsonb array as the web's nudge reader takes it: its strings, anything else dropped. */
+function nudgeIdsFrom(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
 }
 
 interface SettingsRead {
@@ -653,7 +695,16 @@ async function perTable(userId: string, client: Client): Promise<PlannerData> {
   return { items, projects, itemTypes, routines, seasons, goals };
 }
 
-export async function getPlanner(req: Request): Promise<Response> {
+/**
+ * What the planner read asks of code it may not import: lib/ai-server is
+ * reached only from app/api/** (tests/unit/ai-server-boundary.test.ts), so
+ * the route hands its reader in. Without one, `ai` is null.
+ */
+export interface PlannerReadOptions {
+  readAIChat?: (userId: string) => Promise<boolean | null>;
+}
+
+export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): Promise<Response> {
   const auth = await authenticateAppRequest(req);
   if (auth instanceof Response) return auth;
   const { userId, client } = auth;
@@ -664,12 +715,14 @@ export async function getPlanner(req: Request): Promise<Response> {
     // 400-day completion window) and cannot drift from what the web shows. It
     // falls back to the per-table read rather than answering 503 on a missing
     // RPC, so its module-level latch can slow an instance but never fail one.
-    const [data, { row: settings, full }, extensions, snoozes, awayPeriods] = await Promise.all([
+    const [data, { row: settings, full }, extensions, snoozes, awayPeriods, aiChat] = await Promise.all([
       loadPlannerData(userId, () => perTable(userId, client), client),
       readSettings(userId, client),
       readExtensions(userId, client),
       readSnoozes(userId, client),
       fetchAwayPeriods(userId, client),
+      // The reader answers null rather than throwing: AI never fails a load.
+      opts.readAIChat ? opts.readAIChat(userId).catch(() => null) : Promise.resolve(null),
     ]);
 
     const payload: AppPlannerPayload = {
@@ -694,12 +747,18 @@ export async function getPlanner(req: Request): Promise<Response> {
         // No row yet is the first-run seed's true; a row is read as the
         // web's provider reads it (only true is on).
         leftoversOnToday: settings ? settings.morning_check_enabled === true : true,
+        // As isOnboardingComplete reads it: no row, or null, is not done.
+        onboardingCompleted: settings?.onboarding_completed === true,
+        // Unread (a database without 043) is null, never "nothing dismissed".
+        dismissedNudges: full ? nudgeIdsFrom(settings?.dismissed_nudges) : null,
         reminderGraceMinutes: REMINDER_GRACE_MINUTES,
       },
       snoozes,
       writes: ITEM_WRITES,
       trashWrites: [...TRASH_WRITES],
       containerWrites: containerWrites(),
+      settingsWrites: [...SETTINGS_WRITES],
+      ai: aiChat === null ? null : { chat: aiChat },
       items: data.items,
       projects: data.projects,
       routines: data.routines,
@@ -745,6 +804,149 @@ export async function postTimezone(req: Request): Promise<Response> {
   } catch (err) {
     return dbErrorResponse(err, 'app/timezone');
   }
+}
+
+// ── POST /api/app/settings ───────────────────────────────────────────────────
+
+/**
+ * The phone's one-time hints (mobile overhaul phase 6), each a permanent id in
+ * user_settings.dismissed_nudges beside the web's own nudges
+ * (lib/nudges/registry.ts): tick the box, swipe a row, the drawer. The phone
+ * web uses the same ids, so a hint seen on one never shows on the other. Add,
+ * never rename: the id is the stored value.
+ */
+export const PHONE_HINT_NUDGES = ['phone.hint.tick', 'phone.hint.swipe', 'phone.hint.drawer'] as const;
+export type PhoneHintNudge = (typeof PHONE_HINT_NUDGES)[number];
+
+/**
+ * What the phone writes here, each the column the web's own code writes:
+ * Habit reminders, the last call and its time, and Leftovers on Today
+ * (lib/reminder-store.ts, lib/morning-store.ts saveSettings, phase 5); the
+ * first-run tour's end (onboarding_completed, lib/user-profile.ts
+ * setOnboardingComplete) and the hints seen (dismissed_nudges, appended to,
+ * never replaced; phase 6).
+ */
+export const SETTINGS_WRITES = [
+  'remindersEnabled',
+  'lastCallEnabled',
+  'lastCallTime',
+  'leftoversOnToday',
+  'onboardingCompleted',
+  'dismissNudges',
+] as const;
+export type AppSettingsWrite = (typeof SETTINGS_WRITES)[number];
+
+/** The writes that set one column to the value sent. */
+const SETTINGS_COLUMN: Record<Exclude<AppSettingsWrite, 'dismissNudges'>, string> = {
+  remindersEnabled: 'habit_reminders_enabled',
+  lastCallEnabled: 'habit_last_call_enabled',
+  lastCallTime: 'habit_last_call_time',
+  leftoversOnToday: 'morning_check_enabled',
+  onboardingCompleted: 'onboarding_completed',
+};
+
+export const SettingsWriteSchema = z
+  .object({
+    remindersEnabled: z.boolean().optional(),
+    lastCallEnabled: z.boolean().optional(),
+    lastCallTime: TimeStrSchema.optional(),
+    leftoversOnToday: z.boolean().optional(),
+    // Only ever done: the tour is never put back from a phone.
+    onboardingCompleted: z.literal(true).optional(),
+    // Ids to add to the dismissed set; only the phone's own hints.
+    dismissNudges: z.array(z.enum(PHONE_HINT_NUDGES)).min(1).max(PHONE_HINT_NUDGES.length).optional(),
+  })
+  .strict()
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'nothing to write' });
+
+/**
+ * One or more of SETTINGS_WRITES, written to the user's own user_settings
+ * row through RLS (an upsert, so an account the web never seeded gets its
+ * row). `dismissNudges` appends to the stored set, so the web's own
+ * dismissals stay, as a compare-and-swap (appendDismissedNudges) so two racing
+ * dismissals both land; a failed read writes nothing, and a set that keeps
+ * moving answers 409.
+ * Answers `{ ok: true }`; the phone reads the planner again for the stored
+ * values. Body: any of `{ remindersEnabled, lastCallEnabled, lastCallTime
+ * ('HH:mm'), leftoversOnToday, onboardingCompleted (true only),
+ * dismissNudges (PHONE_HINT_NUDGES) }`, nothing else.
+ */
+export async function postSettings(req: Request): Promise<Response> {
+  const auth = await authenticateAppRequest(req);
+  if (auth instanceof Response) return auth;
+  const { userId, client } = auth;
+
+  const body = await parseBody(req, SettingsWriteSchema);
+  if (body instanceof Response) return body;
+
+  const row: Record<string, unknown> = { user_id: userId };
+  for (const key of Object.keys(SETTINGS_COLUMN) as (keyof typeof SETTINGS_COLUMN)[]) {
+    if (body[key] !== undefined) row[SETTINGS_COLUMN[key]] = body[key];
+  }
+  try {
+    if (body.dismissNudges) return await appendDismissedNudges(client, userId, row, body.dismissNudges);
+    const { error } = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
+    if (error) throw error;
+    return ok();
+  } catch (err) {
+    return dbErrorResponse(err, 'app/settings');
+  }
+}
+
+/** How many times a dismissal re-reads after another write moved the set under it. */
+const NUDGE_APPEND_TRIES = 4;
+
+/**
+ * `ids` joined to the stored dismissed set, with `row`'s other columns, as a
+ * compare-and-swap: the set is read, and the write lands only while the column
+ * still holds what was read (an update filtered on the jsonb value, through
+ * RLS), else it reads again. Two dismissals racing (two phones, a phone and the
+ * web's nudge store) can't drop each other's ids this way, which a read then
+ * upsert would: the column is one jsonb array and an upsert replaces it. An
+ * account with no row yet gets one by an insert that yields to a row made
+ * meanwhile (and goes round again). A failed read writes nothing. Still not
+ * proof against the web's own saveDismissedNudges, which writes its whole
+ * in-memory set unconditionally (lib/nudges/service.ts); an RPC appending in
+ * SQL would be, and needs a migration this build doesn't take.
+ */
+async function appendDismissedNudges(
+  client: Client,
+  userId: string,
+  row: Record<string, unknown>,
+  ids: readonly string[]
+): Promise<Response> {
+  const wanted = ids.filter((id, i) => ids.indexOf(id) === i);
+  const columns = Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'user_id'));
+  for (let attempt = 0; attempt < NUDGE_APPEND_TRIES; attempt++) {
+    const { data, error } = await client
+      .from('user_settings')
+      .select('dismissed_nudges')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      const { data: made, error: insertError } = await client
+        .from('user_settings')
+        .upsert({ ...row, dismissed_nudges: wanted }, { onConflict: 'user_id', ignoreDuplicates: true })
+        .select('user_id');
+      if (insertError) throw insertError;
+      if (Array.isArray(made) && made.length > 0) return ok();
+      continue;
+    }
+    const raw = (data as { dismissed_nudges?: unknown }).dismissed_nudges ?? null;
+    const stored = nudgeIdsFrom(raw);
+    const fresh = wanted.filter((id) => !stored.includes(id));
+    if (fresh.length === 0 && Object.keys(columns).length === 0) return ok();
+    const update = client
+      .from('user_settings')
+      .update({ ...columns, dismissed_nudges: [...stored, ...fresh] })
+      .eq('user_id', userId);
+    const guarded = raw === null ? update.is('dismissed_nudges', null) : update.eq('dismissed_nudges', JSON.stringify(raw));
+    const { data: hit, error: updateError } = await guarded.select('user_id');
+    if (updateError) throw updateError;
+    if (Array.isArray(hit) && hit.length > 0) return ok();
+  }
+  return refused('conflict', 409);
 }
 
 // ── POST /api/app/items (capture) ────────────────────────────────────────────
@@ -1087,10 +1289,13 @@ function answer(result: IntentResult): Response {
  * real transition: a one-off's scalar status, a recurring row's one date.
  */
 async function complete(
-  ctx: WriteContext,
+  rowCtx: WriteContext,
   body: IntentBody<'complete'>,
   onCommitted?: AppWriteOptions['onCommitted'],
 ): Promise<Response> {
+  // A habit's step ticks per day like a recurring row (lib/item-registry.ts
+  // `subtasksPerDay`), so every read below treats it as one.
+  const ctx = await withStepDays(rowCtx);
   let wasDone: boolean | undefined;
   const result = await applyComplete(ctx, body, {
     onStake: (itemId, date, done) => reportStake(ctx.userId, itemId, date, done),

@@ -11,7 +11,9 @@ import {
   Eye,
   Flag,
   Folder,
+  CalendarRange,
   Hash,
+  ListOrdered,
   Moon,
   RotateCcw,
   Rows3,
@@ -66,6 +68,7 @@ import {
   useCanvasGroupBy,
   useCanvasUngrouped,
   useGoalsEnabled,
+  useOrganizeEnabled,
 } from '@/lib/extension-gates';
 import { accentColorForName } from '@/lib/accent-colors';
 import {
@@ -492,13 +495,11 @@ export function DisplayMenu({
    * The scope the MOUNTING SHELL actually renders by, when that is not the
    * store's.
    *
-   * Mobile is day-only by construction: MobileViewRouter reads `layout` and
-   * hardcodes `data-view-scope="day"` (mobile-view-router.tsx:34), and the
-   * palette hides both scope commands there for the same reason
-   * (commands/registry.ts:623-626). So the phone states its scope rather than
-   * inheriting a preference it never renders by — a stale `scope: 'week'` in the
-   * persisted blob would otherwise report Grouping as unavailable on a surface
-   * that honours it, with nothing on that surface able to correct it.
+   * The phone draws a clamped subset of the matrix (lib/phone-today.ts
+   * phoneView: Atlas draws Day, Week Buckets draws Week List), so it states
+   * the scope it draws rather than inheriting a preference it never renders
+   * by — a stale `scope: 'atlas'` in the persisted blob would otherwise report
+   * Grouping for a surface that is not on screen.
    */
   scope?: ViewScope;
   /**
@@ -549,6 +550,7 @@ export function DisplayMenu({
    * by a trigger that has no row to account for it. See lib/extension-gates.ts.
    */
   const goalsOn = useGoalsEnabled();
+  const organizeOn = useOrganizeEnabled();
 
   const view = useViewStore();
   const isCanvas = surface === 'canvas';
@@ -1007,11 +1009,15 @@ export function DisplayMenu({
       keepOpen: true,
       onToggle: () => patch({ hideFinished: !filters.hideFinished }),
     }),
-    // Captioned "Everywhere" because it is exactly that: a planner-store
-    // setting every canvas surface reads, not a preference of this one.
+    // One Show section (Kirby, 2026-12-10): every row answers what appears on
+    // the planner. Hide finished and Show paused first, then the containers
+    // the day views draw as structure of their own (lib/planner-shows.ts):
+    // routines and projects fold, seasons a band over the day, goals a row
+    // while something is due this week. Each under its container's own gate.
     ...(isCanvas
       ? [
-          { kind: 'cap', key: 'everywhere-cap', label: 'Everywhere' } satisfies Entry,
+          // A planner-store setting every canvas surface reads, not a
+          // preference of this one; its behaviour is unchanged here.
           rowEntry({
             key: 'show-paused',
             icon: Moon,
@@ -1020,6 +1026,51 @@ export function DisplayMenu({
             keepOpen: true,
             onToggle: () => setShowPausedOnGrid(!showPausedOnGrid),
           }),
+          rowEntry({
+            key: 'planner-routines',
+            icon: ListOrdered,
+            label: 'Routines',
+            hint: 'Fold each routine into one row',
+            checked: view.plannerShows.routines,
+            keepOpen: true,
+            onToggle: () => view.setPlannerShows('routines', !view.plannerShows.routines),
+          }),
+          rowEntry({
+            key: 'planner-projects',
+            icon: Folder,
+            label: 'Projects',
+            hint: 'Fold each project in the day list',
+            checked: view.plannerShows.projects,
+            keepOpen: true,
+            onToggle: () => view.setPlannerShows('projects', !view.plannerShows.projects),
+          }),
+          // The band and the goal rows draw on the day views only.
+          ...(organizeOn && scope === 'day'
+            ? [
+                rowEntry({
+                  key: 'planner-seasons',
+                  icon: CalendarRange,
+                  label: 'Seasons',
+                  hint: 'A band naming the seasons on today',
+                  checked: view.plannerShows.seasons,
+                  keepOpen: true,
+                  onToggle: () => view.setPlannerShows('seasons', !view.plannerShows.seasons),
+                }),
+              ]
+            : []),
+          ...(organizeOn && goalsOn && scope === 'day'
+            ? [
+                rowEntry({
+                  key: 'planner-goals',
+                  icon: Target,
+                  label: 'Goals',
+                  hint: 'A row for each goal with something due this week',
+                  checked: view.plannerShows.goals,
+                  keepOpen: true,
+                  onToggle: () => view.setPlannerShows('goals', !view.plannerShows.goals),
+                }),
+              ]
+            : []),
         ]
       : []),
   ];

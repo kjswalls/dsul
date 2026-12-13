@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { memo } from 'react';
 import { WeekBuckets } from '@/components/views/week-buckets';
 import { WeekList } from '@/components/views/week-list';
@@ -43,7 +44,7 @@ export const ViewRouter = memo(function ViewRouter() {
   const previewing = usePlannerPreviewing();
   const visible = settled || previewing;
   const wide = useCanvasWide();
-  const { scope, layout, atlasLayout } = useViewStore();
+  const { scope, layout, atlasLayout } = useViewStore(useShallow((s) => ({ scope: s.scope, layout: s.layout, atlasLayout: s.atlasLayout })));
   // Doing stuff at the Desk: the canvas is the current item beside today's day
   // column, whatever the scope and layout (components/sidebar/do-stuff-desk.tsx).
   const desk = useDoStuffStore((s) => s.on && s.desk);

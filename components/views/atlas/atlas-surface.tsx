@@ -78,7 +78,6 @@ export function atlasWheel(e: WheelEvent, el: HTMLElement) {
 
 export function AtlasSurface({
   rootRef,
-  inert,
   far,
   farOver,
   fold = true,
@@ -87,8 +86,6 @@ export function AtlasSurface({
 }: {
   /** The Atlas root, focused on a bare-canvas press so its keys keep working. */
   rootRef: RefObject<HTMLDivElement | null>;
-  /** While the focus sheet is up: the map behind takes no focus and no press. */
-  inert?: boolean;
   /** The far zoom (PR3), drawn above the dots and under the cards. */
   far?: ReactNode;
   /** The handoff's flying tiles (atlas-handoff-canvas.tsx), drawn over the cards. */
@@ -181,7 +178,6 @@ export function AtlasSurface({
     <div
       ref={surfaceRef}
       data-testid="atlas-surface"
-      inert={inert}
       className="absolute inset-0 touch-none select-none"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

@@ -5,7 +5,6 @@ import { PrepPacksBoot } from '@/components/ai/ai-work-badge';
 import { toast } from 'sonner';
 import {
   DndContext,
-  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -27,6 +26,9 @@ import {
   TOUCH_ACTIVATION_DELAY_MS,
   TOUCH_ACTIVATION_TOLERANCE_PX,
 } from '@/lib/dnd/sensors';
+// The finger's sensor: stock TouchSensor, except that on the phone shell a hold
+// arms the drag and a move starts it, so a still hold can open the peek.
+import { HoldTouchSensor } from '@/lib/dnd/hold-touch-sensor';
 import { ItemDialog, type ItemDialogState } from '@/components/planner/item-dialog';
 import { ContainerDialog } from '@/components/planner/container-dialog';
 import { BulkAddDialog } from '@/components/planner/bulk-add-dialog';
@@ -35,6 +37,8 @@ import { KeyboardShortcutsModal } from '@/components/planner/keyboard-shortcuts-
 import { MobileShell } from '@/components/shell/mobile-shell';
 import { ZenStage } from '@/components/zen/zen-stage';
 import { OnboardingTour } from '@/components/onboarding/onboarding-tour';
+import { PhoneTour } from '@/components/onboarding/phone-tour';
+import { useTourStateStore } from '@/lib/tour-state';
 import { BugReportDialog } from '@/components/bug-report/bug-report-dialog';
 import { VacationDialog } from '@/components/planner/vacation-dialog';
 import { OneTimeNudge } from '@/components/primitives/one-time-nudge';
@@ -197,7 +201,7 @@ export function FirstRunNudges({
 export function useShellSensors() {
   return useSensors(
     useSensor(NonTouchPointerSensor, POINTER_SENSOR_OPTIONS),
-    useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS)
+    useSensor(HoldTouchSensor, TOUCH_SENSOR_OPTIONS)
   );
 }
 
@@ -304,14 +308,14 @@ export function fileSelectionOnAtlas(
 
 /**
  * What to say when a drag is let go on Atlas's board with no card under it.
- * Nothing while the focus sheet is open or the planner is previewing (every
- * card is off then, so even a drop right on one finds none; the sheet is the
- * card at full size); in the far zoom the cards are clusters, so zoom in.
+ * Nothing while the planner is previewing (every card is off then, so even a
+ * drop right on one finds none); in the far zoom the cards are clusters, so
+ * zoom in.
  * Exported for tests/unit/atlas-card-drop.test.tsx.
  */
 export function atlasMissMessage(): string | null {
-  const { sheet, camera } = useAtlasUiStore.getState();
-  if (sheet !== null || isPlannerPreviewing()) return null;
+  const { camera } = useAtlasUiStore.getState();
+  if (isPlannerPreviewing()) return null;
   return camera.z < ATLAS_FAR_ZOOM ? ATLAS_COPY.zoomInToFile : ATLAS_COPY.dropOnCard;
 }
 
@@ -430,14 +434,16 @@ export function AppShell() {
   // so the first check sees no userId and the subscription catches the rest.
   // BOTH answers are applied: a "done" for a newly identified account clears
   // whatever an earlier account left up — see lib/onboarding-watch.ts.
-  useEffect(
-    () =>
-      watchOnboardingAfterLoad({
+  useEffect(() => {
+    const stop = watchOnboardingAfterLoad({
         getState: usePlannerStore.getState,
         subscribe: usePlannerStore.subscribe,
         isComplete: isOnboardingComplete,
         onResult: (uid, needed) => {
           setTourAnsweredFor(uid);
+          // Mirrored for readers outside this shell: the phone's one-time
+          // hints wait for the tour to be done (lib/tour-state.ts).
+          useTourStateStore.getState().setDoneFor(needed ? null : uid);
           if (needed) {
             setTourUserId(uid);
             setShowTour(true);
@@ -446,9 +452,16 @@ export function AppShell() {
             setTourUserId(null);
           }
         },
-      }),
-    []
-  );
+      });
+    return () => {
+      stop();
+      // A hidden shell (PlannerKeeper) re-asks when it shows again, so until
+      // that answer nothing reads the old one: a Replay tour from Settings
+      // must not let a hint through in the moment before the tour reopens.
+      useTourStateStore.getState().setDoneFor(null);
+    };
+  }, []);
+
 
   // No ?eod= deep link any more: the end of day review is retired (ghost rows
   // phase 2, memory/plans/ghost-rows.md). A notification an older build sent
@@ -833,23 +846,24 @@ export function AppShell() {
           />
           <main className="flex-1 rounded-panel bg-canvas" />
         </div>
-        {/* Mobile skeleton: the round-3 silhouette (mobile-header.tsx,
-            mobile-bottom-dock.tsx), so the first paint does not jump. The top
-            row's title block and capsule, bare content, then the dock's two
-            capsule rows: the 50px capture bar and the 62px tab pill beside
-            the Search circle. If either moves, this moves with it. */}
-        <div className="flex h-[100dvh] flex-col bg-surface-0 pt-safe md:hidden">
-          <div className="flex flex-shrink-0 items-center justify-between pb-2 pl-5 pr-4 pt-[10px]">
-            <div className="h-10 w-36 rounded-lg bg-surface-2" />
-            <div className="h-[34px] w-[62px] rounded-full bg-surface-3" />
+        {/* Mobile skeleton: the phone shell's silhouette (mobile overhaul
+            phase 1: mobile-header.tsx, mobile-bottom-dock.tsx and the --m-*
+            tokens in app/globals.css), so the first paint does not jump. The
+            two 42px K5 keys with the title between them, bare content, then
+            bar D: the 50px field over the row of icon tabs. If either moves,
+            this moves with it. */}
+        <div className="mobile-ground flex h-[100dvh] flex-col bg-surface-0 md:hidden">
+          <div className="flex flex-shrink-0 items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
+            <div className="size-[var(--m-key)] rounded-[var(--m-key-radius)] bg-surface-3" />
+            <div className="flex flex-1 justify-center">
+              <div className="h-[37px] w-36 rounded-lg bg-surface-2" />
+            </div>
+            <div className="size-[var(--m-key)] rounded-[var(--m-key-radius)] bg-surface-3" />
           </div>
           <div className="flex-1" />
-          <div className="flex flex-shrink-0 flex-col gap-2 px-3 pb-3 pt-2">
-            <div className="h-[50px] rounded-full bg-surface-2" />
-            <div className="flex gap-2.5">
-              <div className="h-[62px] flex-1 rounded-full bg-surface-2" />
-              <div className="size-[62px] rounded-full bg-surface-2" />
-            </div>
+          <div className="flex flex-shrink-0 flex-col gap-2.5 px-[var(--m-inset)] pb-[var(--m-bar-bottom)] pt-2">
+            <div className="h-[var(--m-field-h)] rounded-[var(--m-field-radius)] bg-surface-2" />
+            <div className="h-11" />
           </div>
         </div>
       </>
@@ -943,10 +957,24 @@ export function AppShell() {
       {/* ⌘K launcher — reads its own `launcher` slot off activeDialog. */}
       <OmniLauncher />
 
-      {showTour && tourUserId && (
+      {/* The phone gets its own first run, F2 (components/onboarding/phone-tour.tsx):
+          three cards, no spotlight. Same onboarding flag either way. */}
+      {showTour && tourUserId && isMobile && (
+        <PhoneTour
+          userId={tourUserId}
+          onComplete={() => {
+            useTourStateStore.getState().setDoneFor(tourUserId);
+            setShowTour(false);
+          }}
+        />
+      )}
+      {showTour && tourUserId && !isMobile && (
         <OnboardingTour
           userId={tourUserId}
-          onComplete={() => setShowTour(false)}
+          onComplete={() => {
+            useTourStateStore.getState().setDoneFor(tourUserId);
+            setShowTour(false);
+          }}
           // The tour shows Ask for its step and puts it back, never writing
           // `askOpen` (lib/rail-store.ts tourShowAsk, tourHideAsk).
           onExpandChat={tourShowAsk}

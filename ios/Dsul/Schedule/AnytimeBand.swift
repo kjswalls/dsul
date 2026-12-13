@@ -111,6 +111,7 @@ struct AnytimeBand: View {
             ForEach(rows) { item in
                 ItemRow(item: item, done: planner.isDone(item, on: day), skipped: planner.isSkipped(item, on: day),
                         streaksEnabled: planner.settings.streaksEnabled,
+                        steps: planner.stepProgress(of: item, on: day),
                         onToggle: { toggle(item) },
                         onOpen: { planner.open(item.id, day: .selected) })
                     .padding(.horizontal, 16)

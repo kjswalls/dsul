@@ -588,11 +588,11 @@ describe('the seasons section', () => {
   });
 
   it.each([
-    ['active' as const, {}, 'On until you say otherwise'],
-    ['paused' as const, {}, 'Off. Everything it holds is hidden'],
-    ['auto' as const, {}, 'Always on. Give it a start or an end'],
-    ['auto' as const, { startsOn: '2026-06-01', endsOn: '2026-08-31' }, 'Runs Jun 1 to Aug 31, inclusive. On now.'],
-    ['auto' as const, { startsOn: '2026-09-01' }, 'Runs from Sep 1, inclusive. Off right now'],
+    ['active' as const, {}, 'Everything it holds is showing'],
+    ['paused' as const, {}, 'Everything it holds is hidden'],
+    ['auto' as const, {}, 'Give it dates to make it follow the calendar'],
+    ['auto' as const, { startsOn: '2026-06-01', endsOn: '2026-08-31' }, 'Week 11 of 14 · turns off after Aug 31'],
+    ['auto' as const, { startsOn: '2026-09-01' }, 'It turns on by itself on Sep 1'],
   ])('states what %s with %o actually means', (state, dates, expected) => {
     seed({ seasons: [season('p1', 'Term', { state, ...dates })] });
     open('seasons');
@@ -693,8 +693,8 @@ describe('the label sections', () => {
     open('projects');
     expect(within(id('project-row')).getByText('3')).toBeInTheDocument();
     click('project-row');
-    // None of the three lands today, so the heading keeps the plain count.
-    expect(id('project-members')).toHaveTextContent('Items 3');
+    // One list of all three (Kirby's pick B, 2026-12-11), none done yet.
+    expect(id('project-members')).toHaveTextContent(/Tasks\s*0 of 3 done/);
   });
 
   it('says nothing about a destination when no member needs one', () => {

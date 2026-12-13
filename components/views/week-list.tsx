@@ -1,13 +1,18 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import { format, startOfWeek, addDays, isToday, isSameDay } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
-import { TaskRow } from '@/components/primitives/task-row';
+import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { foldBlocks } from '@/lib/project-fold';
+import { ProjectFold } from '@/components/planner/project-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import { useDayItems } from '@/hooks/use-day-items';
 import { usePlannerStore } from '@/lib/planner-store';
 import { flattenDayRows } from '@/lib/day-items';
@@ -15,7 +20,7 @@ import { toDateStr } from '@/lib/recurrence';
 import { groupRows } from '@/lib/grouping';
 import { inPlannerOrder, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
-import { orderRows } from '@/lib/sort-rows';
+import { isRowSkippedOn, orderRows } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { useViewStore } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
@@ -24,6 +29,7 @@ import { AddRow } from '@/components/planner/slot-composer';
 import { rowScope, useSlotComposer, type SlotTarget } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import { PHONE_EMPTY_DAY } from '@/lib/phone-empty';
 
 /**
  * Week × List (P5c): the week as a stacked agenda — a date heading per day
@@ -36,8 +42,9 @@ import { cn } from '@/lib/utils';
 
 function DaySection({ date }: { date: Date }) {
   const day = useDayItems(date);
-  const { selectedDate, setSelectedDate, routines, seasons, goals, userTimezone } =
-    usePlannerStore();
+  const { selectedDate, setSelectedDate, routines, seasons, goals, projects, userTimezone } =
+    usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects, userTimezone: s.userTimezone })));
+  const foldingRoutines = useFoldingRoutines();
   const groupBy = useCanvasGroupBy();
   const sortBy = useViewStore((s) => s.canvasSortBy);
   const selected = isSameDay(date, selectedDate);
@@ -71,7 +78,8 @@ function DaySection({ date }: { date: Date }) {
     [date, userTimezone]
   );
   const { completedAs, rootRef } = useSinkHold<HTMLElement>();
-  const addHere = !useIsMobile();
+  const isMobile = useIsMobile();
+  const addHere = !isMobile;
   const addTarget = useMemo<Extract<SlotTarget, { kind: 'row' }>>(
     () => ({ kind: 'row', scope: rowScope('weeklist', dateStr), dateStr, bucket: 'anytime' }),
     [dateStr]
@@ -84,6 +92,38 @@ function DaySection({ date }: { date: Date }) {
     ...g,
     rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, sortBy, dateStr, completedAs),
   }));
+  // A time block landing on an otherwise empty day still needs the flat
+  // list it sits in (groupRows answers [] for no rows).
+  const blockAlone = groupBy === 'none' && groups.length === 0 && day.recurringProjects.length > 0;
+  if (blockAlone) groups.push({ key: '', label: '', rows: [] });
+  // Skipped today leaves the day's list for its Skipped line (skipped-shelf.tsx);
+  // a folding routine's member stays with its fold.
+  const shelf: RowItem[] = [];
+  const sections = groups
+    .map((g) => {
+      if (g.label) {
+        const rows = g.rows.filter((r) => {
+          if (!isRowSkippedOn(r, dateStr)) return true;
+          shelf.push(r as RowItem);
+          return false;
+        });
+        return { ...g, rows, entries: null };
+      }
+      // A project's time block folds its rows here too, empty or not (lib/project-fold.ts).
+      const { kept, skipped } = takeSkipped(
+        foldBlocks(
+          foldRoutines(g.rows, foldingRoutines, dateStr, completedAs),
+          projects,
+          day.recurringProjects,
+          dateStr,
+          completedAs
+        ),
+        dateStr
+      );
+      shelf.push(...(skipped as RowItem[]));
+      return { ...g, entries: kept };
+    })
+    .filter((g) => (g.entries ? g.entries.length > 0 || blockAlone : g.rows.length > 0));
 
   return (
     // A settle frame (lib/settle.ts): a day whose list changed length moves
@@ -120,11 +160,19 @@ function DaySection({ date }: { date: Date }) {
           )}
         </div>
 
-        {day.totalCount === 0 ? (
-          <p className="px-2 pb-2 font-serif text-sm italic text-muted-foreground/50">Nothing planned.</p>
+        {day.totalCount === 0 && !blockAlone ? (
+          <p
+            className={cn(
+              'px-2 pb-2',
+              // The phone's empties are one plain line (Q1, lib/phone-empty.ts).
+              isMobile ? 'text-[13px] text-muted-foreground' : 'font-serif text-sm italic text-muted-foreground/50'
+            )}
+          >
+            {PHONE_EMPTY_DAY}
+          </p>
         ) : (
           <div className="space-y-0 pl-2">
-            {groups.map((g) =>
+            {sections.map((g) =>
               // 'none' comes back as one section with an empty label, which is
               // this view's own default look: a flat list under the date heading.
               g.label ? (
@@ -145,7 +193,7 @@ function DaySection({ date }: { date: Date }) {
                 // Ungrouped, a routine folds into one row (lib/routine-fold.ts),
                 // one day open at a time; only loose rows are put in order here.
                 (() => {
-                  const entries = foldRoutines(g.rows, routines, dateStr, completedAs);
+                  const entries = g.entries ?? [];
                   return (
                     <ReorderSection
                       key={g.key || 'all'}
@@ -159,6 +207,18 @@ function DaySection({ date }: { date: Date }) {
                       {entries.map((e) =>
                         e.kind === 'row' ? (
                           <TaskRow key={e.row.item.id} row={e.row as never} date={date} />
+                        ) : e.kind === 'project' ? (
+                          <ProjectFold
+                            key={`project:${e.project.id}`}
+                            project={e.project}
+                            rows={e.rows}
+                            dateStr={dateStr}
+                            canReorder={canReorder}
+                            completedAs={completedAs}
+                            block={e.block}
+                            date={date}
+                            perDay
+                          />
                         ) : (
                           <RoutineFold
                             key={`routine:${e.routine.id}`}
@@ -177,6 +237,7 @@ function DaySection({ date }: { date: Date }) {
             )}
           </div>
         )}
+        <SkippedShelf rows={shelf} paused={day.pausedRoutines} dateStr={dateStr} date={date} className="ml-2 mt-1" />
         {adding && <AddRow target={addTarget} placeholder={`Add to ${format(date, 'EEEE')}`} />}
       </ListDropZone>
     </section>
@@ -184,7 +245,7 @@ function DaySection({ date }: { date: Date }) {
 }
 
 export function WeekList() {
-  const { selectedDate, weekStartDay, navDirection } = usePlannerStore();
+  const { selectedDate, weekStartDay, navDirection } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, weekStartDay: s.weekStartDay, navDirection: s.navDirection })));
 
   const weekStartsOn = weekStartDay === 'monday' ? 1 : weekStartDay === 'saturday' ? 6 : 0;
   const weekDays = useMemo(() => {

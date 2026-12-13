@@ -712,10 +712,9 @@ async function build(): Promise<EditWrites> {
       task(1121, 'Book the room', { parentItemId: offsite.id, isScheduled: false, order: 1 }),
       task(1122, 'Send the invite', { parentItemId: offsite.id, isScheduled: false, order: 2, status: 'completed' }),
     ]),
-    // No row can name a habit as its parent (lib/db.ts validateParentItemId),
-    // but one that did would stay: deleteHabit takes nothing with it.
+    // A habit's steps are its subtasks: deleteHabit takes them with it.
     await deleteCase('delete-habit', habit(1130, 'Meditate', { streak: 12, completedDates: ['2026-09-30'] }), [
-      task(1131, 'Cushion', { parentItemId: uid(1130), isScheduled: false }),
+      task(1131, 'Sit down', { parentItemId: uid(1130), isScheduled: false }),
     ]),
     await deleteCase('delete-subtask', task(1140, 'Oat milk', { parentItemId: uid(1141), isScheduled: false })),
     await deleteCase('delete-custom-with-child', custom(1150, 'errand', 'Post office', { startDate: TODAY }), [
@@ -735,7 +734,8 @@ async function build(): Promise<EditWrites> {
     ),
     // A task even under a custom item.
     await subtaskCase('subtask-under-custom', custom(1170, 'errand', 'Post office', { startDate: TODAY }), [], 'Stamps', 1171),
-    await subtaskCase('subtask-refused-habit', habit(1180, 'Floss'), [], 'Buy floss', 1181, 'no_subtasks'),
+    // A habit grows steps (ticked per day; the add itself is the same row).
+    await subtaskCase('subtask-under-habit', habit(1180, 'Floss'), [], 'Top row', 1181),
     await subtaskCase(
       'subtask-refused-nested',
       task(1190, 'Passport', { parentItemId: lisbon.id, isScheduled: false }),
@@ -1426,11 +1426,10 @@ describe('edit writes shared with DsulCore', () => {
     expect(generated.cases.filter((c) => c.member).every((c) => c.edit.action === 'collect')).toBe(true);
   });
 
-  it('a delete takes the item and, unless it is a habit, its subtasks, in the store’s order', () => {
+  it('a delete takes the item and its subtasks (a habit’s steps too), in the store’s order', () => {
     for (const c of generated.cases) {
       if (c.edit.action !== 'delete') continue;
-      const cascades = c.item.type !== 'habit';
-      const expected = [c.item.id, ...(cascades ? c.children.filter((ch) => (ch as { parentItemId?: string }).parentItemId === c.item.id) : []).map((ch) => ch.id)];
+      const expected = [c.item.id, ...c.children.filter((ch) => (ch as { parentItemId?: string }).parentItemId === c.item.id).map((ch) => ch.id)];
       expect(c.removed, c.name).toEqual(expected);
       expect(c.after, c.name).toBeNull();
       expect(c.updates, c.name).toEqual({});
@@ -1518,14 +1517,15 @@ describe('edit writes shared with DsulCore', () => {
     expect(cases.some((c) => c.edit.notes === null && c.updates?.notes === null)).toBe(true);
     // A stored title over the cap is edited at a length the cap alone would refuse.
     expect(cases.some((c) => c.updates?.title && String(c.updates.title).length > EDIT_LIMITS.title)).toBe(true);
-    // A cascade, a delete that cascades nothing, and a habit that takes nothing with it.
+    // A cascade, a delete that cascades nothing, and a habit that takes its step with it.
     expect(cases.some((c) => c.removed.length > 2)).toBe(true);
     expect(cases.some((c) => c.edit.action === 'delete' && c.removed.length === 1 && c.children.length === 0)).toBe(true);
-    expect(cases.some((c) => c.item.type === 'habit' && c.removed.length === 1 && c.children.length > 0)).toBe(true);
-    // A new subtask under a task and under a custom item, and both refusals.
+    expect(cases.some((c) => c.item.type === 'habit' && c.removed.length === 2 && c.children.length > 0)).toBe(true);
+    // A new subtask under a task, a custom item and a habit (a step), and the
+    // nesting refusal. No shipped type refuses `no_subtasks` any more.
     const added = cases.filter((c) => c.edit.action === 'addSubtask');
-    expect(new Set(added.filter((c) => c.created).map((c) => c.item.type))).toEqual(new Set(['task', 'custom']));
-    expect(new Set(added.map((c) => c.refusal))).toEqual(new Set([null, 'no_subtasks', 'nested']));
+    expect(new Set(added.filter((c) => c.created).map((c) => c.item.type))).toEqual(new Set(['task', 'custom', 'habit']));
+    expect(new Set(added.map((c) => c.refusal))).toEqual(new Set([null, 'nested']));
     // A reset that writes, one already so, and one refused.
     const resets = cases.filter((c) => c.edit.action === 'resetStreak');
     expect(resets.some((c) => c.updates && Object.keys(c.updates).length > 0)).toBe(true);

@@ -33,6 +33,8 @@ private struct TypeCase: Decodable, Sendable {
     let collectible: Bool
     let braindumpEligible: Bool
     let subtasks: Bool
+    /// `subtasksPerDay`: a subtask's tick is per date (a habit's steps).
+    let subtasksPerDay: Bool
     let streakCounter: Bool
     let dailyCounts: Bool
     let hasPriority: Bool
@@ -132,6 +134,7 @@ private func loadFixture(_ here: String = #filePath) throws -> Fixture {
             #expect(c.collectible == t.collectible, "\(t.name): collectible")
             #expect(c.braindumpEligible == t.braindumpEligible, "\(t.name): braindumpEligible")
             #expect(c.subtasks == t.subtasks, "\(t.name): subtasks")
+            #expect(c.subtasksPerDay == t.subtasksPerDay, "\(t.name): subtasksPerDay")
             #expect(c.streakCounter == t.streakCounter, "\(t.name): streakCounter")
             #expect(c.dailyCounts == t.dailyCounts, "\(t.name): dailyCounts")
             #expect(c.hasPriority == t.hasPriority, "\(t.name): hasPriority")

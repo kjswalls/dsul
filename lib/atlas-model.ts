@@ -5,7 +5,9 @@ import {
   daysBetween,
   deriveContainerSchedule,
   todayInOrder,
+  weekStartOf,
   type OccurrenceState,
+  type WeekStartDay,
 } from './container-schedule';
 import {
   inactiveItemIdsOn,
@@ -18,6 +20,7 @@ import {
 import { goalProgress, isGoalActive, lastDoneOn, nextMilestone, sortGoalsForDisplay } from './goals';
 import { isCancelled, isDoneOn, occurrenceOn } from './verb-gates';
 import { isRecurring } from './recurrence';
+import { subtaskTicksPerDay } from './item-registry';
 import { accentColorForName, projectColorToken } from './accent-colors';
 import { CONTAINER_KINDS, foldContainerName } from './container-registry';
 import { toDateOnly } from './overdue';
@@ -154,12 +157,40 @@ export interface AtlasCard {
   feeds?: number;
   /** Season: the routines it holds (seeding puts them beside it). */
   routineIds?: readonly string[];
+  /** Season: the routines it turns on, by name and colour, in its own order (card S3). */
+  routines?: readonly AtlasCardRoutine[];
+  /** Season: its first and last day, yyyy-MM-dd, when it has them (card S3's months strip). */
+  startsOn?: string;
+  endsOn?: string;
+  /** Season: on today (an auto season inside its dates, or one switched on). */
+  seasonOn?: boolean;
+  /** Season: the items it holds directly, not through a routine. */
+  ownItems?: number;
+  /**
+   * Routine: this week's days (the user's Week starts on), each with how many
+   * member occurrences the day holds and how many were done (card R3). A
+   * skipped occurrence counts in neither.
+   */
+  week?: readonly AtlasWeekDay[];
   /**
    * The subtasks of members that have any, keyed by the parent's id, in
    * `order`. Never tiles and never on the card: the focus sheet draws them
    * under their parent's row (design 1.2). Absent when no member has one.
    */
   subtasks?: Readonly<Record<string, readonly AtlasMember[]>>;
+}
+
+export interface AtlasCardRoutine {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface AtlasWeekDay {
+  /** yyyy-MM-dd. */
+  day: string;
+  done: number;
+  total: number;
 }
 
 export interface AtlasModelInput {
@@ -180,6 +211,8 @@ export interface AtlasModelInput {
   goalsAvailable: boolean;
   /** milestoneItemIds(goals). */
   milestoneIds: ReadonlySet<string>;
+  /** The Week starts on setting, for a routine card's week (defaults to Sunday). */
+  weekStartDay?: WeekStartDay;
 }
 
 const STATE_RANK: Record<MemberState, number> = { open: 0, lit: 1, quiet: 2 };
@@ -268,10 +301,14 @@ export function buildAtlasCards(input: AtlasModelInput): AtlasCard[] {
   };
 
   // Subtasks by parent, built once; members are resolved lazily per card.
+  const byIdForSteps = new Map(items.map((i) => [i.id, i] as const));
   const childrenOf = new Map<string, Item[]>();
   for (const item of items) {
     const parent = (item as { parentItemId?: string }).parentItemId;
     if (!parent || item.type === 'habit') continue;
+    // A habit's steps tick per day (lib/item-registry.ts `subtasksPerDay`) and
+    // only in its item panel: a card's subtask rows tick once, by status.
+    if (subtaskTicksPerDay(byIdForSteps.get(parent))) continue;
     const list = childrenOf.get(parent);
     if (list) list.push(item);
     else childrenOf.set(parent, [item]);
@@ -457,13 +494,33 @@ export function buildAtlasCards(input: AtlasModelInput): AtlasCard[] {
               (standing.soonestBlocker ? seasonResumeDate(standing.soonestBlocker, todayStr) : undefined),
           };
       const head = base('routine', routine.id, routine.name, routine.color ?? accentColorForName(routine.name));
+      // This week, as the grid draws it: a day's occurrences, and the done ones.
+      const weekSchedule = deriveContainerSchedule({
+        memberIds: routine.itemIds,
+        source,
+        from: weekStartOf(todayStr, input.weekStartDay ?? 'sunday'),
+        days: 7,
+        todayStr,
+      });
+      const week: AtlasWeekDay[] = weekSchedule.days.map((d) => {
+        let done = 0;
+        let total = 0;
+        for (const o of d.occurrences) {
+          if (o.state === 'skipped') continue;
+          total += 1;
+          if (o.state === 'done') done += 1;
+        }
+        return { day: d.date, done, total };
+      });
       cards.push(
         finish(head, members, next, open, touchOf(lastDone(members), todayStr, paused), {
           usualTime: routine.usualTime,
+          week,
         }),
       );
     }
 
+    const routineById = new Map(routines.map((r) => [r.id, r] as const));
     for (const season of seasons) {
       const ids = containerMemberIds({ kind: 'season', season }, items, routines);
       const members = membersOf(ids);
@@ -482,7 +539,17 @@ export function buildAtlasCards(input: AtlasModelInput): AtlasCard[] {
           over
             ? { kind: 'ended', reason: 'seasonOver', on: endsOn }
             : touchOf(latest(lastDone(members), dayOf(season.updatedAt)), todayStr, paused),
-          { routineIds: season.routineIds },
+          {
+            routineIds: season.routineIds,
+            routines: season.routineIds
+              .map((rid) => routineById.get(rid))
+              .filter((r): r is Routine => !!r)
+              .map((r) => ({ id: r.id, name: r.name, color: r.color ?? accentColorForName(r.name) })),
+            startsOn: season.startsOn ? toDateOnly(season.startsOn) : undefined,
+            endsOn,
+            seasonOn: active,
+            ownItems: membersOf(season.itemIds).length,
+          },
         ),
       );
     }
@@ -526,7 +593,13 @@ export function sameAtlasCard(a: AtlasCard, b: AtlasCard): boolean {
     a.openRows.length !== b.openRows.length ||
     JSON.stringify(a.touch) !== JSON.stringify(b.touch) ||
     JSON.stringify(a.milestones) !== JSON.stringify(b.milestones) ||
-    a.routineIds !== b.routineIds
+    a.routineIds !== b.routineIds ||
+    a.startsOn !== b.startsOn ||
+    a.endsOn !== b.endsOn ||
+    a.seasonOn !== b.seasonOn ||
+    a.ownItems !== b.ownItems ||
+    JSON.stringify(a.routines) !== JSON.stringify(b.routines) ||
+    JSON.stringify(a.week) !== JSON.stringify(b.week)
   )
     return false;
   for (let i = 0; i < a.members.length; i += 1) {

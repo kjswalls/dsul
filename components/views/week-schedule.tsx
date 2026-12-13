@@ -1,13 +1,17 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
+import type { Routine, Task } from '@/lib/planner-types';
 import {
   DAY_FIELD_LEFT,
   DAY_GUTTER_INSET,
@@ -25,7 +29,8 @@ import {
   type TimedEntry,
 } from '@/components/views/day-schedule';
 import { layoutOverlaps } from '@/lib/schedule-overlap';
-import { LANE_CAP_Z, MIN_CHANNEL_PX, WEEK_GUTTER_Z, WEEK_HEAD_Z } from '@/lib/schedule-constants';
+import { LANE_CAP_Z, MIN_CHANNEL_PX, PANE_MIN_H, PANE_OFFSET, PANE_TRIM, WEEK_GUTTER_Z, WEEK_HEAD_Z } from '@/lib/schedule-constants';
+import { ScheduleProjectBlock, deriveGridBlocks, gridBlockId, gridBlockSpan, type GridBlock } from '@/components/views/project-block';
 import { CANVAS_PAD_PX } from '@/lib/week-columns';
 import { useFitHourPx, useResizeScrollCompensation } from '@/lib/use-fit-hour-px';
 import { useWeekColumns } from '@/lib/use-week-columns';
@@ -40,7 +45,7 @@ import { groupBySupport } from '@/lib/view-options';
 import { useNowMinutes } from '@/lib/use-now-minutes';
 import { useTimeFormat } from '@/lib/use-time-format';
 import { toDateStr } from '@/lib/recurrence';
-import { sinkCompleted } from '@/lib/sort-rows';
+import { isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { useDayItemsForDates } from '@/hooks/use-day-items';
 import { seasonBoundaries, boundaryLabel } from '@/lib/season-boundaries';
@@ -128,7 +133,13 @@ interface ColumnData {
   date: Date;
   dateStr: string;
   timed: TimedEntry[];
+  /** Project time blocks landing on the day: one card each (components/views/project-block.tsx). */
+  blocks: GridBlock[];
   untimed: RowItem[];
+  /** Skipped today, timed and untimed: the strip's Skipped line, off the grid. */
+  skipped: RowItem[];
+  /** Paused routines for the day's Paused line (DayItems' `pausedRoutines`). */
+  paused?: Routine[];
   /** Set only on a column where a season's cover changes hands. */
   boundary?: string;
 }
@@ -182,6 +193,7 @@ function WeekScheduleColumn({
 }) {
   const setSelectedDate = usePlannerStore((s) => s.setSelectedDate);
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const canvasGroupBy = useCanvasGroupBy();
@@ -241,12 +253,12 @@ function WeekScheduleColumn({
   // a wrapping title. No containment vocabulary here at all.
   const overlap = useMemo(
     () =>
-      layoutOverlaps(toOverlapEntries(col.timed), {
+      layoutOverlaps([...toOverlapEntries(col.timed), ...col.blocks.map(gridBlockSpan)], {
         hourPx,
         gridStartMin,
         variant: 'week',
       }),
-    [col.timed, hourPx, gridStartMin]
+    [col.timed, col.blocks, hourPx, gridStartMin]
   );
 
   /*
@@ -325,7 +337,9 @@ function WeekScheduleColumn({
         // targets) and the resize auto-scroll in day-schedule.tsx.
         data-week-head=""
         className="sticky flex flex-col bg-canvas pb-2"
-        style={{ top: headTop, zIndex: WEEK_HEAD_Z }}
+        // --week-head-top is the phone shell's floating header (app/globals.css);
+        // unset on the desktop, where it falls back to nothing.
+        style={{ top: `calc(var(--week-head-top, 0px) + ${headTop}px)`, zIndex: WEEK_HEAD_Z }}
       >
         {/* Season boundary rail. Muted and unbordered — a handover is not a
             warning, and the guilt-free law applies to the grid too. */}
@@ -427,7 +441,7 @@ function WeekScheduleColumn({
               a grouped strip shows fewer rows at rest — that is the cost of
               having asked. */}
           {/* Rows leave room at the foot for the corner +, so it never sits on the last one. */}
-          <div ref={anytimeContentRef} className={cn(col.untimed.length > 0 && addHere && 'pb-5')}>
+          <div ref={anytimeContentRef} className={cn((col.untimed.length > 0 || col.skipped.length > 0) && addHere && 'pb-5')}>
             {untimedGroups.map((g) =>
               g.label ? (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
@@ -438,7 +452,7 @@ function WeekScheduleColumn({
               ) : (
                 // A routine folds here too, compact and one day open at a time
                 // (lib/routine-fold.ts); its timed steps stay on the grid.
-                foldRoutines(g.rows, routines, col.dateStr, completedAs).map((e) =>
+                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
                   ) : (
@@ -455,7 +469,8 @@ function WeekScheduleColumn({
                 )
               )
             )}
-            {col.untimed.length === 0 && !stripAdding && (
+            <SkippedShelf rows={col.skipped} paused={col.paused} dateStr={col.dateStr} date={col.date} className="mt-1 px-1" />
+            {col.untimed.length === 0 && !col.skipped.length && !col.paused?.length && !stripAdding && (
               <div data-strip-empty="" className="pt-3 text-center text-2xs text-muted-foreground/40">
                 Anytime
               </div>
@@ -523,6 +538,22 @@ function WeekScheduleColumn({
               receded={isReceded(lanePlan, focusedKey, entry.item.id)}
             />
           ))}
+          {col.blocks.map((b) => {
+            const L = overlap.get(gridBlockId(b));
+            return (
+              <ScheduleProjectBlock
+                key={gridBlockId(b)}
+                block={b}
+                date={col.date}
+                top={((b.startMin - gridStartMin) / 60) * hourPx + PANE_OFFSET}
+                height={Math.max((b.duration / 60) * hourPx - PANE_TRIM, PANE_MIN_H)}
+                left={L?.left}
+                right={L?.right}
+                activeId={activeId}
+                variant="week"
+              />
+            );
+          })}
           {nowY !== null && <NowMarker top={nowY} />}
         </div>
       </div>
@@ -542,7 +573,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
     seasons,
     userTimezone,
     showCurrentTimeIndicator,
-  } = usePlannerStore();
+  } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, weekStartDay: s.weekStartDay, navDirection: s.navDirection, seasons: s.seasons, userTimezone: s.userTimezone, showCurrentTimeIndicator: s.showCurrentTimeIndicator })));
   const timeFormatStr = useTimeFormat();
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nowMin = useNowMinutes(timezone);
@@ -560,6 +591,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
   // before it can size any of them, which is why this used to be a verbatim
   // second copy of use-day-items' body.
   const days = useDayItemsForDates(weekDays);
+  const foldingRoutines = useFoldingRoutines();
 
   const perDay: ColumnData[] = useMemo(() => {
     const dateStrs = weekDays.map((d) => toDateStr(d, timezone));
@@ -567,15 +599,29 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
     return weekDays.map((d, i) => {
       const dateStr = dateStrs[i];
       const boundary = boundaries.get(dateStr);
+      // Skipped today leaves the grid and the strip's rows for the strip's
+      // Skipped line (skipped-shelf.tsx); a folding routine's member stays put.
+      // A block's tasks ride on its one card, off the tiling.
+      const allTimed = deriveTimedEntries(days[i]).filter((e) => !(e.item as Task).inProjectBlock);
+      const timed = allTimed.filter((e) => !isRowSkippedOn({ itemType: e.itemType, item: e.item }, dateStr));
+      const untimedSplit = splitSkipped(deriveUntimedRows(days[i]), dateStr, foldingRoutines);
       return {
         date: d,
         dateStr,
-        timed: deriveTimedEntries(days[i]),
-        untimed: deriveUntimedRows(days[i]),
+        timed,
+        blocks: deriveGridBlocks(days[i]),
+        untimed: untimedSplit.kept,
+        skipped: [
+          ...untimedSplit.skipped,
+          ...allTimed
+            .filter((e) => !timed.includes(e))
+            .map((e) => ({ itemType: e.itemType, item: e.item }) as RowItem),
+        ],
+        paused: days[i].pausedRoutines,
         boundary: boundary ? boundaryLabel(boundary) : undefined,
       };
     });
-  }, [weekDays, days, seasons, timezone]);
+  }, [weekDays, days, seasons, timezone, foldingRoutines]);
 
   /**
    * ONE plan for the whole week — see the prop's note on WeekScheduleColumn.
@@ -614,7 +660,14 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
 
   const resizing = useScheduleResizeStore((s) => s.resizing);
   const allTimed = perDay.flatMap((c) => c.timed);
-  const contentRange = useMemo(() => deriveGridRange(allTimed, markerMin), [allTimed, markerMin]);
+  const contentRange = useMemo(
+    () =>
+      deriveGridRange(
+        [...allTimed, ...(perDay.flatMap((c) => c.blocks) as unknown as TimedEntry[])],
+        markerMin
+      ),
+    [allTimed, perDay, markerMin]
+  );
   const { gridStartHour, gridEndHour } = activeId || resizing ? FULL_DAY_RANGE : contentRange;
   const hours = Array.from({ length: gridEndHour - gridStartHour }, (_, i) => gridStartHour + i);
   const { hourPx, anchorRef } = useFitHourPx(hours.length, resizing);
@@ -723,7 +776,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
               scroll under it rather than over the corner. The z matters: the
               label stack below is positioned too and comes later, so without
               one it paints over this, live clock (z-6) included. */}
-          <div className="sticky bg-canvas pb-2" style={{ top: headTop, zIndex: 7 }}>
+          <div className="sticky bg-canvas pb-2" style={{ top: `calc(var(--week-head-top, 0px) + ${headTop}px)`, zIndex: 7 }}>
             {showBoundaryRail && <div style={{ height: BOUNDARY_H }} />}
             <div style={{ height: HEADER_H }} />
             <div style={{ height: anytimeH }} className="mt-2" />

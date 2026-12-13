@@ -115,6 +115,17 @@ export function toggleRail(): void {
 function closeModMode(): boolean {
   const mode = railModeNow();
   const rail = useRailStore.getState();
+  // A container panel goes the same way as a mod's (rail-store's 'container').
+  if (mode === 'container') {
+    rail.closeContainerPanel();
+    return true;
+  }
+  if (mode === 'item' && rail.containerPanel) {
+    closeItemPanel();
+    rail.closeContainerPanel();
+    if (getAICapabilities().canChat) useRailStore.getState().closeRail();
+    return true;
+  }
   if (mode === 'mod') {
     rail.closeModPanel();
     return true;
@@ -268,11 +279,16 @@ export interface PhoneComposer {
 
 const PHONE_HOME: ComposerBinding = { kind: 'home' };
 
+/** The phone's box on Ask home and History: about the day, unless OpenClaw answers. */
+export function phoneHomePlaceholder(target: string): string {
+  return target === 'openclaw' ? chatPlaceholder(target) : 'Ask about your day';
+}
+
 /**
  * The phone's one box is the dock's (components/mobile/mobile-bottom-dock.tsx),
  * under every view of the Ask tab, so it follows the top of `stacks.phone`:
- *   home, History  a new conversation, pushed: "Ask anything…" ("Message
- *                  OpenClaw…" when OpenClaw answers)
+ *   home, History  a new conversation, pushed: "Ask about your day" (mobile
+ *                  overhaul phase 5; "Message OpenClaw…" when OpenClaw answers)
  *   conversation   that one: "Reply…". A new chat's draft has nothing to reply
  *                  to yet, and one deleted elsewhere sends to a new conversation
  *                  (which replaces it), so both keep the plain wording, as the
@@ -306,7 +322,7 @@ export function usePhoneComposerBinding(): PhoneComposer {
         placeholder: conversation === 'said' ? 'Reply…' : chatPlaceholder(target),
       };
     }
-    return { binding: PHONE_HOME, placeholder: chatPlaceholder(target) };
+    return { binding: PHONE_HOME, placeholder: phoneHomePlaceholder(target) };
   }, [top, conversation, target]);
 }
 

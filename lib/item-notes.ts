@@ -63,6 +63,8 @@ export const NOTE_COPY = {
   } satisfies Record<NoteRefusal, (n?: number) => string>,
   noteGone: 'That note was deleted somewhere else.',
   editFailed: 'Couldn’t save your changes. Try again.',
+  deleteTitle: 'Delete this note?',
+  deleteDetail: 'It can’t be brought back.',
   deleteFailed: 'Couldn’t delete that note. Try again.',
   copyNote: 'Copy note',
 } as const;

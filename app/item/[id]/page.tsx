@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import { useDetailId } from '@/lib/use-detail-id';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -14,6 +15,9 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { selectPlannerSettled } from '@/lib/planner-ready';
 import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { useAICapabilities } from '@/lib/ai-connection-store';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneItemPage } from '@/components/mobile/phone-item-page';
 
 /**
  * The item page — stage 3 of the surface (dialog → panel → page,
@@ -46,8 +50,7 @@ const ItemDialog = dynamic(
 );
 
 export default function ItemPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id;
+  const id = useDetailId();
   const router = useRouter();
   /* Field selectors, not the whole store — `usePlannerStore()` bare
      re-renders on every set() anywhere. Selecting the item itself narrows it
@@ -62,6 +65,8 @@ export default function ItemPage() {
   const isLoading = usePlannerStore((s) => s.isLoading);
   // The thread column exists only while something can answer in it.
   const { canChat } = useAICapabilities();
+  // The phone opens the item in its own frame (mobile overhaul phase 4).
+  const isMobile = useIsMobile();
 
   /* Keyed on the id alone. The editor re-reads the live item from the store on
      every render; a fresh payload per write would read as a RETARGET and
@@ -75,7 +80,7 @@ export default function ItemPage() {
     // "signed in" alone doesn't mean "loaded" — without the isLoading check a
     // valid deep link flashes the not-found copy for the whole fetch.
     const settled = !!userId && !isLoading;
-    return (
+    const message = (
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
         <h1 className="text-foreground text-lg font-semibold">
           {settled ? 'Item not found' : 'Loading…'}
@@ -99,7 +104,10 @@ export default function ItemPage() {
         </div>
       </main>
     );
+    return isMobile ? <PhonePage testId="phone-item-page-missing">{message}</PhonePage> : message;
   }
+
+  if (isMobile) return <PhoneItemPage item={item} />;
 
   const config = getItemTypeConfig(itemTypeName(item));
 

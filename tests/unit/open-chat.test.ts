@@ -670,7 +670,7 @@ describe("chat's card and where it is hosted", () => {
 describe("usePhoneComposerBinding (C5): the dock's box follows the phone's stack", () => {
   it('home and History start a conversation; a conversation replies once something is said; an item asks about it', () => {
     const { result } = renderHook(() => usePhoneComposerBinding());
-    expect(result.current).toEqual({ binding: { kind: 'home' }, placeholder: 'Ask anything…' });
+    expect(result.current).toEqual({ binding: { kind: 'home' }, placeholder: 'Ask about your day' });
     const home = result.current;
     act(() => rail().push('phone', { kind: 'history' }));
     expect(result.current).toBe(home);
@@ -698,7 +698,7 @@ describe("usePhoneComposerBinding (C5): the dock's box follows the phone's stack
     }));
     rail().push('phone', { kind: 'conversation', id: 'c1' });
     const { result } = renderHook(() => usePhoneComposerBinding());
-    expect(result.current).toEqual({ binding: { kind: 'home' }, placeholder: 'Ask anything…' });
+    expect(result.current).toEqual({ binding: { kind: 'home' }, placeholder: 'Ask about your day' });
   });
 
   it("says OpenClaw's name when OpenClaw answers", () => {

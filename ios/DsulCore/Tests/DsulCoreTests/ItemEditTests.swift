@@ -432,11 +432,11 @@ private func task(_ n: Int, _ title: String, parent: Int? = nil) -> Item {
         #expect(canAddSubtask(under: errand, caps: caps(errand.typeName)))
     }
 
-    /// A habit grows none (`no_subtasks`), and a subtask none either
-    /// (`nested`), whatever its type's caps say.
-    @Test func aHabitOrASubtaskMayNot() {
+    /// A habit grows steps (its subtasks, ticked per day), and a subtask
+    /// none (`nested`), whatever its type's caps say.
+    @Test func aHabitMayASubtaskMayNot() {
         let habit = Item(id: uuid(1), type: "habit", title: "Floss", repeatFrequency: "daily")
-        #expect(!canAddSubtask(under: habit, caps: caps("habit")))
+        #expect(canAddSubtask(under: habit, caps: caps("habit")))
         #expect(!canAddSubtask(under: task(2, "Passport", parent: 1), caps: caps("task")))
     }
 
@@ -492,12 +492,12 @@ private func task(_ n: Int, _ title: String, parent: Int? = nil) -> Item {
         #expect(kept.map(\.id) == [uuid(1), uuid(2)])
     }
 
-    /// A habit takes nothing with it, and a habit is never a subtask that
-    /// goes: `deleteHabit` has no cascade, and `deleteTask`'s skips habits.
-    @Test func habitsNeverCascade() {
+    /// A habit takes its steps with it, as `deleteHabit` does, and a habit is
+    /// never a subtask that goes: the cascade skips a habit child.
+    @Test func habitsTakeTheirStepsAndAreNeverTaken() {
         let habit = Item(id: uuid(1), type: "habit", title: "Meds", repeatFrequency: "daily")
-        let underHabit = task(2, "Oddity", parent: 1)
-        #expect(deleting(uuid(1), from: [habit, underHabit]).removed.map(\.item.id) == [uuid(1)])
+        let step = task(2, "Fill the glass", parent: 1)
+        #expect(deleting(uuid(1), from: [habit, step]).removed.map(\.item.id) == [uuid(1), uuid(2)])
 
         let parent = task(3, "Roadmap")
         let habitChild = Item(id: uuid(4), type: "habit", title: "Odd", parentItemId: uuid(3).uuidString.lowercased())

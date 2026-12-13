@@ -63,8 +63,13 @@ export async function waitForAppReady(page: Page): Promise<void> {
     'app never hydrated — header date stayed at its pre-mount placeholder'
   ).toBeAttached({ timeout: 20_000 });
 
+  // The phone's Today has no user menu: its avatar key (mobile-header.tsx)
+  // goes to Settings. The key always shows; `data-signed-in` is stamped on it
+  // only once a signed-in user is known, which is what this check is for.
   await expect(
-    page.getByRole('button', { name: 'User menu' }),
+    page
+      .getByRole('button', { name: 'User menu' })
+      .or(page.locator('[data-testid="mobile-avatar-key"][data-signed-in]')),
     'app rendered but no signed-in user — the injected session did not take'
   ).toBeVisible({ timeout: 20_000 });
 
@@ -261,8 +266,9 @@ export async function navigateToDate(page: Page, targetDateStr: string): Promise
 }
 
 /**
- * The mobile route to a date: the calendar popover the title opens (there is
- * no week strip since mobile web round 3).
+ * The mobile route to a date: the calendar in the title menu (E2, mobile
+ * overhaul phase 2), behind its Go to date key. The menu's week strip only
+ * reaches this week, so the calendar is the route to any day.
  *
  * Both are controls a thumb can reach — nothing here is mounted for the tests'
  * benefit. The popover is driven the way a person drives it: page to the target
@@ -280,6 +286,7 @@ async function pickDateOnMobile(page: Page, targetDateStr: string): Promise<void
   const months = (toY - fromY) * 12 + (toM - fromM);
 
   await page.getByTestId('header-date').first().click();
+  await page.getByTestId('mobile-calendar-open').click();
   const arrow = page.getByRole('button', {
     name: months > 0 ? 'Go to the Next Month' : 'Go to the Previous Month',
   });
@@ -296,8 +303,8 @@ export type MobileTabName = 'braindump' | 'today' | 'chat';
 /**
  * Switch the mobile shell's surface.
  *
- * Today and Ask are keys in the dock's tab pill; Braindump is the sheet the
- * capture bar's count opens over Today (mobile web round 3). The pill's
+ * Today and Ask are tabs in the dock's icon bar; Braindump is the sheet the
+ * top-left Braindump key opens over Today (mobile overhaul, phase 1). The pill's
  * `data-surface` says which is on screen, the sheet included, so every
  * @mobile spec goes through here rather than re-deriving the sequence.
  */
@@ -310,6 +317,11 @@ export async function switchMobileTab(page: Page, tab: MobileTabName): Promise<v
   if ((await pill.getAttribute('data-surface')) === tab) return;
 
   if (tab === 'braindump') {
+    // The Braindump key lives in Today's header, which only Today shows.
+    if ((await pill.getAttribute('data-surface')) !== 'today') {
+      await page.getByTestId('mobile-tab-today').click();
+      await expect(pill).toHaveAttribute('data-surface', 'today');
+    }
     await page.getByTestId('mobile-braindump-count').click();
     await expect(page.getByTestId('braindump-sheet')).toBeVisible();
   } else {

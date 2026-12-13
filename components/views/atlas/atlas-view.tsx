@@ -15,7 +15,7 @@ import { AtlasSurface } from '@/components/views/atlas/atlas-surface';
 import { AtlasCard, ATLAS_GLIDE_MS, ATLAS_LEAVE_MS, ATLAS_TICK_HOLD_MS } from '@/components/views/atlas/atlas-card';
 import { AtlasLanes } from '@/components/views/atlas/atlas-lanes';
 import { useAtlasActivity } from '@/components/views/atlas/use-atlas-activity';
-import { AtlasFocusSheet } from '@/components/views/atlas/atlas-focus-sheet';
+import { openContainer } from '@/lib/open-container';
 import { AtlasFarCanvas, type FarCluster, type FarScene } from '@/components/views/atlas/atlas-far-canvas';
 import { AtlasHandoffCanvas } from '@/components/views/atlas/atlas-handoff-canvas';
 import { AtlasMinimap } from '@/components/views/atlas/atlas-minimap';
@@ -59,7 +59,7 @@ import {
   type Viewport,
 } from '@/lib/atlas-camera';
 import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
-import { ATLAS_CARD_H, ATLAS_CARD_W, seedPlaces } from '@/lib/atlas-seed';
+import { ATLAS_CARD_H, ATLAS_CARD_W, atlasCardWidth, seedPlaces, type AtlasCardSize } from '@/lib/atlas-seed';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import type { AtlasCard as AtlasCardModel } from '@/lib/atlas-model';
 import type { AtlasBand } from '@/lib/atlas-positions';
@@ -139,7 +139,6 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
   const expanded = useAtlasUiStore((s) => s.expanded);
   const fitToken = useAtlasUiStore((s) => s.fitToken);
   const seeded = useAtlasUiStore((s) => s.seeded);
-  const sheetOpen = useAtlasUiStore((s) => s.sheet !== null);
   // The far zoom (PR3): below 0.5 the cards give way to the canvas; from 0.6
   // down to 0.5 both are drawn and the cards shrink toward their clusters.
   const far = useAtlasUiStore((s) => s.camera.z < ATLAS_FAR_ZOOM);
@@ -243,6 +242,12 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
   const [hold, setHold] = useState<{ layout: string; result: AtlasLayoutResult } | null>(null);
   const result = hold && hold.layout === layout && layout !== 'map' ? hold.result : computed;
   const positions = result.positions;
+  // Sizes are Your map's (Kirby's D, stored with the place, migration 092):
+  // the computed layouts lay cards out in fixed slots, so they draw medium.
+  const sizeOf = useCallback(
+    (key: string): AtlasCardSize => (layout === 'map' ? (stored[key]?.size ?? 'm') : 'm'),
+    [layout, stored]
+  );
   // Where the cards rest, for the world's fold (it writes only to cards in view).
   const positionsRef = useRef(positions);
   useLayoutEffect(() => {
@@ -417,7 +422,7 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
         name: c.name,
         kindLabel: c.kindLabel,
         color: c.color,
-        x: p.x + ATLAS_CARD_W / 2,
+        x: p.x + atlasCardWidth(sizeOf(c.key)) / 2,
         y: p.y + ATLAS_CARD_H / 2,
         tiles,
         lit: Math.min(c.lit, tiles),
@@ -429,7 +434,7 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
       });
     }
     return out;
-  }, [visible, positions]);
+  }, [visible, positions, sizeOf]);
   // What feeds what, computed ONCE for both zooms: each drawn card to the
   // goal holding most of its items (laneFor), and each season to its drawn
   // routines. The far canvas draws them as threads and rings, the card layer
@@ -500,11 +505,11 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     (): Rect[] => [
       ...visible.flatMap((c) => {
         const p = positions.get(c.key);
-        return p ? [{ x: p.x, y: p.y, w: ATLAS_CARD_W, h: ATLAS_CARD_H }] : [];
+        return p ? [{ x: p.x, y: p.y, w: atlasCardWidth(sizeOf(c.key)), h: ATLAS_CARD_H }] : [];
       }),
       ...result.lanes.filter((l) => l.kind !== 'timeline').map((l) => l.rect),
     ],
-    [visible, positions, result.lanes]
+    [visible, positions, result.lanes, sizeOf]
   );
   const minimapLayout = layout === 'map' || layout === 'momentum' || layout === 'timeline';
 
@@ -694,11 +699,11 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     (list: readonly AtlasCardModel[]): Rect[] => [
       ...list.flatMap((c) => {
         const p = positions.get(c.key);
-        return p ? [{ x: p.x, y: p.y, w: ATLAS_CARD_W, h: measuredHeight(rootRef.current, c.key) }] : [];
+        return p ? [{ x: p.x, y: p.y, w: atlasCardWidth(sizeOf(c.key)), h: measuredHeight(rootRef.current, c.key) }] : [];
       }),
       ...result.lanes.filter((l) => l.kind !== 'timeline').map((l) => l.rect),
     ],
-    [positions, result.lanes]
+    [positions, result.lanes, sizeOf]
   );
 
   // The viewport, from a ResizeObserver. A resize (the rail docking) updates
@@ -824,6 +829,13 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     useAtlasStore.getState().pin(card.kind, card.id, band, ctx.places[key]);
     toast(band ? ATLAS_COPY.pinned(card.name, bandLabel(band)) : ATLAS_COPY.unpinned(card.name));
   }, []);
+  const onSize = useCallback((key: string, size: AtlasCardSize) => {
+    if (previewingRef.current) return;
+    const ctx = dropCtx.current;
+    const card = ctx.cards.find((c) => c.key === key);
+    if (!card) return;
+    useAtlasStore.getState().setSize(card.kind, card.id, size, ctx.result.positions.get(key));
+  }, []);
   const dayAt = useCallback((x: number) => goalDayAtClamped(dropCtx.current.result, x), []);
   const onToggleExpanded = useCallback((key: string) => {
     useAtlasUiStore.getState().toggleExpanded(key);
@@ -833,32 +845,19 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     ui.setCamera(centerOn(ui.camera, rect, viewportRef.current));
   }, []);
 
-  // Grow a card into the focus sheet, from where it is drawn now (root
-  // coordinates, so the sheet starts exactly on top of it).
-  const onOpenSheet = useCallback((key: string, el: HTMLElement) => {
-    const root = rootRef.current;
+  // A card opens in the right rail, the way a container opens everywhere on
+  // the planner (Kirby, 2026-12-09; lib/open-container.ts). It used to grow
+  // into the focus sheet over the map; the rail keeps the map in view beside it.
+  const onOpenSheet = useCallback((key: string) => {
     const at = key.indexOf(':');
-    if (!root || at <= 0) return;
-    const r = el.getBoundingClientRect();
-    const o = root.getBoundingClientRect();
-    useAtlasUiStore
-      .getState()
-      .openSheet(key.slice(0, at) as AtlasCardModel['kind'], key.slice(at + 1), {
-        x: r.left - o.left,
-        y: r.top - o.top,
-        width: r.width,
-        height: r.height,
-      });
+    if (at <= 0) return;
+    openContainer({ kind: key.slice(0, at) as AtlasCardModel['kind'], id: key.slice(at + 1) });
   }, []);
-
-  // The sheet is this view's: leaving Atlas (a scope switch, a page) closes
-  // it, so it never springs open on the next visit.
-  useEffect(() => () => useAtlasUiStore.getState().closeSheet(), []);
 
   // Walk Atlas (atlas-walk.tsx) visits the drawn cards in the layout's
   // reading order. A walk that ended asking to go home flies the camera back
   // to where it started (it jumps under reduced motion). Leaving Atlas ends a
-  // walk, as it closes the sheet.
+  // walk.
   const walking = useAtlasUiStore((s) => s.walk !== null);
   const walkOrder = useMemo(
     () => (ready && walking ? atlasWalkOrder(layout, visible, positions) : NO_WALK),
@@ -884,29 +883,20 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     []
   );
 
-  // The root's two keys (rule 18: not global shortcuts, so not commands).
-  // Escape closes the sheet, and claims the key (preventDefault) so the item
-  // panel's window listener leaves an open item alone; with no sheet it does
-  // nothing and the panel keeps its own Escape. Enter on a focused card grows
-  // it into the sheet (a row's Enter is the row's, and stops there). Neither
-  // acts from a text field, from a key someone else already took (a Radix
-  // menu claims Escape at the document), or from a portal outside the root.
+  // The root's key (rule 18: not a global shortcut, so not a command). Enter
+  // on a focused card opens it in the rail (a row's Enter is the row's, and
+  // stops there). It never acts from a text field, from a key someone else
+  // already took, or from a portal outside the root.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
     const t = e.target as HTMLElement;
     if (!rootRef.current?.contains(t)) return;
     if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-    if (e.key === 'Escape') {
-      if (!useAtlasUiStore.getState().sheet) return;
-      e.preventDefault();
-      useAtlasUiStore.getState().closeSheet();
-      return;
-    }
     if (e.key === 'Enter' && !e.shiftKey && t.matches('[data-atlas-card]')) {
       const key = t.getAttribute('data-atlas-card');
       if (!key) return;
       e.preventDefault();
-      onOpenSheet(key, t);
+      onOpenSheet(key);
     }
   };
 
@@ -933,7 +923,12 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     const p = key ? positions.get(key) : undefined;
     if (!key || !p) return;
     const ui = useAtlasUiStore.getState();
-    const rect = { x: p.x, y: p.y, w: ATLAS_CARD_W, h: (card as HTMLElement).offsetHeight || ATLAS_CARD_H };
+    const rect = {
+      x: p.x,
+      y: p.y,
+      w: (card as HTMLElement).offsetWidth || ATLAS_CARD_W,
+      h: (card as HTMLElement).offsetHeight || ATLAS_CARD_H,
+    };
     const next = ensureVisible(ui.camera, rect, viewportRef.current);
     if (next !== ui.camera) ui.setCamera(next);
   };
@@ -992,7 +987,6 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
         <AtlasDropRemeasure />
         <AtlasSurface
           rootRef={rootRef}
-          inert={sheetOpen}
           fold={!reduced}
           cardsAt={positionsRef}
           farOver={
@@ -1060,6 +1054,8 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
                 onTick={layout === 'map' ? undefined : onTick}
                 handoff={inBand && !reduced}
                 glideDelay={delays.get(card.key)}
+                size={sizeOf(card.key)}
+                onSize={layout === 'map' ? onSize : undefined}
               />
             );
           })}
@@ -1067,15 +1063,13 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
         {minimapLayout && (
           <AtlasMinimap content={content} clusters={clusters} viewport={viewport} colors={colors} reduced={reduced} />
         )}
-        {!sheetOpen && (
-          <AtlasBoardControls
-            onZoomBy={zoomBy}
-            onZoomReset={zoomReset}
-            minimap={minimapLayout}
-            goalsShown={goalsShown}
-            collectionsShown={collectionsShown}
-          />
-        )}
+        <AtlasBoardControls
+          onZoomBy={zoomBy}
+          onZoomReset={zoomReset}
+          minimap={minimapLayout}
+          goalsShown={goalsShown}
+          collectionsShown={collectionsShown}
+        />
       </div>
       <AtlasWalk
         cards={visible}
@@ -1090,13 +1084,6 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
         rootRef={rootRef}
         reduced={reduced}
         previewing={previewing}
-      />
-      <AtlasFocusSheet
-        cards={cards}
-        viewport={viewport}
-        todayStr={todayStr}
-        milestoneIds={milestoneIds}
-        rootRef={rootRef}
       />
       {cards.length === 0 && (
         <p

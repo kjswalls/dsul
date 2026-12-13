@@ -50,6 +50,14 @@ export declare const ProjectSchema: z.ZodObject<{
     duration: z.ZodOptional<z.ZodNumber>;
     /** A free-text note — what this is for (migration 049). */
     notes: z.ZodOptional<z.ZodString>;
+    /**
+     * The project's own order for its tasks (migration 091): item ids, first to
+     * last, as dragged in its panel. Ids the project no longer holds are
+     * skipped; a task never placed sorts after the placed ones, by day. Absent
+     * = no order yet. Its own field, not `items.order`, which is the planner's
+     * list order and would move a task on Today when dragged in its project.
+     */
+    taskOrder: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
 }, "strip", z.ZodTypeAny, {
     id: string;
     name: string;
@@ -62,6 +70,7 @@ export declare const ProjectSchema: z.ZodObject<{
     startTime?: string | undefined;
     duration?: number | undefined;
     notes?: string | undefined;
+    taskOrder?: string[] | undefined;
 }, {
     id: string;
     name: string;
@@ -74,6 +83,7 @@ export declare const ProjectSchema: z.ZodObject<{
     startTime?: string | undefined;
     duration?: number | undefined;
     notes?: string | undefined;
+    taskOrder?: string[] | undefined;
 }>;
 export declare const HabitGroupSchema: z.ZodObject<{
     id: z.ZodString;
@@ -3783,6 +3793,14 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         duration: z.ZodOptional<z.ZodNumber>;
         /** A free-text note — what this is for (migration 049). */
         notes: z.ZodOptional<z.ZodString>;
+        /**
+         * The project's own order for its tasks (migration 091): item ids, first to
+         * last, as dragged in its panel. Ids the project no longer holds are
+         * skipped; a task never placed sorts after the placed ones, by day. Absent
+         * = no order yet. Its own field, not `items.order`, which is the planner's
+         * list order and would move a task on Today when dragged in its project.
+         */
+        taskOrder: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
     }, "strip", z.ZodTypeAny, {
         id: string;
         name: string;
@@ -3795,6 +3813,7 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         startTime?: string | undefined;
         duration?: number | undefined;
         notes?: string | undefined;
+        taskOrder?: string[] | undefined;
     }, {
         id: string;
         name: string;
@@ -3807,6 +3826,7 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         startTime?: string | undefined;
         duration?: number | undefined;
         notes?: string | undefined;
+        taskOrder?: string[] | undefined;
     }>, "many">;
     habitGroups: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -4735,6 +4755,7 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         startTime?: string | undefined;
         duration?: number | undefined;
         notes?: string | undefined;
+        taskOrder?: string[] | undefined;
     }[];
     habitGroups: {
         id: string;
@@ -4953,6 +4974,7 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         startTime?: string | undefined;
         duration?: number | undefined;
         notes?: string | undefined;
+        taskOrder?: string[] | undefined;
     }[];
     habitGroups: {
         id: string;

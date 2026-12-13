@@ -117,6 +117,14 @@ export const ProjectSchema = z.object({
     duration: z.number().optional(),
     /** A free-text note — what this is for (migration 049). */
     notes: z.string().optional(),
+    /**
+     * The project's own order for its tasks (migration 091): item ids, first to
+     * last, as dragged in its panel. Ids the project no longer holds are
+     * skipped; a task never placed sorts after the placed ones, by day. Absent
+     * = no order yet. Its own field, not `items.order`, which is the planner's
+     * list order and would move a task on Today when dragged in its project.
+     */
+    taskOrder: z.array(z.string()).optional(),
 });
 export const HabitGroupSchema = z.object({
     id: z.string(),

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 
 /**
@@ -146,6 +146,8 @@ import {
   placeSubset,
 } from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
+import { pausedRoutinesOn } from '@/lib/day-items';
+import { inactiveItemIdsOn } from '@/lib/active';
 
 
 const routine = (over: Partial<Routine>): Routine =>
@@ -229,11 +231,53 @@ describe('Day × List', () => {
     mount(<DayList />);
     const fold = screen.getByTestId('routine-fold');
     expect(fold.getAttribute('data-open')).toBe('false');
-    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
-    expect(screen.getByTestId('routine-fold-next').textContent).toBe('next: Pimsleur');
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('0 of 3');
+    expect(screen.getByTestId('routine-fold-next').textContent).toBe('Next Pimsleur · 30m');
     expect(screen.getByTestId('routine-fold-mark').getAttribute('data-progress')).toBe('0');
     // Folded members are not drawn; the loose habit is.
     expect(rowTitles(document)).toEqual(['Gym']);
+  });
+
+  it('says the usual time in your clock and the time as left, ', () => {
+    mount(<DayList />);
+    expect(screen.getByTestId('routine-fold-usual').textContent).toBe('8:00 AM');
+    expect(screen.getByTestId('routine-fold-left').textContent).toMatch(/ left$/);
+    act(() => usePlannerStore.setState({ timeFormat: '24h' } as never));
+    expect(screen.getByTestId('routine-fold-usual').textContent).toBe('08:00');
+  });
+
+  it('has no hover peek (removed 2026-12-11): hovering the row opens nothing', () => {
+    vi.useFakeTimers();
+    try {
+      mount(<DayList />);
+      fireEvent.pointerEnter(screen.getByTestId('routine-fold-head'), { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(600));
+      expect(screen.queryByTestId('routine-peek')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('numbers the open members on the rail, in the routine order', () => {
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    expect(screen.getAllByTestId('routine-fold-step').map((el) => el.textContent)).toEqual(['1', '2', '3']);
+  });
+
+  it('gathers a skipped member into one numberless chip row at the foot, the numbers closing up', () => {
+    const habits = [GYM, { ...CHINESE[0], skippedDates: [THURSDAY] }, CHINESE[1], CHINESE[2]];
+    seedStore({ habits, items: habits, routines: [DAILY_CHINESE] });
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    expect(screen.getAllByTestId('routine-fold-step').map((el) => el.textContent)).toEqual(['1', '2']);
+    const row = screen.getByTestId('fold-skipped-row');
+    expect(screen.getByTestId('routine-fold-members').lastElementChild?.contains(row)).toBe(true);
+    const chip = within(row).getByTestId('item-card');
+    expect(chip.getAttribute('data-item-id')).toBe(CHINESE[0].id);
+    expect(chip.getAttribute('data-row-variant')).toBe('skipped');
+    expect(within(row).getByTestId('item-unskip-button')).toBeTruthy();
+    // It still counts toward the routine's progress.
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('1 of 3');
   });
 
   it('unfolds on a click, keeps it on this device, and folds itself once all are done', () => {
@@ -327,7 +371,7 @@ describe('the other views', () => {
     mount(<DayBuckets activeId={null} />);
     const fold = screen.getByTestId('routine-fold');
     expect(fold.closest('[data-dnd-bucket]')?.getAttribute('data-dnd-bucket')).toBe('morning');
-    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 3');
+    expect(screen.getByTestId('routine-fold-progress').getAttribute('data-count')).toBe('0 of 3');
   });
 
   it('Day × Schedule folds it in the Anytime strip', () => {
@@ -350,7 +394,7 @@ describe('the other views', () => {
 
   it('Week × Buckets and Week × Schedule draw the compact fold per day', () => {
     mount(<WeekBuckets activeId={null} />);
-    expect(screen.getAllByTestId('routine-fold-count')[0].textContent).toBe('0/3');
+    expect(screen.getAllByTestId('routine-fold-progress')[0].getAttribute('data-count')).toBe('0 of 3');
     expect(screen.queryByTestId('routine-fold-left')).toBeNull();
     cleanup();
     mount(<WeekSchedule activeId={null} />);
@@ -361,6 +405,97 @@ describe('the other views', () => {
     useViewStore.setState({ canvasGroupBy: 'routine' });
     mount(<DayBuckets activeId={null} />);
     expect(screen.queryByTestId('routine-fold')).toBeNull();
+  });
+});
+
+/* ── a paused routine, asleep in its place (Kirby's pick B, 2026-12-10) ─── */
+
+const PAUSED_CHINESE = routine({
+  itemIds: ['c1', 'c2', 'c3'],
+  pausedAt: '2026-08-01T09:00:00Z',
+  pausedUntil: '2026-08-20',
+} as Partial<Routine>);
+
+describe('pausedRoutinesOn', () => {
+  const base = {
+    tasks: [],
+    projects: [],
+    dateStr: THURSDAY,
+    timezone: TZ,
+    typeFilter: 'all' as const,
+    showCompletedTasks: true,
+  };
+  it('names a paused routine whose members would be on the day', () => {
+    const habits = [GYM, ...CHINESE];
+    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
+    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
+    expect(pausedRoutinesOn(input, habits as never, ctx).map((r) => r.id)).toEqual(['r1']);
+  });
+
+  it('says nothing for a routine none of whose members are due that day', () => {
+    const habits = CHINESE.map((h) => ({ ...h, repeatFrequency: 'weekends' as const }));
+    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
+    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
+    expect(pausedRoutinesOn(input, habits as never, ctx)).toEqual([]);
+  });
+
+  it('leaves a member the item\'s own pause still holds hidden', () => {
+    const habits = CHINESE.map((h) => ({ ...h, pausedAt: '2026-08-01T09:00:00Z' }));
+    const ctx = { userTimezone: TZ, routines: [PAUSED_CHINESE], seasons: [] };
+    const input = { ...base, habits, inactiveItemIds: inactiveItemIdsOn(habits as never, THURSDAY, ctx) };
+    expect(pausedRoutinesOn(input, habits as never, ctx)).toEqual([]);
+  });
+});
+
+describe('the views with a routine paused', () => {
+  beforeEach(() => {
+    const habits = [GYM, ...CHINESE];
+    seedStore({ habits, items: habits, routines: [PAUSED_CHINESE], showPausedOnGrid: false });
+    useViewStore.setState({ openRoutineFolds: [] });
+  });
+
+  it('Day × List puts it on the Paused line at the foot of the day, not in Habits', () => {
+    mount(<DayList />);
+    expect(screen.queryByTestId('routine-fold')).toBeNull();
+    const chip = within(screen.getByTestId('paused-shelf')).getByTestId('paused-chip');
+    expect(chip.getAttribute('data-routine-id')).toBe('r1');
+    expect(chip.textContent).toContain('Daily Chinese');
+    expect(chip.querySelector('[title]')?.getAttribute('title')).toBe('Daily Chinese. Paused until Aug 20');
+    expect(rowTitles(document)).toEqual(['Gym']);
+  });
+
+  it('resumes it from the chip', () => {
+    // The switch reads today, so today has to be inside the pause.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(THURSDAY_DATE);
+    const setRoutinePaused = vi.fn();
+    usePlannerStore.setState({ setRoutinePaused } as never);
+    mount(<DayList />);
+    fireEvent.click(screen.getByTestId('paused-resume-button'));
+    expect(setRoutinePaused).toHaveBeenCalledWith('r1', false);
+    vi.useRealTimers();
+  });
+
+  it('draws no chip with Show paused on, which puts the members back greyed', () => {
+    usePlannerStore.setState({ showPausedOnGrid: true });
+    mount(<DayList />);
+    expect(screen.queryByTestId('paused-shelf')).toBeNull();
+    expect(screen.getByTestId('routine-fold')).toBeTruthy();
+  });
+
+  it('every other view draws the Paused line too', () => {
+    mount(<DayBuckets activeId={null} />);
+    expect(screen.getAllByTestId('paused-chip')).toHaveLength(1);
+    cleanup();
+    mount(<DaySchedule activeId={null} />);
+    expect(screen.getAllByTestId('paused-chip')).toHaveLength(1);
+    cleanup();
+    for (const View of [WeekList, WeekBuckets, WeekSchedule] as React.ComponentType<{ activeId: null }>[]) {
+      mount(<View activeId={null} />);
+      expect(screen.getAllByTestId('paused-chip')).toHaveLength(7);
+      expect(screen.queryByTestId('routine-fold')).toBeNull();
+      cleanup();
+    }
   });
 });
 

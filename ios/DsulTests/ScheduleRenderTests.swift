@@ -63,7 +63,7 @@ import UIKit
     @Test func aGhostStepDerivesNothing() async {
         let planner = makePlanner()
         let drag = ScheduleDrag()
-        let window = host(ScheduleView(showProbe: false, nowMin: 10 * 60, drag: drag).environment(planner))
+        let window = host(ScheduleView(showProbe: false, nowMin: 10 * 60).environment(drag).environment(planner))
         defer { window.isHidden = true }
 
         let rendered = await settle(window, planner)

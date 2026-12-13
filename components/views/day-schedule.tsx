@@ -1,6 +1,9 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
+import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
+import { PlannerBands } from '@/components/planner/planner-bands';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
@@ -10,7 +13,9 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import { RowTitleText } from '@/components/primitives/row-title-text';
+import { StepProgress } from '@/components/primitives/step-progress';
 import { AgentPill, PriorityGlyph, MetaText, RollingMetaText, formatDuration } from '@/components/primitives/pills';
 import { PrepWorking } from '@/components/ai/ai-work-badge';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -55,11 +60,13 @@ import { useSelectionStore, rangeIds } from '@/lib/selection-store';
 import { useNowMinutes } from '@/lib/use-now-minutes';
 import { useTimeFormat } from '@/lib/use-time-format';
 import { isRecurring, isCompletedOnDate, isSkippedOnDate, toDateStr } from '@/lib/recurrence';
-import { isRowCompletedOn, sinkCompleted } from '@/lib/sort-rows';
+import { isRowCompletedOn, isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
+import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { DoStuffSlot } from '@/components/sidebar/do-stuff-slot';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { suppressionReason } from '@/lib/active';
 import { BUCKET_ORDER } from '@/lib/day-items';
+import { ScheduleProjectBlock, deriveGridBlocks, gridBlockId, gridBlockSpan } from '@/components/views/project-block';
 import { groupRows } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
 import { SlotLayer } from '@/components/planner/slot-layer';
@@ -491,7 +498,10 @@ export function ScheduleBlock({
     moveTaskToDate,
     unscheduleTask,
     goals,
-  } = usePlannerStore();
+  } = usePlannerStore(
+    // getProjectColor reads `projects`, so the pick carries it.
+    useShallow((s) => ({ getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, toggleTaskStatus: s.toggleTaskStatus, setItemSkipped: s.setItemSkipped, updateTask: s.updateTask, updateHabit: s.updateHabit, moveTaskToDate: s.moveTaskToDate, unscheduleTask: s.unscheduleTask, goals: s.goals, projects: s.projects }))
+  );
   const away = useAwayStore((s) => s.periods);
   const timeFormatStr = useTimeFormat();
   const isMobile = useIsMobile();
@@ -551,6 +561,15 @@ export function ScheduleBlock({
   const projected = item as { type?: string; customType?: string };
   const typeName = projected.type === 'custom' ? projected.customType! : itemType;
   const typeConfig = getItemTypeConfig(typeName);
+  // A habit's steps for this block's day, as its row shows them
+  // (components/primitives/step-progress.tsx): dashes where the block has a
+  // line to spare, the count alone where it doesn't.
+  const steps =
+    habit && typeConfig.subtasksPerDay
+      ? (compact: boolean, className?: string) => (
+          <StepProgress habitId={habit.id} dateStr={dateStr} compact={compact} className={className} />
+        )
+      : null;
   // The AI working on this block (components/ai/ai-work-badge.tsx): only the
   // working mark, beside the title so the title takes its sheen, in every layout of
   // the block, the week's wrapping columns included. The chips need a row's
@@ -1277,6 +1296,7 @@ export function ScheduleBlock({
                   </span>
                   {aiWorking}
                 </div>
+                {steps?.(true, 'pl-[22px]')}
                 {/* No width to overlay here without covering the title, so the
                     controls take their own row under it, shown only on hover. The
                     row is part of what hover grows the block to fit (canExpand is
@@ -1304,6 +1324,7 @@ export function ScheduleBlock({
                     <RowTitleText text={item.title} />
                   </span>
                   {aiWorking}
+                  {steps?.(false)}
                   {effDuration > 0 && (
                     <RollingMetaText
                       value={effDuration}
@@ -1334,6 +1355,7 @@ export function ScheduleBlock({
                   <RowTitleText text={item.title} />
                 </span>
                 {aiWorking}
+                {steps?.(true)}
                 <span className={cn('flex flex-shrink-0 items-center gap-2', done && 'opacity-60')}>
                   {task?.priority && <PriorityGlyph priority={task.priority} />}
                   {effDuration > 0 && (
@@ -1414,7 +1436,7 @@ export function DaySchedule({
   hideAnytime?: boolean;
 }) {
   const day = useDayItems();
-  const { selectedDate, navDirection, userTimezone, showCurrentTimeIndicator } = usePlannerStore();
+  const { selectedDate, navDirection, userTimezone, showCurrentTimeIndicator } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, userTimezone: s.userTimezone, showCurrentTimeIndicator: s.showCurrentTimeIndicator })));
   const timeFormatStr = useTimeFormat();
   const dragging = !!activeId;
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -1425,8 +1447,31 @@ export function DaySchedule({
   });
 
   const untimed = useMemo(() => deriveUntimedRows(day), [day]);
-  const timed = useMemo(() => deriveTimedEntries(day), [day]);
-  const overlapEntries = useMemo(() => toOverlapEntries(timed), [timed]);
+  const dayDateStr = toDateStr(selectedDate, timezone);
+  /**
+   * A skipped timed occurrence leaves the hour grid for the Skipped shelf under
+   * Anytime, so the hour it held reads as free. The Desk's column (hideAnytime)
+   * has no shelf, so its skipped blocks keep their collapsed strip on the grid.
+   */
+  // A project's time block is one card on the grid (components/views/project-block.tsx),
+  // so the tasks filed into it leave the tiling.
+  const gridBlocks = useMemo(() => deriveGridBlocks(day), [day]);
+  const { timed, skippedTimed } = useMemo(() => {
+    const all = deriveTimedEntries(day).filter((e) => !(e.item as Task).inProjectBlock);
+    if (hideAnytime) return { timed: all, skippedTimed: [] as RowItem[] };
+    const kept: typeof all = [];
+    const out: RowItem[] = [];
+    for (const e of all) {
+      const row = { itemType: e.itemType, item: e.item } as RowItem;
+      if (isRowSkippedOn(row, dayDateStr)) out.push(row);
+      else kept.push(e);
+    }
+    return { timed: kept, skippedTimed: out };
+  }, [day, hideAnytime, dayDateStr]);
+  const overlapEntries = useMemo(
+    () => [...toOverlapEntries(timed), ...gridBlocks.map(gridBlockSpan)],
+    [timed, gridBlocks]
+  );
 
   /**
    * Finished rows sink to the foot of each Anytime section, held a moment and
@@ -1442,6 +1487,7 @@ export function DaySchedule({
   // single unlabelled group, which renders as today's flat strip.
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const untimedGroups = useMemo(
@@ -1495,7 +1541,10 @@ export function DaySchedule({
   // channel count and the wrap threshold both degrade gracefully for the length
   // of one gesture.
   const { fieldWidth, fieldRef } = useFieldWidth(dragging || resizing);
-  const contentRange = useMemo(() => deriveGridRange(timed, markerMin), [timed, markerMin]);
+  const contentRange = useMemo(
+    () => deriveGridRange([...timed, ...(gridBlocks as unknown as TimedEntry[])], markerMin),
+    [timed, gridBlocks, markerMin]
+  );
   const { gridStartHour, gridEndHour } = dragging || resizing ? FULL_DAY_RANGE : contentRange;
   const hours = Array.from({ length: gridEndHour - gridStartHour }, (_, i) => gridStartHour + i);
   const { hourPx, anchorRef } = useFitHourPx(hours.length, resizing);
@@ -1564,6 +1613,30 @@ export function DaySchedule({
   const addHere = !isMobile;
   const dayStr = completionDateStr;
   useGridTopFade(scrollRootRef, anchorRef, lanePlan.mode === 'lanes' ? LANE_CAP_H : 0, selectedDate.toDateString());
+  /**
+   * The Anytime strip's rows with its skipped loose rows taken out for the
+   * shelf. A routine's skipped step stays in its fold (flat strip only; a
+   * grouping draws no folds), which marks and counts it itself.
+   */
+  const anytimeFlat = takeSkipped(
+    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs),
+    completionDateStr
+  );
+  const anytimeGroups = untimedGroups
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => !isRowSkippedOn(r, completionDateStr)) }))
+    .filter((g) => g.rows.length > 0);
+  /** Rows the strip still draws once its skips have left for the shelf. */
+  const anytimeShown = grouped
+    ? anytimeGroups.reduce((n, g) => n + g.rows.length, 0)
+    : anytimeFlat.kept.length;
+  const shelf: RowItem[] = hideAnytime
+    ? []
+    : [
+        ...(grouped
+          ? untimedGroups.flatMap((g) => g.rows.filter((r) => isRowSkippedOn(r, completionDateStr)))
+          : anytimeFlat.skipped),
+        ...skippedTimed,
+      ];
   const anytimeAdd = (
     <AddRow
       persistent
@@ -1581,12 +1654,16 @@ export function DaySchedule({
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* The phone's home-screen hint, in a Safari tab only (phase 7). */}
+        {!hideAnytime && <HomeScreenHint dateStr={dayStr} />}
+        {/* Seasons on today and goals due this week, when switched on. */}
+        {!hideAnytime && <PlannerBands dateStr={dayStr} />}
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         {!hideAnytime && <GhostFold dateStr={dayStr} />}
         {/* ANYTIME — untimed items; drop here to keep something time-free.
             On desktop it is always there, even empty, because its last row is
             where you add one (the phone keeps its own capture bar). */}
-        {(dragging || (!hideAnytime && (untimed.length > 0 || addHere))) && (
+        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere))) && (
           <div
             ref={anytimeRootRef}
             data-dnd-id="unscheduled:anytime"
@@ -1609,7 +1686,7 @@ export function DaySchedule({
                 its drop target. */}
             {grouped ? (
               <>
-                {untimedGroups.map((g) => (
+                {anytimeGroups.map((g) => (
                   <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
                     {g.rows.map((row) => (
                       <TaskRow key={row.item.id} row={row} />
@@ -1623,7 +1700,7 @@ export function DaySchedule({
                 {/* groupRows returns [] for an empty strip, which renders while dragging. */}
                 {/* A routine with two or more steps here folds into one row
                     (lib/routine-fold.ts); its timed steps stay on the grid. */}
-                {foldRoutines(untimedGroups[0]?.rows ?? [], routines, completionDateStr, completedAs).map((e) =>
+                {anytimeFlat.kept.map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row} />
                   ) : (
@@ -1635,7 +1712,7 @@ export function DaySchedule({
                     />
                   )
                 )}
-                {untimed.length === 0 && dragging && (
+                {anytimeShown === 0 && dragging && (
                   <div className="py-2 text-center text-xs text-muted-foreground/50">
                     Drop here to keep it time-free
                   </div>
@@ -1645,6 +1722,16 @@ export function DaySchedule({
             )}
           </div>
         )}
+
+        {/* Skipped today, untimed and timed alike: one line of chips under
+            Anytime (components/planner/skipped-shelf.tsx). */}
+        <SkippedShelf
+          rows={shelf}
+          paused={hideAnytime ? undefined : day.pausedRoutines}
+          dateStr={dayStr}
+          date={selectedDate}
+          className="-mt-4 mb-8"
+        />
 
         {/* The partition's only caption. Above the grid rather than inside it,
             because it names the x axis — and sticky, so it survives a scroll
@@ -1731,6 +1818,21 @@ export function DaySchedule({
                 receded={isReceded(lanePlan, focusedKey, entry.item.id)}
               />
             ))}
+            {gridBlocks.map((b) => {
+              const L = overlap.get(gridBlockId(b));
+              return (
+                <ScheduleProjectBlock
+                  key={gridBlockId(b)}
+                  block={b}
+                  date={selectedDate}
+                  top={((b.startMin - gridStartHour * 60) / 60) * hourPx + PANE_OFFSET}
+                  height={Math.max((b.duration / 60) * hourPx - PANE_TRIM, PANE_MIN_H)}
+                  left={L?.left}
+                  right={L?.right}
+                  activeId={activeId}
+                />
+              );
+            })}
             {isToday && nowMin !== null && !dragging && !resizing && (
               <DoStuffSlot
                 blocks={walkBlocks}

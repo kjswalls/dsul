@@ -23,6 +23,10 @@ struct ItemRow: View {
     var isNow: Bool = false
     /// The Streaks extension is on: a habit shows its flame and count.
     var streaksEnabled: Bool = true
+    /// A habit's steps ticked on the row's day, and how many there are
+    /// (`SamplePlanner.stepProgress`): "2/4" and a dash a step. Nil draws
+    /// nothing.
+    var steps: StepCount? = nil
     var onToggle: () -> Void
     var onOpen: () -> Void
 
@@ -46,6 +50,7 @@ struct ItemRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 30, height: 30)
                 Text(item.title)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -86,7 +91,9 @@ struct ItemRow: View {
 
             Button(action: onOpen) {
                 HStack(spacing: 12) {
+                    // Snug rows: 15pt text (mock #d-r2).
                     Text(item.title)
+                        .font(.subheadline)
                         .strikethrough(done)
                         .foregroundStyle(done ? Color.secondary : Color.primary)
                         .lineLimit(2)
@@ -94,6 +101,9 @@ struct ItemRow: View {
 
                     Spacer(minLength: 8)
 
+                    if let steps {
+                        StepProgressLabel(steps: steps)
+                    }
                     if let time = PlannerFormat.rowTime(startMin: item.startMin, durationMin: item.durationMin) {
                         // "Now" is ink with a 6pt lime dot before it: lime is
                         // a mark, never text.
@@ -122,7 +132,8 @@ struct ItemRow: View {
             .buttonStyle(RowPressStyle())
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(PlannerFormat.rowLabel(item, isNow: isNow, streaksEnabled: streaksEnabled)))
+        .accessibilityLabel(Text(PlannerFormat.rowLabel(item, isNow: isNow, streaksEnabled: streaksEnabled,
+                                                                 steps: steps)))
         .accessibilityValue(Text(done ? "Done" : ""))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details")
@@ -136,11 +147,14 @@ struct ItemRow: View {
 /// and the `--check-*` tokens in app/globals.css): a rounded square that, when
 /// done, lifts off the page as a small card with a fine lime tick. Light is
 /// white paper over a soft shadow; dark is a lighter graphite tile, lit on its
-/// top edge, over a deep shadow. Open, it is a ring: dashed for a habit, solid
-/// for a task. The box is 90% of `diameter`, so it sits at the weight the old
-/// circle did; the caller gives it its hit area.
+/// top edge, over a deep shadow. Open, it is a ring box, as the desktop's
+/// (components/primitives/task-row.tsx): a fine ring in the muted ink on the
+/// surface's face, the same for a task and a habit (mobile overhaul spec:
+/// checkboxes match desktop). The box is 90% of `diameter`, so it sits at the
+/// weight the old circle did; the caller gives it its hit area.
 struct TickBox: View {
     var done: Bool
+    /// Kept for its callers; the desktop draws a habit's box as a task's.
     var habit: Bool
     var diameter: CGFloat = 22
 
@@ -174,10 +188,12 @@ struct TickBox: View {
                     .stroke(Color.accentColor,
                             style: StrokeStyle(lineWidth: unit * (dark ? 1.3 : 1.6),
                                                lineCap: .round, lineJoin: .round))
-            } else if habit {
-                shape.strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             } else {
-                shape.strokeBorder(Color.secondary, lineWidth: 1.5)
+                // The desktop's open box (task-row.tsx): the surface's own
+                // face with a fine ring in the muted ink at 45%, the same for
+                // a task and a habit.
+                shape.fill(ShellColors.face)
+                shape.strokeBorder(Color.primary.opacity(dark ? 0.34 : 0.28), lineWidth: 1.25 * unit)
             }
         }
         .frame(width: side, height: side)
@@ -194,6 +210,40 @@ struct ItemTickShape: Shape {
         p.addLine(to: CGPoint(x: rect.minX + 7 * u, y: rect.minY + 11.1 * u))
         p.addLine(to: CGPoint(x: rect.minX + 12 * u, y: rect.minY + 5.4 * u))
         return p
+    }
+}
+
+/// A habit's steps on a day: how many are ticked, and how many there are.
+struct StepCount: Equatable {
+    var done: Int
+    var total: Int
+}
+
+/// One dash a step, the ticked ones darker, with no "2/4" beside them
+/// (Kirby, 2026-12-10); past eight steps, "9/12" alone, as dashes stop
+/// reading. The web's row mark (components/primitives/step-progress.tsx).
+/// In the secondary ink, never lime. VoiceOver hears the count in the row's
+/// label.
+struct StepProgressLabel: View {
+    var steps: StepCount
+
+    var body: some View {
+        Group {
+            if steps.total <= 8 {
+                HStack(spacing: 3) {
+                    ForEach(0..<steps.total, id: \.self) { n in
+                        Capsule()
+                            .fill(Color.primary.opacity(n < steps.done ? 0.6 : 0.15))
+                            .frame(width: 10, height: 3)
+                    }
+                }
+            } else {
+                Text("\(steps.done)/\(steps.total)")
+                    .font(.caption.monospacedDigit())
+            }
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
     }
 }
 
@@ -259,11 +309,16 @@ extension PlannerFormat {
     }
 
     /// The row as one VoiceOver label: "Draft Q4 roadmap, 9 to 11 AM", with
-    /// "now" while the block runs and a habit's "streak 41", unless Streaks
+    /// a habit's "2 of 4 steps done", "now" while the block runs and a
+    /// habit's "streak 41", unless Streaks
     /// is off (`streaksEnabled`), which hides the streak the row draws too.
     /// Done is the element's value, not part of this.
-    static func rowLabel(_ item: SampleItem, isNow: Bool, streaksEnabled: Bool = true) -> String {
+    static func rowLabel(_ item: SampleItem, isNow: Bool, streaksEnabled: Bool = true,
+                         steps: StepCount? = nil) -> String {
         var parts = [item.title]
+        if let steps {
+            parts.append("\(steps.done) of \(steps.total) steps done")
+        }
         if let time = spokenRowTime(startMin: item.startMin, durationMin: item.durationMin) {
             parts.append(isNow ? "now, \(time)" : time)
         }

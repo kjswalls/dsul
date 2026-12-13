@@ -1,5 +1,6 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { FolderOpen, Moon, ChevronRight, Palmtree } from 'lucide-react';
@@ -272,7 +273,7 @@ function braindumpRows(
  * the real row is still mounted wherever the drag started, and a second TaskRow
  * would register the same draggable id twice.
  */
-function LandingRow({ title, reveal }: { title: string; reveal: boolean }) {
+export function LandingRow({ title, reveal, testId = 'braindump-landing' }: { title: string; reveal: boolean; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (reveal) ref.current?.scrollIntoView({ block: 'nearest' });
@@ -280,7 +281,7 @@ function LandingRow({ title, reveal }: { title: string; reveal: boolean }) {
   return (
     <div
       ref={ref}
-      data-testid="braindump-landing"
+      data-testid={testId}
       aria-hidden
       className="drop-line flex w-full items-center gap-2 px-2 pb-1.5 pt-2"
     >
@@ -418,15 +419,27 @@ interface BraindumpProps {
    * header for that and passes nothing.
    */
   headerAccessory?: React.ReactNode;
+  /**
+   * The phone's half-height drawer (mobile overhaul phase 3,
+   * components/mobile/braindump-sheet.tsx), with `variant="mobile"`: a plain
+   * "Braindump · N" title over the list instead of the capsule, Q1's one quiet
+   * line when it is empty, and no quick-add row, because the bar's field stays
+   * live right under the drawer and what is typed there with nowhere to go
+   * lands here. The Display menu and shelf stay, so no setting is lost.
+   */
+  drawer?: boolean;
 }
 
-export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpProps = {}) {
-  const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore();
+/** The drawer's empty line (spec: Braindump, empty screens Q1). */
+export const BRAINDUMP_DRAWER_EMPTY = 'Nothing waiting. Anything you type with nowhere to go lands here.';
+
+export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false }: BraindumpProps = {}) {
+  const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
   const away = useAwayStore((s) => s.periods);
   // Action selector, not a whole-store destructure: actions are stable, and a
   // bare useUIStore() here re-rendered this whole column on every dialog open.
   const openDialog = useUIStore((s) => s.openDialog);
-  const { braindumpFilters, braindumpSortBy } = useViewStore();
+  const { braindumpFilters, braindumpSortBy } = useViewStore(useShallow((s) => ({ braindumpFilters: s.braindumpFilters, braindumpSortBy: s.braindumpSortBy })));
   // Resolved against what is switched on: 'goal' falls back to 'none' while
   // the Goals extension is off, rather than sectioning the whole list under
   // one "No goal" heading. See lib/extension-gates.ts.
@@ -443,6 +456,8 @@ export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpPro
     if (!doStuffOn && useDoStuffStore.getState().on) useDoStuffStore.getState().stop();
   }, [doStuffOn]);
   const isMobile = variant === 'mobile';
+  // The drawer's head trades its controls for a hint while a row is dragged.
+  const drawerDragging = useDragStore((s) => drawer && s.activeId !== null);
   // The scroll port — QuickAddRow drops it to the bottom after each add so the
   // new row stays visible above the sticky capture row.
   const listRef = useRef<HTMLDivElement>(null);
@@ -823,6 +838,37 @@ export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpPro
           showing (before the planner loads, and on an empty list). The lines
           glyph that used to lead the row went with it: it was decoration that
           drew exactly like a menu button and did nothing when clicked. */}
+      {drawer && isMobile ? (
+        <div className="flex flex-col px-5" data-testid="braindump-drawer-head">
+          <div className="flex h-8 items-center justify-between gap-2">
+            <h2 className="min-w-0 truncate text-[17px] font-semibold text-foreground">
+              Braindump
+              {loaded && (narrowed || openTotal > 0) && (
+                <span data-testid="braindump-count" className="font-num">
+                  {' · '}
+                  {narrowed ? `${openShown} of ${openTotal}` : openTotal}
+                </span>
+              )}
+            </h2>
+            {drawerDragging ? (
+              // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
+              <span className="shrink-0 text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>
+            ) : (
+            <div className="flex items-center gap-1">
+              {showDoStuffRow && !keyDocked && <DoStuffKey touch />}
+              <PausedKey count={pausedCount} arriving={pausingRows.length} touch />
+              <span className="flex [&>button]:size-8">
+                <DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="end" />
+              </span>
+              {/* Organize, and with Organize off the only door to Paused: the
+                  drawer keeps it, as the capsule does. */}
+              <span className="flex [&>button]:size-8">{organizeButton}</span>
+            </div>
+            )}
+          </div>
+          <DisplayShelf surface="braindump" menu={displayRef} touch />
+        </div>
+      ) : (
       <SurfaceHeader
         title={
           countLabel ? (
@@ -929,6 +975,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpPro
         </HeaderTip>
         {headerAccessory}
       </SurfaceHeader>
+      )}
 
       {/* The sweep receipt, standing on the list it added to.
           "12 items put aside this morning" needs no words to say WHICH items —
@@ -1011,7 +1058,12 @@ export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpPro
             )
           )}
 
-          {visible && shownRows.length === 0 && (
+          {visible && shownRows.length === 0 && drawer && isMobile && (
+            <p data-testid="braindump-empty" className="px-1.5 pt-2 text-[15px] leading-snug text-muted-foreground">
+              {BRAINDUMP_DRAWER_EMPTY}
+            </p>
+          )}
+          {visible && shownRows.length === 0 && !(drawer && isMobile) && (
             <div className="relative flex min-h-[220px] flex-col items-center justify-center gap-2 py-12 text-center">
               {RELAY.emptyState && (
                 // pitch matches the dock capsule (20) — tile size derives from it.
@@ -1049,7 +1101,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory }: BraindumpPro
       </div>
 
       {/* Quick-add — a floating card at the section foot, peer of the header. */}
-      <QuickAddRow scrollRef={listRef} />
+      {!(drawer && isMobile) && <QuickAddRow scrollRef={listRef} />}
     </section>
   );
 }

@@ -37,14 +37,6 @@ export const ATLAS_MOTION = {
   glideStaggerMs: 90,
   /** A card a filter hides scales down this long, then unmounts. */
   leaveMs: 150,
-  /** The focus sheet grows out of its card. */
-  sheetOpenMs: 340,
-  /** Its blocks rise a few pixels into place as it opens (globals.css `atlas-sheet-rise`). */
-  sheetRiseMs: 260,
-  /** And shrinks back into it, a little quicker. */
-  sheetCloseMs: 260,
-  /** The scrim behind the sheet, by colour. */
-  scrimMs: 240,
   /** A pinned card's settle once its glide lands. */
   pinSettleMs: 280,
   /** The count's receipt pulse when something is filed into the card. */
@@ -71,17 +63,6 @@ export const ATLAS_MOTION = {
   /** The walk's progress line easing along. */
   walkProgressMs: 280,
 } as const;
-
-/**
- * The focus sheet's rise, block by block: the delay of its 1st, 2nd, ... 6th
- * and every later block. globals.css spells the same values (a test pins
- * them), and the rise is on only while the sheet opens, so a block that
- * mounts later (a Done group after a tick) never rises.
- */
-export const ATLAS_SHEET_RISE_DELAYS = [0, 30, 55, 80, 100, 120] as const;
-/** How long the sheet's body keeps its rise on after it opens. */
-export const ATLAS_SHEET_RISE_TOTAL_MS =
-  ATLAS_MOTION.sheetRiseMs + ATLAS_SHEET_RISE_DELAYS[ATLAS_SHEET_RISE_DELAYS.length - 1];
 
 /** The strands follow their cards this long after a change: the glide, its cascade and slack. */
 export const ATLAS_FOLLOW_MS = ATLAS_MOTION.glideMs + ATLAS_MOTION.glideStaggerMs + 40;

@@ -213,6 +213,18 @@ function useHeaderFit(ref: RefObject<HTMLButtonElement | null>, active: boolean,
         fullPx.current = naturalWidth(el, own) + margins;
         keyPx.current = keyFormWidth(el, own) + margins;
       } else if (drawn === 'key') keyPx.current = naturalWidth(el, own) + margins;
+      // While a column beside <main> eases, the canvas is held at one width
+      // (hooks/use-canvas-ease-hold.ts) and lets go once the ease ends, and
+      // this sits at the held row's far end: drawn there, it came back the
+      // moment the column had gone, as the key alone in the held room, then
+      // jumped to the row's new end and its whole form when the hold let go.
+      // So it waits, hidden, for the hold to end (heard below), and comes back
+      // once, whole and where it rests. Hidden, not merely unseen, so the
+      // focus hand-back waits for it too (rail-store `restoreFocus`).
+      if (row.closest('[data-ease-held]')) {
+        setFit('none');
+        return;
+      }
       const room = content - others;
       const fitIn = (r: number): Fit =>
         r >= fullPx.current ? 'full' : r >= keyPx.current ? 'key' : r >= ICON_PX + margins ? 'icon' : 'none';
@@ -250,10 +262,15 @@ function useHeaderFit(ref: RefObject<HTMLButtonElement | null>, active: boolean,
       measure();
     });
     siblings.observe(row, { childList: true });
+    // The ease hold going on and coming off (the canvas box's data-ease-held).
+    const holdBox = row.closest('[data-canvas-hold]');
+    const hold = new MutationObserver(measure);
+    if (holdBox) hold.observe(holdBox, { attributes: true, attributeFilter: ['data-ease-held'] });
     return () => {
       clearTimeout(timer);
       sizes.disconnect();
       siblings.disconnect();
+      hold.disconnect();
     };
     // `fit` re-runs it after a change, so a form drawn anew is re-read.
   }, [ref, active, fit, face]);

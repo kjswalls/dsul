@@ -917,6 +917,11 @@ describe('nothing persists per-user state outside the registry', () => {
       // container ids, so clearAtlasLocalState is in RAW_CLEARERS (own test
       // above), and another owner's blob reads as empty.
       'lib/atlas-positions.ts',
+      // `dsul.phone.visits` (localStorage) and `dsul.phone.visit-counted`
+      // (sessionStorage): how many browser sessions this device has opened the
+      // phone layout in, for the home-screen hint's third visit. One count per
+      // device on purpose, and it says nothing about anyone.
+      'lib/phone-web.ts',
     ].sort());
   });
 

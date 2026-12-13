@@ -1,0 +1,397 @@
+'use client';
+
+import { useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { CalendarRange, ExternalLink, Flag, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { RailHeader } from '@/components/ai/rail/rail-header';
+import type { AtlasCard } from '@/lib/atlas-model';
+import { useAtlasCards } from '@/components/views/atlas/use-atlas-cards';
+import { RoutineHabits } from '@/components/planner/routine-habits';
+import { RoutineHead, RoutineKindChip } from '@/components/ai/rail/routine-head';
+import { ProjectHead, ProjectKindChip } from '@/components/ai/rail/project-head';
+import { ProjectTasks } from '@/components/planner/project-tasks';
+import { GoalPath } from '@/components/planner/goal-path';
+import { GoalHead, GoalKindChip } from '@/components/ai/rail/goal-head';
+import { GOAL_STATES } from '@/components/planner/organize/container-fields';
+import { SeasonPath } from '@/components/planner/season-path';
+import { ContainerActivityOf } from '@/components/planner/organize/container-activity';
+import { containerMemberIds } from '@/lib/container-schedule';
+import { SEASON_STATE_VERBS, SeasonHead, SeasonKindChip } from '@/components/ai/rail/season-head';
+import { goalEndedNote } from '@/lib/organize-copy';
+import { useRailStore, railMode, type ContainerPanelRef } from '@/lib/rail-store';
+import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
+import { useAICapabilities } from '@/lib/ai-connection-store';
+import { usePlannerStore } from '@/lib/planner-store';
+import { usePlannerSettled } from '@/lib/planner-ready';
+import { openEditFor } from '@/lib/ui-store';
+import { useViewStore } from '@/lib/view-store';
+import { useOpenConsole } from '@/lib/console-door';
+import { useGoalsEnabled, useOrganizeEnabled } from '@/lib/extension-gates';
+import { containerHref, openContainer } from '@/lib/open-container';
+import { ATLAS_COPY } from '@/lib/atlas-copy';
+import { isPausedOn } from '@/lib/active';
+import { isPopperUp } from '@/lib/popper-up';
+import type { Goal, Item, Routine, Season, Task } from '@/lib/planner-types';
+
+/** Organize's section for each kind (lib/console-door.ts opens it). */
+const SECTION: Record<ContainerPanelRef['kind'], string> = {
+  project: 'projects',
+  routine: 'routines',
+  season: 'seasons',
+  goal: 'goals',
+};
+
+const close = () => useRailStore.getState().closeContainerPanel();
+
+export function openItemHere(item: Item): void {
+  openEditFor(item as unknown as Task, item.type === 'habit' ? 'habit' : 'task');
+}
+
+/** A field that keeps its own Escape: anything typed into. */
+function ownsEscape(el: HTMLElement): boolean {
+  return (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    el.isContentEditable
+  );
+}
+
+/**
+ * A container in the right column (rail-store's 'container' mode, Kirby's pick
+ * A, 2026-12-09): the item panel's header, the container's name and a line of
+ * what it is, then its members. A routine shows RoutineHabits, the list its
+ * page and Organize pane use; a project its one task list, a goal its path, a
+ * season its routines and habits (season-path.tsx), so a container reads the
+ * same wherever it opens. Opened only through lib/open-container.ts.
+ *
+ * An item opened from it shows over it, mounted beneath as Ask and a mod's
+ * panel are, and the item's Back names this container (DesktopShell's
+ * railChrome). Every kind edits in place, in the item panel's grammar
+ * (routine-head.tsx, project-head.tsx, goal-head.tsx, season-head.tsx).
+ *
+ * A container that is gone (deleted, or its extension switched off) closes
+ * the panel once the planner has settled.
+ */
+export function ContainerRail({
+  visible,
+  leaving = false,
+  overlays,
+  panelRef,
+}: {
+  visible: boolean;
+  leaving?: boolean;
+  overlays: boolean;
+  panelRef: ContainerPanelRef;
+}) {
+  const { card, routine, todayStr, milestoneIds, kindShown } = useContainerView(panelRef);
+  const project = useProjectOf(card);
+  const goal = useGoalOf(card);
+  const season = useSeasonOf(card);
+  const setGoalState = usePlannerStore((s) => s.setGoalState);
+  const setSeasonState = usePlannerStore((s) => s.setSeasonState);
+  const returnItem = usePlannerStore((s) =>
+    panelRef.returnTo ? s.items.find((i) => i.id === panelRef.returnTo?.itemId) : undefined
+  );
+  const settled = usePlannerSettled();
+  const organizeOn = useOrganizeEnabled();
+  const openConsole = useOpenConsole();
+  const { canChat } = useAICapabilities();
+  const askOpen = useSidebarStore(askOpenOf);
+  const summoned = useRailStore((s) => s.summoned);
+  const onAtlas = useViewStore((s) => s.scope === 'atlas');
+
+  // Gone: deleted, or its kind's extension switched off.
+  useEffect(() => {
+    if (!settled || (card && kindShown)) return;
+    const open = useRailStore.getState().containerPanel;
+    if (open && open.kind === panelRef.kind && open.id === panelRef.id) close();
+  }, [settled, card, kindShown, panelRef.kind, panelRef.id]);
+
+  // Escape gives an overlay back, as a mod's panel does; a docked panel rests.
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (isPopperUp()) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body && (!el.closest('[data-rail]') || ownsEscape(el))) return;
+      if (overlays) useRailStore.getState().parkOverlay(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible, overlays]);
+
+  // Back: to the item it was opened from, else to Ask showing beneath, else
+  // (on Atlas) to the map. With none of those there is only ✕.
+  const askBeneath = railMode({ itemOpen: false, askOpen, canChat, overlays, summoned }) === 'ask';
+  const back = returnItem
+    ? {
+        label: returnItem.title,
+        onBack: () => {
+          close();
+          openItemHere(returnItem);
+        },
+      }
+    : askBeneath
+      ? { label: 'Ask', onBack: close }
+      : onAtlas
+        ? { label: ATLAS_COPY.railBack, onBack: close }
+        : undefined;
+
+  const canOrganize = panelRef.kind === 'project' || organizeOn;
+  const userTimezone = usePlannerStore((s) => s.userTimezone);
+  const routinePaused = routine
+    ? isPausedOn(routine, todayStr, userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+    : false;
+
+  return (
+    <aside
+      data-container-rail=""
+      tabIndex={-1}
+      data-container-kind={panelRef.kind}
+      aria-label={card ? `${card.kindLabel}: ${card.name}` : 'Container'}
+      hidden={!visible && !leaving}
+      inert={!visible}
+      className="flex h-full w-[420px] flex-col overflow-hidden outline-none"
+    >
+      <RailHeader
+        back={back}
+        lead={
+          card && routine ? (
+            <RoutineKindChip routine={routine} color={card.color} />
+          ) : card && project ? (
+            <ProjectKindChip project={project} color={card.color} />
+          ) : card && goal ? (
+            <GoalKindChip goal={goal} color={card.color} />
+          ) : card && season ? (
+            <SeasonKindChip season={season} color={card.color} />
+          ) : card ? (
+            <span
+              data-testid="container-rail-kind"
+              className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground"
+            >
+              {card.kindLabel}
+            </span>
+          ) : undefined
+        }
+        actions={
+          <>
+            <Link
+              href={containerHref(panelRef.kind, panelRef.id)}
+              data-testid="container-rail-page"
+              aria-label={ATLAS_COPY.open}
+              title={ATLAS_COPY.open}
+              className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-7 items-center justify-center rounded-md transition-colors"
+            >
+              <ExternalLink className="size-3.5" aria-hidden />
+            </Link>
+            {canOrganize && (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="container-rail-more"
+                    aria-label="More"
+                    title="More"
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-7 items-center justify-center rounded-md transition-colors"
+                  >
+                    <MoreHorizontal className="size-4" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {routine && (
+                    <DropdownMenuItem
+                      data-testid="container-rail-pause"
+                      onSelect={() => usePlannerStore.getState().setRoutinePaused(routine.id, !routinePaused)}
+                    >
+                      {routinePaused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
+                      {routinePaused ? 'Resume routine' : 'Pause routine'}
+                    </DropdownMenuItem>
+                  )}
+                  {goal &&
+                    GOAL_STATES.filter((o) => o.value !== goal.state).map((o) => (
+                      <DropdownMenuItem
+                        key={o.value}
+                        data-testid={`container-rail-goal-${o.value}`}
+                        onSelect={() => setGoalState(goal.id, o.value)}
+                      >
+                        <Flag className="size-3.5" aria-hidden />
+                        {GOAL_STATE_VERBS[o.value]}
+                      </DropdownMenuItem>
+                    ))}
+                  {season &&
+                    SEASON_STATES_ORDER.filter((st) => st !== season.state).map((st) => (
+                      <DropdownMenuItem
+                        key={st}
+                        data-testid={`container-rail-season-${st}`}
+                        onSelect={() => setSeasonState(season.id, st)}
+                      >
+                        <CalendarRange className="size-3.5" aria-hidden />
+                        {SEASON_STATE_VERBS[st]}
+                      </DropdownMenuItem>
+                    ))}
+                  <DropdownMenuItem
+                    data-testid="container-rail-organize"
+                    onSelect={() => openConsole({ section: SECTION[panelRef.kind], focusId: panelRef.id })}
+                  >
+                    <LayoutGrid className="size-3.5" aria-hidden />
+                    {ATLAS_COPY.openInOrganize}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </>
+        }
+        onClose={close}
+        closeTestId="container-rail-close"
+      />
+      {card && (
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 pb-6 pt-2" data-testid="container-rail-body">
+          <ContainerViewBody card={card} routine={routine} todayStr={todayStr} milestoneIds={milestoneIds} onOpenItem={openItemHere} />
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/**
+ * What a container panel shows, wherever it opens (the desktop's rail, the
+ * phone's page): the card Atlas draws for it, its routine when it is one, and
+ * whether its kind is switched on (routines and seasons need Organize, goals
+ * Goals too). No card means gone, or not loaded yet.
+ */
+export function useContainerView(panelRef: Pick<ContainerPanelRef, 'kind' | 'id'>) {
+  const { cards, todayStr, milestoneIds } = useAtlasCards();
+  const card = useMemo(
+    () => cards.find((c) => c.kind === panelRef.kind && c.id === panelRef.id),
+    [cards, panelRef.kind, panelRef.id]
+  );
+  const routine = usePlannerStore((s) =>
+    panelRef.kind === 'routine' ? s.routines.find((r) => r.id === panelRef.id) : undefined
+  );
+  const organizeOn = useOrganizeEnabled();
+  const goalsOn = useGoalsEnabled();
+  const kindShown = panelRef.kind === 'project' || (organizeOn && (panelRef.kind !== 'goal' || goalsOn));
+  return { card, routine, todayStr, milestoneIds, kindShown };
+}
+
+/** A goal's status as the ⋯ menu's verbs, as a routine's Pause is there. */
+export const GOAL_STATE_VERBS: Record<Goal['state'], string> = {
+  active: 'Make active again',
+  achieved: 'Mark achieved',
+  abandoned: 'Set aside',
+};
+
+/** The goal a card stands for, when it is one. */
+function useGoalOf(card: AtlasCard | undefined) {
+  return usePlannerStore((s) => (card?.kind === 'goal' ? s.goals.find((g) => g.id === card.id) : undefined));
+}
+
+/** A season's states in the ⋯ menu's order. */
+export const SEASON_STATES_ORDER: Season['state'][] = ['auto', 'active', 'paused'];
+
+/** The season a card stands for, when it is one. */
+function useSeasonOf(card: AtlasCard | undefined) {
+  return usePlannerStore((s) => (card?.kind === 'season' ? s.seasons.find((p) => p.id === card.id) : undefined));
+}
+
+const openRoutineHere = (routine: Routine) => openContainer({ kind: 'routine', id: routine.id });
+
+/** The project a card stands for, when it is one. */
+function useProjectOf(card: AtlasCard | undefined) {
+  return usePlannerStore((s) =>
+    card?.kind === 'project' ? s.projects.find((p) => p.id === card.id) : undefined
+  );
+}
+
+/**
+ * The panel's body, per kind, each in the item panel's grammar: its head
+ * (title, notes, chips) and then its members, the same body its Organize pane
+ * and page draw. `todayStr` and `milestoneIds` are the callers' shared view,
+ * kept for the phone's page (components/mobile/phone-container-page.tsx).
+ */
+export function ContainerViewBody({
+  card,
+  routine,
+  onOpenItem,
+}: {
+  card: AtlasCard;
+  routine: Routine | undefined;
+  todayStr: string;
+  milestoneIds: ReadonlySet<string>;
+  onOpenItem: (item: Item) => void;
+}) {
+  const project = useProjectOf(card);
+  const goal = useGoalOf(card);
+  const season = useSeasonOf(card);
+  const items = usePlannerStore((s) => s.items);
+  const routines = usePlannerStore((s) => s.routines);
+  // Every kind ends with the same folded Activity line its Organize pane and
+  // page show (Kirby's pick B, 2026-12-12).
+  const activityIds = useMemo(() => {
+    if (routine) return containerMemberIds({ kind: 'routine', routine }, items, routines);
+    if (project) return containerMemberIds({ kind: 'project', project }, items, routines);
+    if (goal) return [...goal.milestoneIds, ...goal.checkinIds, ...goal.memberIds];
+    if (season) return containerMemberIds({ kind: 'season', season }, items, routines);
+    return [];
+  }, [routine, project, goal, season, items, routines]);
+  const activity = <ContainerActivityOf ids={activityIds} testId="container-rail-activity" />;
+  if (routine) {
+    return (
+      <>
+        <RoutineHead routine={routine} />
+        <div className="mt-2">
+          <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} rail />
+        </div>
+        {activity}
+      </>
+    );
+  }
+  if (project) {
+    return (
+      <>
+        <ProjectHead project={project} />
+        <div className="mt-2">
+          <ProjectTasks project={project} testPrefix="container-rail" onOpenItem={onOpenItem} />
+        </div>
+        {activity}
+      </>
+    );
+  }
+  if (goal) {
+    return (
+      <>
+        <GoalHead goal={goal} />
+        {goal.state !== 'active' && (
+          <p data-testid="container-rail-goal-ended" className="text-muted-foreground bg-muted/50 rounded-md px-3 py-2 text-xs">
+            {goalEndedNote(goal)}
+          </p>
+        )}
+        <div className="mt-1">
+          <GoalPath goal={goal} testPrefix="container-rail" onOpenItem={onOpenItem} />
+        </div>
+        {activity}
+      </>
+    );
+  }
+  if (season) {
+    return (
+      <>
+        <SeasonHead season={season} />
+        <div className="mt-1">
+          <SeasonPath season={season} testPrefix="container-rail" onOpenItem={onOpenItem} onOpenRoutine={openRoutineHere} />
+        </div>
+        {activity}
+      </>
+    );
+  }
+  // A card whose container the store has not caught up with yet.
+  return null;
+}

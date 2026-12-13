@@ -181,11 +181,6 @@ const planner = () => usePlannerStore.getState();
 const view = () => useViewStore.getState();
 /** Atlas has no day of its own (design rule 4); a few commands step around it. */
 const onAtlas = () => view().scope === 'atlas';
-/**
- * The focus sheet is open: a layout switch underneath would move the card the
- * sheet shrinks back into, so Atlas's layout commands wait for it to close.
- */
-const atlasSheetOpen = () => useAtlasUiStore.getState().sheet !== null;
 /** By goal needs Goals on and loaded; the other layouts always work. */
 const atlasGoalsShown = () => goalsEnabled() && planner().goalsAvailable;
 const atlasLayoutAllowed = (layout: AtlasLayout) => layout !== 'goal' || atlasGoalsShown();
@@ -792,10 +787,8 @@ export const STATIC_COMMANDS: Command[] = [
     icon: Sun,
     keywords: 'day scope today single',
     aliases: ['day'],
-    // Mobile is day-only by construction — MobileViewRouter never reads scope —
-    // so on a phone this row would do nothing visible while still writing
-    // default_view to the server.
-    hidden: (ctx) => ctx.isMobile,
+    // Shown on the phone too since it draws Week (mobile overhaul phase 2,
+    // lib/phone-today.ts phoneView), the same switch as the title menu's.
     run: () => view().setScope('day'),
   },
   {
@@ -806,7 +799,8 @@ export const STATIC_COMMANDS: Command[] = [
     icon: CalendarDays,
     keywords: 'week scope seven days',
     aliases: ['week'],
-    hidden: (ctx) => ctx.isMobile,
+    // Week on the phone is List or Schedule: a Buckets layout carries over as
+    // List there (lib/phone-today.ts phoneView draws it so).
     run: () => view().setScope('week'),
   },
   {
@@ -833,7 +827,7 @@ export const STATIC_COMMANDS: Command[] = [
     // Atlas's own list (D2). view.layout is gated off Atlas, so no one
     // command offers both lists and no alias has two owners. Not flattened:
     // the four key commands below are the flat rows.
-    availableWhen: (ctx) => !ctx.isMobile && onAtlas() && !atlasSheetOpen(),
+    availableWhen: (ctx) => !ctx.isMobile && onAtlas(),
     hidden: (ctx) => ctx.isMobile,
     argument: {
       kind: 'enum',
@@ -862,7 +856,7 @@ export const STATIC_COMMANDS: Command[] = [
         keys: [ATLAS_LAYOUT_SHORTCUTS[o.value].key],
         context: ATLAS_COPY.layoutShortcutContext,
       },
-      availableWhen: (ctx) => !ctx.isMobile && onAtlas() && !atlasSheetOpen() && atlasLayoutAllowed(o.value),
+      availableWhen: (ctx) => !ctx.isMobile && onAtlas() && atlasLayoutAllowed(o.value),
       hidden: (ctx) => ctx.isMobile,
       run: () => view().setAtlasLayout(o.value),
     })
@@ -877,9 +871,7 @@ export const STATIC_COMMANDS: Command[] = [
     icon: MinimapIcon,
     keywords: ATLAS_COPY.minimapToggleKeywords,
     shortcut: { id: 'toggle_atlas_minimap', keys: ['m'], context: ATLAS_COPY.minimapContext },
-    // Gated under the focus sheet like Atlas's other keys: M there would flip
-    // a pin nobody can see.
-    availableWhen: (ctx) => !ctx.isMobile && onAtlas() && !atlasSheetOpen(),
+    availableWhen: (ctx) => !ctx.isMobile && onAtlas(),
     hidden: (ctx) => ctx.isMobile,
     run: () => {
       const ui = useAtlasUiStore.getState();
@@ -897,7 +889,7 @@ export const STATIC_COMMANDS: Command[] = [
     group: 'view',
     icon: Footprints,
     keywords: ATLAS_COPY.walkKeywords,
-    availableWhen: (ctx) => !ctx.isMobile && onAtlas() && !atlasSheetOpen(),
+    availableWhen: (ctx) => !ctx.isMobile && onAtlas(),
     hidden: (ctx) => ctx.isMobile,
     run: () => {
       const ui = useAtlasUiStore.getState();
@@ -921,9 +913,8 @@ export const STATIC_COMMANDS: Command[] = [
     keywords: 'day week scope toggle switch flip view',
     aliases: ['toggle'],
     shortcut: { id: 'toggle_view_scope', keys: ['v'], context: 'Desktop only. Mobile is day-only.' },
-    // Same reason as the two commands above: mobile is day-only by
-    // construction, so this would silently write default_view with no
-    // visible effect.
+    // Hidden on the phone, which has no keyboard to press `v` on: Switch to
+    // Day view and Switch to Week view are the palette's rows there.
     hidden: (ctx) => ctx.isMobile,
     run: () => view().setScope(view().scope === 'day' ? 'week' : 'day'),
   },
@@ -1062,8 +1053,10 @@ export const STATIC_COMMANDS: Command[] = [
     keywords: 'ai ask chat assistant connect key gemini openrouter model',
     aliases: ['setup', 'connect'],
     verb: 'open',
-    hidden: () => !getAICapabilities().askInvite,
-    availableWhen: () => getAICapabilities().askInvite,
+    // Never on the phone: with no model connected the phone stays quiet (no
+    // AI copy anywhere), and Settings holds Connect a model (mobile overhaul).
+    hidden: (ctx) => ctx.isMobile || !getAICapabilities().askInvite,
+    availableWhen: (ctx) => !ctx.isMobile && getAICapabilities().askInvite,
     run: (ctx) => {
       openSetup(ctx.isMobile);
     },

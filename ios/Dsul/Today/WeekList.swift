@@ -40,6 +40,8 @@ struct WeekList: View {
                 }
             }
             .listStyle(.plain)
+            // Snug rows (mobile overhaul, mock #d-r2): 40pt, 15pt text.
+            .environment(\.defaultMinListRowHeight, ShellMetrics.snugRowHeight)
             // The chips are a bar over the list, not its first row: the list
             // opens on the selected day's heading, which would scroll a first
             // row out of sight every time Week opens (§4.3 keeps the chips).
@@ -84,9 +86,10 @@ struct WeekList: View {
 
             if sections.isEmpty {
                 // Nothing on the day at all, or only what the chip hides.
+                // (Phase 6, Q1) A plain line, no link, as the web's phone
+                // week (components/views/week-list.tsx): no italics.
                 Text(week.rows.isEmpty ? PlannerFormat.nothingPlanned : PlannerFormat.nothingMatches)
                     .font(.subheadline)
-                    .italic(week.rows.isEmpty)
                     .foregroundStyle(Color.secondary)
                     .listRowSeparator(.hidden)
             }
@@ -107,10 +110,12 @@ struct WeekList: View {
                                                                   durationMin: item.durationMin,
                                                                   nowMin: nowMin),
                 streaksEnabled: planner.settings.streaksEnabled,
+                steps: planner.stepProgress(of: item, on: day),
                 onToggle: {
                     withAnimation(.snappy) { planner.toggleRow(item.id, on: day) }
                 },
                 onOpen: { planner.open(item.id, day: .on(day)) })
+        .listRowInsets(.vertical, ShellMetrics.snugRowInset)
     }
 
     /// A project caption's dot, in the project's own colour

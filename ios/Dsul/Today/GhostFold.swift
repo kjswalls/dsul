@@ -399,7 +399,7 @@ struct GhostRiseTitle: View {
     }
 }
 
-/// The ghost's box: TickBox's open square, dashed, in the secondary ink, no
+/// The ghost's box: TickBox's square, dashed, in the secondary ink, no
 /// fill and never lime.
 struct GhostBox: View {
     var diameter: CGFloat = 22

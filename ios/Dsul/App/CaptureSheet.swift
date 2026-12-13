@@ -1,56 +1,6 @@
 import SwiftUI
 
-/// The capture bar in the tab view's bottom accessory: a button drawn as a
-/// field (a real TextField there would sit under the keyboard), and the
-/// braindump count. When the tab bar minimizes, the accessory moves inline
-/// beside it and the bar shrinks to an icon, a short label and the count.
-struct CaptureBar: View {
-    var count: Int
-    var onCapture: () -> Void
-    var onTray: () -> Void
-
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-
-    private var isInline: Bool { placement == .inline }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Button(action: onCapture) {
-                HStack(spacing: 10) {
-                    Image(systemName: "plus")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                    Text(isInline ? "Capture" : "Get it out of your head")
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Capture a thought")
-
-            Button(action: onTray) {
-                HStack(spacing: 5) {
-                    Image(systemName: "tray")
-                    Text("\(count)")
-                        .monospacedDigit()
-                        .fontWeight(.semibold)
-                }
-                .font(isInline ? .footnote : .subheadline)
-                .padding(.horizontal, isInline ? 8 : 10)
-                .padding(.vertical, isInline ? 3 : 5)
-                .background(Capsule().fill(Color(.tertiarySystemFill)))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Braindump, \(count) items")
-            .accessibilityHint("Opens the braindump over the schedule")
-        }
-        .padding(.horizontal, isInline ? 12 : 16)
-    }
-}
-
-/// The small sheet a tap on the capture bar opens. The field stays focused
+/// The small sheet bar D's + key opens (ShellBar.swift). The field stays focused
 /// after each Return, so thoughts go in one after another; Done closes it.
 /// However it closes, Done or a swipe down, what's typed is kept.
 struct CaptureSheet: View {

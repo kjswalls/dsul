@@ -40,6 +40,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  // A client-side navigation or prefetch inside a page that already booted
+  // goes through, with no getUser(). See isInAppNavigation.
+  if (isInAppNavigation(request)) {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   try {
@@ -98,6 +104,37 @@ export async function proxy(request: NextRequest) {
     // On error, allow the request through rather than blocking with a 404
     return NextResponse.next({ request });
   }
+}
+
+/**
+ * Whether this is a fetch from inside a running page rather than a page load:
+ * Next's own flight fetch for a <Link>, a router.push or a prefetch. Next
+ * strips its `RSC` header (and the `_rsc` query) before the proxy sees the
+ * request, so this reads the browser's `Sec-Fetch-Dest` instead, which page
+ * script cannot set: `empty` for a fetch(), `document` for a load, a reload or
+ * a typed URL. A client that sends none (an old browser, curl) gets the gate.
+ *
+ * Those skip the gate's getUser(), a round trip to Supabase Auth that was a
+ * fixed tax on every page opened inside the app, and on every prefetch a list
+ * of item links fires, paid before the page could start to draw (Kirby,
+ * 2026-12-10/11: "opening an item page seems to take a while"). It protects
+ * nothing there. No page reads auth on the server: each is a client shell
+ * that holds no account data (the detail pages are prerendered,
+ * lib/detail-routes.mjs), its data comes from Supabase under RLS with the
+ * browser's own token, and a session that ends under an open page is the
+ * browser's to notice (supabase-js says SIGNED_OUT and
+ * lib/signed-out-redirect.ts leaves for /login). A page load still meets the
+ * full gate and refreshes the session cookie; the browser client keeps its
+ * session fresh on its own between them.
+ *
+ * Never an API route (they answer for themselves with Bearer auth or a
+ * session check), and never /login, whose signed-in bounce to '/' stays here.
+ */
+function isInAppNavigation(request: NextRequest): boolean {
+  if (request.headers.get('sec-fetch-dest') !== 'empty') return false;
+  const { pathname } = request.nextUrl;
+  if (pathname === '/api' || pathname.startsWith('/api/')) return false;
+  return !isSignedOutPath(pathname);
 }
 
 type SignedInHint = 'set' | 'clear' | 'keep';

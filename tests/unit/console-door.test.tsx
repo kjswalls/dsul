@@ -230,7 +230,6 @@ const DIRECT_ARM_ALLOWED: Readonly<Record<string, string>> = {
     'caught by the coarse matcher: it READS the organize slot to light its tab key, ' +
     'arms only the launcher, and opens Organize through useOpenConsole()',
   'components/sidebar/user-card.tsx': 'Sidebar → DesktopShell → AppShell',
-  'components/views/season-notice.tsx': 'a day view, so always inside AppShell',
 };
 
 describe('nothing arms an organize slot behind the helper\'s back', () => {

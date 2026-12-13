@@ -36,7 +36,7 @@ struct ListSection: Identifiable, Hashable, Sendable {
 }
 
 /// The sheets anything in the app can raise, one at a time. The braindump
-/// sheet is not one of them: it stays up over Schedule, and these stack on it.
+/// drawer is not one of them: it sits above bar D's field, under any sheet.
 enum PlannerSheet: Identifiable, Hashable, Sendable {
     case capture, datePicker
     /// An item's sheet: what it is, and its verbs on `day`. Opened through
@@ -50,6 +50,10 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
     /// the one slot and both hosts, the braindump sheet's too. A deletion
     /// drops the planner, and the sheet with it.
     case deleteAccount
+    /// (Mobile overhaul phase 3) Pick a day for a Today row, from a pull
+    /// further left or a peek's Pick a day: `DayPickSheet`, which moves the
+    /// item to the day picked. `from` is the row's day, where the picker opens.
+    case pickDay(UUID, from: DayString)
 
     var id: String {
         switch self {
@@ -58,23 +62,9 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
         case .item(let id, _): return "item-" + id.uuidString.lowercased()
         case .ghost(let id): return "ghost-" + id.uuidString.lowercased()
         case .deleteAccount: return "deleteAccount"
+        case .pickDay(let id, _): return "pickDay-" + id.uuidString.lowercased()
         }
     }
-}
-
-/// The day an item sheet's per-day verbs (tick, skip, unskip) act on, kept by
-/// name and read when a verb is tapped (`SamplePlanner.actingDay`), as the
-/// web's verbs are handed "the day it acts on" (lib/item-verbs.ts):
-/// - `selected`: the day Today shows. A row on List, Buckets, Schedule or the
-///   braindump opens with it, so the sheet acts on the day the row was drawn on.
-/// - `today`: the user's day now. Search opens with it: it has no day of its own.
-/// - `on(day)`: that day, whatever Today has selected. A row in a Week section
-///   opens with its own day, so Thursday's row ticks and skips Thursday while
-///   the week's anchor is Monday (design W13).
-/// Pause and Resume are dateless and read today either way.
-enum SheetDay: Hashable, Sendable {
-    case selected, today
-    case on(DayString)
 }
 
 /// A one-line message over Today: "Signed in as …", or a write or fetch the
@@ -145,10 +135,29 @@ final class SamplePlanner {
     /// view's body.
     private(set) var today: DayString
     var selectedDay: DayString
-    var showBraindumpSheet = false
-    /// The one sheet up besides the braindump, if any. The single source of
-    /// truth: the two hosts below read it, and a dismissal clears it.
+    /// (Mobile overhaul phase 3) The braindump drawer above bar D's field:
+    /// closed, open at half height, or sunk to a strip while one of its rows
+    /// is dragged onto the day (and after a drop, so the row shows where it
+    /// landed). Today's top-left key and a pull up on the field open it.
+    var drawer: BraindumpDrawer = .closed
+    /// The one sheet up, if any. RootView presents it, over the drawer too.
     var activeSheet: PlannerSheet? = nil
+    /// (Mobile overhaul phase 3) A peek's Delete, waiting on its confirm,
+    /// which RootView asks (the phone has no undo).
+    var deleteAsk: DeleteAsk? = nil
+    /// (Mobile overhaul phase 3) A page another tab asked Organize to show (a
+    /// routine fold's peek ▸ Open): RootView switches to Organize, which
+    /// pushes it and clears this.
+    var organizeRequest: OrganizeRoute? = nil
+    /// (Mobile overhaul phase 4) Does the tab on screen push pages? RootView
+    /// sets it for Today and Organize, whose stacks hold item and container
+    /// pages. Elsewhere (and in the hosted tests, which have no shell) an
+    /// item opens its sheet, as before.
+    var pagesHosted = false
+    /// (Mobile overhaul phase 4) A page to push on the tab on screen: an
+    /// item's (`open`) or a container's (`openContainer`). RootView appends
+    /// it to that tab's stack and clears it.
+    var pageRequest: OrganizeRoute? = nil
     /// Signed in: false until the first fetch lands. The sample starts loaded.
     private(set) var hasLoaded: Bool
     /// Signed in: why the first fetch failed, for the empty state.
@@ -185,6 +194,37 @@ final class SamplePlanner {
     /// lands, and from a server older than the route, which hides every
     /// container editor and Paused's container Resume (`containerTakes`).
     private(set) var containerWrites: ContainerWrites? = nil
+    /// The switches POST /api/app/settings takes
+    /// (`PlannerPayload.settingsWrites`, mobile overhaul phase 5). Nil until
+    /// the first fetch lands, and from a server older than the route, which
+    /// draws each on the Settings page as a plain value (`takesSetting`).
+    private(set) var settingsWrites: [String]? = nil
+    /// Does anything answer chat for this account (`PlannerPayload.chatAvailable`)?
+    /// False until the first fetch says yes, so Ask and every word about AI
+    /// stay hidden while the answer is unknown (the web's gate fails closed
+    /// too). The sample shows Ask, as it shows every other tab: it is a
+    /// walk-through, and nothing on it reaches a model.
+    private(set) var chatAvailable: Bool
+    /// Why the last Settings switch didn't stick, shown on the Settings page
+    /// (its own line: the page covers Today's banner). Nil once one lands.
+    var settingsError: String? = nil
+    /// (Mobile overhaul phase 6) The tour ended on this planner, by its last
+    /// card or Skip: it never comes back for this planner, whatever a read
+    /// that raced the write says (`FirstRun.tourDue`).
+    var tourEndedHere = false
+    /// (Phase 6) The hints shown on this planner, so one written but not yet
+    /// read back never repeats (`PhoneHint.due`).
+    var hintsShown: Set<String> = []
+    /// (Phase 6) The sample's own walk-through of the tour and the hints
+    /// (`previewFirstRun`); a signed-in planner follows its account.
+    var samplePreview = false
+    /// (Phase 6) Did this planner's first read hold no items at all? Set once,
+    /// at the first `apply`; nil before it. Only a fresh account tours
+    /// (`FirstRun.tourDue`).
+    private(set) var freshAtFirstRead: Bool? = nil
+    /// (Phase 6) The hint the last add called for, until it shows
+    /// (`noteAdded`, `PhoneHint.Scene.added`).
+    var addedHint: PhoneHint? = nil
     /// Sends this planner's writes and fetches its data. Nil for the sample,
     /// whose changes last until the app quits.
     @ObservationIgnored private(set) var sync: PlannerSync? = nil
@@ -203,19 +243,6 @@ final class SamplePlanner {
     /// Ignored by Observation, so counting re-renders nothing.
     @ObservationIgnored private(set) var derivations = 0
     #endif
-
-    /// What RootView presents: the sheet, unless the braindump sheet is up,
-    /// since a view can't present over a sheet its own subtree put up.
-    var sheetOverApp: PlannerSheet? {
-        get { showBraindumpSheet ? nil : activeSheet }
-        set { activeSheet = newValue }
-    }
-
-    /// What the braindump sheet presents, stacked on itself, while it is up.
-    var sheetOverBraindump: PlannerSheet? {
-        get { showBraindumpSheet ? activeSheet : nil }
-        set { activeSheet = newValue }
-    }
 
     /// Is an item's sheet up? It draws the banner itself, so Today doesn't.
     var isShowingItemSheet: Bool {
@@ -243,6 +270,7 @@ final class SamplePlanner {
         // Goals on, so every Organize section shows without signing in. A
         // signed-in account follows its own switch.
         settings = PlannerSettings(goalsEnabled: true)
+        chatAvailable = true
         hasLoaded = true
         userId = nil
         self.now = now
@@ -263,6 +291,7 @@ final class SamplePlanner {
         routines = []
         seasons = []
         settings = PlannerSettings()
+        chatAvailable = false
         hasLoaded = false
         self.userId = userId
         self.now = now
@@ -482,8 +511,11 @@ final class SamplePlanner {
     private func tick(_ id: UUID, on day: DayString) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         let before = items[i]
-        guard let intent = tickIntent(before, on: day) else { return }
-        items[i] = applying(intent, to: before, on: day)
+        // A habit's step flips its date (DsulCore `stepTickIntent`), as the
+        // store's per-date branch does; the server reads the date the same way.
+        let perDay = ticksPerDay(before)
+        guard let intent = perDay ? stepTickIntent(before, on: day) : tickIntent(before, on: day) else { return }
+        items[i] = perDay ? applyingStep(intent, to: before, on: day) : applying(intent, to: before, on: day)
         sync?.enqueue(.complete(id: id, date: day.description, done: intent.done, count: intent.count),
                       snapshot: before)
     }
@@ -513,18 +545,29 @@ final class SamplePlanner {
     /// bucket: a pending, undated, unscheduled task appended after every
     /// task-like row (`order = tasks.length`). The id is made here, so a retry
     /// of the same capture is the same row on the server.
-    func capture(_ title: String) {
+    @discardableResult
+    func capture(_ title: String) -> UUID? {
         // The route trims as JavaScript does and takes at most
         // `EditLimits.newTitle` UTF-16 units (lib/app-api.ts `CaptureSchema`,
         // `NEW_TITLE_LIMIT`, new text's one cap). Cut by whole characters, then
         // trimmed again, so a cut can't leave a space the server strips.
         let clean = jsTrim(clampUTF16(jsTrim(title), EditLimits.newTitle))
-        guard !clean.isEmpty else { return }
+        guard !clean.isEmpty else { return nil }
         let id = UUID()
         let order = DsulCore.project(items).tasks.count
         let created = Item(id: id, type: "task", title: clean, status: "pending", order: order, isScheduled: false)
         items.append(created)
         sync?.enqueue(.capture(id: id, title: clean), before: [.item(id): .absent(created: created)])
+        noteAdded(date: nil)
+        return id
+    }
+
+    /// Search's "Add <q> to today": a capture, then the move onto today a
+    /// drawer row dropped on the day makes (`placeOnDay`'s first step).
+    func captureToToday(_ title: String) {
+        guard let id = capture(title) else { return }
+        move(id, to: today.description)
+        noteAdded(date: today.description)
     }
 
     // MARK: The item sheet
@@ -535,7 +578,29 @@ final class SamplePlanner {
     func open(_ id: UUID, day: SheetDay) {
         guard item(id) != nil else { return }
         if day == .today { refreshToday() }
-        activeSheet = .item(id, day: day)
+        if pagesHosted {
+            // (Mobile overhaul phase 4) A full page on the tab's stack, in
+            // place of the sheet.
+            pageRequest = .item(id, day: day)
+        } else {
+            activeSheet = .item(id, day: day)
+        }
+    }
+
+    /// (Mobile overhaul phase 4) A container's page: pushed on the tab on
+    /// screen where it holds pages, else Organize shows it.
+    func openContainer(_ kind: OrganizeKind, id: String) {
+        if pagesHosted {
+            pageRequest = .container(kind, id: id)
+        } else {
+            organizeRequest = .container(kind, id: id)
+        }
+    }
+
+    /// (Mobile overhaul phase 4) The project named `name` (folded, as the
+    /// project kind folds), for a project chip's Open.
+    func projectId(named name: String) -> String? {
+        return projectRecords.first { Self.sameProject($0.name, name) }?.id
     }
 
     /// The day a sheet opened with `day` acts on: the selected day, today, or
@@ -1303,7 +1368,7 @@ final class SamplePlanner {
         }
     }
 
-    /// Delete: takes `id` out, and, unless it is a habit, its subtasks with it
+    /// Delete: takes `id` out, and its subtasks (a habit's steps) with it
     /// (the store's `deleteTask` / `deleteHabit`, DsulCore `deleting`), as the
     /// server's `delete` does, to the Trash. The web's gate is always yes, so
     /// what refuses is the server's list. Each removed item's place goes with
@@ -1319,7 +1384,7 @@ final class SamplePlanner {
         for placed in removed {
             snapshots[.item(placed.item.id)] = .item(placed.item, placed.place)
         }
-        sync?.enqueue(.delete(id: id, removed: removed, cascades: !before.isHabit), before: snapshots)
+        sync?.enqueue(.delete(id: id, removed: removed, cascades: true), before: snapshots)
         closeSheetIfItsItemIsGone()
     }
 
@@ -1384,8 +1449,58 @@ final class SamplePlanner {
     /// `canAddSubtask`, lib/item-edit.ts `subtaskRefusal`): its type grows
     /// subtasks and it isn't a subtask itself; and the server takes the write
     /// (`canWrite`). The sheet's "Add a subtask" row shows only then.
+    ///
+    /// Under a habit, a subtask is a step, ticked per day (`ticksPerDay`).
     func canAddSubtask(to item: SampleItem) -> Bool {
         return DsulCore.canAddSubtask(under: item, caps: caps(for: item)) && canWrite("addSubtask")
+    }
+
+    /// Is `item` a step whose tick is per date: a subtask of a habit
+    /// (DsulCore `subtaskTicksPerDay`, lib/item-registry.ts)? Its tick writes
+    /// the day into its own `completedDates`, never its status.
+    func ticksPerDay(_ item: SampleItem) -> Bool {
+        guard let parent = item.parentItemId, !parent.isEmpty,
+              let parentID = UUID(uuidString: parent) else { return false }
+        return subtaskTicksPerDay(self.item(parentID))
+    }
+
+    /// `item` as a page acting on `day` draws it: a habit's step with its
+    /// status read off that day (done when the date is in its
+    /// `completedDates`), as the web's Steps section projects its children,
+    /// so every done read, the verb bar's words included, asks the day. Any
+    /// other item as stored. A read only: nothing writes the projection.
+    func drawn(_ item: SampleItem, on day: DayString) -> SampleItem {
+        guard ticksPerDay(item) else { return item }
+        var shown = item
+        shown.status = isCompletedOnDate(item.completedDates, day) ? "completed" : "pending"
+        return shown
+    }
+
+    /// How many of a habit's steps are ticked on `day`, and how
+    /// many there are (DsulCore `subtaskProgress`). Nil for an item that
+    /// isn't a habit or has no steps, so a row draws nothing.
+    func stepProgress(of item: SampleItem, on day: DayString) -> StepCount? {
+        guard caps(for: item).subtasksPerDay else { return nil }
+        let steps = subtasks(of: item.id)
+        guard !steps.isEmpty else { return nil }
+        let progress = subtaskProgress(steps, perDay: true, on: day.description)
+        return StepCount(done: progress.done, total: progress.total)
+    }
+
+    /// Should ticking `parentID`'s last open step on `day` offer to tick the
+    /// habit too (lib/subtasks.ts `STEP_COPY.finishOffer`)? Only a habit
+    /// whose every step is done that day, that is owed there (due or open,
+    /// not done, skipped or absent), not held by a pause, a trip, a routine
+    /// or a season (DsulCore `suppressionReason`), and that the sheet may
+    /// tick. Never ticks it: the streak is the habit's own.
+    func offersFinish(_ parentID: UUID, on day: DayString) -> Bool {
+        guard let parent = item(parentID), caps(for: parent).subtasksPerDay,
+              let progress = stepProgress(of: parent, on: day), progress.done == progress.total
+        else { return false }
+        let ctx = verbContext(for: parent, on: day)
+        guard ctx.occurrence == .due || ctx.occurrence == .open, offers(.tick, parent, ctx) else { return false }
+        return suppressionReason(parent, on: day, timeZone: timeZoneID, routines: routines, seasons: seasons,
+                                 away: awayPeriods) == nil
     }
 
     /// Does `item`'s sheet show the streak chip? Its type keeps a streak
@@ -1658,14 +1773,50 @@ final class SamplePlanner {
         writes = payload.writes
         trashWrites = payload.trashWrites
         containerWrites = payload.containerWrites
+        settingsWrites = payload.settingsWrites
+        chatAvailable = payload.chatAvailable
         typeLabels = Dictionary((payload.itemTypes ?? []).map { ($0.name, $0) },
                                 uniquingKeysWith: { first, _ in first })
         itemTypes = payload.itemTypes
+        if freshAtFirstRead == nil { freshAtFirstRead = payload.items.isEmpty }
         hasLoaded = true
         loadError = nil
         if zoneChanged { refreshToday() }
         closeSheetIfItsItemIsGone()
         noteChanged(fetched: true)
+    }
+
+    /// Does POST /api/app/settings take this switch (`SettingChange.key`)?
+    /// The sample changes every one locally.
+    func takesSetting(_ change: SettingChange) -> Bool {
+        !isLive || settingsWrites?.contains(change.key) == true
+    }
+
+    /// A Settings page switch: the value shows at once, then the server is
+    /// told and the planner read again. A refusal puts this switch's old
+    /// value back (`SettingChange.revert`) and says so on the page. The sample keeps the change until the app quits.
+    func change(_ change: SettingChange) {
+        guard takesSetting(change) else { return }
+        let before = settings
+        change.apply(to: &settings)
+        settingsError = nil
+        noteChanged()
+        guard let sync else { return }
+        Task { [weak self] in
+            let landed = await sync.saveSettings(change.body)
+            guard let self, !landed else { return }
+            // Only this switch goes back: another one changed meanwhile, or
+            // a newer change of this one, keeps its value.
+            change.revert(&self.settings, to: before)
+            self.settingsError = "That didn\u{2019}t save. Check your connection and try again."
+            self.noteChanged()
+        }
+    }
+
+    /// A setting's optimistic step with no write and no notice (the first
+    /// run's own writes, FirstRunModel.swift, send it themselves).
+    func applyLocally(_ change: SettingChange) {
+        change.apply(to: &settings)
     }
 
     /// Says the notification plan's inputs may have moved (`onChange`).

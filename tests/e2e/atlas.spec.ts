@@ -15,8 +15,8 @@ import {
  * next step; a row's right-click is the item menu. A card dragged on Your map
  * stays where it was put across a reload (PR1b: the account path, since the
  * local stack applies migration 087; the per-device fallback is unit-tested).
- * PR1c: a double-clicked card grows into the focus sheet, whose rows open in
- * the rail, and Escape closes the sheet before the item; Organize's "Open
+ * A double-clicked card opens in the right rail, whose rows open over it and
+ * whose ✕ closes it (it grew into a focus sheet until 2026-12); Organize's "Open
  * Atlas" door switches the scope. PR2: keys 1 to 4 switch layouts without
  * touching an open item, and a card dragged into Momentum's Resting column
  * is pinned there across a reload. PR3: Ctrl+wheel past 50% swaps the cards
@@ -176,8 +176,8 @@ test.describe('atlas', () => {
     await card.scrollIntoViewIfNeeded();
     const before = await card.evaluate((el) => (el as HTMLElement).style.transform);
 
-    // Drag by the footer (rows and controls never start a drag).
-    const box = (await card.getByTestId('atlas-card-footer').boundingBox())!;
+    // Drag by the header (rows and controls never start a drag).
+    const box = (await card.getByTestId('atlas-card-header').boundingBox())!;
     const from = { x: box.x + 8, y: box.y + box.height / 2 };
     const dropped = page.waitForResponse((r) => isPlaceWrite(r, projectId));
     await page.mouse.move(from.x, from.y);
@@ -197,7 +197,7 @@ test.describe('atlas', () => {
     await setScope(page, 'Day');
   });
 
-  test('a double-clicked card grows into the focus sheet, and Escape closes it before the item', async ({ page }) => {
+  test('a double-clicked card opens in the right rail, and its rows open over it', async ({ page }) => {
     const name = scope.title('Focus');
     const projectId = await createProject(page, name);
     const firstId = await createTestTask(page, { title: scope.title('First step'), project: name });
@@ -207,34 +207,33 @@ test.describe('atlas', () => {
     await setScope(page, 'Atlas');
     const card = page.locator(`[data-atlas-card="project:${projectId}"]`);
     await expect(card).toBeVisible();
-    await card.getByTestId('atlas-card-footer').dblclick();
+    await card.getByTestId('atlas-card-header').dblclick();
 
-    const sheet = page.getByTestId('atlas-focus-sheet');
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toHaveAttribute('data-phase', 'open');
-    await expect(sheet.getByTestId('atlas-sheet-back')).toHaveText('‹ Atlas');
-    const rowIds = await sheet
-      .locator('[data-testid="atlas-row"]')
+    const panel = page.locator('[data-container-rail]');
+    await expect(panel).toBeVisible();
+    // The project panel's name is an editable field (#762), its tasks one list.
+    await expect(panel.getByTestId('container-rail-title')).toHaveValue(name);
+    const rowIds = await panel
+      .locator('[data-testid="container-rail-member"]')
       .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.itemId));
     expect(rowIds).toEqual(expect.arrayContaining([firstId, laterId]));
 
-    // A row opens the item in the rail; the sheet stays.
-    await sheet.locator(`[data-testid="atlas-row"][data-item-id="${laterId}"]`).click();
+    // A row opens the item over the panel; its Back returns to the container.
+    await panel
+      .locator(`[data-testid="container-rail-member"][data-item-id="${laterId}"]`)
+      .getByTestId('container-rail-member-open')
+      .click();
     await expect(page.getByTestId('item-dialog')).toBeVisible();
-    await expect(sheet).toBeVisible();
+    await page.getByTestId('rail-back').first().click();
+    await expect(panel).toBeVisible();
 
-    // Escape from the sheet closes the sheet only, and focus returns to the card.
-    await sheet.focus();
-    await page.keyboard.press('Escape');
-    await expect(sheet).toHaveCount(0);
-    await expect(page.getByTestId('item-dialog')).toBeVisible();
-    await expect(card).toBeFocused();
-
-    // Enter on the focused card opens it again; Done closes it.
+    // ✕ closes it; Enter on the focused card opens it again.
+    await panel.getByTestId('container-rail-close').click();
+    await expect(panel).toBeHidden();
+    await card.focus();
     await page.keyboard.press('Enter');
-    await expect(sheet).toBeVisible();
-    await sheet.getByTestId('atlas-sheet-done-button').click();
-    await expect(sheet).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await panel.getByTestId('container-rail-close').click();
 
     await setScope(page, 'Day');
   });

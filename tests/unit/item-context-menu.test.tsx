@@ -567,6 +567,66 @@ describe('the container right-click menu', () => {
   });
 });
 
+describe('opening a container in the right rail (lib/open-container.ts)', () => {
+  afterEach(() => useRailStore.getState().reset());
+
+  it('the container menu leads with Open, which shows the container in the rail', () => {
+    usePlannerStore.setState({ projects: [{ id: 'p1', name: 'Work', emoji: '' }] as never });
+    render(
+      <ContainerContextMenu kind="project" id="p1">
+        <div>Work</div>
+      </ContainerContextMenu>
+    );
+    const menu = rightClick(screen.getByText('Work'));
+    const rows = [...menu.querySelectorAll('[data-testid^="container-menu-"]')].map((el) => el.getAttribute('data-testid'));
+    expect(rows[0]).toBe('container-menu-open-rail');
+    fireEvent.click(within(menu).getByTestId('container-menu-open-rail'));
+    expect(useRailStore.getState().containerPanel).toEqual({ kind: 'project', id: 'p1' });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('the item menu offers "Open <project>" for an item filed in one, and none for a loose one', () => {
+    usePlannerStore.setState({
+      projects: [{ id: 'p1', name: 'Work', emoji: '' }] as never,
+      items: store().items.map((i) => (i.id === 'once' ? { ...i, project: 'work' } : i)) as never,
+    });
+    render(
+      <>
+        <LiveRow id="once" />
+        <LiveRow id="other" />
+      </>
+    );
+    const loose = rightClick(cardOf('other'));
+    expect(within(loose).queryByTestId('item-menu-open-container')).toBeNull();
+    fireEvent.keyDown(loose, { key: 'Escape' });
+
+    const menu = rightClick(cardOf('once'));
+    const row = within(menu).getByTestId('item-menu-open-container');
+    // Folded case: "work" is filed in "Work".
+    expect(row.textContent).toContain('Open Work');
+    fireEvent.click(row);
+    expect(useRailStore.getState().containerPanel).toEqual({ kind: 'project', id: 'p1' });
+  });
+
+  it('lists a routine the item is in once Organize is on, and folds three or more under one row', () => {
+    enableExtensions(EXT_ORGANIZE);
+    usePlannerStore.setState({
+      collectionsAvailable: true,
+      projects: [{ id: 'p1', name: 'Work', emoji: '' }] as never,
+      routines: [
+        { id: 'r1', name: 'Mornings', itemIds: ['once'] },
+        { id: 'r2', name: 'Evenings', itemIds: ['once'] },
+      ] as never,
+      items: store().items.map((i) => (i.id === 'once' ? { ...i, project: 'Work' } : i)) as never,
+    });
+    render(<LiveRow id="once" />);
+    const menu = rightClick(cardOf('once'));
+    expect(within(menu).queryByTestId('item-menu-open-container')).toBeNull();
+    expect(within(menu).getByTestId('item-menu-open-containers').textContent).toContain('Open container');
+    disableExtensions(EXT_ORGANIZE);
+  });
+});
+
 describe('the right-click that opens a menu (components/ui/context-menu.tsx)', () => {
   /**
    * A right-click as Chromium on Linux and macOS sends it: `contextmenu` on the

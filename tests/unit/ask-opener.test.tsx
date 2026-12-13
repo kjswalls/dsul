@@ -614,6 +614,33 @@ describe('room on the header row', () => {
     expect(pill()).not.toHaveAttribute('hidden');
   });
 
+  it('waits out the canvas ease hold hidden, and comes back whole once it lets go', async () => {
+    render(
+      <div data-canvas-hold="">
+        <div data-testid="row" className="flex gap-3">
+          <div data-testid="capsule" />
+          <AskOpener className="ml-auto" />
+        </div>
+      </div>
+    );
+    layOut(500, 374);
+    resized();
+    expect(pill()).toHaveAttribute('data-fit', 'full');
+    const box = document.querySelector('[data-canvas-hold]')!;
+    // The column eases (use-canvas-ease-hold.ts): the row is held, and only
+    // the key alone would fit in it. Hidden, not the key, and not over there.
+    await act(async () => box.setAttribute('data-ease-held', ''));
+    layOut(450, 374);
+    resized();
+    expect(pill()).toHaveAttribute('data-fit', 'none');
+    expect(pill()).toHaveAttribute('hidden');
+    // The hold lets go with the row at its new width: whole, in one step.
+    layOut(600, 374);
+    await act(async () => box.removeAttribute('data-ease-held'));
+    expect(pill()).toHaveAttribute('data-fit', 'full');
+    expect(pill()).not.toHaveAttribute('hidden');
+  });
+
   // The ladder's rungs are the two widths it read and the 32px key, each with
   // the button's own margins (the drawn key's 14px inset): room exactly at a
   // rung takes it, a pixel short takes the next one down, both ways.

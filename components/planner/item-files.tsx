@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { File as FileIcon, FileImage, FileText, Loader2, Paperclip, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { InlinePrompt } from '@/components/primitives/inline-prompt';
 import { fileLink, sizeLabel, type ItemFile } from '@/lib/item-files';
 import { useItemFiles, useItemFilesStore } from '@/lib/item-files-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -127,7 +128,10 @@ export function ItemFilesSection({ itemId }: { itemId: string }) {
             <li
               key={f.id}
               data-testid="item-file"
-              className="group/file hover:bg-secondary/60 flex items-center gap-2 rounded-md px-1.5 py-1"
+              className={cn(
+                'group/file flex flex-wrap items-center gap-2 rounded-md px-1.5 py-1',
+                confirming !== f.id && 'hover:bg-secondary/60',
+              )}
             >
               <button
                 type="button"
@@ -143,27 +147,7 @@ export function ItemFilesSection({ itemId }: { itemId: string }) {
                 <span className="text-foreground min-w-0 flex-1 truncate text-sm">{f.name}</span>
                 <span className="text-muted-foreground shrink-0 text-2xs tabular-nums">{sizeLabel(f.size)}</span>
               </button>
-              {confirming === f.id ? (
-                <span className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    className="text-destructive-text text-xs hover:underline"
-                    data-testid="item-file-confirm"
-                    onClick={async () => {
-                      if (await remove(itemId, f)) setConfirming(null);
-                    }}
-                  >
-                    Delete
-                  </button>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground text-xs"
-                    onClick={() => setConfirming(null)}
-                  >
-                    Keep
-                  </button>
-                </span>
-              ) : (
+              {confirming !== f.id && (
                 <button
                   type="button"
                   aria-label={`Delete ${f.name}`}
@@ -176,6 +160,22 @@ export function ItemFilesSection({ itemId }: { itemId: string }) {
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>
+              )}
+              {confirming === f.id && (
+                <InlinePrompt
+                  className="mt-1 mb-0.5 basis-full"
+                  tone="danger"
+                  title="Delete this file?"
+                  detail="It can’t be brought back."
+                  noLabel="Keep"
+                  focusNo
+                  onNo={() => setConfirming(null)}
+                  yesLabel="Delete"
+                  yesTestId="item-file-confirm"
+                  onYes={async () => {
+                    if (await remove(itemId, f)) setConfirming(null);
+                  }}
+                />
               )}
             </li>
           );

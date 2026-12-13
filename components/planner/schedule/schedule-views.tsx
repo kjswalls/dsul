@@ -212,6 +212,8 @@ export function WeekDots({
       // Hidden on a phone: at bottom-sheet width the dots would leave the title
       // ~30px. The row's own meta column still says when.
       className="hidden shrink-0 items-center gap-[3px] sm:flex"
+      // The phone's container page shows them (app/globals.css, [data-phone-page]).
+      data-week-dots=""
       role="img"
       aria-label={label}
       data-testid="week-dots"
@@ -229,19 +231,44 @@ export function WeekDots({
 }
 
 /** The day letters over a column of WeekDots. `trailingPad` clears the row's control rail. */
-export function WeekDotsHeader({ dates, todayStr, trailingPad }: { dates: readonly string[]; todayStr: string; trailingPad: number }) {
+export function WeekDotsHeader({
+  dates,
+  todayStr,
+  trailingPad,
+  scrolls = true,
+}: {
+  dates: readonly string[];
+  todayStr: string;
+  /** A number, or a pad that changes at md (a roomy member list's floating rail). */
+  trailingPad: number | { base: number; md: number };
+  /**
+   * Whether the rows under it sit in a scroll box (a capped member list). Only
+   * then is a scrollbar's gutter reserved here: over an uncapped list (a
+   * routine's habits) the rows have no scrollbar, and a classic one's 10px
+   * gutter here pushed every letter a column-third left of its dots.
+   */
+  scrolls?: boolean;
+}) {
+  const pad = typeof trailingPad === 'number' ? { base: trailingPad, md: trailingPad } : trailingPad;
   return (
-    // The member list scrolls past six rows, and a classic scrollbar narrows the
-    // rows under it; reserving the same gutter here keeps letters over dots.
+    // A capped member list scrolls past six rows, and a classic scrollbar
+    // narrows the rows under it; reserving the same gutter here keeps letters
+    // over dots. An uncapped list has no scrollbar, so neither does this.
     <div
-      className="hidden justify-end overflow-hidden [scrollbar-gutter:stable] sm:flex"
-      style={{ paddingRight: trailingPad }}
+      className={cn(
+        'hidden justify-end overflow-hidden pr-[var(--dots-pad)] sm:flex md:pr-[var(--dots-pad-md)]',
+        scrolls && '[scrollbar-gutter:stable]'
+      )}
+      data-week-dots=""
+      data-week-dots-head=""
+      style={{ '--dots-pad': `${pad.base}px`, '--dots-pad-md': `${pad.md}px` } as React.CSSProperties}
       aria-hidden
     >
       <span className="flex items-center gap-[3px]">
         {dates.map((d) => (
           <span
             key={d}
+            data-week-today={d === todayStr || undefined}
             className={cn(
               'w-[11px] text-center text-[9px] leading-none',
               d === todayStr ? 'text-foreground font-semibold' : 'text-muted-foreground'
@@ -273,7 +300,9 @@ export function useWeekDotsFor(
   return {
     /** Today's occurrence for a member — what the row controls gate ticks and skips on. */
     todayState,
-    header: (trailingPad: number) => <WeekDotsHeader dates={dates} todayStr={todayStr} trailingPad={trailingPad} />,
+    header: (trailingPad: number | { base: number; md: number }, opts?: { scrolls?: boolean }) => (
+      <WeekDotsHeader dates={dates} todayStr={todayStr} trailingPad={trailingPad} scrolls={opts?.scrolls} />
+    ),
     trailing: (item: Item) => (
       <WeekDots row={byItem.get(item.id)} dates={dates} todayStr={todayStr} title={item.title} />
     ),
@@ -290,6 +319,14 @@ export function useWeekDotsFor(
           trailingPad={trailingPad}
         />
       ) : null,
+    /**
+     * One row of dots for a group of members (a routine inside a season): a
+     * day is marked where any of them occurs, done once every one recorded is
+     * done or skipped (at least one done). See mergeOccurrences.
+     */
+    groupTrailing: (ids: readonly string[], title: string) => (
+      <WeekDots row={mergeOccurrences(byItem, ids, todayStr)} dates={dates} todayStr={todayStr} title={title} />
+    ),
     /** The row's leading status: where this member stands TODAY. */
     leading: (item: Item) => <TodayGlyph item={item} state={todayState(item.id)} todayStr={todayStr} />,
     /**
@@ -301,6 +338,35 @@ export function useWeekDotsFor(
     /** This week's occurrences among `ids`: how many there are and how many are done. */
     weekTotals: (ids: readonly string[]) => weekTotalsOf(byItem, ids),
   };
+}
+
+/**
+ * A group's occurrences folded into one row, per date: none of them that day,
+ * no mark; all done or skipped with at least one done, done; all skipped,
+ * skipped; otherwise due from today on, and open (nothing recorded, never
+ * "missed") before it.
+ */
+export function mergeOccurrences(
+  byItem: ReadonlyMap<string, ReadonlyMap<string, Occurrence>>,
+  ids: readonly string[],
+  todayStr: string,
+): Map<string, Occurrence> {
+  const byDate = new Map<string, Occurrence[]>();
+  for (const id of ids) {
+    for (const [date, o] of byItem.get(id) ?? []) {
+      const list = byDate.get(date);
+      if (list) list.push(o);
+      else byDate.set(date, [o]);
+    }
+  }
+  const out = new Map<string, Occurrence>();
+  for (const [date, list] of byDate) {
+    const settled = list.every((o) => o.state === 'done' || o.state === 'skipped');
+    const anyDone = list.some((o) => o.state === 'done');
+    const state: OccurrenceState = settled ? (anyDone ? 'done' : 'skipped') : date >= todayStr ? 'due' : 'open';
+    out.set(date, { itemId: ids[0] ?? '', date, state, once: false });
+  }
+  return out;
 }
 
 /** The window each day-bar draws: 6am to midnight, the planner's waking hours. */
@@ -342,6 +408,8 @@ export function BlockWeekRow({
       // bars sit a gutter's width right of the columns they belong to.
       className="hidden h-9 items-center gap-[9px] overflow-hidden px-[7px] [scrollbar-gutter:stable] sm:flex"
       style={{ paddingRight: trailingPad }}
+      data-week-dots=""
+      data-week-dots-head=""
       data-testid="project-block-row"
       role="img"
       aria-label={`Time block ${when}, ${days.filter((d) => d.on).length} days this week`}

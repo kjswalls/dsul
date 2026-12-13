@@ -1,14 +1,17 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import { format, startOfWeek, addDays, isToday, isSameDay } from 'date-fns';
 import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { BucketCard, bucketGap } from '@/components/primitives/bucket-card';
 import { GroupSection } from '@/components/primitives/group-section';
-import { TaskRow } from '@/components/primitives/task-row';
+import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -16,7 +19,7 @@ import { useWeekColumns } from '@/lib/use-week-columns';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore, type BucketStyle } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
-import { openAddDialog, openEditFor } from '@/lib/ui-store';
+import { openAddDialog } from '@/lib/ui-store';
 import { BUCKET_ORDER } from '@/lib/day-items';
 import { groupRows, type GroupableRow } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
@@ -56,12 +59,13 @@ function WeekBucketCell({
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   // Ungrouped, a routine folds once a day, in its usual time's cell, so its
   // untimed steps are gathered there (lib/routine-fold.ts), as on Day × Buckets.
   const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
   const { tasksByBucket, habitsByBucket } = useMemo(
-    () => (foldHere ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, routines) : day),
-    [foldHere, day, routines]
+    () => (foldHere ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines) : day),
+    [foldHere, day, foldingRoutines]
   );
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
@@ -70,7 +74,7 @@ function WeekBucketCell({
   const habits = habitsByBucket[bucket];
   // The header count stays "everything in this bucket", project-block tasks
   // included — same as day-buckets' `totalItems`.
-  const count = tasks.length + habits.length;
+  const countAll = tasks.length + habits.length;
 
   // Recurring project time blocks landing on this day, in this bucket — the
   // same selection day-buckets makes. Week used to render every task flat and
@@ -82,7 +86,6 @@ function WeekBucketCell({
   // Placeholder only when there is genuinely nothing — a bucket whose only
   // content is a project block still renders the block (day-buckets guards its
   // empty copy with `bucketProjects.length === 0` for the same reason).
-  const isEmpty = looseTasks.length === 0 && habits.length === 0 && bucketProjects.length === 0;
 
   /**
    * ALL of the cell's rows, unlike Day × Buckets, which hands over its untimed
@@ -134,16 +137,21 @@ function WeekBucketCell({
    * every dnd re-render, is the cost the memo above exists to avoid.
    */
   const { completedAs, rootRef } = useSinkHold(setNodeRef);
+  // Skipped today leaves the cell for the column's Skipped line (WeekColumn);
+  // a member of a routine folding here stays with its fold.
+  const liveRows = splitSkipped(allRows, completionDateStr, foldHere ? foldingRoutines : null).kept;
+  const count = countAll - (allRows.length - liveRows.length);
+  const isEmpty = liveRows.length === 0 && bucketProjects.length === 0;
   const grouped =
     canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured
-      ? groupRows(allRows, canvasGroupBy, { routines, seasons, goals }).map((g) => ({
+      ? groupRows(liveRows, canvasGroupBy, { routines, seasons, goals }).map((g) => ({
           ...g,
           rows: sinkCompleted(g.rows, completionDateStr, completedAs),
         }))
       : null;
   // The ungrouped render's rows, sunk once and shared with the shut caption's
   // peek so the two agree on order. Still skipped entirely on the grouped path.
-  const flatRows = grouped ? null : sinkCompleted(allRows, completionDateStr, completedAs);
+  const flatRows = grouped ? null : sinkCompleted(liveRows, completionDateStr, completedAs);
 
   return (
     <div
@@ -187,10 +195,10 @@ function WeekBucketCell({
                 key={project.name}
                 project={project}
                 tasks={tasks.filter((t) => t.project === project.name)}
-                onTaskClick={(task) => openEditFor(task, 'task')}
                 activeId={activeId}
-                variant="week"
                 date={date}
+                perDay
+                compact
               />
             ))}
             {grouped
@@ -201,7 +209,7 @@ function WeekBucketCell({
                     ))}
                   </GroupSection>
                 ))
-              : foldRoutines(flatRows!, routines, completionDateStr, completedAs).map((e) =>
+              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs).map((e) =>
                   e.kind === 'row' ? (
                     <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
                   ) : (
@@ -237,7 +245,7 @@ function WeekColumn({
   currentBucket: TimeBucket | null;
   variant: BucketStyle;
 }) {
-  const { selectedDate, setSelectedDate } = usePlannerStore();
+  const { selectedDate, setSelectedDate } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate })));
   const selected = isSameDay(date, selectedDate);
   const today = isToday(date);
 
@@ -352,12 +360,43 @@ function WeekColumn({
           variant={variant}
         />
       ))}
+      <WeekColumnSkipped date={date} />
     </div>
   );
 }
 
+/**
+ * The day's Skipped line under its four cells: the rows each cell set aside,
+ * gathered the way the cells gather theirs (skipped-shelf.tsx), and its
+ * Paused line under that.
+ */
+function WeekColumnSkipped({ date }: { date: Date }) {
+  const day = useDayItems(date);
+  const canvasGroupBy = useCanvasGroupBy();
+  const foldingRoutines = useFoldingRoutines();
+  const userTimezone = usePlannerStore((s) => s.userTimezone);
+  const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
+  const dateStr = useMemo(
+    () => toDateStr(date, userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone),
+    [date, userTimezone]
+  );
+  const rows = useMemo(() => {
+    const { tasksByBucket, habitsByBucket } = foldHere
+      ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines)
+      : day;
+    return BUCKET_ORDER.flatMap((b) => {
+      const cell: RowItem[] = [
+        ...habitsByBucket[b].map((h) => ({ itemType: 'habit' as const, item: h })),
+        ...tasksByBucket[b].filter((t) => !t.inProjectBlock).map((t) => ({ itemType: 'task' as const, item: t })),
+      ];
+      return splitSkipped(cell, dateStr, foldHere ? foldingRoutines : null).skipped;
+    });
+  }, [day, foldHere, foldingRoutines, dateStr]);
+  return <SkippedShelf rows={rows} paused={day.pausedRoutines} dateStr={dateStr} date={date} />;
+}
+
 export function WeekBuckets({ activeId }: { activeId: string | null }) {
-  const { selectedDate, weekStartDay, navDirection } = usePlannerStore();
+  const { selectedDate, weekStartDay, navDirection } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, weekStartDay: s.weekStartDay, navDirection: s.navDirection })));
   const { colPx, ref: weekColsRef } = useWeekColumns('buckets');
   // ONE clock for the whole grid, unscoped — each column gates it with isToday
   // below. Seven columns × four cells calling this themselves would be 28

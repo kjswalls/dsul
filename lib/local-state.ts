@@ -244,6 +244,8 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       'collapsedBuckets',
       // The phone's row height: a closed pair about the screen, not the person.
       'phoneDensity',
+      // Whether the phone's Buckets opens on All: a boolean about the screen.
+      'phoneAllParts',
       // Inert on the same test every field above it passes: a boolean saying
       // which of two screens is showing, and nothing whatever about the person
       // looking at it. The sharper reason to spare it under 'disclosive' is
@@ -255,6 +257,8 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       // Whether the Zen switch animation is mid-flight. Persisted only because
       // the store persists every field; the merge forces it off on load.
       'zenMoving',
+      // Display › On the planner: four booleans about what the screen draws.
+      'plannerShows',
     ],
     clear: ({ scope }) => useViewStore.getState().clearUserScopedState(scope),
   },

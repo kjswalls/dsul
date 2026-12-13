@@ -1170,6 +1170,335 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
+/* ── The phone shell (mobile overhaul phase 1, components/shell/mobile-shell.tsx)
+   The numbers the iPhone app and phone web share, as tokens on the shell, so
+   the views, the keys and the bar read one set and a later phase moves them in
+   one place. Phone web only: the desktop never mounts .mobile-ground.
+
+   Top: two frosted K5 keys (Braindump, the avatar) and the title sit in the
+   status bar's shadow; content starts 68pt under the status bar (118pt on an
+   iPhone with a 50pt status bar, keys ending at 92pt). In a Safari tab the
+   status bar is Safari's, the inset is 0, and the 10px floor keeps the keys
+   off the edge.
+
+   Device corners: a bottom key row keeps a 16pt inset, and its outer keys'
+   bottom corners follow the screen's, less that inset. CSS cannot read a
+   display's corner radius, so the screen radius is a token (48, the iPhone
+   17's), which makes the fallback 32px. */
+.mobile-ground {
+  --m-status: max(env(safe-area-inset-top, 0px), 10px);
+  --m-keys-top: var(--m-status);
+  --m-key: 42px;
+  --m-key-radius: 12px;
+  --m-key-gutter: 18px;
+  --m-content-top: calc(var(--m-keys-top) + 68px);
+  --m-row: 40px;
+  --m-row-text: 15px;
+  --m-row-leading: 20px;
+  --m-field-h: 50px;
+  --m-field-radius: 16px;
+  --m-field-pad: 7px;
+  /* A key inside the field sits one even step in from its edge, so the
+     corners nest: 16 - 7. */
+  --m-field-key-radius: calc(var(--m-field-radius) - var(--m-field-pad));
+  --m-inset: 16px;
+  --m-screen-radius: 48px;
+  --m-device-corner: calc(var(--m-screen-radius) - var(--m-inset));
+  /* Bottom of the bar and of a page's foot keys (mobile overhaul phase 7,
+     mock #d-r20). In a browser tab, Safari's own floating bar is at the
+     bottom, so ours keeps a 16pt gap above it: above the safe-area inset (a
+     compacted Safari bar lives in it) or above as much of the surface as the
+     bar covers, measured into --m-safari-under (hooks/use-safari-bar-lift.ts),
+     whichever is more. Installed, the standalone rule below puts back the
+     app's own numbers. */
+  --m-safari-bottom: max(env(safe-area-inset-bottom, 0px), var(--m-safari-under, 0px));
+  --m-bar-bottom: calc(var(--m-inset) + var(--m-safari-bottom));
+  --m-foot-bottom: calc(var(--m-inset) + var(--m-safari-bottom));
+  /* The frosted keys' materials: the key face and its thin skirt. */
+  --m-key-face: var(--paper-3);
+  --m-key-skirt: color-mix(in oklab, var(--paper-3), var(--foreground) 15%);
+  --m-key-hair: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* The soft plate under the tab you are on. */
+  --m-plate: var(--paper-well);
+}
+/* Installed (opened from the Home Screen): exactly the app's layout. The bar
+   22pt above the screen edge on a phone with a home indicator (its 34pt inset
+   less 12), 12px where there is none; foot keys 16pt above the edge. The
+   attribute is navigator.standalone, for an iOS that does not match the
+   media query (hooks/use-safari-bar-lift.ts stamps it). */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .mobile-ground {
+    --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+    --m-foot-bottom: var(--m-inset);
+  }
+}
+:root[data-standalone] .mobile-ground {
+  --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+  --m-foot-bottom: var(--m-inset);
+}
+.dark .mobile-ground {
+  --m-key-face: color-mix(in oklab, var(--paper-3), white 16%);
+  --m-key-skirt: color-mix(in oklab, var(--paper-0), black 20%);
+}
+
+/* Today's views scroll under the keys and the bar: the content box is the
+   whole screen, and the view's own column starts below the title (or below
+   whatever the header grew to, the Display shelf included, measured into
+   --m-head-h) and ends above the bar (measured into --m-dock-h). Unlayered,
+   so it wins the views' own py-6 pb-20 utilities. */
+.mobile-ground [data-m-under] .canvas-container {
+  padding-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
+  padding-bottom: calc(var(--m-dock-h, 132px) + 24px);
+}
+/* A sticky lane caption stops under the title, not under the keys. */
+.mobile-ground [data-m-under] [data-testid='lane-cap-row'] {
+  top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
+}
+/* Week × Schedule's pinned day heads and gutter corner stop there too
+   (components/views/week-schedule.tsx adds their own offset to this). */
+.mobile-ground [data-m-under] {
+  --week-head-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
+}
+
+/* A phone row is held for its peek and its drag (mobile overhaul phase 3),
+   so Safari's own long-press callout and text selection must never fire on
+   it: they would preview a link or select the title under the finger. */
+.mobile-ground [data-phone-row],
+.mobile-ground [data-m-under] :is([data-testid='item-card'], [data-testid='schedule-block']) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* The peek is our own long-hold menu (phase 3), so Safari's link preview
+   never opens over it from a link anywhere in the phone shell (phase 7). */
+.mobile-ground :is(a, img) {
+  -webkit-touch-callout: none;
+}
+/* Safari compacting its bar moves --m-safari-under in one step; the bar
+   slides to its new place instead of jumping. */
+.mobile-ground [data-testid='mobile-dock'],
+.mobile-ground [data-phone-foot] {
+  transition: padding-bottom 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground :is([data-testid='mobile-dock'], [data-phone-foot]) {
+    transition: none;
+  }
+}
+/* An in-place rename inside a held row still takes text (iOS will not type
+   into a field under user-select: none). */
+.mobile-ground [data-phone-row] :is(input, textarea, [contenteditable='true']) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Snug rows in the phone's list: 40pt rows, 15pt titles. Compact keeps its
+   own 30px (above). The tokens are set on the view root, which is
+   display: contents, so they reach every row under it. */
+.mobile-ground:not([data-density='compact']) [data-view-layout='list'] {
+  --text-content: var(--m-row-text);
+  --text-content--line-height: var(--m-row-leading);
+}
+.mobile-ground:not([data-density='compact']) [data-view-layout='list'] [data-testid='item-card'] {
+  min-height: var(--m-row);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* K5: a 42pt square key with a frosted face (the key colour at 62% over a
+   14px blur) on a thin skirt. Rows scroll under it and blur through. */
+.m-frost-key {
+  height: var(--m-key);
+  min-width: var(--m-key);
+  border-radius: var(--m-key-radius);
+  background-color: color-mix(in oklab, var(--m-key-face) 62%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 0.5px var(--m-key-hair),
+    0 1.5px 0 color-mix(in oklab, var(--m-key-skirt) 85%, transparent),
+    0 4px 12px rgb(0 0 0 / 6%);
+  -webkit-touch-callout: none;
+}
+.m-frost-key:active {
+  translate: 0 1px;
+  box-shadow:
+    inset 0 0 0 0.5px var(--m-key-hair),
+    0 0.5px 0 color-mix(in oklab, var(--m-key-skirt) 85%, transparent),
+    0 2px 6px rgb(0 0 0 / 6%);
+}
+
+/* The phone's item and container pages (mobile overhaul phase 4,
+   components/mobile/phone-page.tsx). A container's member lists read as the
+   desktop rail's do: the week table's seven columns of dots and their letters
+   show (the shared lists hide them under sm, for the Organize sheet), so the
+   "when" column they stand in for goes, and so do the always-on row controls
+   and reorder grip that the sheet keeps for touch: a page is for reading and
+   ticking, and its single edits are on the item's own page. With the
+   controls gone the letters line up over the dots at the row's own 7px. */
+[data-phone-page] [data-week-dots] {
+  display: flex;
+}
+[data-phone-page] [data-week-dots-head] {
+  padding-right: 7px !important;
+}
+[data-phone-page] [data-meta-tip],
+[data-phone-page] [data-member-controls],
+[data-phone-page] [data-member-grip] {
+  display: none;
+}
+
+/* The paper fade behind the title only. Its corners stay clear (the mask
+   opens 78px in from the left, past the wider Braindump key, and 66px in
+   from the right), so the keys' frost has rows to blur. */
+.m-top-fade {
+  height: max(calc(var(--m-content-top) + 10px), calc(var(--m-head-h, 0px) + 20px));
+  background: linear-gradient(var(--background) 0 80%, transparent);
+  -webkit-mask: linear-gradient(
+    90deg,
+    transparent 0 78px,
+    #000 128px calc(100% - 128px),
+    transparent calc(100% - 66px)
+  );
+  mask: linear-gradient(90deg, transparent 0 78px, #000 128px calc(100% - 128px), transparent calc(100% - 66px));
+}
+
+/* E2, the title menu (mobile overhaul phase 2, components/mobile/mobile-header.tsx):
+   open, the header's top grows onto a paper card with round bottom corners
+   that holds the keys, the title and the menu, and pushes the list down
+   (the header's height is --m-head-h, which the view's column starts under). */
+.m-title-card {
+  background-color: var(--paper-3);
+  border-bottom-left-radius: 28px;
+  border-bottom-right-radius: 28px;
+  box-shadow:
+    0 0.5px 0 var(--m-key-hair),
+    0 10px 28px rgb(0 0 0 / 8%);
+}
+.dark .m-title-card {
+  background-color: var(--paper-2);
+}
+
+/* The phone's All view in Buckets (B2): the parts hang off the day line's
+   stops (components/mobile/part-line.tsx), which carry each part's glyph, so
+   the card's own caption glyph would say it twice. */
+.mobile-ground [data-part-line] [data-bucket-glyph] {
+  display: none;
+}
+
+/* The frosted tray: frost from the bottom edge up behind the field, solid to
+   62% of its height and clear just above the field, so rows blur
+   continuously behind the field and the tabs with no gap. Sized off the bar
+   it sits behind (height: 100% / 0.62 of it). */
+.m-tray {
+  height: calc(100% / 0.62);
+  background-color: color-mix(in oklab, var(--background) 55%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-mask: linear-gradient(to top, #000 0 62%, transparent);
+  mask: linear-gradient(to top, #000 0 62%, transparent);
+}
+
+/* The sunrise: the relay field rising 96pt from the bottom edge behind the
+   tabs, solid for its lowest 35% and gone by the top, under heavy frost.
+   Frost, never an opacity, so the field's lime keeps its own strength. */
+.m-sunrise {
+  height: 96px;
+  -webkit-mask: linear-gradient(to top, #000 0 35%, transparent);
+  mask: linear-gradient(to top, #000 0 35%, transparent);
+}
+.m-sunrise-frost {
+  background-color: color-mix(in oklab, var(--background) 72%, transparent);
+  backdrop-filter: blur(13px) saturate(1.2);
+  -webkit-backdrop-filter: blur(13px) saturate(1.2);
+}
+.dark .m-sunrise-frost {
+  background-color: color-mix(in oklab, var(--background) 64%, transparent);
+}
+
+/* H1b: the phone's Settings page (components/settings/phone-settings.tsx).
+   The relay field glows behind the header and your row under heavy frost
+   (bg 70%, blur 11) and is gone by the first group: solid for its top 45%,
+   clear at its foot. Frost and a mask, never an opacity, so the field's lime
+   keeps its strength. Not under .mobile-ground: /settings has no shell. */
+.m-settings-glow {
+  height: 190px;
+  -webkit-mask: linear-gradient(to bottom, #000 0 45%, transparent);
+  mask: linear-gradient(to bottom, #000 0 45%, transparent);
+}
+.m-settings-glow-frost {
+  background-color: color-mix(in oklab, var(--background) 70%, transparent);
+  backdrop-filter: blur(11px) saturate(1.2);
+  -webkit-backdrop-filter: blur(11px) saturate(1.2);
+}
+/* The back key and your picture on that page: K5's frosted face and thin skirt. */
+.m-settings-key {
+  background-color: color-mix(in oklab, var(--paper-3, var(--card)) 62%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 12%, transparent), 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+/* Search on the phone (the launcher as a page, components/shell/omni-launcher.tsx):
+   the search field carries the relay field under thin frost, brighter while
+   typing (the field's `active`). Thin frost, so the squares read through. */
+.m-search-frost {
+  background-color: color-mix(in oklab, var(--paper-3, var(--card)) 45%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* F2, the phone's first-run tour (components/onboarding/phone-tour.tsx): the
+   relay field across the top under frost (bg 64%, blur 13), solid for half its
+   height and clear at its foot; the sample on frosted glass; the Next key with
+   its lime skirt, the one make action. Frost and masks, never an opacity. */
+.m-tour-glow {
+  height: min(520px, 62dvh);
+  -webkit-mask: linear-gradient(to bottom, #000 0 50%, transparent);
+  mask: linear-gradient(to bottom, #000 0 50%, transparent);
+}
+.m-tour-frost {
+  background-color: color-mix(in oklab, var(--background) 64%, transparent);
+  backdrop-filter: blur(13px) saturate(1.3);
+  -webkit-backdrop-filter: blur(13px) saturate(1.3);
+}
+.m-tour-sample {
+  background-color: color-mix(in oklab, var(--paper-3, var(--card)) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 0.5px var(--border), 0 10px 26px rgb(0 0 0 / 8%);
+}
+.m-tour-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+  background-color: var(--paper-3, var(--card));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--primary), var(--paper-3, var(--card)) 40%),
+    0 2.5px 0 var(--primary),
+    0 4px 10px rgb(0 0 0 / 8%);
+}
+
+/* Day done on the phone (components/mobile/phone-day-done.tsx): the relay
+   field behind the top of the day under frost (bg 74%, blur 12), gone by half
+   its height. */
+.m-day-done-glow {
+  height: 330px;
+  -webkit-mask: linear-gradient(to bottom, #000 0 50%, transparent);
+  mask: linear-gradient(to bottom, #000 0 50%, transparent);
+}
+.m-day-done-frost {
+  background-color: color-mix(in oklab, var(--background) 74%, transparent);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
 /* ── Themes ───────────────────────────────────────────────────────────────────
    A theme sits UNDER a mode: one light pick and one dark pick, both stamped on
    <html> at all times (data-look-light / data-look-dark, written by
@@ -1468,7 +1797,12 @@ body {
    1277-wide body, content ~1073 wide). One class on both keeps them aligned
    at every window width. */
 @utility canvas-container {
-  margin-inline: auto;
+  /* Kept to the left edge, not centred (Kirby, 2026-12-11): centred, the
+     whole list slid sideways by half of every width change, so opening the
+     right column dragged the day left as the column came in. The narrow
+     reading measure below stays centred: one column in the middle of the
+     page is its whole look. */
+  margin-inline: 0 auto;
   width: 100%;
   max-width: 1100px;
   /* Mirrored in lib/week-columns.ts as CANVAS_PAD_PX — the week column widths
@@ -4361,6 +4695,37 @@ button[data-ai-chip]:focus-visible {
   }
 }
 
+/* ── Rewrap settle (hooks/use-canvas-ease-hold.ts) ───────────────────────
+   When the right column opens or closes and a row title takes or loses a
+   line, its words jump to their new lines in one frame while the row's
+   height glides. So that title alone (data-rewrap-settle, set and cleared by
+   the hook) fades up from soft and faint over the glide's own length
+   (--rewrap-settle-ms, which the hook sets to the column's ease), and the
+   jump reads as the text settling into its new shape. Kirby, 2026-12-13: the
+   first version borrowed the load shimmer, which read as "something happened
+   to this item"; this is meant to hide the reflow, not announce it. A row
+   whose wrapping held keeps still.
+
+   Opacity is allowed here only because a title holds no lime and it lasts a
+   glide (~300ms), never at rest. Off under reduced motion (which never holds
+   or glides anyway), the app's own animations switch, and while the
+   preview's shimmer has a phase. No transitions. */
+@keyframes planner-rewrap-settle {
+  from {
+    opacity: 0.15;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion='true']):not([data-planner-shimmer]) [data-row-title][data-rewrap-settle] {
+    animation: planner-rewrap-settle var(--rewrap-settle-ms, 300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
 /* ── Zen transition (components/zen/zen-stage.tsx) ─────────────────────
    Two pieces that only exist for the second the switch takes.
 
@@ -4583,32 +4948,6 @@ button[data-ai-chip]:focus-visible {
   visibility: hidden;
 }
 
-/* The focus sheet's blocks rise a few pixels into place as it opens,
-   staggered, by transform only (atlas-focus-sheet.tsx). Only while it opens
-   (data-rising, ATLAS_SHEET_RISE_TOTAL_MS), so a block that mounts later
-   never rises. The duration and delays are ATLAS_MOTION.sheetRiseMs and
-   ATLAS_SHEET_RISE_DELAYS (a test pins them). */
-.atlas-sheet-body[data-rising] > * {
-  animation: atlas-sheet-rise 260ms var(--ease-out-soft) backwards;
-}
-.atlas-sheet-body[data-rising] > :nth-child(2) { animation-delay: 30ms; }
-.atlas-sheet-body[data-rising] > :nth-child(3) { animation-delay: 55ms; }
-.atlas-sheet-body[data-rising] > :nth-child(4) { animation-delay: 80ms; }
-.atlas-sheet-body[data-rising] > :nth-child(5) { animation-delay: 100ms; }
-.atlas-sheet-body[data-rising] > :nth-child(n + 6) { animation-delay: 120ms; }
-@keyframes atlas-sheet-rise {
-  from {
-    transform: translateY(8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .atlas-sheet-body[data-rising] > * {
-    animation: none;
-  }
-}
-[data-reduce-motion='true'] .atlas-sheet-body[data-rising] > * {
-  animation: none;
-}
 
 /* Walk Atlas (atlas-walk.tsx): the panel rises into place as a walk starts,
    and each stop's question rises a few pixels as it arrives. Transform only,
@@ -5235,6 +5574,7 @@ body {
    canvas-container flips together, as the utility requires. */
 [data-layout-measure='narrow'] .canvas-container:not([data-wide='true']) {
   max-width: 720px;
+  margin-inline: auto;
 }
 
 /* type: 'dm' — DM Mono, Light for the page. The reading size steps up with it;
@@ -5970,5 +6310,23 @@ body {
 @media (prefers-reduced-motion: reduce) {
   [data-grid-fade] > [data-slot='scroll-area-viewport'] {
     transition: none;
+  }
+}
+
+/* ─── Inline prompts (Kirby's "B Soft well", 2026-12-11) ───────────────────
+   components/primitives/inline-prompt.tsx: a yes or no asked in place rises
+   4px into view. Opacity and translate only; none under reduced motion. */
+.inline-prompt {
+  animation: inline-prompt-rise 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes inline-prompt-rise {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inline-prompt {
+    animation: none;
   }
 }

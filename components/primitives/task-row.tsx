@@ -1,23 +1,27 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
 import { ArrowDown, ArrowUp, Trash2, Minus, Plus, SkipForward, Redo2, Undo2, MoreHorizontal,
   Flag,
   Repeat,
 } from 'lucide-react';
-import { useDraggable } from '@dnd-kit/core';
+import { useDraggable, type DraggableAttributes, type DraggableSyntheticListeners } from '@dnd-kit/core';
 import { ItemContextMenu, ItemMenuRow } from '@/components/planner/item-context-menu';
 import { useReorder } from '@/components/primitives/reorder-section';
 import { isApplePlatform } from '@/lib/commands/keys';
 import { DoStuffMark } from '@/components/sidebar/do-stuff-mark';
 import { Button } from '@/components/ui/button';
 import { usePlannerStore } from '@/lib/planner-store';
+import { openContainer } from '@/lib/open-container';
+import { sameContainerName } from '@/lib/container-registry';
 import { useAwayStore } from '@/lib/away-store';
 import { goalRolesByItem, milestoneItemIds } from '@/lib/goals';
 import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindump, formatTargetDay, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
 import { RowControl, RowControlDivider, RowControlGroup } from '@/components/primitives/row-control';
 import { RescheduleControl } from '@/components/primitives/reschedule-control';
 import { RowTitleText } from '@/components/primitives/row-title-text';
+import { StepProgress } from '@/components/primitives/step-progress';
 import { RowRenameInput } from '@/components/primitives/row-rename-input';
 import { isRenaming, startRename, useRenameStore } from '@/lib/item-rename';
 import { useGoalsForDisplay, useStreaksEnabled } from '@/lib/extension-gates';
@@ -108,7 +112,52 @@ function MoveMenuRows({ up, down }: { up: (() => void) | null; down: (() => void
   );
 }
 
-export function TaskRow({ row, context = 'bucket', density = 'default', date, trailing }: TaskRowProps) {
+type RowDrag = ReturnType<typeof useDraggable>;
+
+/**
+ * The drag source, and nothing else. dnd-kit re-renders every useDraggable
+ * caller whenever its context changes: once more as the planner mounts (the
+ * droppables registering) and at every move of a drag. In the row itself that
+ * re-rendered every row's whole subtree, menus and tooltips included, a second
+ * full pass over the list each time the planner opened (Kirby, 2026-12-11,
+ * "going back to the planner is slow"). Here it costs this shell, and the row
+ * below re-renders only when its own props change: dnd-kit keeps attributes,
+ * listeners and setNodeRef stable, and transform is null until it is dragged.
+ */
+export function TaskRow(props: TaskRowProps) {
+  const drag: RowDrag = useDraggable({ id: props.row.item.id });
+  return (
+    <TaskRowBody
+      {...props}
+      dragAttributes={drag.attributes}
+      dragListeners={drag.listeners}
+      setDragNodeRef={drag.setNodeRef}
+      dragTransform={drag.transform}
+      isDragging={drag.isDragging}
+    />
+  );
+}
+
+type TaskRowDragProps = {
+  dragAttributes: DraggableAttributes;
+  dragListeners: DraggableSyntheticListeners;
+  setDragNodeRef: RowDrag['setNodeRef'];
+  dragTransform: RowDrag['transform'];
+  isDragging: boolean;
+};
+
+const TaskRowBody = memo(function TaskRowBody({
+  row,
+  context = 'bucket',
+  density = 'default',
+  date,
+  trailing,
+  dragAttributes: attributes,
+  dragListeners: listeners,
+  setDragNodeRef: setNodeRef,
+  dragTransform: transform,
+  isDragging,
+}: TaskRowProps & TaskRowDragProps) {
   const {
     toggleTaskStatus,
     toggleHabitStatus,
@@ -123,7 +172,10 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
     routines,
     seasons,
     goals,
-  } = usePlannerStore();
+  } = usePlannerStore(
+    // getProjectColor reads `projects`, so the pick carries it.
+    useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, setItemSkipped: s.setItemSkipped, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects }))
+  );
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
   const isMobile = useIsMobile();
@@ -305,12 +357,15 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
   // rendered as a color dot + name in the trailing rail.
   const tagName = item.project;
   const tagColor = tagName ? getProjectColor(tagName) : undefined;
+  // The tag opens its project in the right rail (lib/open-container.ts), on
+  // the desktop, where the rail is. Resolved by name, case folded.
+  const tagProjectId = usePlannerStore((s) =>
+    tagName && !isMobile ? s.projects.find((p) => sameContainerName('project', p.name, tagName))?.id : undefined
+  );
 
   // Both tasks and habits are drag sources now (habits can be dropped onto
   // the schedule grid / buckets — see lib/dnd/CONTRACT.md).
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: item.id,
-  });
+  // useDraggable is the TaskRow shell's (above), passed in.
   const style = transform
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined;
@@ -834,6 +889,12 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
           </RailTooltip>
         )}
 
+        {/* A habit's steps for this row's day (components/primitives/step-progress.tsx),
+            a sibling of the title for the goal role's reasons. */}
+        {habit && typeConfig.subtasksPerDay && (
+          <StepProgress habitId={habit.id} dateStr={dateStr} compact={compact} />
+        )}
+
         {/* What the agent is doing with this, and for how long — a sibling of the
             title for exactly the reasons the goal role above it is one, and
             registry-gated so a type that cannot be delegated never reserves the
@@ -1163,6 +1224,8 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
                   label={typeConfig.form.containerLabel}
                   className="w-1.5 lg:@min-[540px]/canvas:w-24"
                   nameClassName="hidden lg:@min-[540px]/canvas:block"
+                  onOpen={tagProjectId ? () => openContainer({ kind: 'project', id: tagProjectId }) : undefined}
+                  openerKey={tagProjectId ? `project:${tagProjectId}` : undefined}
                 />
               ) : (
                 <span aria-hidden className="w-1.5 flex-shrink-0 lg:@min-[540px]/canvas:w-24" />
@@ -1206,18 +1269,15 @@ export function TaskRow({ row, context = 'bucket', density = 'default', date, tr
     </ItemContextMenu>
   );
 
-  // Mobile: reveal Schedule / Complete / Delete on swipe-left. Desktop returns
-  // the row unchanged (hover controls + the ellipsis handle these actions).
+  // Phone: the sorting swipes (right to the Braindump, left to Tomorrow,
+  // further left Pick a day) and the long-hold peek. Desktop returns the row
+  // unchanged (hover controls + the ellipsis handle these actions).
   if (isMobile) {
     return (
-      <SwipeRow
-        onComplete={isTask ? handleTaskToggle : handleHabitToggle}
-        onSchedule={() => useScheduleSheet.getState().open(row, inBraindump ? null : dateStr)}
-        onDelete={handleDelete}
-      >
+      <SwipeRow item={item as Item} dateStr={inBraindump ? null : dateStr}>
         {rowContent}
       </SwipeRow>
     );
   }
   return rowContent;
-}
+});

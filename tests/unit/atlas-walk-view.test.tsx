@@ -136,7 +136,7 @@ const frame = () =>
   });
 
 describe('Walk Atlas: the command', () => {
-  it('is registered with no key, on Atlas only, off on the phone and under the sheet', () => {
+  it('is registered with no key, on Atlas only, off on the phone', () => {
     const cmd = STATIC_COMMANDS.find((c) => c.id === 'atlas.walk')!;
     expect(cmd).toBeTruthy();
     expect(cmd.label).toBe(ATLAS_COPY.walk);
@@ -147,9 +147,6 @@ describe('Walk Atlas: the command', () => {
     useViewStore.setState({ scope: 'day' });
     expect(isAvailable(cmd, CTX)).toBe(false);
     useViewStore.setState({ scope: 'atlas' });
-    useAtlasUiStore.getState().openSheet('project', 'p1', { x: 0, y: 0, width: 1, height: 1 });
-    expect(isAvailable(cmd, CTX)).toBe(false);
-    useAtlasUiStore.getState().closeSheet();
 
     void cmd.run(CTX);
     expect(useAtlasUiStore.getState().walk).not.toBeNull();
@@ -467,16 +464,4 @@ describe('Walk Atlas: the walk', () => {
     expect(useAtlasUiStore.getState().camera).toEqual(after);
   });
 
-  it('waits unseen under the focus sheet and comes back as it closes', () => {
-    seed([task('a')], [PROJECTS[0]]);
-    render(<AtlasView />);
-    start();
-    act(() => useAtlasUiStore.getState().openSheet('project', 'p1', { x: 0, y: 0, width: 10, height: 10 }));
-    expect(panel()!.style.visibility).toBe('hidden');
-    // Escape is the sheet's first.
-    fireEvent.keyDown(screen.getByTestId('atlas-focus-sheet'), { key: 'Escape' });
-    expect(useAtlasUiStore.getState().sheet).toBeNull();
-    expect(useAtlasUiStore.getState().walk).not.toBeNull();
-    expect(panel()!.style.visibility).toBe('');
-  });
 });

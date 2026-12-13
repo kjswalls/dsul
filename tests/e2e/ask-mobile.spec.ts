@@ -16,7 +16,7 @@ import {
  * own stack (components/mobile/ask-tab.tsx). What this pins that the unit
  * suite cannot: the real shell, the real mode sheet, and the openEditFor
  * interception, which pushes an item opened FROM Ask inline over it, while the
- * same item opened from Today still gets the drawer, because the interceptor
+ * same item opened from Today opens as its page, because the interceptor
  * lives exactly as long as the Ask tab is mounted.
  *
  * The item is opened from Needs you rather than from "With AI activity":
@@ -40,7 +40,7 @@ test.describe('Ask on the phone @mobile', () => {
     await answered;
   });
 
-  test('Ask is the third surface: History pushes and pops, an item from Ask opens inline, from Today in the drawer', async ({
+  test('Ask is the third surface: History pushes and pops, an item from Ask opens inline, from Today as its page', async ({
     page,
   }) => {
     const title = scope.title('blocked');
@@ -59,10 +59,10 @@ test.describe('Ask on the phone @mobile', () => {
       await reloadApp(page);
       await answered;
 
-      // 1. The tab pill offers "Ask", and selects it once there.
+      // 1. The icon tabs offer Ask (named, not labelled), and select it once there.
       const pill = page.getByTestId('mobile-tab-pill');
       const askKey = page.getByTestId('mobile-tab-chat');
-      await expect(askKey).toContainText('Ask');
+      await expect(askKey).toHaveAccessibleName('Ask');
       await askKey.click();
       await expect(pill).toHaveAttribute('data-surface', 'chat');
       await expect(askKey).toHaveAttribute('aria-current', 'page');
@@ -99,14 +99,16 @@ test.describe('Ask on the phone @mobile', () => {
       await expect(home).toBeVisible();
 
       // 4. The same item from Today: Ask is not mounted there, so nothing
-      //    intercepts, and it opens in the drawer as it always has.
+      //    intercepts, and it opens as its page (mobile overhaul phase 4,
+      //    lib/phone-pages.ts), not a drawer.
       await switchMobileTab(page, 'today');
       await expect(tab).toHaveCount(0);
       await itemCard(page, id).getByText(title, { exact: true }).click();
-      const drawer = page.getByTestId('item-dialog');
-      await expect(drawer).toBeVisible();
-      await expect(drawer).toHaveAttribute('role', 'dialog');
-      await expect(drawer.getByTestId('item-dialog-title-input')).toHaveValue(title);
+      await page.waitForURL(new RegExp(`/item/${id}$`));
+      const itemPage = page.getByTestId('phone-item-page');
+      await expect(itemPage.getByTestId('item-dialog')).toBeVisible();
+      await expect(itemPage.getByTestId('item-dialog')).not.toHaveAttribute('role', 'dialog');
+      await expect(itemPage.getByTestId('item-dialog-title-input')).toHaveValue(title);
     } finally {
       await cleanupByTitlePrefix(page, title);
     }
@@ -115,8 +117,8 @@ test.describe('Ask on the phone @mobile', () => {
 
 /**
  * The same third surface while nothing answers (AI setup PR 5): the gate
- * offers to set AI up, so the sheet lists it as "Set up AI", marked
- * Optional, and the tab holds the setup page, the desktop column's pieces
+ * offers to set AI up. The bar has no Ask tab then (three tabs, mobile
+ * overhaul phase 1), and Settings' AI row opens the setup page on the chat tab, the desktop column's pieces
  * laid out as a tab (components/mobile/setup-tab.tsx). It is not Ask: the
  * dock keeps its omnibar there. A key that works turns the tab into Ask in
  * place, home first, with "It works.".
@@ -125,7 +127,7 @@ test.describe('Ask on the phone @mobile', () => {
  * does: a real connect would save a key to the shared e2e account.
  */
 test.describe('Set up AI on the phone @mobile', () => {
-  test('nothing connected: the sheet offers Set up AI, its page takes a key, and the tab becomes Ask', async ({
+  test('nothing connected: no Ask tab, Set up AI\'s page takes a key, and the Ask tab appears', async ({
     page,
   }) => {
     const gate = await stubAIGate(page);
@@ -133,11 +135,18 @@ test.describe('Set up AI on the phone @mobile', () => {
     await loginTestUser(page);
     await answered;
 
-    // 1. The tab pill's second key is "Set up AI".
+    // 1. No model connected: the phone stays quiet, three tabs and no Ask
+    //    (mobile overhaul, phase 1), and no command offers AI (phase 5).
+    //    Settings holds Connect a model: the avatar key, then its AI row,
+    //    which opens the setup page on the chat tab back home.
     const pill = page.getByTestId('mobile-tab-pill');
     const askKey = page.getByTestId('mobile-tab-chat');
-    await expect(askKey).toContainText('Set up AI');
-    await askKey.click();
+    await expect(pill).toHaveAttribute('data-tabs', '3');
+    await expect(askKey).toHaveCount(0);
+    await page.getByTestId('mobile-avatar-key').click();
+    const aiRow = page.getByTestId('phone-settings-ai');
+    await expect(aiRow).toContainText('Connect a model');
+    await aiRow.click();
     await expect(pill).toHaveAttribute('data-surface', 'chat');
 
     // 2. The setup page, not Ask: the word in its capsule, the key card, the
@@ -162,8 +171,7 @@ test.describe('Set up AI on the phone @mobile', () => {
     await expect(home).toBeVisible();
     await expect(setup).toHaveCount(0);
     await expect(home.getByTestId('it-works').getByRole('heading', { name: 'It works.' })).toBeVisible();
-    await expect(askKey).toContainText('Ask');
-    await expect(askKey).not.toContainText('Set up');
+    await expect(askKey).toHaveAccessibleName('Ask');
     // Ask's box replaces the omnibar, and the keyboard stays down over the card.
     const box = page.getByTestId('chat-dock-input');
     await expect(box).toBeVisible();

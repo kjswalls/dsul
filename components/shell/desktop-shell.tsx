@@ -14,6 +14,7 @@ import { useCanvasWide, useViewStore, useWeekScaleShown } from '@/lib/view-store
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { useCanvasEaseHold } from '@/hooks/use-canvas-ease-hold';
 import { useFocusOnlyScroll } from '@/hooks/use-focus-only-scroll';
 import { useLayoutDef } from '@/lib/look-store';
 import { canvasHeaderPad, layoutAttributes } from '@/lib/layout-themes';
@@ -31,6 +32,8 @@ import { AskOpener } from '@/components/ai/rail/ask-opener';
 import { NeedsYouBadge, useNeedsYouShown } from '@/components/ai/needs-you/needs-you-badge';
 import { useBackLabel } from '@/components/ai/rail/rail-header';
 import { ModOpener } from '@/components/mods/mod-opener';
+import { ContainerRail } from '@/components/ai/rail/container-rail';
+import { usePlannerStore } from '@/lib/planner-store';
 import { ModRail } from '@/components/mods/mod-rail';
 import { useModsStore } from '@/lib/mods-store';
 import { modSurfaceLabel } from '@/lib/mods/labels';
@@ -128,6 +131,10 @@ export const DesktopShell = memo(function DesktopShell() {
   // back once focus has moved on (the hook has the whole story).
   const mainRef = useRef<HTMLElement>(null);
   useFocusOnlyScroll(mainRef);
+  // While the right column or the braindump eases its width, the rows keep
+  // one wrap instead of re-wrapping a frame at a time (the hook has why).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useCanvasEaseHold(rootRef, mainRef);
 
   // Stable so the panel's Escape listener isn't torn down and re-bound on every
   // store tick.
@@ -188,7 +195,8 @@ export const DesktopShell = memo(function DesktopShell() {
           panel has pushed past this edge, and useFocusOnlyScroll brings it back
           (a clip box would leave that focus on a control nobody can see).
 
-          @container/canvas: the day's own width, for what has to fit in it.
+          @container/canvas (on the canvas box inside it): the day's own width,
+          for what has to fit in it.
           The window is no measure of that any more: a docked right rail takes
           432px of it, and the braindump yields only down to its 280px minimum,
           so at a 1181px window the day is 381px in Notebook (sidebar-store.ts
@@ -202,7 +210,7 @@ export const DesktopShell = memo(function DesktopShell() {
         ref={mainRef}
         inert={covered}
         className={cn(
-          '@container/canvas relative flex flex-1 flex-col overflow-hidden',
+          'relative flex flex-1 flex-col overflow-hidden',
           // Spread and sheet: the page shares the paper under both panes
           // (app/globals.css, [data-book] / [data-sheet]) rather than being a
           // surface of its own.
@@ -227,79 +235,89 @@ export const DesktopShell = memo(function DesktopShell() {
             and reopening happen in one place on screen rather than the control
             jumping from the seam to over the canvas. */}
 
-        {/* Canvas header. canvas-container shares its left edge with every body
-            view (Figma x=103 align).
+        {/* The canvas proper: the header row and the view, and the
+            @container/canvas the rows and the header compress against. Its
+            own box rather than <main>'s, because while a column beside <main>
+            eases its width, hooks/use-canvas-ease-hold.ts holds THIS at one
+            width for the whole ease and glides the rows to it. Held here, the
+            container queries hold with it: on <main> they flipped the rows'
+            trailing rail mid-ease while the rows were held narrow, and the
+            titles squeezed to a sliver as the column closed. */}
+        <div data-canvas-hold="" className="@container/canvas flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* Canvas header. canvas-container shares its left edge with every body
+              view (Figma x=103 align).
 
-            The two [DEV] emoji triggers that used to sit on the right are gone:
-            "Show leftovers" is a real command in the palette now, and the end
-            of day review it once sat beside is retired (ghost rows phase 2). */}
-        {/* data-wide tracks the body view: the week column grids drop the
-            1100px cap so seven columns can actually fit, and this row drops it
-            with them — the point of canvas-container is that the capsule and
-            the view underneath share an edge, not that the edge is at any
-            particular x. WeekScale sits at the far end of the same row, so in
-            week scope it lands on the grid's right edge. */}
-        {/* Below a 640px canvas the row wraps, so what does not fit beside the
-            capsule (WeekScale in week scope, a notice) goes under it instead of
-            past <main>'s edge. Above that it is one row, as it always was: a
-            notice that does not fit shrinks and truncates there. */}
-        <div
-          data-wide={canvasWide ? 'true' : undefined}
-          className={cn(
-            'canvas-container flex flex-shrink-0 items-start gap-3 pb-2 @max-[640px]/canvas:flex-wrap',
-            // 31px lines the capsule up with the left column's braindump
-            // header; with the braindump elsewhere there is nothing to meet.
-            // Shared with the rail's header row, which sits on this one.
-            canvasHeaderPad(slots)
-          )}
-        >
-          <HeaderCapsule />
-          {/* The day's own lines (season, vacation, today's review) used to
-              sit here beside the capsule. They live inside it now, behind the
-              glyphs at the end of its date row (day-messages.tsx). */}
-          {/* While doing stuff: do it now's next, and what is coming onto
-              today (do-stuff-today.tsx). h-8, so the row never grows. */}
-          <DoStuffToday className="mt-2 h-8 min-w-0 max-w-[560px]" />
-          <WeekScale className="ml-auto" />
-          {/* The Ask button, while Ask is closed: the row's far end, its key
-              on the date's line, past WeekScale in the week views (which hold
-              the far end themselves). It gives way to everything else here
-              (ask-opener.tsx has the rules). */}
-          {/* Needs you: agents' questions, the askers' avatars and "N to
-              answer" (needs-you-badge.tsx). Only while something waits, and
-              then it takes the row's far end ahead of the Ask button. */}
-          <NeedsYouBadge className={weekScaleShown ? undefined : 'ml-auto'} />
-          <AskOpener className={weekScaleShown || needsYouShown ? undefined : 'ml-auto'} />
-          {/* The key to a mod's panels, after the Ask button: it takes the
-              row's far end itself only when the Ask button is not offered
-              (mod-opener.tsx). */}
-          <ModOpener />
-        </div>
+              The two [DEV] emoji triggers that used to sit on the right are gone:
+              "Show leftovers" is a real command in the palette now, and the end
+              of day review it once sat beside is retired (ghost rows phase 2). */}
+          {/* data-wide tracks the body view: the week column grids drop the
+              1100px cap so seven columns can actually fit, and this row drops it
+              with them — the point of canvas-container is that the capsule and
+              the view underneath share an edge, not that the edge is at any
+              particular x. WeekScale sits at the far end of the same row, so in
+              week scope it lands on the grid's right edge. */}
+          {/* Below a 640px canvas the row wraps, so what does not fit beside the
+              capsule (WeekScale in week scope, a notice) goes under it instead of
+              past <main>'s edge. Above that it is one row, as it always was: a
+              notice that does not fit shrinks and truncates there. */}
+          <div
+            data-wide={canvasWide ? 'true' : undefined}
+            className={cn(
+              'canvas-container flex flex-shrink-0 items-start gap-3 pb-2 @max-[640px]/canvas:flex-wrap',
+              // 31px lines the capsule up with the left column's braindump
+              // header; with the braindump elsewhere there is nothing to meet.
+              // Shared with the rail's header row, which sits on this one.
+              canvasHeaderPad(slots)
+            )}
+          >
+            <HeaderCapsule />
+            {/* The day's own lines (season, vacation, today's review) used to
+                sit here beside the capsule. They live inside it now, behind the
+                glyphs at the end of its date row (day-messages.tsx). */}
+            {/* While doing stuff: do it now's next, and what is coming onto
+                today (do-stuff-today.tsx). h-8, so the row never grows. */}
+            <DoStuffToday className="mt-2 h-8 min-w-0 max-w-[560px]" />
+            <WeekScale className="ml-auto" />
+            {/* The Ask button, while Ask is closed: the row's far end, its key
+                on the date's line, past WeekScale in the week views (which hold
+                the far end themselves). It gives way to everything else here
+                (ask-opener.tsx has the rules). */}
+            {/* Needs you: agents' questions, the askers' avatars and "N to
+                answer" (needs-you-badge.tsx). Only while something waits, and
+                then it takes the row's far end ahead of the Ask button. */}
+            <NeedsYouBadge className={weekScaleShown ? undefined : 'ml-auto'} />
+            <AskOpener className={weekScaleShown || needsYouShown ? undefined : 'ml-auto'} />
+            {/* The key to a mod's panels, after the Ask button: it takes the
+                row's far end itself only when the Ask button is not offered
+                (mod-opener.tsx). */}
+            <ModOpener />
+          </div>
 
-        {/* The waiting bar used to sit here, and its "50px in flow, forever"
-            contract was rent for the address rather than a design decision:
-            lib/use-fit-hour-px.ts derives the schedule grid's hour height from
-            the space left below this point, so a bar whose height tracked its
-            content drove hourPx to its MIN_HOUR_PX floor. It is a line in the
-            sidebar dock now (components/sidebar/dock-notices.tsx), nothing
-            measures into that column, and the 50px came back to the timeline.
+          {/* The waiting bar used to sit here, and its "50px in flow, forever"
+              contract was rent for the address rather than a design decision:
+              lib/use-fit-hour-px.ts derives the schedule grid's hour height from
+              the space left below this point, so a bar whose height tracked its
+              content drove hourPx to its MIN_HOUR_PX floor. It is a line in the
+              sidebar dock now (components/sidebar/dock-notices.tsx), nothing
+              measures into that column, and the 50px came back to the timeline.
 
-            The rule this leaves behind still binds: anything mounted between
-            the header row and the timeline is an input to the grid's height and
-            must be constant-height at every data volume, or it must not go
-            here. The header row is an input too, and it has exactly one
-            deliberate exception: the Display shelf under the capsule's pill,
-            which grows the row by a line per row of settings while any are set
-            and re-fits the grid as it comes and goes (header-capsule.tsx has
-            why that cost was taken). Nothing else in the row may grow it. */}
+              The rule this leaves behind still binds: anything mounted between
+              the header row and the timeline is an input to the grid's height and
+              must be constant-height at every data volume, or it must not go
+              here. The header row is an input too, and it has exactly one
+              deliberate exception: the Display shelf under the capsule's pill,
+              which grows the row by a line per row of settings while any are set
+              and re-fits the grid as it comes and goes (header-capsule.tsx has
+              why that cost was taken). Nothing else in the row may grow it. */}
 
-        {/* min-h-0 is explicit rather than relying on overflow-hidden to zero the
-            automatic minimum size of a flex item: this column is what
-            use-fit-hour-px measures into. */}
-        <div data-tour="timeline" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <SectionBoundary label="view" resetKey={viewKey}>
-            <ViewRouter />
-          </SectionBoundary>
+          {/* min-h-0 is explicit rather than relying on overflow-hidden to zero the
+              automatic minimum size of a flex item: this column is what
+              use-fit-hour-px measures into. */}
+          <div data-tour="timeline" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <SectionBoundary label="view" resetKey={viewKey}>
+              <ViewRouter />
+            </SectionBoundary>
+          </div>
         </div>
 
         {/* The "?" help hub, in the canvas's own corner (help-menu.tsx has why
@@ -360,6 +378,7 @@ export const DesktopShell = memo(function DesktopShell() {
 
   return (
     <div
+      ref={rootRef}
       // Clicks on empty space in here let go of the selection (lib/click-away).
       data-click-away-scope=""
       {...layoutAttributes(layout)}
@@ -460,9 +479,11 @@ export const RailColumn = memo(function RailColumn({
   const summoned = useRailStore((s) => s.summoned);
   const askTop = useRailStore((s) => s.stacks.desktop.at(-1));
   const modPanel = useRailStore((s) => s.modPanel);
+  const containerPanel = useRailStore((s) => s.containerPanel);
   const { canChat, askInvite, askFix } = useAICapabilities();
   const mode = railMode({
     itemOpen: !!panelState,
+    containerOpen: !!containerPanel,
     modOpen: !!modPanel,
     askOpen,
     canChat,
@@ -492,24 +513,30 @@ export const RailColumn = memo(function RailColumn({
   const [modLeaving, setModLeaving] = useState(false);
   const [lastModRef, setLastModRef] = useState(modPanel);
   if (modPanel && modPanel !== lastModRef) setLastModRef(modPanel);
+  // A container panel, the same way.
+  const [containerLeaving, setContainerLeaving] = useState(false);
+  const [lastContainerRef, setLastContainerRef] = useState(containerPanel);
+  if (containerPanel && containerPanel !== lastContainerRef) setLastContainerRef(containerPanel);
   if (shownMode !== mode) {
     setShownMode(mode);
     const eases = mode === 'hidden' && !overlays && !prefersReducedMotion();
     setLeaving(shownMode === 'ask' && eases);
     setSetupLeaving(shownMode === 'setup' && eases);
     setModLeaving(shownMode === 'mod' && eases);
+    setContainerLeaving(shownMode === 'container' && eases);
   }
   // The fallback for an ease that never reports its end (a tab in the
   // background, a width interrupted at the same value).
   useEffect(() => {
-    if (!leaving && !setupLeaving && !modLeaving) return;
+    if (!leaving && !setupLeaving && !modLeaving && !containerLeaving) return;
     const timer = setTimeout(() => {
       setLeaving(false);
       setSetupLeaving(false);
       setModLeaving(false);
+      setContainerLeaving(false);
     }, LEAVE_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [leaving, setupLeaving, modLeaving]);
+  }, [leaving, setupLeaving, modLeaving, containerLeaving]);
 
   // Ask stays mounted under an item, so Back finds it as it was.
   const askMounted = canChat && (askOpen || summoned || leaving);
@@ -522,6 +549,24 @@ export const RailColumn = memo(function RailColumn({
   // inert (ModRail's `visible`), so Back finds it as it was.
   const modMounted = !!modPanel || modLeaving;
   const modRef = modPanel ?? lastModRef;
+  // A container panel stays mounted under an item opened from it, hidden and
+  // inert, so Back finds it as it was (its scroll, an add row half-typed).
+  const containerMounted = !!containerPanel || containerLeaving;
+  const containerRef = containerPanel ?? lastContainerRef;
+  // The name an item opened over a container goes back to: the container's own.
+  const containerBackLabel = usePlannerStore((s) => {
+    if (!containerPanel) return null;
+    const { kind, id } = containerPanel;
+    const found =
+      kind === 'project'
+        ? s.projects.find((p) => p.id === id)
+        : kind === 'routine'
+          ? s.routines.find((r) => r.id === id)
+          : kind === 'season'
+            ? s.seasons.find((p) => p.id === id)
+            : (s.goals ?? []).find((g) => g.id === id);
+    return found ? found.name : null;
+  });
   // The name an item opened over a mod's panel goes back to: the host's
   // chrome ("Your mod · Water"), never the panel's own words.
   const modBackLabel = useModsStore((s) => {
@@ -572,7 +617,7 @@ export const RailColumn = memo(function RailColumn({
   // not with `shown`: Ask leaving is still painted for the whole ease, and
   // undressed it sat bare on the desk, the grey chrome or the backdrop for
   // 300ms. The width eases on `shown`, so the close still starts at once.
-  const dressed = shown || leaving || setupLeaving || modLeaving;
+  const dressed = shown || leaving || setupLeaving || modLeaving || containerLeaving;
 
   // The rail's focus record (lib/rail-store.ts) is per showing: a close takes
   // it, and the column hiding any other way (the item's Done or Escape with
@@ -612,6 +657,15 @@ export const RailColumn = memo(function RailColumn({
   // Ask's view and goes there, as on every other view, so "Atlas" never
   // lands on a conversation. ✕ still closes the whole rail.
   const railChrome = useMemo(() => {
+    // An item over a container: Back closes the item (RailHeader closes it
+    // first), which shows the container again; ✕ closes both.
+    if (containerBackLabel) {
+      return {
+        backLabel: containerBackLabel,
+        onBack: undefined,
+        onCloseRail: () => useRailStore.getState().closeContainerPanel(),
+      };
+    }
     if (modBackLabel) {
       return {
         backLabel: modBackLabel,
@@ -629,7 +683,7 @@ export const RailColumn = memo(function RailColumn({
       onBack: () => useRailStore.getState().summon(),
       onCloseRail,
     };
-  }, [askOpen, canChat, itemBack, modBackLabel, onAtlas, overlays, summoned]);
+  }, [askOpen, canChat, containerBackLabel, itemBack, modBackLabel, onAtlas, overlays, summoned]);
 
   return (
     <div
@@ -648,6 +702,7 @@ export const RailColumn = memo(function RailColumn({
         if (leaving) setLeaving(false);
         if (setupLeaving) setSetupLeaving(false);
         if (modLeaving) setModLeaving(false);
+        if (containerLeaving) setContainerLeaving(false);
       }}
       className={cn(
         // titlebar-hole: the item panel scrolls (surface.tsx), and so does Ask,
@@ -715,6 +770,16 @@ export const RailColumn = memo(function RailColumn({
       {setupMounted && (
         <SectionBoundary label="AI setup" className="w-[360px] flex-none">
           <AskSetup visible={mode === 'setup'} leaving={setupLeaving} />
+        </SectionBoundary>
+      )}
+      {containerMounted && containerRef && (
+        <SectionBoundary label="container panel" className="w-[360px] flex-none">
+          <ContainerRail
+            visible={mode === 'container'}
+            leaving={containerLeaving}
+            overlays={overlays}
+            panelRef={containerRef}
+          />
         </SectionBoundary>
       )}
       {modMounted && modRef && (

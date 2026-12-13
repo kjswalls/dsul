@@ -87,7 +87,7 @@ import Testing
 
     @Test func dragStateSnapsTheGhost() {
         let drag = ScheduleDrag()
-        drag.begin(itemID: nil, durationMin: 60, detent: .medium)
+        drag.begin(itemID: nil, durationMin: 60, drawer: .open)
         drag.setContentY(712.5)  // 09:30 at 75pt an hour
         #expect(drag.ghostStartMin == 540)
         drag.reset()
@@ -152,21 +152,17 @@ import Testing
 
     // MARK: Sheets
 
-    @Test func oneSheetShowsOverWhicheverHostIsOnTop() {
+    /// The braindump is a drawer now (mobile overhaul phase 3), not a
+    /// sheet: the one slot shows over it, whatever the drawer is doing.
+    @Test func oneSheetShowsWhateverTheDrawerIsDoing() {
         let planner = makePlanner()
         planner.activeSheet = .capture
-        #expect(planner.sheetOverApp == .capture)
-        #expect(planner.sheetOverBraindump == nil)
+        #expect(planner.activeSheet == .capture)
 
-        planner.activeSheet = nil
-        planner.showBraindumpSheet = true
+        planner.drawer = .open
         planner.activeSheet = .datePicker
-        #expect(planner.sheetOverApp == nil)
-        #expect(planner.sheetOverBraindump == .datePicker)
-
-        // A dismissal through either host clears the one flag.
-        planner.sheetOverBraindump = nil
-        #expect(planner.activeSheet == nil)
+        #expect(planner.activeSheet == .datePicker)
+        #expect(planner.drawer == .open)
     }
 
     @Test func anItemSheetIsOneSlotLikeTheOthers() {
@@ -174,13 +170,8 @@ import Testing
         let roadmap = first(planner, "Draft Q4 roadmap")
         planner.open(roadmap.id, day: .selected)
         #expect(planner.activeSheet == .item(roadmap.id, day: .selected))
-        #expect(planner.sheetOverApp?.id == "item-" + roadmap.id.uuidString.lowercased())
-
-        planner.showBraindumpSheet = true
-        #expect(planner.sheetOverApp == nil)
-        #expect(planner.sheetOverBraindump == .item(roadmap.id, day: .selected))
-        planner.sheetOverBraindump = nil
-        #expect(planner.activeSheet == nil)
+        #expect(planner.activeSheet?.id == "item-" + roadmap.id.uuidString.lowercased())
+        planner.activeSheet = nil
 
         planner.open(UUID(), day: .selected)   // no such item
         #expect(planner.activeSheet == nil)
@@ -291,8 +282,8 @@ import Testing
     }
 
     /// The sample adds a subtask and resets a streak too, sending nothing: a
-    /// subtask under a task that had none (but not under it in turn, nor
-    /// under a habit), and Meds' 41 days to 0 with the days ticked kept.
+    /// subtask under a task that had none (but not under it in turn; a
+    /// habit takes one too, as a step), and Meds' 41 days to 0 with the days ticked kept.
     @Test func theSampleAddsASubtaskAndResetsAStreakWithoutSending() throws {
         let planner = makePlanner()
         #expect(planner.sync == nil)
@@ -311,7 +302,7 @@ import Testing
 
         let meds = first(planner, "Meds")
         #expect(planner.showsStreak(for: meds))
-        #expect(!planner.canAddSubtask(to: meds))
+        #expect(planner.canAddSubtask(to: meds))
         #expect(planner.offeredVerbs(for: meds, day: .selected).contains(.resetStreak))
         planner.resetStreak(meds.id)
         let reset = try #require(planner.item(meds.id))

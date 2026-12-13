@@ -1,6 +1,9 @@
 'use client';
 
+import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
+import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
+import { PlannerBands } from '@/components/planner/planner-bands';
 import { useDroppable } from '@dnd-kit/core';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { BUCKET_META, BucketCard, bucketGap } from '@/components/primitives/bucket-card';
@@ -8,7 +11,8 @@ import { AddRow } from '@/components/planner/slot-composer';
 import { rowScope } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { GroupSection } from '@/components/primitives/group-section';
-import { TaskRow } from '@/components/primitives/task-row';
+import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { SkippedShelf } from '@/components/planner/skipped-shelf';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
 import { useDayItems } from '@/hooks/use-day-items';
@@ -17,13 +21,14 @@ import { useDragStore } from '@/lib/drag-store';
 import { isDropTargetOffered } from '@/lib/dnd/drop-targets';
 import { useViewStore, type BucketStyle } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
-import { openEditFor, openAddDialog } from '@/lib/ui-store';
+import { openAddDialog } from '@/lib/ui-store';
 import { BUCKET_ORDER } from '@/lib/day-items';
 import { groupRows, type GroupableRow, type RowGroup } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
-import { sinkCompleted } from '@/lib/sort-rows';
+import { isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
 import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Routine } from '@/lib/planner-types';
 import { reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
@@ -31,7 +36,14 @@ import { useSinkHold } from '@/hooks/use-sink-hold';
 import { toDateStr } from '@/lib/recurrence';
 import type { Task, HabitItem, Project, TimeBucket } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
+import { PartNext, PartStop } from '@/components/mobile/part-line';
+import { partAfter, partPreview, type PhonePart } from '@/lib/phone-today';
+import { PhoneEmptyDay } from '@/components/mobile/phone-empty';
+import { PhoneDayDone } from '@/components/mobile/phone-day-done';
+import { useToday } from '@/lib/collections';
+import { useTodayDone } from '@/hooks/use-today-done';
+import { formatClock } from '@/lib/time-text';
 
 /**
  * Day × Buckets — the default canvas view, rewritten on the primitives
@@ -178,6 +190,8 @@ interface DayBucketProps {
    * the same answer.
    */
   dateStr: string;
+  /** False on the phone's one-part view, where the part IS the screen. */
+  collapsible?: boolean;
 }
 
 /**
@@ -196,9 +210,10 @@ function defaultBucketGroups(rows: GroupableRow[], routines: readonly Routine[])
   ].filter((g) => g.rows.length > 0);
 }
 
-function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurrent, variant, dateStr }: DayBucketProps) {
+function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurrent, variant, dateStr, collapsible = true }: DayBucketProps) {
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const dragging = !!activeId;
@@ -219,6 +234,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   // round), in place of the caption's +; the phone keeps the + and its
   // capture bar.
   const addHere = !useIsMobile();
+  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
   const hasUntimed = untimedTasks.length > 0 || untimedHabits.length > 0;
   const hasTimed = timedTasks.length > 0 || timedHabits.length > 0;
   const bucketProjects = recurringProjects.filter((p) => p.timeBucket === bucket);
@@ -267,10 +283,9 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   // untimed rows are in the user's own order (lib/reorder.ts). deriveDayItems
   // already sorts them by `order`.
   const canReorder = reorderAllowed('default', canvasGroupBy);
-  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
   const untimedGroups = (
     defaultLook
-      ? defaultBucketGroups(untimedRows, routines)
+      ? defaultBucketGroups(untimedRows, foldingRoutines)
       : groupRows(untimedRows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({ ...g, rows: sinkCompleted(g.rows, dateStr, completedAs) }));
 
@@ -300,6 +315,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
         // With an add row an empty card is still a card: the row is its body.
         isEmpty={!addHere && totalItems === 0 && bucketProjects.length === 0}
         variant={variant}
+        collapsible={collapsible}
         // What a shut card lists in its caption, in the order the open card
         // draws it: untimed rows (grouped and sunk), then project blocks, then
         // the timed spine.
@@ -327,7 +343,7 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
               // DayBuckets has already gathered each one into its usual time's card.
               const entries =
                 defaultLook && g.key === 'Habits'
-                  ? foldRoutines(g.rows, routines, dateStr, completedAs)
+                  ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
                   : g.rows.map((row) => ({ kind: 'row' as const, row }));
               const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
               return (
@@ -378,7 +394,6 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
                 key={project.name}
                 project={project}
                 tasks={tasks.filter((t) => t.project === project.name)}
-                onTaskClick={(task) => openEditFor(task, 'task')}
                 activeId={activeId}
               />
             ))}
@@ -409,21 +424,12 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
           </div>
         )}
 
-        {/* The add row, where the next row will land. Its space is always
-            kept so nothing moves, but it is drawn only on the card under the
-            pointer, while it has focus or words, and always on an empty card
-            (Kirby's pick B, 2026-11-16). Hidden under a drag, where the card
-            is a drop target. On the phone an empty card still collapses to
-            its caption, whose + is the way in. */}
+        {/* The add row, where the next row will land, drawn on every card
+            all the time (Kirby, 2026-12-12; it used to wait for the pointer).
+            Hidden under a drag, where the card is a drop target. On the phone
+            an empty card still collapses to its caption, whose + is the way in. */}
         {addHere && !dragging && (
-          <div
-            data-bucket-add=""
-            className={cn(
-              'transition-opacity duration-150',
-              (totalItems > 0 || bucketProjects.length > 0) &&
-                'opacity-0 group-hover/bucket:opacity-100 focus-within:opacity-100 focus-within:transition-none has-[input:not(:placeholder-shown)]:opacity-100'
-            )}
-          >
+          <div data-bucket-add="">
             <AddRow
               persistent
               target={{ kind: 'row', scope: rowScope(`bucket-${bucket}`, dateStr), dateStr, bucket }}
@@ -436,29 +442,148 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
   );
 }
 
-export function DayBuckets({ activeId }: { activeId: string | null }) {
+/**
+ * What the phone's Buckets is showing (mobile overhaul phase 2, B3 + B2):
+ * one part of the day with a Next card at its foot, or All, the whole day as
+ * one line of parts. The desktop passes nothing and draws the four cards.
+ */
+export interface PhoneBucketsView {
+  part: PhonePart;
+  nowPart: TimeBucket | null;
+  onPick: (part: PhonePart) => void;
+}
+
+export function DayBuckets({ activeId, phone }: { activeId: string | null; phone?: PhoneBucketsView }) {
   const day = useDayItems();
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
-  const routines = usePlannerStore((s) => s.routines);
+  const foldingRoutines = useFoldingRoutines();
   // In the default look a routine folds once, in its usual time's card, so
   // its untimed steps are gathered there from wherever they are filed
   // (lib/routine-fold.ts). A grouping the user picked draws its own sections.
   const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
-  const { tasksByBucket, habitsByBucket } = useMemo(
-    () => (defaultLook ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, routines) : day),
-    [defaultLook, day, routines]
-  );
-  const { selectedDate, navDirection, userTimezone } = usePlannerStore();
+  const { selectedDate, navDirection, userTimezone } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, userTimezone: s.userTimezone })));
   // Resolved once for all four cards — see the note on DayBucketProps.dateStr.
   const dateStr = toDateStr(
     selectedDate,
     userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   );
+  /**
+   * Skipped today leaves the cards for one Skipped line under the last of
+   * them (components/planner/skipped-shelf.tsx), timed rows included. A
+   * member of a folding routine stays with its fold, which keeps its own
+   * skipped row, and a project block's task stays in its block.
+   */
+  const { tasksByBucket, habitsByBucket, shelf } = useMemo(() => {
+    const gathered = defaultLook
+      ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines)
+      : { tasksByBucket: day.tasksByBucket, habitsByBucket: day.habitsByBucket };
+    const untimed: RowItem[] = BUCKET_ORDER.flatMap((b) => [
+      ...gathered.habitsByBucket[b].filter((h) => !h.startTime).map((item) => ({ itemType: 'habit' as const, item })),
+      ...gathered.tasksByBucket[b].filter((t) => !t.startTime && !t.inProjectBlock).map((item) => ({ itemType: 'task' as const, item })),
+    ]);
+    const folded = defaultLook ? foldedItemIds(untimed, foldingRoutines) : new Set<string>();
+    const out: RowItem[] = [];
+    const leaves = (row: RowItem) => !folded.has(row.item.id) && isRowSkippedOn(row, dateStr);
+    const tasksBy = {} as Record<TimeBucket, Task[]>;
+    const habitsBy = {} as Record<TimeBucket, HabitItem[]>;
+    for (const b of BUCKET_ORDER) {
+      habitsBy[b] = gathered.habitsByBucket[b].filter((item) => {
+        const row = { itemType: 'habit' as const, item };
+        if (!leaves(row)) return true;
+        out.push(row);
+        return false;
+      });
+      tasksBy[b] = gathered.tasksByBucket[b].filter((item) => {
+        const row = { itemType: 'task' as const, item };
+        // A project block's task stays in its block, as in Week x Buckets.
+        if (item.inProjectBlock || !leaves(row)) return true;
+        out.push(row);
+        return false;
+      });
+    }
+    return { tasksByBucket: tasksBy, habitsByBucket: habitsBy, shelf: out };
+  }, [defaultLook, day, foldingRoutines, dateStr]);
   // No `mounted` flag — useCurrentBucket answers null on the server pass,
   // which is the hydration guard the flag used to duplicate.
   const currentBucket = useCurrentBucket(selectedDate);
   const bucketStyle = useViewStore((s) => s.bucketStyle);
+  const timeFormat = usePlannerStore((s) => s.timeFormat);
+
+  // The phone draws one part, or All as a day line; the desktop all four cards.
+  const onePart = phone && phone.part !== 'all' ? phone.part : null;
+  const shown: readonly TimeBucket[] = onePart ? [onePart] : BUCKET_ORDER;
+  const gap = bucketGap(bucketStyle, 'full');
+  // The Next card's line: the next part's rows in the order its card draws
+  // them (untimed, then the timed spine), first title and how many more.
+  const nextPreview = (() => {
+    const next = onePart ? partAfter(onePart) : null;
+    if (!next) return '';
+    const h = habitsByBucket[next];
+    const t = tasksByBucket[next].filter((x) => !x.inProjectBlock);
+    const timed = [...h.filter((x) => x.startTime), ...t.filter((x) => x.startTime)].sort((a, b) =>
+      a.startTime!.localeCompare(b.startTime!)
+    );
+    return partPreview([
+      ...h.filter((x) => !x.startTime).map((x) => ({ title: x.title })),
+      ...t.filter((x) => !x.startTime).map((x) => ({ title: x.title })),
+      ...timed.map((x) => ({ title: x.title, time: formatClock(x.startTime!, timeFormat) })),
+    ]);
+  })();
+  const onePartEmpty =
+    !!onePart &&
+    tasksByBucket[onePart].length === 0 &&
+    habitsByBucket[onePart].length === 0 &&
+    !recurringProjects.some((p) => p.timeBucket === onePart);
+
+  const phoneDayEmpty = !!phone && day.totalCount === 0 && recurringProjects.length === 0;
+  // Today cleared, on the phone: "That's the day." with the parts folded
+  // under it (components/mobile/phone-day-done.tsx). Never asked on the desktop.
+  // Today in the account's timezone, as useTodayDone counts it.
+  const { todayStr } = useToday();
+  const phoneDone = useTodayDone(!!phone && dateStr === todayStr);
+
+  const partBody = (
+    <>
+    {shown.map((bucket, i) => {
+      const card = (
+        <DayBucket
+          bucket={bucket}
+          tasks={tasksByBucket[bucket]}
+          habits={habitsByBucket[bucket]}
+          recurringProjects={recurringProjects}
+          activeId={activeId}
+          isCurrent={currentBucket === bucket}
+          variant={bucketStyle}
+          dateStr={dateStr}
+          collapsible={!onePart}
+        />
+      );
+      return phone && !onePart ? (
+        <PartStop
+          key={bucket}
+          bucket={bucket}
+          nowPart={phone.nowPart}
+          last={i === shown.length - 1}
+          gap={gap}
+          onPick={phone.onPick}
+        >
+          {card}
+        </PartStop>
+      ) : (
+        <Fragment key={bucket}>{card}</Fragment>
+      );
+    })}
+    {onePartEmpty && !phoneDayEmpty && (
+      <p data-testid="phone-part-empty" className="-mt-1 px-1 text-[13px] text-muted-foreground">
+        Nothing in {BUCKET_META[onePart].label}.
+      </p>
+    )}
+    {phone && onePart && !phoneDayEmpty && (
+      <PartNext bucket={onePart} preview={nextPreview} date={selectedDate} onPick={phone.onPick} />
+    )}
+    </>
+  );
 
   return (
     <ScrollArea className="h-full flex-1">
@@ -475,27 +600,35 @@ export function DayBuckets({ activeId }: { activeId: string | null }) {
         // inside it drags the bare bucket's centre down onto
         // scheduled:{bucket}:empty — see the note in bucket-card's GEO table.
         // Gap puts the space between the boxes instead of in one of them.
-        style={{ gap: bucketGap(bucketStyle, 'full') }}
+        style={{ gap }}
+        // The phone's All view: the cards hang off the day line's stops,
+        // which carry the parts' glyphs (app/globals.css).
+        data-part-line={phone && !onePart ? '' : undefined}
         className={cn(
           'canvas-container flex flex-col py-6 pb-20',
+          // A stacking context of its own, so the day-done glow (-z-10) sits
+          // behind every row above it (leftovers, bands, the home-screen hint).
+          phoneDone !== null && 'relative isolate',
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* The phone's home-screen hint, in a Safari tab only (phase 7). */}
+        <HomeScreenHint dateStr={dateStr} className="mb-4" />
+        {/* Seasons on today and goals due this week, when switched on. */}
+        <PlannerBands dateStr={dateStr} className="mb-4" />
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         <GhostFold dateStr={dateStr} />
-        {BUCKET_ORDER.map((bucket) => (
-          <DayBucket
-            key={bucket}
-            bucket={bucket}
-            tasks={tasksByBucket[bucket]}
-            habits={habitsByBucket[bucket]}
-            recurringProjects={recurringProjects}
-            activeId={activeId}
-            isCurrent={currentBucket === bucket}
-            variant={bucketStyle}
-            dateStr={dateStr}
-          />
-        ))}
+        {/* An empty day on the phone says so once, above the line or in
+            place of the part's own line (Q1, components/mobile/phone-empty.tsx). */}
+        {phoneDayEmpty && <PhoneEmptyDay />}
+        {phoneDone !== null ? (
+          <PhoneDayDone count={phoneDone} bodyClassName="flex flex-col" bodyStyle={{ gap }}>
+            {partBody}
+          </PhoneDayDone>
+        ) : (
+          partBody
+        )}
+        <SkippedShelf rows={shelf} paused={day.pausedRoutines} dateStr={dateStr} date={selectedDate} />
       </div>
     </ScrollArea>
   );

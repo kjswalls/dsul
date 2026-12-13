@@ -38,7 +38,7 @@ function verdict(activeId: string, kind: AtlasDropKind, id: string): FilingPlan 
  *
  * It lights lime only when the drop would write. Already there, or a type
  * that can't join, gets a quiet outline and the reason, and the drop springs
- * back. Off while the focus sheet is open or the planner is previewing.
+ * back. Off while the planner is previewing.
  */
 export const AtlasCardDrop = memo(function AtlasCardDrop({
   kind,
@@ -51,10 +51,9 @@ export const AtlasCardDrop = memo(function AtlasCardDrop({
   name: string;
   disabled?: boolean;
 }) {
-  const sheetOpen = useAtlasUiStore((s) => s.sheet !== null);
   const previewing = usePlannerPreviewing();
   const dropId = atlasCardDropId(kind, id);
-  const { isOver, active, setNodeRef } = useDroppable({ id: dropId, disabled: disabled || sheetOpen || previewing });
+  const { isOver, active, setNodeRef } = useDroppable({ id: dropId, disabled: disabled || previewing });
   const plan = isOver && active ? verdict(String(active.id), kind, id) : null;
   const acts = plan?.kind === 'file';
   const hint =

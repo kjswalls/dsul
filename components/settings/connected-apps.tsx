@@ -7,6 +7,7 @@ import { assigneeForName, type AgentAssignee } from '@/lib/agent-assignees';
 import { wakeKey } from '@/lib/agent-wake';
 import { AppWake, canWake } from './app-wake';
 import { SETTINGS_CARD_CLASS, SettingsSectionLabel } from './settings-card';
+import { InlinePrompt } from '@/components/primitives/inline-prompt';
 
 /**
  * Settings → AI → Connected apps: the apps signed in to dsul's MCP server over
@@ -124,26 +125,7 @@ export function ConnectedAppsSection() {
                   {app.lastUsedAt ? `, last used ${day(app.lastUsedAt)}` : ''}.
                 </p>
               </div>
-              {confirming === app.id ? (
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    className={DANGER_TEXT_ACTION}
-                    disabled={pending === app.id}
-                    onClick={() => disconnect(app.id)}
-                    data-testid="connected-app-confirm"
-                  >
-                    {pending === app.id ? 'Disconnecting…' : `Disconnect ${app.name}`}
-                  </button>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground text-xs"
-                    onClick={() => setConfirming(null)}
-                  >
-                    Keep
-                  </button>
-                </div>
-              ) : (
+              {confirming !== app.id && (
                 <button
                   type="button"
                   className={DANGER_TEXT_ACTION}
@@ -152,6 +134,21 @@ export function ConnectedAppsSection() {
                 >
                   Disconnect
                 </button>
+              )}
+              {confirming === app.id && (
+                <InlinePrompt
+                  className="basis-full"
+                  tone="danger"
+                  title={`Disconnect ${app.name}?`}
+                  detail="It can’t reach your planner until you connect it again."
+                  noLabel="Keep"
+                  focusNo
+                  onNo={() => setConfirming(null)}
+                  yesLabel={pending === app.id ? 'Disconnecting…' : 'Disconnect'}
+                  yesDisabled={pending === app.id}
+                  yesTestId="connected-app-confirm"
+                  onYes={() => void disconnect(app.id)}
+                />
               )}
               {wakeable && (
                 <div className="flex basis-full flex-col">

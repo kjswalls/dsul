@@ -1,6 +1,8 @@
 import { BUCKET_ORDER, type DayItems } from './day-items';
 import { getItemTypeConfig } from './item-registry';
-import type { HabitItem, Task } from './planner-types';
+import type { HabitItem, Project, Routine, Task } from './planner-types';
+import { foldRoutines } from './routine-fold';
+import { foldProjects } from './project-fold';
 
 /**
  * Zen's pure half — how a day becomes one list, and which row of that list
@@ -224,4 +226,50 @@ export function remainingMins(hero: ZenHero | null, nowMin: number | null): numb
   const duration = blockMinutes(hero.row);
   if (duration <= 0) return null;
   return Math.max(0, minutesOf(start) + duration - nowMin);
+}
+
+/**
+ * A ledger line: a row, or a routine or project folded into one line the way
+ * the planner folds them (Display › Show › Routines / Projects; Kirby,
+ * 2026-12-10: "our folded containers show on the zen view as well").
+ */
+export type ZenEntry =
+  | { kind: 'row'; row: ZenRow }
+  | { kind: 'fold'; container: { kind: 'routine' | 'project'; id: string; name: string }; rows: ZenRow[] };
+
+/**
+ * The ledger with its containers folded, split into what is still Next and
+ * what is Earlier (done). The planner's own folding decides membership and
+ * order (lib/routine-fold.ts, lib/project-fold.ts), routines first so an item
+ * in both folds into its routine. A fold is Earlier only once every row in it
+ * is done; until then it stays in Next, its done rows inside it.
+ *
+ * `rows` are the day's live rows without the hero. `routines` and `projects`
+ * are the ones the Display menu folds (empty: that kind stays loose).
+ */
+export function zenEntries(
+  rows: readonly ZenRow[],
+  routines: readonly Routine[],
+  projects: readonly Project[],
+  dateStr: string,
+  isDone: (row: ZenRow) => boolean,
+): { next: ZenEntry[]; earlier: ZenEntry[] } {
+  const settled = (row: { item: unknown }) => isDone(row as ZenRow);
+  const byRoutine = foldRoutines(rows, routines, dateStr, settled);
+  const loose = byRoutine.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
+  const byProject = foldProjects(loose, projects, dateStr, settled);
+  const entries: ZenEntry[] = [
+    ...byProject.map((e): ZenEntry =>
+      e.kind === 'row'
+        ? e
+        : { kind: 'fold', container: { kind: 'project', id: e.project.id, name: e.project.name }, rows: e.rows },
+    ),
+    ...byRoutine.flatMap((e): ZenEntry[] =>
+      e.kind === 'routine' && e.rows.length > 0
+        ? [{ kind: 'fold', container: { kind: 'routine', id: e.routine.id, name: e.routine.name }, rows: e.rows }]
+        : [],
+    ),
+  ];
+  const isEarlier = (e: ZenEntry) => (e.kind === 'row' ? isDone(e.row) : e.rows.every(isDone));
+  return { next: entries.filter((e) => !isEarlier(e)), earlier: entries.filter(isEarlier) };
 }

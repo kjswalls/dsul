@@ -291,6 +291,45 @@ describe('writes', () => {
     expect(io.del).toHaveBeenCalledTimes(1);
   });
 
+  it('setSize() writes only the size, keeps it through a drag and a pin, and medium clears it (092)', async () => {
+    io.fetch.mockResolvedValue([P('a', 1, 1)]);
+    await store().load('u1');
+    store().setSize('project', 'a', 'l');
+    expect(io.upsert.mock.calls[0][2]).toBe('size');
+    expect(io.upsert.mock.calls[0][0]).toEqual([P('a', 1, 1, { size: 'l' })]);
+    store().place('project', 'a', 5, 6);
+    expect(store().places['project:a']).toEqual(P('a', 5, 6, { size: 'l' }));
+    store().pin('project', 'a', 'now');
+    expect(store().places['project:a'].size).toBe('l');
+    // The same size again writes nothing.
+    const calls = io.upsert.mock.calls.length;
+    store().setSize('project', 'a', 'l');
+    expect(io.upsert.mock.calls.length).toBe(calls);
+    store().setSize('project', 'a', 'm');
+    expect(io.upsert.mock.calls.at(-1)![2]).toBe('size');
+    expect(store().places['project:a'].size).toBeNull();
+  });
+
+  it('setSize() on a card with no stored place writes where it is drawn; back to medium forgets an empty row', async () => {
+    io.fetch.mockResolvedValue([]);
+    await store().load('u1');
+    store().setSize('goal', 'g', 's', { x: 7, y: 8 });
+    expect(io.upsert.mock.calls[0][2]).toBe('all');
+    expect(store().places['goal:g']).toEqual({ kind: 'goal', id: 'g', x: 7, y: 8, band: null, size: 's' });
+    // A size-only row (no place): medium leaves nothing, so the row goes.
+    store().setSize('season', 's1', 'l');
+    expect(store().places['season:s1']).toEqual({ kind: 'season', id: 's1', x: null, y: null, band: null, size: 'l' });
+    store().setSize('season', 's1', 'm');
+    expect(store().places['season:s1']).toBeUndefined();
+    await atlasWritesSettled();
+    expect(io.del).toHaveBeenCalledWith('season', 's1');
+    // Unpinning a sized card with no place keeps its row for the size.
+    store().pin('season', 's2', 'now');
+    store().setSize('season', 's2', 'l');
+    store().pin('season', 's2', null);
+    expect(store().places['season:s2']).toMatchObject({ band: null, size: 'l' });
+  });
+
   it('pin() on a card with no stored place writes the place it is drawn at too (PR2)', async () => {
     io.fetch.mockResolvedValue([]);
     await store().load('u1');

@@ -48,11 +48,21 @@ function repeatOnly(typeName: string): boolean {
 export function conversionBlock(item: Item, toType: string, ctx: ConvertContext): string | null {
   const to = getItemTypeConfig(toType);
   const parent = (item as { parentItemId?: string }).parentItemId;
+  // A subtask is a one-off row: a type that cannot be one (a habit, which
+  // only repeats) cannot be a subtask either, even one that holds steps.
+  if (parent && repeatOnly(toType)) return 'It’s a subtask';
+  const hasChildren = ctx.items.some(
+    (i) => (i as { parentItemId?: string }).parentItemId === item.id && i.id !== item.id
+  );
   if (!to.subtasks) {
     if (parent) return 'It’s a subtask';
-    if (ctx.items.some((i) => (i as { parentItemId?: string }).parentItemId === item.id && i.id !== item.id)) {
-      return 'It has subtasks';
-    }
+    if (hasChildren) return 'It has subtasks';
+  }
+  // A task's subtasks are done once and a habit's steps are done per day
+  // (`subtasksPerDay`): carried across, every tick on them would be read as
+  // the other kind, so the switch is refused rather than lose them silently.
+  if (hasChildren && to.subtasksPerDay !== getItemTypeConfig(itemTypeName(item)).subtasksPerDay) {
+    return to.subtasksPerDay ? 'It has subtasks' : 'It has steps';
   }
   if (!to.milestoneEligible && ctx.milestoneIds.has(item.id)) return 'It’s a goal milestone';
   // A project block holds date-anchored, ordered rows. This asked `orderable`

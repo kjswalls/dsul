@@ -30,8 +30,7 @@ import { gateAnswered, rail, stubAIGate, unlitKey, type GateStub } from './helpe
 
 const DONE_TITLE = "You're all set. One thing at a time.";
 const AI_OFF = 'AI is off. dsul won’t bring it up again.';
-const PHONE_LINE = 'Later, it waits under the mode button.';
-const PHONE_LATER = 'Set up AI waits under the mode button whenever you want it.';
+const PHONE_LINE = 'Later, it waits in Settings.';
 
 /** The tour's root, on every step: the same classes helpers/app.ts waits on. */
 function tourRoot(page: Page): Locator {
@@ -74,7 +73,10 @@ function toast(page: Page, title: string): Locator {
  * never reaches the shared row; an exit that ends the tour properly sends
  * exactly one `true`.
  */
-async function openTour(page: Page): Promise<{ gate: GateStub; completions: () => unknown[] }> {
+async function openTour(
+  page: Page,
+  o: { phone?: boolean } = {}
+): Promise<{ gate: GateStub; completions: () => unknown[] }> {
   const completions: unknown[] = [];
   await page.route(
     (url) => url.pathname === '/rest/v1/user_settings',
@@ -118,9 +120,10 @@ async function openTour(page: Page): Promise<{ gate: GateStub; completions: () =
     timeout: 20_000,
   });
   await answered;
-  await expect(page.getByRole('heading', { name: 'Welcome to dsul ⚡' })).toBeVisible({
-    timeout: 20_000,
-  });
+  // The phone has its own first run, F2 (components/onboarding/phone-tour.tsx).
+  await expect(
+    page.getByRole('heading', { name: o.phone ? 'Get it out of your head.' : 'Welcome to dsul ⚡' })
+  ).toBeVisible({ timeout: 20_000 });
   return { gate, completions: () => [...completions] };
 }
 
@@ -238,50 +241,51 @@ test.describe('The tour’s last card, nothing connected', () => {
   });
 });
 
-test.describe('The tour’s last card on the phone @mobile', () => {
-  test('lights the mode card, says where setup waits, and Not now says it again', async ({
-    page,
-  }) => {
-    const { gate, completions } = await openTour(page);
-    const card = await toTheLastCard(page, { phone: true });
-    const mode = page.getByTestId('mobile-tab-pill');
+/**
+ * The phone's first run, F2 (components/onboarding/phone-tour.tsx): three
+ * cards, Next and Skip, the third about AI. With nothing connected it is
+ * "Bring your own AI." with the providers, Start or Set up AI. It never
+ * spotlights the bar and ends on Today.
+ */
+test.describe('The phone’s first run, nothing connected @mobile', () => {
+  async function toTheAICard(page: Page): Promise<Locator> {
+    const tour = page.getByTestId('phone-tour');
+    await expect(tour).toHaveAttribute('data-card', 'capture');
+    await tour.getByTestId('phone-tour-next').click();
+    await expect(tour.getByRole('heading', { name: 'A place for the rest.' })).toBeVisible();
+    await tour.getByTestId('phone-tour-next').click();
+    await expect(tour.getByRole('heading', { name: 'Bring your own AI.' })).toBeVisible();
+    for (const p of ['OpenAI', 'Anthropic', 'Google Gemini', 'OpenRouter', 'OpenClaw']) {
+      await expect(tour.getByText(p, { exact: true })).toBeVisible();
+    }
+    await expect(tour.getByTestId('phone-tour-skip')).toHaveCount(0);
+    await expect(tour.getByTestId('phone-tour-next')).toHaveText('Start');
+    return tour;
+  }
 
-    // On Today, with the mode button its last line names lit, and the card
-    // above the dock.
-    await expect(card).toContainText(PHONE_LINE);
-    await expect(mode).toHaveAttribute('data-surface', 'today');
-    await expect(mode).toHaveAttribute('data-tour', 'mode-card');
-    await expect(cutout(page)).toHaveCount(1);
-    await expectInside(mode, cutout(page));
-    await expect(async () => {
-      const m = await mode.boundingBox();
-      const c = await card.boundingBox();
-      expect(m).not.toBeNull();
-      expect(c).not.toBeNull();
-      expect(c!.y + c!.height).toBeLessThanOrEqual(m!.y);
-    }).toPass({ timeout: 5_000 });
+  test('Start ends on Today, with no toast and no spotlight', async ({ page }) => {
+    const { gate, completions } = await openTour(page, { phone: true });
+    await expect(cutout(page)).toHaveCount(0);
+    const tour = await toTheAICard(page);
 
-    await card.getByRole('button', { name: 'Not now', exact: true }).click();
+    await tour.getByTestId('phone-tour-next').click();
 
-    // The tour goes to Braindump, and the toast says where setup waits.
-    await expect(tourRoot(page)).toHaveCount(0);
-    const done = toast(page, DONE_TITLE);
-    await expect(done).toBeVisible();
-    await expect(done.locator('[data-description]')).toHaveText(PHONE_LATER);
-    await expect(mode).toHaveAttribute('data-surface', 'braindump');
+    await expect(page.getByTestId('phone-tour')).toHaveCount(0);
+    await expect(page.getByTestId('braindump-sheet')).toHaveCount(0);
+    await expect(page.locator('[data-testid="view-root"][data-shell="mobile"]')).toBeVisible();
     await expect.poll(completions).toEqual([true]);
+    await expect(toast(page, DONE_TITLE)).toHaveCount(0);
     expect(gate.patches).toEqual([]);
   });
 
   test('Set up AI opens the setup page on the Ask tab, with no toast', async ({ page }) => {
-    const { gate, completions } = await openTour(page);
-    const card = await toTheLastCard(page, { phone: true });
+    const { gate, completions } = await openTour(page, { phone: true });
+    const tour = await toTheAICard(page);
 
-    await card.getByRole('button', { name: 'Set up AI', exact: true }).click();
+    await tour.getByTestId('phone-tour-setup').click();
 
-    await expect(tourRoot(page)).toHaveCount(0);
+    await expect(page.getByTestId('phone-tour')).toHaveCount(0);
     await expect(page.locator('[data-setup-tab="invite"]')).toBeVisible();
-    await expect(page.getByTestId('mobile-tab-pill')).toHaveAttribute('data-surface', 'chat');
     await expect.poll(completions).toEqual([true]);
     await expect(toast(page, DONE_TITLE)).toHaveCount(0);
     expect(gate.patches).toEqual([]);

@@ -292,6 +292,8 @@ beforeEach(() => {
     }
     if (q.table !== 'items') return { data: null, error: { code: 'XX000', message: `unexpected ${q.table}` } };
     if (op(q) === 'update') return updateResult;
+    // A delete's child read (every type grows subtasks): none, unless a test says.
+    if (selected(q) === 'id, type') return { data: [], error: null };
     return { data: row, error: null };
   };
   h.createClient.mockImplementation(() => ({
@@ -593,6 +595,47 @@ describe('complete, on a one-off', () => {
     const update = queries.find((q) => op(q) === 'update')!;
     expect(called(update, 'update')).toEqual([[{ status: 'completed' }]]);
     expect(update.calls).toContainEqual(['eq', ['type', 'book']]);
+  });
+});
+
+describe('complete, on a habit’s step', () => {
+  const STEP = { ...ONE_OFF, start_date: null, parent_item_id: PARENT };
+  let parentType: string;
+  beforeEach(() => {
+    row = STEP;
+    parentType = 'habit';
+    const base = respond;
+    // The parent read: the one items select of `type` alone.
+    respond = (q) => (q.table === 'items' && selected(q) === 'type' ? { data: { type: parentType }, error: null } : base(q));
+  });
+
+  it('is the per-date RPC, as a recurring row’s tick, and never the status', async () => {
+    const res = await write({ action: 'complete', date: DATE, done: true });
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('set_item_completion', {
+      item_id: ITEM,
+      item_type: 'task',
+      date_str: DATE,
+      completed: true,
+      adjust_streak: true,
+    });
+    await settle();
+    expect(writes('items', 'update')).toEqual([]);
+    const parentRead = queries.find((q) => selected(q) === 'type')!;
+    expect(parentRead.calls).toContainEqual(['eq', ['id', PARENT]]);
+  });
+
+  it('stays a one-off under a task: the status, once', async () => {
+    parentType = 'task';
+    await write({ action: 'complete', date: DATE, done: true });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(writes('items', 'update')).toEqual([{ status: 'completed' }]);
+  });
+
+  it('asks no parent of a row that has none', async () => {
+    row = ONE_OFF;
+    await write({ action: 'complete', date: DATE, done: true });
+    expect(queries.some((q) => selected(q) === 'type')).toBe(false);
   });
 });
 
@@ -1689,7 +1732,8 @@ describe('the web’s own edits, replayed through the route (edit-writes.json)',
         // One deleted_at stamp and one 'delete' event per id, in the store's order.
         expect(deletedIds()).toEqual(c.removed);
         expect(deleteEvents()).toEqual(c.removed);
-        expect(queries.filter((q) => selected(q) === 'id, type').length).toBe(c.item.type === 'habit' ? 0 : 1);
+        // Every type grows subtasks now (a habit's are its steps), so every delete reads them.
+        expect(queries.filter((q) => selected(q) === 'id, type').length).toBe(1);
         return;
       }
 
@@ -1841,15 +1885,15 @@ describe('delete', () => {
     );
   });
 
-  it('deletes a habit alone, without asking for children', async () => {
+  it('deletes a habit with its steps, as deleteHabit does', async () => {
     row = HABIT;
+    children = [{ id: CHILD_A, type: 'task' }];
     expect((await write({ action: 'delete' })).status).toBe(200);
     await settle();
-    expect(queries.some((q) => selected(q) === 'id, type')).toBe(false);
-    expect(deletedIds()).toEqual([ITEM]);
-    expect(deleteEvents()).toEqual([ITEM]);
-    // deleteItem's own cascade is for task-likes too: a habit's delete is one update.
-    expect(writes('items', 'update')).toEqual([{ deleted_at: NOW }]);
+    expect(queries.some((q) => selected(q) === 'id, type')).toBe(true);
+    expect(deletedIds()).toEqual([ITEM, CHILD_A]);
+    expect(deleteEvents()).toEqual([ITEM, CHILD_A]);
+    for (const update of writes('items', 'update')) expect(update).toEqual({ deleted_at: NOW });
   });
 
   it('deletes a custom type by its stored slug', async () => {
@@ -1893,10 +1937,13 @@ describe('delete', () => {
       expect(writes('item_events', 'insert')).toEqual([]);
     });
 
-    it('asks a trashed habit for no children', async () => {
+    it('finishes a trashed habit’s steps too', async () => {
       trashed = { id: ITEM, type: 'habit', deleted_at: '2026-10-02T21:00:00+00:00' };
+      children = [{ id: CHILD_A, type: 'task' }];
       expect((await write({ action: 'delete' })).status).toBe(200);
-      expect(queries.map(selected)).toEqual([BASE_COLUMNS, 'id, type, deleted_at']);
+      await settle();
+      expect(queries.map(selected).slice(0, 3)).toEqual([BASE_COLUMNS, 'id, type, deleted_at', 'id, type']);
+      expect(deletedIds()).toEqual([CHILD_A]);
     });
 
     it('deletes one restored between the two reads, since it is live again', async () => {
@@ -2047,7 +2094,6 @@ describe('addSubtask', () => {
   });
 
   it.each([
-    ['a habit, which holds no subtasks', HABIT, 400, 'no_subtasks'],
     ['a subtask, since one level is all there is', { ...ONE_OFF, parent_item_id: PARENT }, 409, 'nested'],
   ])('refuses %s, and counts and writes nothing', async (_, r, status, error) => {
     row = r;

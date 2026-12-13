@@ -74,6 +74,35 @@ export const ATLAS_COPY = {
   setAside: 'set aside',
   usually: (time: string) => `usually ${time}`,
   target: (day: string) => `by ${day}`,
+  /** Card sizes (Kirby's D): picked per card on Your map, kept with its place. */
+  cardSize: 'Card size',
+  sizeS: 'S',
+  sizeM: 'M',
+  sizeL: 'L',
+  sizeName: (size: string) => (size === 's' ? 'Small' : size === 'l' ? 'Large' : 'Medium'),
+  /** Card faces by kind (P2, G1, R3, S3; Kirby's picks 2026-12-07 to 12-12). */
+  ringLabel: (lit: number, total: number) => `${lit} of ${total} done`,
+  cardNextDate: (day: string) => `next date: ${day}`,
+  nextMilestone: 'Next milestone',
+  milestonePath: 'Milestones',
+  todayCount: (lit: number, total: number) => `${lit} of ${total} today`,
+  thisWeek: 'This week',
+  weekDay: (day: string, done: number, total: number) =>
+    Number(total) > 0 ? `${day}: ${done} of ${total} done` : `${day}: nothing on`,
+  weeksLeft: (n: number) => (n === 1 ? '1 week left' : `${n} weeks left`),
+  daysLeft: (n: number) => (n === 1 ? '1 day left' : `${n} days left`),
+  lastDay: 'last day',
+  startsOn: (day: string) => `starts ${day}`,
+  seasonOnNow: 'on now',
+  seasonOff: 'off',
+  seasonSpan: (from: string, to: string) => `${from} to ${to}`,
+  seasonMonths: 'Months this season covers',
+  turnsOn: 'Turns on',
+  seasonHolds: (routines: number, items: number) =>
+    [
+      Number(routines) === 1 ? '1 routine' : `${routines} routines`,
+      Number(items) === 1 ? '1 item' : `${items} items`,
+    ].join(', '),
   /**
    * The empty map, naming only the kinds this account has (Goals starts off;
    * routines and seasons need their tables), so it never advertises an
@@ -92,18 +121,15 @@ export const ATLAS_COPY = {
   /** In a computed layout the name says the column or lane (the lanes layer is aria-hidden). */
   cardInLane: (label: string, lane: string) => `${label}, in ${lane}`,
   canvasLabel: 'Atlas map',
-  /** The focus sheet (PR1c). */
+  /** A card's Focus: opens it in the right rail. */
   focus: 'Focus',
   focusLabel: (name: string) => `Focus on ${name}`,
-  back: '‹ Atlas',
-  backLabel: 'Back to Atlas',
   /** The item rail's back control on Atlas ("‹ Atlas"): Back closes the item onto the map. */
   railBack: 'Atlas',
   nextUp: 'Next up',
   later: 'Later',
   done: 'Done',
   milestonesHeading: 'Milestones',
-  closeSheet: 'Done',
   escKey: 'esc',
   putOnToday: 'Put next step on Today',
   putOnTodayDone: (title: string) => `"${title}" is on Today`,
