@@ -56,27 +56,29 @@ import UIKit
     }
 
     @Test(.enabled(if: MobileShotsTests.dir != nil)) func shots() async {
+        UserDefaults.standard.set(false, forKey: "shots.menu")
+        UserDefaults.standard.set(false, forKey: "today.buckets.all")
         layout(.list)
         await shoot("01-today-list") { _ in RootView() }
+        await shoot("01b-today-list-dark", dark: true) { _ in RootView() }
         layout(.buckets)
-        await shoot("02-today-buckets") { _ in RootView() }
-        layout(.schedule)
-        await shoot("03-today-schedule") { _ in RootView() }
-        await shoot("04-today-schedule-dark", dark: true) { _ in RootView() }
+        await shoot("02-buckets-now", wait: 1500) { _ in RootView() }
+        await shoot("02b-buckets-now-dark", dark: true, wait: 1500) { _ in RootView() }
+        UserDefaults.standard.set(true, forKey: "today.buckets.all")
+        await shoot("03-buckets-all", wait: 1500) { _ in RootView() }
+        await shoot("03b-buckets-all-dark", dark: true, wait: 1500) { _ in RootView() }
+        UserDefaults.standard.set(false, forKey: "today.buckets.all")
         layout(.list, .week)
-        await shoot("05-week-list") { _ in RootView() }
-        layout(.schedule)
-        await shoot("06-braindump-sheet", wait: 1500, setup: { $0.showBraindumpSheet = true }) { _ in RootView() }
+        await shoot("04-week-list") { _ in RootView() }
+        UserDefaults.standard.set(true, forKey: "shots.menu")
         layout(.list)
-        await shoot("07-item-sheet", wait: 1500, setup: { planner in
-            let pick = planner.items.first { item in
-                item.startTime != nil && !planner.braindump.contains { $0.id == item.id }
-            } ?? planner.items[0]
-            planner.open(pick.id, day: .today)
-        }) { _ in RootView() }
-        await shoot("08-organize") { _ in OrganizeView() }
-        await shoot("09-ask") { _ in AskView() }
-        await shoot("10-capture", wait: 1500, setup: { $0.activeSheet = .capture }) { _ in RootView() }
+        await shoot("05-title-menu") { _ in RootView() }
+        await shoot("05b-title-menu-dark", dark: true) { _ in RootView() }
+        layout(.list, .week)
+        await shoot("06-title-menu-week") { _ in RootView() }
+        layout(.buckets)
+        await shoot("07-title-menu-buckets", wait: 1500) { _ in RootView() }
+        UserDefaults.standard.set(false, forKey: "shots.menu")
     }
 }
 #endif

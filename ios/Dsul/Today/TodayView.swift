@@ -19,7 +19,7 @@ struct TodayView: View {
     @AppStorage(TodayScope.storageKey) private var scope: TodayScope = .day
     @State private var showProbe = false
     /// The title menu is open (E2).
-    @State private var menuOpen = false
+    @State private var menuOpen = UserDefaults.standard.bool(forKey: "shots.menu")
 
     /// What Today draws: the stored scope where the layout has a week form,
     /// else Day. The title and the content read this one value.
