@@ -57,26 +57,29 @@ import UIKit
 
     @Test(.enabled(if: MobileShotsTests.dir != nil)) func shots() async {
         layout(.list)
-        await shoot("01-today-list") { _ in RootView() }
-        layout(.buckets)
-        await shoot("02-today-buckets") { _ in RootView() }
-        layout(.schedule)
-        await shoot("03-today-schedule") { _ in RootView() }
-        await shoot("04-today-schedule-dark", dark: true) { _ in RootView() }
-        layout(.list, .week)
-        await shoot("05-week-list") { _ in RootView() }
-        layout(.schedule)
-        await shoot("06-braindump-sheet", wait: 1500, setup: { $0.showBraindumpSheet = true }) { _ in RootView() }
-        layout(.list)
-        await shoot("07-item-sheet", wait: 1500, setup: { planner in
-            let pick = planner.items.first { item in
-                item.startTime != nil && !planner.braindump.contains { $0.id == item.id }
-            } ?? planner.items[0]
-            planner.open(pick.id, day: .today)
+        await shoot("01-tour-card1", wait: 1200, setup: { $0.previewFirstRun() }) { _ in RootView() }
+        await shoot("02-tour-card1-dark", dark: true, wait: 1200, setup: { $0.previewFirstRun() }) { _ in RootView() }
+        await shoot("03-hint", wait: 3000, setup: { planner in
+            planner.previewFirstRun()
+            planner.endTour()
         }) { _ in RootView() }
-        await shoot("08-organize") { _ in OrganizeView() }
-        await shoot("09-ask") { _ in AskView() }
-        await shoot("10-capture", wait: 1500, setup: { $0.activeSheet = .capture }) { _ in RootView() }
+        await shoot("04-empty-today", setup: { planner in
+            let waiting = Set(planner.braindump.map(\.id))
+            planner.items = planner.items.filter { waiting.contains($0.id) }
+        }) { _ in RootView() }
+        await shoot("05-day-done", setup: { planner in
+            let waiting = Set(planner.braindump.map(\.id))
+            planner.items = planner.items.filter { waiting.contains($0.id) } + (1...3).map { n in
+                Item(id: UUID(), type: "task", title: "Done thing \(n)", status: "completed",
+                     startDate: planner.today.description, timeBucket: "anytime", order: n, isScheduled: false)
+            }
+        }) { _ in RootView() }
+        await shoot("06-day-done-dark", dark: true, setup: { planner in
+            planner.items = (1...3).map { n in
+                Item(id: UUID(), type: "task", title: "Done thing \(n)", status: "completed",
+                     startDate: planner.today.description, timeBucket: "anytime", order: n, isScheduled: false)
+            }
+        }) { _ in RootView() }
     }
 }
 #endif
