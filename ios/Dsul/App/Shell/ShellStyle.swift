@@ -63,7 +63,7 @@ enum ShellMetrics {
     /// the minimum, 12.
     static func bottomRowKey(_ position: BottomRowPosition) -> ConcentricRectangle {
         let fixed = Edge.Corner.Style.fixed(keyCorner)
-        let outer = Edge.Corner.Style.concentric(minimum: keyCorner)
+        let outer = Edge.Corner.Style.concentric(minimum: .fixed(keyCorner))
         return ConcentricRectangle(topLeadingCorner: fixed, topTrailingCorner: fixed,
                                    bottomLeadingCorner: position == .leading ? outer : fixed,
                                    bottomTrailingCorner: position == .trailing ? outer : fixed)
