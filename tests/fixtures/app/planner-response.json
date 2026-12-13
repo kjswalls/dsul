@@ -92,6 +92,15 @@
       "create"
     ]
   },
+  "settingsWrites": [
+    "remindersEnabled",
+    "lastCallEnabled",
+    "lastCallTime",
+    "leftoversOnToday"
+  ],
+  "ai": {
+    "chat": true
+  },
   "items": [
     {
       "type": "habit",

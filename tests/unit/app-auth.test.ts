@@ -42,6 +42,7 @@ import { POST as postItem } from '@/app/api/app/items/[id]/route';
 import { GET as getAccount } from '@/app/api/app/account/route';
 import { POST as postAccountDelete } from '@/app/api/app/account/delete/route';
 import { POST as postTimezone } from '@/app/api/app/timezone/route';
+import { POST as postSettings } from '@/app/api/app/settings/route';
 import { ITEM_WRITES } from '@/lib/app-api';
 
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -293,6 +294,17 @@ describe('every /api/app route is behind it', () => {
             method: 'POST',
             headers: { ...headers, 'content-type': 'application/json' },
             body: JSON.stringify({ timezone: 'Europe/Paris' }),
+          }),
+        ),
+    ],
+    [
+      'POST /api/app/settings',
+      (headers) =>
+        postSettings(
+          new Request('https://do.dsul.app/api/app/settings', {
+            method: 'POST',
+            headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify({ remindersEnabled: true }),
           }),
         ),
     ],

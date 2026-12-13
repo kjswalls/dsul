@@ -1,50 +1,29 @@
 import SwiftUI
 
-/// The avatar circle at the top right of Today and Organize: the account (the
-/// email, Sign out and Delete account…), or on the sample a way back to the
-/// sign-in screen, then whatever sections the tab adds (`extra`: Today's drag
-/// spike switches; Organize adds none). Delete account… opens its sheet
-/// through the planner's one sheet slot, so it shows over the braindump sheet
-/// too; the sample has no account to delete.
+/// The avatar at the top right of Today, Ask and Organize: a tap opens the
+/// Settings page (mobile overhaul phase 5), where the account lives (Sign
+/// out, Delete account…, or on the sample a way back to the sign-in screen).
+/// A long press shows whatever sections the tab adds (`extra`: Today's drag
+/// spike switches; the others add none).
 struct AvatarMenu<Extra: View>: View {
     private let extra: Extra
+    private let hasExtra: Bool
     /// Drawn as the shell's K5 key (Today's top right) rather than the
     /// toolbar's small circle.
     private let asKey: Bool
 
     @Environment(SamplePlanner.self) private var planner
     @Environment(AuthStore.self) private var auth
+    @Environment(\.openSettings) private var openSettings
 
     init(asKey: Bool = false, @ViewBuilder extra: () -> Extra) {
         self.asKey = asKey
         self.extra = extra()
+        self.hasExtra = Extra.self != EmptyView.self
     }
 
     var body: some View {
-        Menu {
-            if planner.isLive {
-                Section(auth.email ?? "Signed in") {
-                    Button(role: .destructive) {
-                        let store = auth
-                        Task { await store.signOut() }
-                    } label: {
-                        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                    Button(role: .destructive) {
-                        planner.activeSheet = .deleteAccount
-                    } label: {
-                        Label("Delete account\u{2026}", systemImage: "person.crop.circle.badge.xmark")
-                    }
-                }
-            } else {
-                Section("Sample data") {
-                    Button("Leave sample data", systemImage: "rectangle.portrait.and.arrow.right") {
-                        auth.leaveSample()
-                    }
-                }
-            }
-            extra
-        } label: {
+        Button(action: openSettings) {
             let initials = Text(planner.isLive ? AccountFormat.initials(auth.email) : "KI")
             if asKey {
                 initials
@@ -59,11 +38,21 @@ struct AvatarMenu<Extra: View>: View {
                     .background(Circle().fill(Color(.tertiarySystemFill)))
             }
         }
-        // A toolbar menu takes the app's accent; the initials are text, so
-        // they take the label colour (lime is a mark, never text).
-        .tint(Color.primary)
-        .accessibilityLabel("Account")
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        // The initials are text, so they take the label colour (lime is a
+        // mark, never text).
+        .foregroundStyle(Color.primary)
+        .contextMenu {
+            if hasExtra { extra }
+        }
+        .accessibilityLabel("Settings")
+        .accessibilityHint("Your account, look, reminders and more")
     }
+}
+
+extension EnvironmentValues {
+    /// Opens the Settings page (RootView's). Nothing outside the shell.
+    @Entry var openSettings: @MainActor () -> Void = {}
 }
 
 extension AvatarMenu where Extra == EmptyView {

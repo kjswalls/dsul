@@ -194,6 +194,20 @@ final class SamplePlanner {
     /// lands, and from a server older than the route, which hides every
     /// container editor and Paused's container Resume (`containerTakes`).
     private(set) var containerWrites: ContainerWrites? = nil
+    /// The switches POST /api/app/settings takes
+    /// (`PlannerPayload.settingsWrites`, mobile overhaul phase 5). Nil until
+    /// the first fetch lands, and from a server older than the route, which
+    /// draws each on the Settings page as a plain value (`takesSetting`).
+    private(set) var settingsWrites: [String]? = nil
+    /// Does anything answer chat for this account (`PlannerPayload.chatAvailable`)?
+    /// False until the first fetch says yes, so Ask and every word about AI
+    /// stay hidden while the answer is unknown (the web's gate fails closed
+    /// too). The sample shows Ask, as it shows every other tab: it is a
+    /// walk-through, and nothing on it reaches a model.
+    private(set) var chatAvailable: Bool
+    /// Why the last Settings switch didn't stick, shown on the Settings page
+    /// (its own line: the page covers Today's banner). Nil once one lands.
+    var settingsError: String? = nil
     /// Sends this planner's writes and fetches its data. Nil for the sample,
     /// whose changes last until the app quits.
     @ObservationIgnored private(set) var sync: PlannerSync? = nil
@@ -239,6 +253,7 @@ final class SamplePlanner {
         // Goals on, so every Organize section shows without signing in. A
         // signed-in account follows its own switch.
         settings = PlannerSettings(goalsEnabled: true)
+        chatAvailable = true
         hasLoaded = true
         userId = nil
         self.now = now
@@ -259,6 +274,7 @@ final class SamplePlanner {
         routines = []
         seasons = []
         settings = PlannerSettings()
+        chatAvailable = false
         hasLoaded = false
         self.userId = userId
         self.now = now
@@ -512,18 +528,27 @@ final class SamplePlanner {
     /// bucket: a pending, undated, unscheduled task appended after every
     /// task-like row (`order = tasks.length`). The id is made here, so a retry
     /// of the same capture is the same row on the server.
-    func capture(_ title: String) {
+    @discardableResult
+    func capture(_ title: String) -> UUID? {
         // The route trims as JavaScript does and takes at most
         // `EditLimits.newTitle` UTF-16 units (lib/app-api.ts `CaptureSchema`,
         // `NEW_TITLE_LIMIT`, new text's one cap). Cut by whole characters, then
         // trimmed again, so a cut can't leave a space the server strips.
         let clean = jsTrim(clampUTF16(jsTrim(title), EditLimits.newTitle))
-        guard !clean.isEmpty else { return }
+        guard !clean.isEmpty else { return nil }
         let id = UUID()
         let order = DsulCore.project(items).tasks.count
         let created = Item(id: id, type: "task", title: clean, status: "pending", order: order, isScheduled: false)
         items.append(created)
         sync?.enqueue(.capture(id: id, title: clean), before: [.item(id): .absent(created: created)])
+        return id
+    }
+
+    /// Search's "Add <q> to today": a capture, then the move onto today a
+    /// drawer row dropped on the day makes (`placeOnDay`'s first step).
+    func captureToToday(_ title: String) {
+        guard let id = capture(title) else { return }
+        move(id, to: today.description)
     }
 
     // MARK: The item sheet
@@ -1729,6 +1754,8 @@ final class SamplePlanner {
         writes = payload.writes
         trashWrites = payload.trashWrites
         containerWrites = payload.containerWrites
+        settingsWrites = payload.settingsWrites
+        chatAvailable = payload.chatAvailable
         typeLabels = Dictionary((payload.itemTypes ?? []).map { ($0.name, $0) },
                                 uniquingKeysWith: { first, _ in first })
         itemTypes = payload.itemTypes
@@ -1737,6 +1764,33 @@ final class SamplePlanner {
         if zoneChanged { refreshToday() }
         closeSheetIfItsItemIsGone()
         noteChanged(fetched: true)
+    }
+
+    /// Does POST /api/app/settings take this switch (`SettingChange.key`)?
+    /// The sample changes every one locally.
+    func takesSetting(_ change: SettingChange) -> Bool {
+        !isLive || settingsWrites?.contains(change.key) == true
+    }
+
+    /// A Settings page switch: the value shows at once, then the server is
+    /// told and the planner read again. A refusal puts this switch's old
+    /// value back (`SettingChange.revert`) and says so on the page. The sample keeps the change until the app quits.
+    func change(_ change: SettingChange) {
+        guard takesSetting(change) else { return }
+        let before = settings
+        change.apply(to: &settings)
+        settingsError = nil
+        noteChanged()
+        guard let sync else { return }
+        Task { [weak self] in
+            let landed = await sync.saveSettings(change.body)
+            guard let self, !landed else { return }
+            // Only this switch goes back: another one changed meanwhile, or
+            // a newer change of this one, keeps its value.
+            change.revert(&self.settings, to: before)
+            self.settingsError = "That didn\u{2019}t save. Check your connection and try again."
+            self.noteChanged()
+        }
     }
 
     /// Says the notification plan's inputs may have moved (`onChange`).

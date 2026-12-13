@@ -57,12 +57,15 @@ interface Query {
 const h = vi.hoisted(() => ({
   createClient: vi.fn(),
   notifyPlugins: vi.fn(),
+  readPhoneChat: vi.fn(),
 }));
 
 vi.mock('@supabase/supabase-js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@supabase/supabase-js')>()),
   createClient: h.createClient,
 }));
+// The AI answer has its own test (app-ai-chat.test.ts); here it is a yes.
+vi.mock('@/lib/ai-server/connection-answer', () => ({ readPhoneChat: h.readPhoneChat }));
 vi.mock('@/lib/openclaw-registry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/openclaw-registry')>()),
   notifyPlugins: h.notifyPlugins,
@@ -622,6 +625,7 @@ function setUp() {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
   queries = [];
   rpc = vi.fn(async () => ({ data: BUNDLE, error: null }));
+  h.readPhoneChat.mockResolvedValue(true);
   respondWith({
     user_settings: { data: SETTINGS_ROW, error: null },
     user_extensions: EXTENSIONS,
@@ -665,6 +669,7 @@ describe('the payload fixture shared with DsulCore', () => {
   it('has the documented top-level shape', () => {
     expect(Object.keys(generated).sort()).toEqual(
       [
+        'ai',
         'awayPeriods',
         'containerWrites',
         'fetchedAt',
@@ -675,6 +680,7 @@ describe('the payload fixture shared with DsulCore', () => {
         'routines',
         'seasons',
         'settings',
+        'settingsWrites',
         'snoozes',
         'trashWrites',
         'userId',
@@ -730,6 +736,11 @@ describe('the payload fixture shared with DsulCore', () => {
     // What the Trash routes take (lib/app-containers.ts). Additive too: an
     // older server sends no list, and the phone then offers no Trash.
     expect(generated.trashWrites).toEqual(['list', 'restore']);
+    // The Settings page's switches (POST /api/app/settings). An older server
+    // sends no list, and the phone draws each as a plain value.
+    expect(generated.settingsWrites).toEqual(['remindersEnabled', 'lastCallEnabled', 'lastCallTime', 'leftoversOnToday']);
+    // Whether chat is available, and nothing else of the AI.
+    expect(generated.ai).toEqual({ chat: true });
     // The field intents the container route takes, per kind (O8a: a routine's
     // pause and a season's state; O8b the other fields; O9 rename, icon and
     // colour), then its delete (O10) and, last, `create` for a kind the create
@@ -1306,6 +1317,29 @@ describe('GET /api/app/planner', () => {
   it('sends nothing of the retired end of day review', async () => {
     const settings = (await (await get()).json()).settings;
     expect(Object.keys(settings).filter((k) => /eod/i.test(k))).toEqual([]);
+  });
+
+  describe('ai', () => {
+    it('asks the AI reader for this user, and carries its answer alone', async () => {
+      h.readPhoneChat.mockResolvedValue(false);
+      const body = await (await get()).json();
+      expect(h.readPhoneChat).toHaveBeenCalledWith(USER);
+      expect(body.ai).toEqual({ chat: false });
+    });
+
+    it('is null when the reader cannot say, and the planner still loads', async () => {
+      h.readPhoneChat.mockResolvedValue(null);
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect((await res.json()).ai).toBeNull();
+    });
+
+    it('is null when the reader throws, and the planner still loads', async () => {
+      h.readPhoneChat.mockRejectedValue(new Error('boom'));
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect((await res.json()).ai).toBeNull();
+    });
   });
 
   it('401s a JWT PostgREST rejects, so the phone refreshes', async () => {

@@ -23,13 +23,12 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
         }
     }
 
-    /// The tabs bar D shows. With no model connected the phone stays quiet:
-    /// Today, Organize and Search, centered (the spec's Shell table). `nil`
-    /// is "not known", which keeps Ask: the phone has no way to ask yet (the
-    /// web's gate, `GET /api/ai/connection`, takes a browser session, and
-    /// `/api/app/planner` doesn't carry it).
-    static func shown(modelConnected: Bool?) -> [AppTab] {
-        modelConnected == false ? [.today, .organize, .search] : [.today, .ask, .organize, .search]
+    /// The tabs bar D shows. With nothing to answer chat the phone stays
+    /// quiet: Today, Organize and Search, centered (the spec's Shell table).
+    /// `chatAvailable` is the planner's (`/api/app/planner`'s `ai.chat`),
+    /// false while unknown, so Ask never shows before the server says yes.
+    static func shown(chatAvailable: Bool) -> [AppTab] {
+        chatAvailable ? [.today, .ask, .organize, .search] : [.today, .organize, .search]
     }
 }
 
@@ -92,7 +91,8 @@ struct ShellTabs: View {
 /// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with 9pt
 /// corners; on the right, once something is typed, the square ↵ keycap on its
 /// lime skirt. A real field, so typing happens in place and the bar rides up
-/// with the keyboard.
+/// with the keyboard. On Search it carries the relay field under thin frost,
+/// brighter while typing (mock #d-r15, "Search, field glows").
 struct ShellField: View {
     enum Mode {
         /// What's typed goes to the braindump, as the capture sheet does.
@@ -100,6 +100,10 @@ struct ShellField: View {
         case capture
         /// Search's query; the key is the magnifier.
         case search
+        /// Ask's question (mobile overhaul phase 5). The + key is where
+        /// attachments go; it waits, drawn but off, until the phone can send
+        /// one with a question.
+        case ask
     }
 
     var mode: Mode
@@ -108,35 +112,44 @@ struct ShellField: View {
     var onLeftKey: () -> Void
     var onSubmit: () -> Void
 
+    private var placeholder: String {
+        switch mode {
+        case .capture: "Get it out of your head"
+        case .search: "Search"
+        case .ask: "Ask about your day"
+        }
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ShellMetrics.fieldCorner, style: .continuous)
         HStack(spacing: 6) {
             Button(action: onLeftKey) {
-                Image(systemName: mode == .capture ? "plus" : "magnifyingglass")
+                Image(systemName: mode == .search ? "magnifyingglass" : "plus")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(mode == .ask ? Color.secondary : Color.primary)
                     .frame(width: 36, height: 36)
                     .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
                         .fill(ShellColors.well))
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.92))
-            .accessibilityLabel(mode == .capture ? "Capture a thought" : "Search")
+            .disabled(mode == .ask)
+            .accessibilityLabel(leftKeyLabel)
             .accessibilityHint(mode == .capture ? "Opens the capture sheet" : "")
 
-            TextField(mode == .capture ? "Get it out of your head" : "Search", text: $text)
+            TextField(placeholder, text: $text)
                 .font(.callout)
                 .focused(focused)
-                .submitLabel(mode == .capture ? .return : .search)
+                .submitLabel(submitLabel)
                 .onSubmit(onSubmit)
                 .padding(.leading, 4)
                 .frame(maxHeight: .infinity)
-                .accessibilityLabel(mode == .capture ? "Capture" : "Search")
+                .accessibilityLabel(fieldLabel)
 
             if !text.isEmpty {
                 switch mode {
-                case .capture:
-                    ReturnKeycap(action: onSubmit)
+                case .capture, .ask:
+                    ReturnKeycap(label: mode == .ask ? "Ask" : "Add", action: onSubmit)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .search:
                     Button {
@@ -158,9 +171,71 @@ struct ShellField: View {
         // text would clip, so it stops growing there.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(height: ShellMetrics.fieldHeight)
-        .background(shape.fill(ShellColors.face).shadow(color: .black.opacity(0.08), radius: 9, y: 6))
+        .background {
+            ZStack {
+                shape.fill(ShellColors.face)
+                if mode == .search {
+                    SearchGlow(lit: focused.wrappedValue || !text.isEmpty)
+                        .clipShape(shape)
+                }
+            }
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.08), radius: 9, y: 6)
+        }
         .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))
         .animation(.snappy(duration: 0.2), value: text.isEmpty)
+    }
+
+    private var leftKeyLabel: String {
+        switch mode {
+        case .capture: "Capture a thought"
+        case .search: "Search"
+        case .ask: "Attach"
+        }
+    }
+
+    private var fieldLabel: String {
+        switch mode {
+        case .capture: "Capture"
+        case .search: "Search"
+        case .ask: "Ask"
+        }
+    }
+
+    private var submitLabel: SubmitLabel {
+        switch mode {
+        case .capture: .return
+        case .search: .search
+        case .ask: .send
+        }
+    }
+}
+
+/// Search's field glow (mock #d-r15, "Search, field glows", Kirby's pick):
+/// the relay field inside the field, strongest at its right end and gone by
+/// the text's start, under thin frost (the field's face at 62% at rest, 40%
+/// while typing, so it brightens as you type and settles when you stop). It
+/// breathes slowly and never flares; under Reduce Motion it holds one still
+/// frame (RelayField's own rule).
+private struct SearchGlow: View {
+    var lit: Bool
+
+    var body: some View {
+        ZStack {
+            RelayField(focalX: 0.82, focalY: 0.5, pitch: 13, period: 8, level: lit ? 1 : 0.6)
+                .blur(radius: 1.2)
+            ShellColors.face.opacity(lit ? 0.4 : 0.62)
+        }
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.18),
+                .init(color: .black.opacity(0.55), location: 0.55),
+                .init(color: .black, location: 1),
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+        .animation(.easeInOut(duration: 0.6), value: lit)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -168,6 +243,7 @@ struct ShellField: View {
 /// face ringed in lime with a lime skirt under it, corners nested with the
 /// field's. The lime is the key's own, never faded through a parent.
 struct ReturnKeycap: View {
+    var label: String = "Add"
     var action: () -> Void
 
     var body: some View {
@@ -191,6 +267,6 @@ struct ReturnKeycap: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
-        .accessibilityLabel("Add")
+        .accessibilityLabel(label)
     }
 }
