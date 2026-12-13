@@ -33,9 +33,12 @@ import Testing
 
     // MARK: The tour
 
+    /// A new account's first read: no items at all.
+    private let everyRow: Set<UUID> = [PlannerJSON.groceries, PlannerJSON.water, PlannerJSON.stretch, PlannerJSON.bank]
+
     @Test func theTourShowsOnlyOnTheAccountsNotYetAndEndsThere() async {
         let server = FakeServer()
-        await server.on(plannerRoute, .status(200, payload(onboarded: "false", dismissed: "[]")))
+        await server.on(plannerRoute, .status(200, payload(onboarded: "false", dismissed: "[]", omitting: everyRow)))
         await server.on(settingsRoute, .status(200, "{\"ok\":true}"))
         let planner = makeLivePlanner(server)
         #expect(!planner.tourDue)
@@ -50,6 +53,19 @@ import Testing
         #expect(bodyJSON(post) as? [String: Bool] == ["onboardingCompleted": true])
 
         // A read that raced the write still says false: the tour stays away.
+        await planner.refresh()
+        #expect(!planner.tourDue)
+    }
+
+    @Test func anAccountWithItemsNeverToursOnTheFlagAlone() async {
+        // Only ever used on the iPhone: the column's default false, and rows.
+        let server = FakeServer()
+        await server.on(plannerRoute, .status(200, payload(onboarded: "false", dismissed: "[]")))
+        let planner = makeLivePlanner(server)
+        await planner.refresh()
+        #expect(!planner.tourDue)
+        // Decided on the first read: emptying the account later changes nothing.
+        await server.on(plannerRoute, .status(200, payload(onboarded: "false", dismissed: "[]", omitting: everyRow)))
         await planner.refresh()
         #expect(!planner.tourDue)
     }
@@ -81,26 +97,34 @@ import Testing
         let server = FakeServer()
         await server.on(plannerRoute, .status(200, payload(onboarded: "true", dismissed: "[\"streaks-on\"]")))
         await server.on(settingsRoute, .status(200, "{\"ok\":true}"))
+        await server.on(captureRoute, .status(200, "{\"ok\":true}"))
         let planner = makeLivePlanner(server)
         await planner.refresh()
 
-        // Groceries and Water are open on today; Call the bank waits in Braindump.
-        let scene = planner.hintScene(swipes: true)
-        #expect(scene.tickableRows == 2)
-        #expect(scene.braindump == 1)
-        #expect(planner.dueHint(scene) == .tick)
+        // Groceries and Water are open on today: rows alone teach nothing
+        // but the swipe (as the web: tick and the drawer answer an add).
+        #expect(planner.dueHint(planner.hintScene(swipes: false)) == nil)
+        #expect(planner.dueHint(planner.hintScene(swipes: true)) == .swipe)
 
-        planner.markHintShown(.tick)
+        // A capture lands in Braindump: the drawer's hint, ahead of the swipe.
+        planner.capture("Renew passport")
+        #expect(planner.hintScene(swipes: true).added == .drawer)
+        #expect(planner.dueHint(planner.hintScene(swipes: true)) == .drawer)
+
+        planner.markHintShown(.drawer)
         let sent = await eventually { await server.requests.contains { $0.route == settingsRoute } }
         #expect(sent)
         let post = await server.requests.first { $0.route == settingsRoute }
-        #expect(bodyJSON(post)?["dismissNudges"] as? [String] == ["phone.hint.tick"])
+        #expect(bodyJSON(post)?["dismissNudges"] as? [String] == ["phone.hint.drawer"])
+        #expect(planner.hintScene(swipes: true).added == nil)
         #expect(planner.dueHint(planner.hintScene(swipes: true)) == .swipe)
-        // Schedule's rows don't swipe: the drawer's hint is next there.
-        #expect(planner.dueHint(planner.hintScene(swipes: false)) == .drawer)
+
+        // Search's add to today: the tick's.
+        planner.captureToToday("Pay rent")
+        #expect(planner.dueHint(planner.hintScene(swipes: false)) == .tick)
 
         // Marked twice, sent once.
-        planner.markHintShown(.tick)
+        planner.markHintShown(.drawer)
         try? await Task.sleep(for: .milliseconds(50))
         let posts = await server.requests.filter { $0.route == settingsRoute }
         #expect(posts.count == 1)
@@ -108,14 +132,20 @@ import Testing
 
     @Test func noHintBeforeTheTourOrWithAnUnreadSet() async {
         let server = FakeServer()
-        await server.on(plannerRoute, .status(200, payload(onboarded: "false", dismissed: "[]")))
+        await server.on(plannerRoute, .status(200, payload(onboarded: "false", dismissed: "[]", omitting: everyRow)))
+        await server.on(captureRoute, .status(200, "{\"ok\":true}"))
         let planner = makeLivePlanner(server)
         await planner.refresh()
+        #expect(planner.tourDue)
+        planner.addedHint = .drawer
         #expect(planner.dueHint(planner.hintScene(swipes: true)) == nil)
 
+        let unread = makeLivePlanner(server)
         await server.on(plannerRoute, .status(200, payload(onboarded: "true", dismissed: "null")))
-        await planner.refresh()
-        #expect(planner.dueHint(planner.hintScene(swipes: true)) == nil)
+        await unread.refresh()
+        unread.addedHint = .drawer
+        #expect(!unread.tourDue)
+        #expect(unread.dueHint(unread.hintScene(swipes: true)) == nil)
     }
 
     // MARK: Day done

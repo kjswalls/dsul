@@ -8,10 +8,13 @@ import Foundation
 
 extension SamplePlanner {
     /// Is the F2 tour due? Signed in, after the first read, while the account
-    /// says not yet (the web's own flag); never again once it ended here.
+    /// says not yet (the web's own flag) and that first read held no items
+    /// (`freshAtFirstRead`: a new account, not one that has only ever used
+    /// the iPhone); never again once it ended here.
     var tourDue: Bool {
         if samplePreview { return !tourEndedHere }
-        return FirstRun.tourDue(settings, isLive: isLive, hasLoaded: hasLoaded, endedHere: tourEndedHere)
+        return FirstRun.tourDue(settings, isLive: isLive, hasLoaded: hasLoaded, endedHere: tourEndedHere,
+                                freshAccount: freshAtFirstRead == true)
     }
 
     /// The tour's last card or Skip: done on this planner at once, and on the
@@ -30,17 +33,27 @@ extension SamplePlanner {
         return PhoneHint.due(dismissed: dismissed, shown: hintsShown, tourDone: !tourDue, scene: scene)
     }
 
-    /// What the hints read off today: its open rows (each has a box, and on
-    /// List and Buckets each swipes) and what waits in Braindump.
+    /// What the hints read off today: the hint the last add called for
+    /// (`addedHint`), and its open rows, which on List and Buckets each swipe.
     func hintScene(swipes: Bool) -> PhoneHint.Scene {
-        let open = dayItems(on: today).filter { !isDone($0, on: today) && !isSkipped($0, on: today) }.count
-        return PhoneHint.Scene(tickableRows: open, swipeableRows: swipes ? open : 0, braindump: braindump.count)
+        let open = swipes
+            ? dayItems(on: today).filter { !isDone($0, on: today) && !isSkipped($0, on: today) }.count
+            : 0
+        return PhoneHint.Scene(added: addedHint, swipeableRows: open)
+    }
+
+    /// An add has landed (`capture`, `captureToToday`): the hint it calls for
+    /// (`PhoneHint.forCreated`) waits until Today can show it.
+    func noteAdded(date: String?, recurring: Bool = false) {
+        guard let hint = PhoneHint.forCreated(date: date, recurring: recurring, today: today.description) else { return }
+        addedHint = hint
     }
 
     /// A hint has shown: spent here at once, and joined to the account's
     /// dismissed set (dismissed_nudges, appended on the server), so neither
     /// this phone, another one nor the phone web shows it again.
     func markHintShown(_ hint: PhoneHint) {
+        if addedHint == hint { addedHint = nil }
         guard hintsShown.insert(hint.id).inserted else { return }
         sendFirstRun(.dismissNudge(hint.id))
     }
@@ -61,6 +74,7 @@ extension SamplePlanner {
         samplePreview = true
         tourEndedHere = false
         hintsShown = []
+        addedHint = nil
     }
 
     // MARK: Day done

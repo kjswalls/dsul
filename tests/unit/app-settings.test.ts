@@ -26,8 +26,23 @@ vi.mock('@supabase/supabase-js', async (importOriginal) => ({
 
 let queries: Query[] = [];
 let upsertResult: Result;
-/** What a read (a query with a `select`) answers: the stored dismissed set. */
-let selectResult: Result;
+/**
+ * What each read of the stored dismissed set answers, in turn (the last one
+ * repeats), and what each guarded update answers: rows hit, or none when the
+ * set moved under it.
+ */
+let selectResults: Result[];
+let updateResults: Result[];
+let reads = 0;
+let updates = 0;
+
+/** A query's answer, by the call that started it. */
+function answer(q: Query): Result {
+  const first = q.calls[0]?.[0];
+  if (first === 'select') return selectResults[Math.min(reads++, selectResults.length - 1)];
+  if (first === 'update') return updateResults[Math.min(updates++, updateResults.length - 1)];
+  return upsertResult;
+}
 
 function from(table: string) {
   const q: Query = { table, calls: [] };
@@ -39,7 +54,7 @@ function from(table: string) {
         if (prop === 'then') {
           return (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
             Promise.resolve()
-              .then(() => (q.calls.some(([m]) => m === 'select') ? selectResult : upsertResult))
+              .then(() => answer(q))
               .then(resolve, reject);
         }
         return (...args: unknown[]) => {
@@ -74,7 +89,10 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
   queries = [];
   upsertResult = { data: null, error: null };
-  selectResult = { data: null, error: null };
+  selectResults = [{ data: null, error: null }];
+  updateResults = [{ data: [{ user_id: USER }], error: null }];
+  reads = 0;
+  updates = 0;
   h.createClient.mockImplementation(() => ({
     auth: { getUser: vi.fn(async () => ({ data: { user: { id: USER } }, error: null })) },
     from,
@@ -106,7 +124,7 @@ describe('POST /api/app/settings', () => {
   });
 
   it('appends hints to the stored set, keeping the web’s own dismissals and never repeating one', async () => {
-    selectResult = { data: { dismissed_nudges: ['streaks-on', 'phone.hint.tick', 7] }, error: null };
+    selectResults = [{ data: { dismissed_nudges: ['streaks-on', 'phone.hint.tick', 7] }, error: null }];
     const res = await post({ dismissNudges: ['phone.hint.tick', 'phone.hint.swipe', 'phone.hint.swipe'] });
     expect(res.status).toBe(200);
     expect(queries.map((q) => [q.table, q.calls])).toEqual([
@@ -114,33 +132,81 @@ describe('POST /api/app/settings', () => {
       [
         'user_settings',
         [
-          [
-            'upsert',
-            [
-              { user_id: USER, dismissed_nudges: ['streaks-on', 'phone.hint.tick', 'phone.hint.swipe'] },
-              { onConflict: 'user_id' },
-            ],
-          ],
+          ['update', [{ dismissed_nudges: ['streaks-on', 'phone.hint.tick', 'phone.hint.swipe'] }]],
+          ['eq', ['user_id', USER]],
+          // Only while the column still holds what was read.
+          ['eq', ['dismissed_nudges', JSON.stringify(['streaks-on', 'phone.hint.tick', 7])]],
+          ['select', ['user_id']],
         ],
       ],
     ]);
   });
 
-  it('starts the set for an account with no row yet, beside another write', async () => {
-    await post({ dismissNudges: ['phone.hint.drawer'], onboardingCompleted: true });
-    expect(queries[1].calls[0][1][0]).toEqual({
-      user_id: USER,
-      onboarding_completed: true,
-      dismissed_nudges: ['phone.hint.drawer'],
-    });
+  it('reads again when another dismissal moved the set, so neither is lost', async () => {
+    selectResults = [
+      { data: { dismissed_nudges: ['streaks-on'] }, error: null },
+      // The web (or another phone) added the drawer hint in between.
+      { data: { dismissed_nudges: ['streaks-on', 'phone.hint.drawer'] }, error: null },
+    ];
+    updateResults = [
+      { data: [], error: null },
+      { data: [{ user_id: USER }], error: null },
+    ];
+    const res = await post({ dismissNudges: ['phone.hint.tick'] });
+    expect(res.status).toBe(200);
+    const writes = queries.filter((q) => q.calls[0][0] === 'update').map((q) => q.calls[0][1][0]);
+    expect(writes).toEqual([
+      { dismissed_nudges: ['streaks-on', 'phone.hint.tick'] },
+      { dismissed_nudges: ['streaks-on', 'phone.hint.drawer', 'phone.hint.tick'] },
+    ]);
+  });
+
+  it('answers 409 when the set keeps moving', async () => {
+    selectResults = [{ data: { dismissed_nudges: [] }, error: null }];
+    updateResults = [{ data: [], error: null }];
+    const res = await post({ dismissNudges: ['phone.hint.tick'] });
+    expect(res.status).toBe(409);
+    expect(queries.filter((q) => q.calls[0][0] === 'update')).toHaveLength(4);
+  });
+
+  it('writes nothing when every id is already stored', async () => {
+    selectResults = [{ data: { dismissed_nudges: ['phone.hint.tick'] }, error: null }];
+    const res = await post({ dismissNudges: ['phone.hint.tick'] });
+    expect(res.status).toBe(200);
+    expect(queries).toHaveLength(1);
+  });
+
+  it('starts the set for an account with no row yet, beside another write, yielding to a row made meanwhile', async () => {
+    upsertResult = { data: [{ user_id: USER }], error: null };
+    const res = await post({ dismissNudges: ['phone.hint.drawer'], onboardingCompleted: true });
+    expect(res.status).toBe(200);
+    expect(queries[1].calls).toEqual([
+      [
+        'upsert',
+        [
+          { user_id: USER, onboarding_completed: true, dismissed_nudges: ['phone.hint.drawer'] },
+          { onConflict: 'user_id', ignoreDuplicates: true },
+        ],
+      ],
+      ['select', ['user_id']],
+    ]);
+  });
+
+  it('goes round again when the row appeared between the read and the insert', async () => {
+    upsertResult = { data: [], error: null };
+    selectResults = [{ data: null, error: null }, { data: { dismissed_nudges: ['streaks-on'] }, error: null }];
+    const res = await post({ dismissNudges: ['phone.hint.drawer'] });
+    expect(res.status).toBe(200);
+    expect(queries.map((q) => q.calls[0][0])).toEqual(['select', 'upsert', 'select', 'update']);
+    expect(queries[3].calls[0][1][0]).toEqual({ dismissed_nudges: ['streaks-on', 'phone.hint.drawer'] });
   });
 
   it('writes nothing when the stored set can’t be read', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    selectResult = { data: null, error: { code: '42703', message: 'column user_settings.dismissed_nudges does not exist' } };
+    selectResults = [{ data: null, error: { code: '42703', message: 'column user_settings.dismissed_nudges does not exist' } }];
     const res = await post({ dismissNudges: ['phone.hint.tick'] });
     expect(res.status).toBeGreaterThanOrEqual(500);
-    expect(queries.filter((q) => q.calls.some(([m]) => m === 'upsert'))).toEqual([]);
+    expect(queries.filter((q) => q.calls.some(([m]) => m === 'upsert' || m === 'update'))).toEqual([]);
     spy.mockRestore();
   });
 

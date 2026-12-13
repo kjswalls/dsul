@@ -862,9 +862,10 @@ export const SettingsWriteSchema = z
 /**
  * One or more of SETTINGS_WRITES, written to the user's own user_settings
  * row through RLS (an upsert, so an account the web never seeded gets its
- * row). `dismissNudges` reads the stored set first and writes it back with
- * the new ids appended, so the web's own dismissals stay (the column is one
- * jsonb array, and an upsert replaces it); a failed read writes nothing.
+ * row). `dismissNudges` appends to the stored set, so the web's own
+ * dismissals stay, as a compare-and-swap (appendDismissedNudges) so two racing
+ * dismissals both land; a failed read writes nothing, and a set that keeps
+ * moving answers 409.
  * Answers `{ ok: true }`; the phone reads the planner again for the stored
  * values. Body: any of `{ remindersEnabled, lastCallEnabled, lastCallTime
  * ('HH:mm'), leftoversOnToday, onboardingCompleted (true only),
@@ -883,22 +884,69 @@ export async function postSettings(req: Request): Promise<Response> {
     if (body[key] !== undefined) row[SETTINGS_COLUMN[key]] = body[key];
   }
   try {
-    if (body.dismissNudges) {
-      const { data, error } = await client
-        .from('user_settings')
-        .select('dismissed_nudges')
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (error) throw error;
-      const stored = nudgeIdsFrom((data as { dismissed_nudges?: unknown } | null)?.dismissed_nudges);
-      row.dismissed_nudges = [...stored, ...body.dismissNudges.filter((id, i, all) => !stored.includes(id) && all.indexOf(id) === i)];
-    }
+    if (body.dismissNudges) return await appendDismissedNudges(client, userId, row, body.dismissNudges);
     const { error } = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
     if (error) throw error;
     return ok();
   } catch (err) {
     return dbErrorResponse(err, 'app/settings');
   }
+}
+
+/** How many times a dismissal re-reads after another write moved the set under it. */
+const NUDGE_APPEND_TRIES = 4;
+
+/**
+ * `ids` joined to the stored dismissed set, with `row`'s other columns, as a
+ * compare-and-swap: the set is read, and the write lands only while the column
+ * still holds what was read (an update filtered on the jsonb value, through
+ * RLS), else it reads again. Two dismissals racing (two phones, a phone and the
+ * web's nudge store) can't drop each other's ids this way, which a read then
+ * upsert would: the column is one jsonb array and an upsert replaces it. An
+ * account with no row yet gets one by an insert that yields to a row made
+ * meanwhile (and goes round again). A failed read writes nothing. Still not
+ * proof against the web's own saveDismissedNudges, which writes its whole
+ * in-memory set unconditionally (lib/nudges/service.ts); an RPC appending in
+ * SQL would be, and needs a migration this build doesn't take.
+ */
+async function appendDismissedNudges(
+  client: Client,
+  userId: string,
+  row: Record<string, unknown>,
+  ids: readonly string[]
+): Promise<Response> {
+  const wanted = ids.filter((id, i) => ids.indexOf(id) === i);
+  const columns = Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'user_id'));
+  for (let attempt = 0; attempt < NUDGE_APPEND_TRIES; attempt++) {
+    const { data, error } = await client
+      .from('user_settings')
+      .select('dismissed_nudges')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      const { data: made, error: insertError } = await client
+        .from('user_settings')
+        .upsert({ ...row, dismissed_nudges: wanted }, { onConflict: 'user_id', ignoreDuplicates: true })
+        .select('user_id');
+      if (insertError) throw insertError;
+      if (Array.isArray(made) && made.length > 0) return ok();
+      continue;
+    }
+    const raw = (data as { dismissed_nudges?: unknown }).dismissed_nudges ?? null;
+    const stored = nudgeIdsFrom(raw);
+    const fresh = wanted.filter((id) => !stored.includes(id));
+    if (fresh.length === 0 && Object.keys(columns).length === 0) return ok();
+    const update = client
+      .from('user_settings')
+      .update({ ...columns, dismissed_nudges: [...stored, ...fresh] })
+      .eq('user_id', userId);
+    const guarded = raw === null ? update.is('dismissed_nudges', null) : update.eq('dismissed_nudges', JSON.stringify(raw));
+    const { data: hit, error: updateError } = await guarded.select('user_id');
+    if (updateError) throw updateError;
+    if (Array.isArray(hit) && hit.length > 0) return ok();
+  }
+  return refused('conflict', 409);
 }
 
 // ── POST /api/app/items (capture) ────────────────────────────────────────────

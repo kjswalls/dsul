@@ -14,9 +14,15 @@ public enum FirstRun {
     /// account says it has not finished it (`onboardingCompleted == false`):
     /// an older server's nil, like the web's failed read, reads as done.
     /// `endedHere` is this planner's own latch, so a read that raced the
-    /// write never brings the tour back.
-    public static func tourDue(_ settings: PlannerSettings, isLive: Bool, hasLoaded: Bool, endedHere: Bool) -> Bool {
-        return isLive && hasLoaded && !endedHere && settings.onboardingCompleted == false
+    /// write never brings the tour back. `freshAccount` is whether this
+    /// planner's first read held no items at all: the flag alone is false
+    /// for an account that has only ever used the iPhone (its row was made by
+    /// another write, with the column's default), and someone months into
+    /// the app must not be walked through it. Stricter than the web, which
+    /// reads the flag alone (lib/user-profile.ts isOnboardingComplete).
+    public static func tourDue(_ settings: PlannerSettings, isLive: Bool, hasLoaded: Bool, endedHere: Bool,
+                               freshAccount: Bool) -> Bool {
+        return isLive && hasLoaded && freshAccount && !endedHere && settings.onboardingCompleted == false
     }
 
     /// One card: its heading, its words, and what it ends on.
@@ -56,7 +62,7 @@ public enum FirstRun {
                    sample: .providers, isLast: true, offersSetUp: true)
         return [
             Card(title: "Get it out of your head.",
-                 body: "Type anything in the field, half thoughts too. What doesn\u{2019}t get done waits at the top of tomorrow as From earlier, never as a pile of overdue.",
+                 body: "Type anything in the field, half thoughts too. What doesn\u{2019}t get done waits at the top of tomorrow, never as a pile of overdue.",
                  sample: .capture, isLast: false, offersSetUp: false),
             Card(title: "A place for the rest.",
                  body: "Things with no day yet wait in Braindump, the drawer behind the top left key. Drag one up when it\u{2019}s time.",
@@ -83,45 +89,48 @@ public enum PhoneHint: String, CaseIterable, Sendable, Hashable {
         switch self {
         case .tick: "Tap the box when it\u{2019}s done"
         case .swipe: "Swipe a row right for Braindump, left for tomorrow"
-        case .drawer: "Things with no day wait in Braindump, behind the top left key"
+        case .drawer: "No day yet, so it waits in Braindump, behind the top left key"
         }
     }
 
     /// The hint's dismiss word.
     public static let dismissWord = "Got it"
 
+    /// Which hint an add calls for (lib/phone-hints.ts `hintForCreated`):
+    /// tick when it lands on today, the drawer when it has no day and no
+    /// repeat (a braindump row). Anything else (another day, a series) none.
+    public static func forCreated(date: String?, recurring: Bool, today: String) -> PhoneHint? {
+        if let date { return date == today ? .tick : nil }
+        return recurring ? nil : .drawer
+    }
+
     /// What Today shows right now, as the hints read it.
     public struct Scene: Sendable, Hashable {
-        /// Rows on today with a box to tick.
-        public var tickableRows: Int
+        /// The hint the user's last add called for (`forCreated`), until it
+        /// shows: tick and the drawer teach what an add just did, as the
+        /// web's do (components/mobile/phone-hints.tsx, on item.created), so
+        /// an account that already has rows isn't told about them unasked.
+        public var added: PhoneHint?
         /// Rows on today that a sideways swipe sorts (List and Buckets).
         public var swipeableRows: Int
-        /// Items waiting in Braindump.
-        public var braindump: Int
 
-        public init(tickableRows: Int, swipeableRows: Int, braindump: Int) {
-            self.tickableRows = tickableRows
+        public init(added: PhoneHint?, swipeableRows: Int) {
+            self.added = added
             self.swipeableRows = swipeableRows
-            self.braindump = braindump
         }
     }
 
     /// The one hint to show, or nil. Nothing while the tour is still due or
     /// the dismissed set is unread (nil): a hint that can't prove it hasn't
     /// shown must not show, as on the web. `shown` is this planner's own set,
-    /// so a hint written but not yet read back never repeats. One at a time,
-    /// in declaration order.
+    /// so a hint written but not yet read back never repeats. One at a time:
+    /// the last add's first, then the swipe once two rows swipe
+    /// (lib/phone-hints.ts `swipeHintApplies`).
     public static func due(dismissed: [String]?, shown: Set<String>, tourDone: Bool, scene: Scene) -> PhoneHint? {
         guard tourDone, let dismissed else { return nil }
         let spent = Set(dismissed).union(shown)
-        for hint in allCases where !spent.contains(hint.id) {
-            switch hint {
-            case .tick where scene.tickableRows >= 1: return hint
-            case .swipe where scene.swipeableRows >= 2: return hint
-            case .drawer where scene.braindump >= 1: return hint
-            default: continue
-            }
-        }
+        if let added = scene.added, added != .swipe, !spent.contains(added.id) { return added }
+        if !spent.contains(PhoneHint.swipe.id), scene.swipeableRows >= 2 { return .swipe }
         return nil
     }
 }
@@ -129,11 +138,11 @@ public enum PhoneHint: String, CaseIterable, Sendable, Hashable {
 /// The Q1 empty screens: one plain line, and one thing to do as a link.
 public enum EmptyLines {
     public static let nothingPlanned = "Nothing planned."
-    public static let nothingThisWeek = "Nothing planned this week."
 
     /// The line under it, split so the link can be drawn as one: "Type below,
     /// or " + "bring 3 in from Braindump" + ".". With Braindump empty there is
-    /// no link: "Type below.".
+    /// no link: "Type below to add something." (lib/phone-empty.ts
+    /// `phoneEmptyDayAction`).
     public struct Tail: Sendable, Hashable {
         public let lead: String
         public let link: String?
@@ -141,7 +150,7 @@ public enum EmptyLines {
     }
 
     public static func tail(braindump: Int) -> Tail {
-        guard braindump > 0 else { return Tail(lead: "Type below.", link: nil, end: "") }
+        guard braindump > 0 else { return Tail(lead: "Type below to add something.", link: nil, end: "") }
         let n = min(3, braindump)
         let what = n == 1 ? "bring one in from Braindump" : "bring \(n) in from Braindump"
         return Tail(lead: "Type below, or ", link: what, end: ".")
@@ -152,11 +161,12 @@ public enum EmptyLines {
 public enum DayDoneCopy {
     public static let title = "That\u{2019}s the day."
 
-    /// "All 9 done. Tomorrow has 4 so far."
+    /// "All 9 done. Tomorrow has 4 so far." (lib/phone-day-done.ts
+    /// `phoneDayDoneLine`).
     public static func countLine(done: Int, tomorrow: Int) -> String {
         let first = done == 1 ? "The one thing is done." : "All \(done) done."
-        guard tomorrow > 0 else { return first }
-        return first + " Tomorrow has \(tomorrow) so far."
+        let next = tomorrow == 0 ? "Nothing on tomorrow yet." : "Tomorrow has \(tomorrow) so far."
+        return first + " " + next
     }
 
     /// The fold's head: "Done · 9".

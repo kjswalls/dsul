@@ -10,14 +10,25 @@ import Testing
         PlannerSettings(onboardingCompleted: onboarded, dismissedNudges: dismissed)
     }
 
+    private func due(_ s: PlannerSettings, isLive: Bool = true, hasLoaded: Bool = true, endedHere: Bool = false,
+                     fresh: Bool = true) -> Bool {
+        FirstRun.tourDue(s, isLive: isLive, hasLoaded: hasLoaded, endedHere: endedHere, freshAccount: fresh)
+    }
+
     @Test func theTourIsDueOnlyOnTheAccountsNo() {
-        #expect(FirstRun.tourDue(settings(onboarded: false), isLive: true, hasLoaded: true, endedHere: false))
-        #expect(!FirstRun.tourDue(settings(onboarded: true), isLive: true, hasLoaded: true, endedHere: false))
+        #expect(due(settings(onboarded: false)))
+        #expect(!due(settings(onboarded: true)))
         // An older server sent nothing: done, never a tour it can't mark.
-        #expect(!FirstRun.tourDue(settings(onboarded: nil), isLive: true, hasLoaded: true, endedHere: false))
-        #expect(!FirstRun.tourDue(settings(onboarded: false), isLive: false, hasLoaded: true, endedHere: false))
-        #expect(!FirstRun.tourDue(settings(onboarded: false), isLive: true, hasLoaded: false, endedHere: false))
-        #expect(!FirstRun.tourDue(settings(onboarded: false), isLive: true, hasLoaded: true, endedHere: true))
+        #expect(!due(settings(onboarded: nil)))
+        #expect(!due(settings(onboarded: false), isLive: false))
+        #expect(!due(settings(onboarded: false), hasLoaded: false))
+        #expect(!due(settings(onboarded: false), endedHere: true))
+    }
+
+    @Test func anAccountWithItemsNeverToursWhateverItsFlag() {
+        // Only ever used on the iPhone: a row made by another write, the
+        // column's default false, months of items.
+        #expect(!due(settings(onboarded: false), fresh: false))
     }
 
     @Test func theThirdCardFollowsChat() {
@@ -44,25 +55,38 @@ import Testing
         #expect(PhoneHint.allCases.map(\.id) == ["phone.hint.tick", "phone.hint.swipe", "phone.hint.drawer"])
     }
 
+    @Test func anAddCallsForTheHintTheWebsDoes() {
+        let today = "2026-12-13"
+        #expect(PhoneHint.forCreated(date: today, recurring: false, today: today) == .tick)
+        #expect(PhoneHint.forCreated(date: "2026-12-14", recurring: false, today: today) == nil)
+        #expect(PhoneHint.forCreated(date: nil, recurring: false, today: today) == .drawer)
+        #expect(PhoneHint.forCreated(date: nil, recurring: true, today: today) == nil)
+    }
+
     @Test func hintsWaitForTheTourAndAKnownSet() {
-        let scene = PhoneHint.Scene(tickableRows: 3, swipeableRows: 3, braindump: 2)
+        let scene = PhoneHint.Scene(added: .tick, swipeableRows: 3)
         #expect(PhoneHint.due(dismissed: [], shown: [], tourDone: false, scene: scene) == nil)
         #expect(PhoneHint.due(dismissed: nil, shown: [], tourDone: true, scene: scene) == nil)
         #expect(PhoneHint.due(dismissed: [], shown: [], tourDone: true, scene: scene) == .tick)
     }
 
     @Test func eachHintShowsOnceTheFirstTimeItApplies() {
-        let one = PhoneHint.Scene(tickableRows: 1, swipeableRows: 1, braindump: 0)
-        #expect(PhoneHint.due(dismissed: [], shown: [], tourDone: true, scene: one) == .tick)
+        // Rows already on today teach nothing until an add (as the web).
+        let rows = PhoneHint.Scene(added: nil, swipeableRows: 1)
+        #expect(PhoneHint.due(dismissed: [], shown: [], tourDone: true, scene: rows) == nil)
+        let added = PhoneHint.Scene(added: .tick, swipeableRows: 1)
+        #expect(PhoneHint.due(dismissed: [], shown: [], tourDone: true, scene: added) == .tick)
         // Seen on the web, or here a moment ago and not yet read back.
-        #expect(PhoneHint.due(dismissed: ["phone.hint.tick"], shown: [], tourDone: true, scene: one) == nil)
-        #expect(PhoneHint.due(dismissed: [], shown: ["phone.hint.tick"], tourDone: true, scene: one) == nil)
-        let two = PhoneHint.Scene(tickableRows: 2, swipeableRows: 2, braindump: 0)
-        #expect(PhoneHint.due(dismissed: ["phone.hint.tick"], shown: [], tourDone: true, scene: two) == .swipe)
-        let waiting = PhoneHint.Scene(tickableRows: 0, swipeableRows: 0, braindump: 1)
-        #expect(PhoneHint.due(dismissed: ["streaks-on"], shown: [], tourDone: true, scene: waiting) == .drawer)
+        #expect(PhoneHint.due(dismissed: ["phone.hint.tick"], shown: [], tourDone: true, scene: added) == nil)
+        #expect(PhoneHint.due(dismissed: [], shown: ["phone.hint.tick"], tourDone: true, scene: added) == nil)
+        let two = PhoneHint.Scene(added: nil, swipeableRows: 2)
+        #expect(PhoneHint.due(dismissed: [], shown: [], tourDone: true, scene: two) == .swipe)
+        // The add's hint goes first, then the swipe.
+        let both = PhoneHint.Scene(added: .drawer, swipeableRows: 2)
+        #expect(PhoneHint.due(dismissed: ["streaks-on"], shown: [], tourDone: true, scene: both) == .drawer)
+        #expect(PhoneHint.due(dismissed: ["phone.hint.drawer"], shown: [], tourDone: true, scene: both) == .swipe)
         let all = PhoneHint.allCases.map(\.id)
-        #expect(PhoneHint.due(dismissed: all, shown: [], tourDone: true, scene: two) == nil)
+        #expect(PhoneHint.due(dismissed: all, shown: [], tourDone: true, scene: both) == nil)
     }
 
     @Test func theEmptyLineLinksBraindumpOnlyWhenSomethingWaits() {
@@ -72,12 +96,12 @@ import Testing
         #expect(EmptyLines.tail(braindump: 2).link == "bring 2 in from Braindump")
         let none = EmptyLines.tail(braindump: 0)
         #expect(none.link == nil)
-        #expect(none.lead == "Type below.")
+        #expect(none.lead == "Type below to add something.")
     }
 
     @Test func theDayDoneWords() {
         #expect(DayDoneCopy.countLine(done: 9, tomorrow: 4) == "All 9 done. Tomorrow has 4 so far.")
-        #expect(DayDoneCopy.countLine(done: 9, tomorrow: 0) == "All 9 done.")
+        #expect(DayDoneCopy.countLine(done: 9, tomorrow: 0) == "All 9 done. Nothing on tomorrow yet.")
         #expect(DayDoneCopy.countLine(done: 1, tomorrow: 1) == "The one thing is done. Tomorrow has 1 so far.")
         #expect(DayDoneCopy.foldTitle(9) == "Done \u{00B7} 9")
     }

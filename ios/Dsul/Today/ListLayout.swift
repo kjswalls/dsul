@@ -23,6 +23,7 @@ struct ListLayout: View {
     @Environment(ScheduleDrag.self) private var drag
     /// The day done's fold is open.
     @State private var showsDoneRows = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var nowMin: Int
 
     /// Today's day done, on today under the All chip only.
@@ -71,7 +72,7 @@ struct ListLayout: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     Button {
-                        withAnimation(.snappy) { showsDoneRows.toggle() }
+                        withAnimation(reduceMotion ? nil : .snappy) { showsDoneRows.toggle() }
                     } label: {
                         HStack {
                             Text(DayDoneCopy.foldTitle(dayDone.done))
