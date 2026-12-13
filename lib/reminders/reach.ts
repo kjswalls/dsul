@@ -67,13 +67,26 @@ export function isIosBrowserTab(ua: string, maxTouchPoints: number, standalone: 
   return ios
 }
 
+/**
+ * Is dsul running as an installed app (opened from the Home Screen, or an
+ * installed PWA) rather than in a browser tab? The `(display-mode: standalone)`
+ * match, `fullscreen` too, or Safari's own `navigator.standalone`. False on
+ * the server.
+ */
+export function isStandaloneHere(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  const media = (q: string) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches
+  return (
+    media('(display-mode: standalone)') ||
+    media('(display-mode: fullscreen)') ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  )
+}
+
 /** The same question, asked of the running browser. False on the server. */
 export function isIosBrowserTabHere(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
-  const standalone =
-    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  return isIosBrowserTab(navigator.userAgent, navigator.maxTouchPoints ?? 0, standalone)
+  return isIosBrowserTab(navigator.userAgent, navigator.maxTouchPoints ?? 0, isStandaloneHere())
 }
 
 /** What the Remind control says for each answer, and its one button. */
@@ -100,3 +113,12 @@ export const REACH_COPY: Record<Exclude<ReminderReach, 'ok'>, { text: string; ac
 /** The Push notifications row's word for an iPhone tab (lib/settings/manifest.ts). */
 export const IOS_TAB_PUSH_COPY =
   'on iPhone, add dsul to your Home Screen first (Share, then Add to Home Screen) and open it from there'
+
+/**
+ * The phone Settings page's line over Reminders in an iPhone Safari tab
+ * (components/settings/phone-settings.tsx): iOS sends web push only to the
+ * Home Screen app, so the page says how to get there instead of asking for a
+ * permission this tab can never grant.
+ */
+export const IOS_TAB_REMINDERS_NOTE =
+  'iPhone sends reminders only to the home-screen app. In Safari, tap Share, then Add to Home Screen, and open dsul from there.'

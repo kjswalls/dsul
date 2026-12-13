@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
@@ -18,6 +18,8 @@ import { PhoneHints } from '@/components/mobile/phone-hints';
 import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
 import { usePeekStore } from '@/lib/peek-store';
 import { useDragJump } from '@/hooks/use-drag-jump';
+import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
+import { browserStores, countVisit } from '@/lib/phone-web';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import {
@@ -123,6 +125,15 @@ export const MobileShell = memo(function MobileShell() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const openDialog = useUIStore((s) => s.openDialog);
   const shellHeight = useKeyboardSafeHeight();
+  // In a Safari tab, bar D sits above Safari's floating bar (phase 7).
+  const groundRef = useRef<HTMLDivElement>(null);
+  useSafariBarLift(groundRef);
+  // One visit per browser session, device-local: the home-screen hint on
+  // Today waits for the third (lib/phone-web.ts, home-screen-hint.tsx).
+  useEffect(() => {
+    const { local, session } = browserStores();
+    countVisit(local, session);
+  }, []);
   const density = useViewStore((s) => s.phoneDensity);
   const caps = useAICapabilities();
   const { known, canChat } = caps;
@@ -211,6 +222,7 @@ export const MobileShell = memo(function MobileShell() {
 
   return (
     <div
+      ref={groundRef}
       // mobile-ground: the CSS half of the --canvas alias below. A token whose
       // value was already color-mixed on <html> cannot see an inline override
       // here, so the two --bkt-tray* tokens are re-cut against this element in

@@ -2,6 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
+import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
 import { format } from 'date-fns';
 import { useToday } from '@/lib/collections';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -213,10 +214,14 @@ export function DayList() {
         key={selectedDate.toDateString()}
         className={cn(
           'canvas-container space-y-5 py-6 pb-20',
-          phoneDone !== null && 'relative',
+          // A stacking context of its own, so the day-done glow (-z-10) sits
+          // behind every row above it (leftovers, bands, the home-screen hint).
+          phoneDone !== null && 'relative isolate',
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* The phone's home-screen hint, in a Safari tab only (phase 7). */}
+        <HomeScreenHint dateStr={dateStr} />
         {/* Seasons on today and goals due this week, when switched on. */}
         <PlannerBands dateStr={dateStr} />
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}

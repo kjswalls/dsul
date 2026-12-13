@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -35,6 +35,7 @@ import { toDateStr } from '@/lib/recurrence';
 import { RELAY } from '@/lib/relay-config';
 import { openSetup } from '@/lib/open-chat';
 import { hasPageBehind } from '@/lib/phone-pages';
+import { IOS_TAB_REMINDERS_NOTE, isIosBrowserTabHere } from '@/lib/reminders/reach';
 import { cn } from '@/lib/utils';
 
 /**
@@ -72,6 +73,7 @@ export function PhoneSettings({ ctx }: { ctx: SettingCtx }) {
         <LookSection ctx={ctx} />
 
         <Group title="Reminders">
+          <InstallForReminders />
           <Rows ctx={ctx} ids={['rituals.reminders', 'rituals.push', 'rituals.lastCall', 'rituals.lastCallTime']} />
         </Group>
 
@@ -157,6 +159,26 @@ function SettingsGlow() {
     </div>
   );
 }
+
+/**
+ * In an iPhone Safari tab: iOS sends web push only to the Home Screen app, so
+ * Reminders opens with how to get there (phase 7). The Push row under it says
+ * the same and offers no permission prompt (lib/settings/manifest.ts).
+ */
+function InstallForReminders() {
+  const iosTab = useSyncExternalStore(
+    noSubscribe,
+    () => isIosBrowserTabHere(),
+    () => false
+  );
+  if (!iosTab) return null;
+  return (
+    <p data-testid="phone-settings-install-reminders" className="px-4 pt-3 pb-1 text-xs leading-relaxed text-muted-foreground">
+      {IOS_TAB_REMINDERS_NOTE}
+    </p>
+  );
+}
+const noSubscribe = () => () => {};
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (

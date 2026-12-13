@@ -16,6 +16,7 @@ import {
   hintForCreated,
   swipeHintApplies,
   usePhoneHint,
+  usePhoneHintSlot,
   type RowHintKey,
 } from '@/lib/phone-hints';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -90,6 +91,12 @@ export function PhoneHints() {
     if (!showing) return;
     const t = window.setTimeout(() => setShowing(null), PHONE_HINT_MS);
     return () => window.clearTimeout(t);
+  }, [showing]);
+
+  // Published for the home-screen hint, which steps aside meanwhile.
+  useEffect(() => {
+    usePhoneHintSlot.getState().setShowing(showing);
+    return () => usePhoneHintSlot.getState().setShowing(null);
   }, [showing]);
 
   if (!showing) return null;

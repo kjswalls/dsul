@@ -1424,8 +1424,11 @@ export const SETTINGS: SettingRecord[] = [
       if (getDesktopBridge())
         return 'not available in the desktop app yet, so turn push on from your phone or browser';
       // iOS gives web push only to the Home Screen app, so in a Safari tab the
-      // honest answer is the step that fixes it, not "not supported".
-      if (!ctx.push.isSupported) return isIosBrowserTabHere() ? IOS_TAB_PUSH_COPY : 'not supported in this browser';
+      // honest answer is the step that fixes it, not "not supported". Asked
+      // first, so a tab is never offered a permission prompt even where it
+      // reports push as supported.
+      if (isIosBrowserTabHere()) return IOS_TAB_PUSH_COPY;
+      if (!ctx.push.isSupported) return 'not supported in this browser';
       if (ctx.push.permissionState === 'denied')
         return 'blocked in your browser settings; allow notifications, then reload';
       return null;

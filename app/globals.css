@@ -1204,15 +1204,37 @@
   --m-inset: 16px;
   --m-screen-radius: 48px;
   --m-device-corner: calc(var(--m-screen-radius) - var(--m-inset));
-  /* Bottom of the bar: 22pt above the screen edge on a phone with a home
-     indicator (its 34pt inset less 12), 12px where there is none. */
-  --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+  /* Bottom of the bar and of a page's foot keys (mobile overhaul phase 7,
+     mock #d-r20). In a browser tab, Safari's own floating bar is at the
+     bottom, so ours keeps a 16pt gap above it: above the safe-area inset (a
+     compacted Safari bar lives in it) or above as much of the surface as the
+     bar covers, measured into --m-safari-under (hooks/use-safari-bar-lift.ts),
+     whichever is more. Installed, the standalone rule below puts back the
+     app's own numbers. */
+  --m-safari-bottom: max(env(safe-area-inset-bottom, 0px), var(--m-safari-under, 0px));
+  --m-bar-bottom: calc(var(--m-inset) + var(--m-safari-bottom));
+  --m-foot-bottom: calc(var(--m-inset) + var(--m-safari-bottom));
   /* The frosted keys' materials: the key face and its thin skirt. */
   --m-key-face: var(--paper-3);
   --m-key-skirt: color-mix(in oklab, var(--paper-3), var(--foreground) 15%);
   --m-key-hair: color-mix(in oklab, var(--foreground) 10%, transparent);
   /* The soft plate under the tab you are on. */
   --m-plate: var(--paper-well);
+}
+/* Installed (opened from the Home Screen): exactly the app's layout. The bar
+   22pt above the screen edge on a phone with a home indicator (its 34pt inset
+   less 12), 12px where there is none; foot keys 16pt above the edge. The
+   attribute is navigator.standalone, for an iOS that does not match the
+   media query (hooks/use-safari-bar-lift.ts stamps it). */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .mobile-ground {
+    --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+    --m-foot-bottom: var(--m-inset);
+  }
+}
+:root[data-standalone] .mobile-ground {
+  --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+  --m-foot-bottom: var(--m-inset);
 }
 .dark .mobile-ground {
   --m-key-face: color-mix(in oklab, var(--paper-3), white 16%);
@@ -1241,10 +1263,27 @@
 /* A phone row is held for its peek and its drag (mobile overhaul phase 3),
    so Safari's own long-press callout and text selection must never fire on
    it: they would preview a link or select the title under the finger. */
-.mobile-ground [data-phone-row] {
+.mobile-ground [data-phone-row],
+.mobile-ground [data-m-under] :is([data-testid='item-card'], [data-testid='schedule-block']) {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+/* The peek is our own long-hold menu (phase 3), so Safari's link preview
+   never opens over it from a link anywhere in the phone shell (phase 7). */
+.mobile-ground :is(a, img) {
+  -webkit-touch-callout: none;
+}
+/* Safari compacting its bar moves --m-safari-under in one step; the bar
+   slides to its new place instead of jumping. */
+.mobile-ground [data-testid='mobile-dock'],
+.mobile-ground [data-phone-foot] {
+  transition: padding-bottom 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground :is([data-testid='mobile-dock'], [data-phone-foot]) {
+    transition: none;
+  }
 }
 /* An in-place rename inside a held row still takes text (iOS will not type
    into a field under user-select: none). */

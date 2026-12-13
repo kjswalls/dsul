@@ -462,6 +462,7 @@ export function AppShell() {
     };
   }, []);
 
+
   // No ?eod= deep link any more: the end of day review is retired (ghost rows
   // phase 2, memory/plans/ghost-rows.md). A notification an older build sent
   // still opens `/?eod=<day>`, which is home with a parameter nothing reads.
