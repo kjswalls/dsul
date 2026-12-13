@@ -13,10 +13,14 @@ import SwiftUI
 /// system tab view kept them; a tap on the current tab takes it back to its
 /// start (Organize pops to its list).
 ///
-/// The capture, date, item, leftover and Delete account sheets are one `PlannerSheet`
-/// on the planner. RootView presents it unless the braindump sheet is up; then
-/// the braindump sheet presents it, stacked (ScheduleView), because nothing
-/// under a sheet can present another one.
+/// On Today, the braindump drawer (mobile overhaul phase 3) sits in the bar's
+/// stack just above the field, so the field stays live under it and it rides
+/// up with the keyboard; its rows drag onto the day through the app's one
+/// `ScheduleDrag`, made here.
+///
+/// The capture, date, item, leftover, pick-a-day and Delete account sheets
+/// are one `PlannerSheet` on the planner, which RootView presents, over the
+/// drawer too. A peek's Delete asks its confirm here.
 struct RootView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.scenePhase) private var scenePhase
@@ -35,6 +39,9 @@ struct RootView: View {
     @State private var barKeyboard = false
     @State private var safeTop: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
+    @State private var screenHeight: CGFloat = 800
+    /// The drag state the drawer (the source) and the day (the targets) share.
+    @State private var drag = ScheduleDrag()
 
     /// Not known on the phone yet (see `AppTab.shown`), so Ask shows.
     private var tabs: [AppTab] { AppTab.shown(modelConnected: nil) }
@@ -67,8 +74,14 @@ struct RootView: View {
                     safeTop = insets.top
                     safeBottom = insets.bottom
                 }
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+                } action: { height in
+                    screenHeight = height
+                }
         }
         .environment(\.shellSafeTop, safeTop)
+        .environment(drag)
         .animation(.snappy(duration: 0.25), value: fieldFocused)
         .onChange(of: fieldFocused) { _, focused in
             if focused { barKeyboard = true }
@@ -80,9 +93,22 @@ struct RootView: View {
             built.insert(newTab)
             fieldFocused = false
         }
-        .sheet(item: $planner.sheetOverApp) { sheet in
+        // A routine fold's peek ▸ Open: Organize shows the page.
+        .onChange(of: planner.organizeRequest) { _, request in
+            if request != nil { tab = .organize }
+        }
+        .sheet(item: $planner.activeSheet) { sheet in
             PlannerSheetContent(sheet: sheet)
                 .environment(planner)
+        }
+        .confirmationDialog(planner.deleteAsk?.title ?? "", isPresented: deleteAsking,
+                            titleVisibility: .visible, presenting: planner.deleteAsk) { ask in
+            Button("Delete", role: .destructive) {
+                withAnimation(.snappy) { planner.confirmDelete(ask) }
+            }
+            Button("Cancel", role: .cancel) { planner.deleteAsk = nil }
+        } message: { ask in
+            Text(ask.message)
         }
         // Today moves at midnight in the user's stored zone (the device's
         // when there is none) and when the app comes back to the front.
@@ -143,15 +169,45 @@ struct RootView: View {
         }
     }
 
+    /// A peek's Delete confirm, up while the planner holds one.
+    private var deleteAsking: Binding<Bool> {
+        Binding(get: { planner.deleteAsk != nil }, set: { if !$0 { planner.deleteAsk = nil } })
+    }
+
+    /// Is the braindump drawer drawn? On Today only, while it isn't closed.
+    private var showsDrawer: Bool { tab == .today && planner.drawer != .closed }
+
+    /// The open drawer's height above the field: the panel, field and tabs
+    /// take about half the screen; less while the keyboard is up, so the
+    /// title and a few rows still show above it.
+    private var drawerHeight: CGFloat {
+        let open = screenHeight * 0.5 - ShellMetrics.footHeight(hasField: true)
+        let typing = screenHeight * 0.26
+        return max(160, fieldFocused ? min(open, typing) : open)
+    }
+
     /// The field (when this tab has one) over the tabs, 16pt in from the
     /// screen's sides and 22pt up from its bottom edge; while typing, just
-    /// the field, 8pt over the keyboard.
+    /// the field, 8pt over the keyboard. On Today the braindump drawer sits
+    /// above the field.
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
+            if showsDrawer {
+                BraindumpDrawerView(height: drawerHeight)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
             if let fieldMode {
                 ShellField(mode: fieldMode, text: fieldMode == .search ? $searchText : $captureText,
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
                            onSubmit: { submit(fieldMode) })
+                    // A pull up on Today's field opens the drawer; typing
+                    // goes on under it.
+                    .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { value in
+                        let dy = value.translation.height
+                        guard tab == .today, planner.drawer != .open, dy < -30,
+                              abs(dy) > abs(value.translation.width) else { return }
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { planner.drawer = .open }
+                    })
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect)
@@ -228,6 +284,8 @@ struct PlannerSheetContent: View {
             GhostSheet(id: id)
         case .deleteAccount:
             DeleteAccountSheet()
+        case .pickDay(let id, let from):
+            PickDaySheet(id: id, from: from)
         }
     }
 }

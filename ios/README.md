@@ -15,12 +15,16 @@ Today shows one day in three layouts: List (filter chips, then sections per
 routine and per project, each project's dot in its own colour, as on the
 web), Buckets (Morning, Afternoon, Evening, Anytime) and Schedule (the hour
 grid in the web's block look, the day's untimed rows in an Anytime band above
-it, and the braindump sheet over it). List and Buckets
+it). List and Buckets
 can show the day's whole week instead, seven days from your Week starts on
 setting. The capsule top right switches them: tap for the next, swipe along it
 to step, long-press for the menu, whose Show section picks Day or Week. Tap
-the title to pick another day. The capture bar above the tab bar
-adds thoughts to the braindump; its count opens the braindump over Schedule.
+the title to pick another day. The field above the tabs adds thoughts to the
+braindump; the Braindump key top left (or a pull up on the field) opens the
+braindump as a drawer above the field. Hold a drawer row to drag it onto the
+day. On List and Buckets a row swipes right back to the braindump, left to
+Tomorrow (further for Pick a day; Skip today on a habit), and a still hold
+peeks it.
 
 Organize, the third tab, lists your routines, seasons, goals (with Goals
 switched on) and projects, each with its colour tile and glyph, a line on its
@@ -347,29 +351,36 @@ rather than clicking it.
    on the sign-in screen VoiceOver says "Your dsul account is deleted." If it
    says nothing, or only "dsul", tell the thread.
 
-## Trying the drag
+## Trying the drawer, swipes, drag and peek
 
 On the sign-in screen, tap **Try with sample data**. (It works signed in too,
-on your own braindump, but every drop is then saved.)
+on your own planner, but every move is then saved.)
 
-1. On Today, tap the count at the right of the capture bar ("Get it out of
-   your head") to open the braindump over Schedule.
-2. Tap the avatar (KI, top right) → Drag probe to show the probe readings.
-3. Long-press a braindump row and drag it up onto an hour.
-
-The spike passes if:
-1. A drop lands on the grid with the sheet at medium and at its small size.
-2. The sheet shrinking mid-drag doesn't cancel the drag.
-3. The ghost keeps up with your finger (the probe shows about 30 updates a
-   second or more).
-4. Holding a finger just above the sheet scrolls the grid down, and the ghost
-   follows.
-5. With "Load 40 blocks" (in the probe, or the avatar menu), nothing stutters.
-   Both buttons show on the sample only: its blocks exist nowhere on the
-   server.
-
-If 1 or 2 fails, the next version swaps the system drag for a custom one (see
-memory/plans/ios-app.md).
+1. **The drawer.** Tap the Braindump key (top left): the drawer rises above
+   the field at about half height, over whichever layout shows. Type in the
+   field and press Return: the thought lands in the drawer. Pull the grabber
+   down: it closes. Pull up on the field: it opens again. With nothing in the
+   braindump it reads "Nothing waiting. Anything you type with nowhere to go
+   lands here."
+2. **Drag.** Tap the avatar → Drag probe for the readings if you like. Hold a
+   drawer row: the drawer sinks to a strip, the row lifts, and a glowing lime
+   line shows where it lands: an hour on Schedule (with the ghost), the day on
+   List, a part's page on Buckets (hold it over another part's stop on the
+   track and the pages jump there). Drop it: it lands, the strip
+   stays; tap the strip to open the drawer. Drag one and let go over the
+   drawer: the drawer comes back. Hold a finger just above the strip on
+   Schedule: the grid scrolls down.
+3. **Swipes** (List and Buckets, Day). Swipe Draft Q4 roadmap right: "Braindump"
+   with the tray shows at the left edge, grey, then ink with a tick as you
+   pass the point; let go and it is in the drawer. Swipe a task left:
+   "Tomorrow" at the right edge; let go and it leaves today. Pull further
+   left: "Pick a day", and the day picker opens. Swipe Journal left: "Skip
+   today". A swipe never ticks; vertical scrolling and the box still work.
+4. **Peek.** Hold a row still: the day blurs and a card shows the item
+   without notes, with Open, Tomorrow, Back to Braindump, Pick a day and
+   Delete (Delete asks first). Hold the Morning routine fold's header: its
+   rows in a card, then Open (Organize, on the routine), Tick Journal, Skip
+   today and Pause routine.
 
 ## Checking the item sheet
 
@@ -389,7 +400,7 @@ roadmap has two subtasks (Pull the September numbers, done, and Write the
 three bets), and no sample note runs past four lines.
 
 1. **Opening.** A row on List and on Buckets, a block on Schedule, a braindump
-   row (the item's sheet stacks on the braindump sheet) and a Search result
+   row (from the drawer) and a Search result
    each open the sheet. Swipe it down, or tap Close, and you are back where
    you were.
 2. **The circle still ticks.** On a row, tap a few points outside the circle,

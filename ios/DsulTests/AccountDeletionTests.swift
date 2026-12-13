@@ -392,18 +392,14 @@ struct DeletionFailure: Sendable, CustomTestStringConvertible {
         #expect(PlannerSheet.deleteAccount.id == "deleteAccount")
         let planner = SamplePlanner(todayString: PlannerJSON.today, now: { PlannerJSON.noon })
         planner.activeSheet = .deleteAccount
-        #expect(planner.sheetOverApp == .deleteAccount)
-        #expect(planner.sheetOverBraindump == nil)
+        #expect(planner.activeSheet == .deleteAccount)
         #expect(!planner.isShowingItemSheet)
 
+        // The braindump drawer is no sheet: the slot shows over it.
         planner.activeSheet = nil
-        planner.showBraindumpSheet = true
+        planner.drawer = .open
         planner.activeSheet = .deleteAccount
-        #expect(planner.sheetOverApp == nil)
-        #expect(planner.sheetOverBraindump == .deleteAccount)
-
-        planner.sheetOverBraindump = nil
-        #expect(planner.activeSheet == nil)
+        #expect(planner.activeSheet == .deleteAccount)
     }
 }
 

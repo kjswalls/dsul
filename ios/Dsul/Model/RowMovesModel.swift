@@ -1,0 +1,267 @@
+import DsulCore
+import Foundation
+
+// Mobile overhaul phase 3 (mock #d-r17, #d-r12, #d-r19): the moves a Today
+// row offers to a sorting swipe and to a peek, the braindump drawer, and a
+// drawer row dropped on the day. Every move is a write this planner already
+// makes, behind the gate the item sheet asks (`offers`, the port of
+// lib/item-verbs.ts's gates plus the server's own): Back to Braindump is
+// `unschedule`, Tomorrow is `move` to `nextDayOf`, Skip today is `skip`, Pick a
+// day is `move` to the day picked, Delete is `deleteItem`. Done is not a move:
+// it stays the row's box, as on the desktop.
+
+/// Where the braindump drawer is (`SamplePlanner.drawer`).
+enum BraindumpDrawer: Hashable, Sendable {
+    case closed
+    /// Half height above bar D's field; the field stays live.
+    case open
+    /// Sunk to its header while a row is dragged onto the day, and after a
+    /// drop, so the day shows where the row landed. A tap opens it again.
+    case strip
+}
+
+/// A move on a Today row, from a sorting swipe or a peek.
+enum RowMove: Hashable, Sendable, CaseIterable {
+    /// Back to Braindump: off every day (`unschedule`).
+    case braindump
+    /// Tomorrow (or "Next day", "Today": `nextDayOf`, as the sheet's bar).
+    case nextDay
+    /// Skip today: a habit's or a series' left swipe, which has no Tomorrow
+    /// (it comes back on its own).
+    case skip
+    /// Pick a day: the day picker, then `move`.
+    case pickDay
+    /// Delete, after its confirm. A peek's only.
+    case delete
+}
+
+/// What a row's sorting swipe does: right, left, and pulled further left.
+/// A side with nothing doesn't move.
+struct SwipeMoves: Hashable, Sendable {
+    var right: RowMove?
+    var left: RowMove?
+    var farLeft: RowMove?
+
+    static let none = SwipeMoves()
+
+    /// Past this far the swipe counts (the commit point: the word turns
+    /// from grey to ink and the phone ticks).
+    static let commit: Double = 76
+    /// Pulled this far left, Pick a day takes Tomorrow's place.
+    static let far: Double = 170
+
+    var isEmpty: Bool { right == nil && left == nil && farLeft == nil }
+
+    /// The move a release at `dx` (points, right positive) runs, or nil
+    /// short of the commit point.
+    func committed(at dx: Double) -> RowMove? {
+        if dx >= Self.commit { return right }
+        if dx <= -Self.far, let farLeft { return farLeft }
+        if dx <= -Self.commit { return left }
+        return nil
+    }
+
+    /// The word the row's vacated edge shows at `dx`: the side's move, Pick
+    /// a day once pulled past `far`.
+    func showing(at dx: Double) -> RowMove? {
+        if dx > 0 { return right }
+        if dx < 0 { return dx <= -Self.far ? (farLeft ?? left) : (left ?? farLeft) }
+        return nil
+    }
+
+    /// How far the row follows a finger at `dx`: not at all toward a side
+    /// with nothing, and with resistance past the last point that counts.
+    func follow(_ dx: Double) -> Double {
+        if dx > 0 {
+            guard right != nil else { return 0 }
+            return dx <= Self.commit ? dx : Self.commit + (dx - Self.commit) * 0.35
+        }
+        if dx < 0 {
+            guard left != nil || farLeft != nil else { return 0 }
+            let end = farLeft != nil ? Self.far : Self.commit
+            return -dx <= end ? dx : -(end + (-dx - end) * 0.35)
+        }
+        return 0
+    }
+}
+
+/// A peek's Delete, waiting on its confirm: the words are worked out when it
+/// is asked, since by the time it is answered the item may be gone.
+struct DeleteAsk: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let title: String
+    let message: String
+}
+
+/// A routine fold's peek: the habit Tick ticks next, the members Skip today
+/// skips, and whether Pause routine may write.
+struct RoutinePeek: Hashable, Sendable {
+    let routineId: String
+    let next: SampleItem?
+    let skippable: [UUID]
+    let canPause: Bool
+}
+
+extension SamplePlanner {
+    // MARK: Swipes and peeks
+
+    /// A row's sorting swipe on `day` (mock #d-r17, G4): right is Back to
+    /// Braindump where the item takes it; left is Tomorrow, and pulled
+    /// further, Pick a day, for a one-off that carries; an item that doesn't
+    /// carry (a habit, a series) swipes left to Skip today instead, with no
+    /// pull further (a series' new start day stays behind the sheet's ⋯).
+    func swipeMoves(for item: SampleItem, on day: DayString) -> SwipeMoves {
+        let ctx = verbContext(for: item, on: day)
+        let right: RowMove? = offers(.braindump, item, ctx) ? .braindump : nil
+        if offers(.nextDay, item, ctx) {
+            return SwipeMoves(right: right, left: .nextDay,
+                              farLeft: offers(.reschedule, item, ctx) ? .pickDay : nil)
+        }
+        let skips = offers(.skip, item, ctx) && !isSkipped(item, on: day)
+        return SwipeMoves(right: right, left: skips ? .skip : nil, farLeft: nil)
+    }
+
+    /// A row's peek on `day` (mock #d-r19), after Open: Tomorrow (or Skip
+    /// today where it doesn't carry), Back to Braindump, Pick a day, Delete,
+    /// each only where it writes.
+    func peekMoves(for item: SampleItem, on day: DayString) -> [RowMove] {
+        let ctx = verbContext(for: item, on: day)
+        var moves: [RowMove] = []
+        let carries = offers(.nextDay, item, ctx)
+        if carries {
+            moves.append(.nextDay)
+        } else if offers(.skip, item, ctx) && !isSkipped(item, on: day) {
+            moves.append(.skip)
+        }
+        if offers(.braindump, item, ctx) { moves.append(.braindump) }
+        if carries && offers(.reschedule, item, ctx) { moves.append(.pickDay) }
+        if offers(.delete, item, ctx) { moves.append(.delete) }
+        return moves
+    }
+
+    /// The swipe's word at the row's edge: "Braindump", "Tomorrow" (the
+    /// sheet's bar word, so "Today" or "Next day" where the carry lands
+    /// there), "Skip today" ("Skip" off today), "Pick a day".
+    func swipeWord(_ move: RowMove, for item: SampleItem, on day: DayString) -> String {
+        switch move {
+        case .braindump: return "Braindump"
+        default: return peekLabel(move, for: item, on: day)
+        }
+    }
+
+    /// A peek's menu words.
+    func peekLabel(_ move: RowMove, for item: SampleItem, on day: DayString) -> String {
+        let ctx = verbContext(for: item, on: day)
+        switch move {
+        case .braindump: return "Back to Braindump"
+        case .nextDay: return ItemSheetModel.barLabel(.nextDay, item, ctx)
+        case .skip: return ItemSheetModel.barLabel(.skip, item, ctx)
+        case .pickDay: return "Pick a day"
+        case .delete: return "Delete"
+        }
+    }
+
+    nonisolated static func moveSymbol(_ move: RowMove) -> String {
+        switch move {
+        case .braindump: return "tray"
+        case .nextDay: return "arrow.right"
+        case .skip: return "forward.end"
+        case .pickDay: return "calendar"
+        case .delete: return "trash"
+        }
+    }
+
+    /// Runs `move` on `id`, a row drawn on `day`, asked again here off the
+    /// item as it is now. Pick a day opens the picker; Delete asks first.
+    func runMove(_ move: RowMove, on id: UUID, day: DayString) {
+        guard let item = item(id) else { return }
+        let ctx = verbContext(for: item, on: day)
+        switch move {
+        case .braindump:
+            unschedule(id, on: day)
+        case .nextDay:
+            guard offers(.nextDay, item, ctx) else { return }
+            self.move(id, to: nextDayOf(item, ctx))
+        case .skip:
+            skip(id, on: day)
+        case .pickDay:
+            guard offers(.reschedule, item, ctx) else { return }
+            activeSheet = .pickDay(id, from: day.adding(days: 1))
+        case .delete:
+            askDelete(id)
+        }
+    }
+
+    /// Delete's confirm: "Delete task?", the type's words and how many
+    /// subtasks go with it, as the item sheet asks it.
+    func askDelete(_ id: UUID) {
+        guard let item = item(id), canWrite(.delete) else { return }
+        let typeCaps = caps(for: item)
+        let childCount = ItemSheetModel.cascadeCount(item, in: items)
+        deleteAsk = DeleteAsk(id: id, title: ItemSheetModel.deleteConfirmTitle(typeLabel: typeCaps.label),
+                              message: ItemSheetModel.deleteConfirmMessage(item, typeCaps, childCount: childCount))
+    }
+
+    /// The confirm's Delete.
+    func confirmDelete(_ ask: DeleteAsk) {
+        deleteAsk = nil
+        deleteItem(ask.id)
+    }
+
+    // MARK: A routine fold's peek
+
+    /// The routine id behind a List section ("routine:<id>"), or nil.
+    nonisolated static func routineId(of section: ListSection) -> String? {
+        guard section.kind == .routine, section.id.hasPrefix("routine:") else { return nil }
+        return String(section.id.dropFirst("routine:".count))
+    }
+
+    /// A routine fold's peek on `day`: the first member still open that the
+    /// tick takes (in the fold's order), every open member Skip today takes,
+    /// and Pause routine where the server takes it.
+    func routinePeek(_ section: ListSection, on day: DayString) -> RoutinePeek? {
+        guard let routineId = Self.routineId(of: section) else { return nil }
+        let open = section.items.filter { !isDone($0, on: day) && !isSkipped($0, on: day) }
+        let next = open.first { offers(.tick, $0, verbContext(for: $0, on: day)) }
+        let skippable = open.filter { offers(.skip, $0, verbContext(for: $0, on: day)) }.map(\.id)
+        return RoutinePeek(routineId: routineId, next: next, skippable: skippable,
+                           canPause: canWrite(kind: .routine, action: .pause))
+    }
+
+    /// Skip today on a routine: each open member that takes it, one write
+    /// each, as the phone has no bulk item route.
+    func skipRoutine(_ peek: RoutinePeek, on day: DayString) {
+        for id in peek.skippable { skip(id, on: day) }
+    }
+
+    /// Open on a routine fold: Organize shows the routine's page.
+    func openRoutine(_ routineId: String) {
+        organizeRequest = .container(.routine, id: routineId)
+    }
+
+    // MARK: The drawer
+
+    /// Today's top-left key: the drawer opens, or closes when it is up.
+    func toggleDrawer() {
+        drawer = drawer == .closed ? .open : .closed
+    }
+
+    /// A drawer row dropped on the selected day in List or Buckets: carried
+    /// to that day (`move`, as the sheet's Schedule ▸ a day, Anytime when it
+    /// had no part of day), then, dropped on a part of day's page or its stop
+    /// on the track, filed there (the Time chip's write). Ends the drag's hold on fetched data:
+    /// the drop has landed.
+    func placeOnDay(_ id: UUID, bucket: DayBucket?) {
+        DragHold.shared.releaseNow()
+        guard item(id) != nil else { return }
+        move(id, to: selectedDay.description)
+        // Filed in the part dropped on unless it is there already. Anytime
+        // too: `moving` keeps a part the row still carries, so a row dropped
+        // on Anytime would otherwise land in its old part.
+        guard let bucket, let moved = item(id),
+              DayString(moved.startDate ?? "") == selectedDay,
+              moved.timeBucket != bucket.rawValue else { return }
+        let edit = ItemEdit.time(bucket: .set(bucket.rawValue), startTime: nil, duration: nil)
+        if canEdit(edit, moved) { self.edit(id, edit) }
+    }
+}

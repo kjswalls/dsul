@@ -109,6 +109,10 @@ private struct ScheduleDragLayer: View {
                           time: formatClock(start, timeFormat: timeFormat))
                     .frame(width: CGFloat(lone.paneWidth), height: CGFloat(lone.paneHeight))
                     .offset(x: CGFloat(lone.paneX), y: CGFloat(lone.paneTop))
+                // The desktop's glowing drop line, across the field at the
+                // landing time (mobile overhaul phase 3, mock #d-r12).
+                DropLine(inset: 0)
+                    .offset(y: CGFloat(start) / 60 * CGFloat(ScheduleMetrics.hourPx) - DropLine.thickness / 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

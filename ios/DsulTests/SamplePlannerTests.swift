@@ -87,7 +87,7 @@ import Testing
 
     @Test func dragStateSnapsTheGhost() {
         let drag = ScheduleDrag()
-        drag.begin(itemID: nil, durationMin: 60, detent: .medium)
+        drag.begin(itemID: nil, durationMin: 60, drawer: .open)
         drag.setContentY(712.5)  // 09:30 at 75pt an hour
         #expect(drag.ghostStartMin == 540)
         drag.reset()
@@ -152,21 +152,17 @@ import Testing
 
     // MARK: Sheets
 
-    @Test func oneSheetShowsOverWhicheverHostIsOnTop() {
+    /// The braindump is a drawer now (mobile overhaul phase 3), not a
+    /// sheet: the one slot shows over it, whatever the drawer is doing.
+    @Test func oneSheetShowsWhateverTheDrawerIsDoing() {
         let planner = makePlanner()
         planner.activeSheet = .capture
-        #expect(planner.sheetOverApp == .capture)
-        #expect(planner.sheetOverBraindump == nil)
+        #expect(planner.activeSheet == .capture)
 
-        planner.activeSheet = nil
-        planner.showBraindumpSheet = true
+        planner.drawer = .open
         planner.activeSheet = .datePicker
-        #expect(planner.sheetOverApp == nil)
-        #expect(planner.sheetOverBraindump == .datePicker)
-
-        // A dismissal through either host clears the one flag.
-        planner.sheetOverBraindump = nil
-        #expect(planner.activeSheet == nil)
+        #expect(planner.activeSheet == .datePicker)
+        #expect(planner.drawer == .open)
     }
 
     @Test func anItemSheetIsOneSlotLikeTheOthers() {
@@ -174,13 +170,8 @@ import Testing
         let roadmap = first(planner, "Draft Q4 roadmap")
         planner.open(roadmap.id, day: .selected)
         #expect(planner.activeSheet == .item(roadmap.id, day: .selected))
-        #expect(planner.sheetOverApp?.id == "item-" + roadmap.id.uuidString.lowercased())
-
-        planner.showBraindumpSheet = true
-        #expect(planner.sheetOverApp == nil)
-        #expect(planner.sheetOverBraindump == .item(roadmap.id, day: .selected))
-        planner.sheetOverBraindump = nil
-        #expect(planner.activeSheet == nil)
+        #expect(planner.activeSheet?.id == "item-" + roadmap.id.uuidString.lowercased())
+        planner.activeSheet = nil
 
         planner.open(UUID(), day: .selected)   // no such item
         #expect(planner.activeSheet == nil)

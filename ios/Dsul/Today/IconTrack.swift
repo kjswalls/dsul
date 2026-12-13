@@ -7,6 +7,14 @@ struct IconTrackItem<ID: Hashable>: Identifiable {
     var systemImage: String
 }
 
+/// A track whose stops take a braindump row dragged up from the drawer
+/// (mobile overhaul phase 3): `hover` while one is held over a stop (Buckets
+/// jumps to that part), `land` when it is let go there.
+struct IconTrackDrop<ID: Hashable> {
+    var hover: (ID) -> Void
+    var land: (ID, UUID) -> Void
+}
+
 /// The phone's one way of choosing between a few things (mock #d-r8, S1):
 /// a soft track of icons, the chosen one on a paper plate that widens to show
 /// its name, with no counts. Buckets' parts and the title menu's layouts both
@@ -23,6 +31,8 @@ struct IconTrack<ID: Hashable>: View {
     /// Called after a tap picks a stop (not when `selection` changes from
     /// outside), so a caller can tell a choice from a swipe.
     var onPick: (ID) -> Void = { _ in }
+    /// Set where the stops are drop targets (Buckets' parts), nil elsewhere.
+    var drop: IconTrackDrop<ID>? = nil
 
     @Namespace private var plateSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,7 +44,21 @@ struct IconTrack<ID: Hashable>: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(items) { item in
-                stop(item)
+                if let drop {
+                    stop(item)
+                        .dropDestination(for: ItemRef.self) { (refs: [ItemRef], _: DropSession) in
+                            guard let ref = refs.first else { return }
+                            drop.land(item.id, ref.id)
+                        }
+                        .onDropSessionUpdated { session in
+                            switch session.phase {
+                            case .entering, .active: drop.hover(item.id)
+                            default: break
+                            }
+                        }
+                } else {
+                    stop(item)
+                }
             }
         }
         .padding(Self.inset)

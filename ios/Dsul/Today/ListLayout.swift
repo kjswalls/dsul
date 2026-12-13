@@ -4,11 +4,18 @@ import SwiftUI
 /// The List layout (G board): filter chips, then one section per routine
 /// (done/total) and per project (coloured dot, count), each collapsible.
 /// A row's circle ticks it on the selected day; the rest of the row opens its
-/// sheet, acting on that day. Signed in, a pull refreshes it.
+/// sheet, acting on that day. A row swipes to sort it (right Braindump, left
+/// Tomorrow, further Pick a day) and a still hold peeks it; a routine's fold
+/// peeks too (mobile overhaul phase 3, `rowMoves`, `routinePeek`). A row
+/// dragged up from the braindump drawer lands on the day, under a glowing
+/// lime line that follows the finger. Signed in, a pull refreshes it.
 struct ListLayout: View {
     @Environment(SamplePlanner.self) private var planner
     @State private var filter: ListFilter = .all
     @State private var collapsed: Set<String> = []
+    /// Where a drawer row hovering the list would land, while one does.
+    @State private var dropY: CGFloat?
+    @Environment(ScheduleDrag.self) private var drag
     var nowMin: Int
 
     var body: some View {
@@ -52,6 +59,7 @@ struct ListLayout: View {
                                     steps: planner.stepProgress(of: item, on: planner.selectedDay),
                                     onToggle: { toggle(item.id) },
                                     onOpen: { planner.open(item.id, day: .selected) })
+                            .rowMoves(item, day: planner.selectedDay, surface: ShellColors.paper)
                             .listRowInsets(.vertical, ShellMetrics.snugRowInset)
                         }
                     }
@@ -66,6 +74,7 @@ struct ListLayout: View {
                             }
                         }
                     }
+                    .routinePeek(section, day: planner.selectedDay)
                 }
             }
         }
@@ -73,6 +82,27 @@ struct ListLayout: View {
         // Snug rows (mobile overhaul, mock #d-r2): 40pt, 15pt text.
         .environment(\.defaultMinListRowHeight, ShellMetrics.snugRowHeight)
         .modifier(LiveRefresh(planner: planner))
+        // A braindump row dragged up from the drawer lands on the day.
+        .dropDestination(for: ItemRef.self) { (refs: [ItemRef], _: DropSession) in
+            dropY = nil
+            guard let ref = refs.first else { return }
+            withAnimation(.snappy) { planner.placeOnDay(ref.id, bucket: nil) }
+        }
+        .onDropSessionUpdated { session in
+            drag.noteDropUpdate()
+            switch session.phase {
+            case .entering, .active: dropY = session.location.y
+            case .exiting, .ended: dropY = nil
+            default: break
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let dropY {
+                DropLine()
+                    .offset(y: dropY - DropLine.thickness / 2)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: dropY == nil)
         .onChange(of: planner.dayProjects) { _, projects in
             // A project chip can vanish when the day changes; fall back to All.
             if case .project(let name) = filter, !projects.contains(name) {

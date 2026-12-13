@@ -93,8 +93,12 @@ extension PlannerFormat {
 /// lime skirt. All shows the whole day as one line of parts (B2), lime up to
 /// now. Today opens on the part it is now, other days on All, and once All
 /// is picked it is remembered. The rule that files each item is DsulCore's
-/// `bucketDayRows`, the port of lib/day-items.ts; rows tick and open as on
-/// List. Signed in, a pull refreshes each page.
+/// `bucketDayRows`, the port of lib/day-items.ts; rows tick, open, swipe and
+/// peek as on List (phase 3; a row's sideways pan wins, so a swipe off the
+/// rows pages). A braindump row dragged up from the drawer lands in the part
+/// whose page it is dropped on, under the glowing lime line, and held over a
+/// part's stop on the track it jumps to that part. Signed in, a pull
+/// refreshes each page.
 struct BucketsLayout: View {
     @Environment(SamplePlanner.self) private var planner
     var nowMin: Int
@@ -105,6 +109,7 @@ struct BucketsLayout: View {
     @State private var openedOn: BucketsPage = .all
     /// All was the last page picked (a tap or a swipe), device-local.
     @AppStorage("today.buckets.all") private var prefersAll = false
+    @Environment(ScheduleDrag.self) private var drag
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -182,7 +187,24 @@ struct BucketsLayout: View {
                   selection: Binding(get: { page ?? .all }, set: { page = $0 }),
                   nowID: nowPart.map { BucketsPage.part($0) },
                   label: "Part of the day",
-                  onPick: { prefersAll = $0 == .all })
+                  onPick: { prefersAll = $0 == .all },
+                  drop: IconTrackDrop(
+                      // A drawer row held over a part's stop jumps to that
+                      // part, so the drop can land on its page.
+                      hover: { target in
+                          drag.noteDropUpdate()
+                          guard page != target else { return }
+                          withAnimation(reduceMotion ? nil : .snappy) { page = target }
+                      },
+                      // Dropped on the stop itself: filed in that part.
+                      land: { target, id in
+                          let bucket: DayBucket?
+                          if case .part(let part) = target { bucket = part } else { bucket = nil }
+                          withAnimation(reduceMotion ? nil : .snappy) {
+                              page = target
+                              planner.placeOnDay(id, bucket: bucket)
+                          }
+                      }))
             .padding(.horizontal, 16)
             .frame(height: Self.trackRow)
             .background {
@@ -258,6 +280,47 @@ private struct PartPage: View {
             .padding(.vertical, 8)
         }
         .modifier(LiveRefresh(planner: planner))
+        // A braindump row dragged up from the drawer lands in this part.
+        .modifier(PartDropTarget(bucket: bucket))
+    }
+}
+
+/// A Buckets page as a drop target for a braindump row dragged up from the
+/// drawer (mobile overhaul phase 3): the desktop's glowing lime line follows
+/// the finger, and the drop carries the row to the selected day
+/// (`placeOnDay`), filed in `bucket`, or, on All, in the part it already has
+/// (Anytime when it has none).
+private struct PartDropTarget: ViewModifier {
+    var bucket: DayBucket?
+
+    @Environment(SamplePlanner.self) private var planner
+    @Environment(ScheduleDrag.self) private var drag
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where a drawer row hovering the page would land, while one does.
+    @State private var dropY: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .dropDestination(for: ItemRef.self) { (refs: [ItemRef], _: DropSession) in
+                dropY = nil
+                guard let ref = refs.first else { return }
+                withAnimation(reduceMotion ? nil : .snappy) { planner.placeOnDay(ref.id, bucket: bucket) }
+            }
+            .onDropSessionUpdated { session in
+                drag.noteDropUpdate()
+                switch session.phase {
+                case .entering, .active: dropY = session.location.y
+                case .exiting, .ended: dropY = nil
+                default: break
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let dropY {
+                    DropLine()
+                        .offset(y: dropY - DropLine.thickness / 2)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: dropY == nil)
     }
 }
 
@@ -302,6 +365,10 @@ private struct PartRow: View {
                 },
                 onOpen: { planner.open(item.id, day: .selected) })
             .frame(minHeight: ShellMetrics.snugRowHeight)
+            // The sorting swipe and the peek, as on List (mobile overhaul
+            // phase 3). A row's sideways pan wins over the pages' paging,
+            // so a swipe off the rows walks the parts.
+            .rowMoves(item, day: planner.selectedDay, surface: ShellColors.paper)
     }
 }
 
@@ -427,6 +494,8 @@ private struct DayLinePage: View {
             .padding(.vertical, 8)
         }
         .modifier(LiveRefresh(planner: planner))
+        // A braindump row dropped on All keeps its own part of the day.
+        .modifier(PartDropTarget(bucket: nil))
     }
 }
 
