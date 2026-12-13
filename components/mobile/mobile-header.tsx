@@ -2,47 +2,45 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { format, isToday, isTomorrow, isYesterday } from 'date-fns';
-import { Rows3, List, Clock, ChevronsUpDown, Check, SlidersHorizontal } from 'lucide-react';
-import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
+import { Rows3, List, Clock, ChevronDown, Inbox, SlidersHorizontal, User } from 'lucide-react';
+import { getInitials } from '@/components/planner/user-profile-dropdown';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayShelf } from '@/components/primitives/display-shelf';
+import { DayMessages } from '@/components/notices/day-messages';
+import { useBraindumpOpenCount } from '@/hooks/use-braindump-open-count';
+import { useShellVar } from '@/hooks/use-shell-var';
 import { usePlannerStore } from '@/lib/planner-store';
 import { chatOffered, useMobileNavStore, shownMobileTab } from '@/lib/mobile-nav-store';
 import { useAICapabilities } from '@/lib/ai-connection-store';
+import { useSessionUserStore } from '@/lib/session-user-store';
 import { useViewStore, type PhoneDensity, type ViewLayout } from '@/lib/view-store';
 import { goToDate } from '@/lib/nav-commands';
-import { DayMessages } from '@/components/notices/day-messages';
+import { cn } from '@/lib/utils';
 
 interface MobileHeaderProps {
-  /** Passed straight through to UserProfileDropdown — see its note. */
+  /** Where the avatar key goes: Settings, as a real link (it prefetches). */
   settingsHref: string;
-  /**
-   * Opens the bug-report/feature-request dialog. Dogfooding affordance for
-   * #196; it lives inside the user menu now rather than in its own header
-   * slot, which is what let the header collapse to one card.
-   */
-  onOpenBugReport: () => void;
 }
 
 /**
- * The layouts a phone offers, in cycle order. Mobile is day-only, so this is a
- * subset of the desktop capsule's matrix — there is no scope axis to cross.
+ * The layouts a phone offers. Mobile is day-only, so this is a subset of the
+ * desktop capsule's matrix — there is no scope axis to cross.
  */
 const LAYOUTS: { value: ViewLayout; label: string; icon: typeof Rows3 }[] = [
   { value: 'buckets', label: 'Buckets', icon: Rows3 },
   { value: 'list', label: 'List', icon: List },
   { value: 'schedule', label: 'Schedule', icon: Clock },
+];
+
+/** The phone's two row heights. */
+const DENSITIES: { value: PhoneDensity; label: string }[] = [
+  { value: 'comfortable', label: 'Snug' },
+  { value: 'compact', label: 'Compact' },
 ];
 
 /**
@@ -56,71 +54,48 @@ function weekStartIndex(day: 'sunday' | 'monday' | 'saturday'): 0 | 1 | 6 {
   return day === 'monday' ? 1 : day === 'saturday' ? 6 : 0;
 }
 
-/** How long a press on the layout capsule must last to open its menu. */
-const HOLD_MS = 450;
-
-/** The phone's two row heights, as the capsule's menu names them. */
-const DENSITIES: { value: PhoneDensity; label: string }[] = [
-  { value: 'comfortable', label: 'Comfortable' },
-  { value: 'compact', label: 'Compact' },
-];
-
 /**
- * Mobile header: on Today, the iPhone app's top row (mobile web round 3,
- * memory/handoffs/mobile-web.md) over the web's own views. A 17px title with
- * "date · layout" under it, which opens Go to date; a Today key when the day
- * shown is another one; the layout capsule; the avatar. Under the row, the
- * review notice, the away line and the Display shelf whenever any of them has
- * something to say. There is no week strip (Kirby's call, 2026-10-13): the
- * title is the date control, as on the iPhone.
+ * Mobile header on Today: the K5 top keys of the mobile overhaul (phase 1,
+ * spec in /mnt/project-files/handoffs/mobile-overhaul-build.md), drawn the
+ * same as the iPhone app's. It floats over the view, which scrolls under it:
  *
- * The capsule steps through the layouts on a tap and opens its menu on a hold
- * (or a right-click, or the context-menu key): the layouts, the row density,
- * and Display…, which opens the Display menu anchored on the capsule. A hold
- * here never collides with a drag: nothing in the header is draggable, and
- * the touch sensor's delay (TOUCH_ACTIVATION_DELAY_MS) only arms on items.
+ *   - Left, a 42pt frosted key: Braindump, with how many are waiting. It
+ *     opens the braindump sheet (phase 3 turns it into the drawer).
+ *   - Right, the same key with your avatar: Settings.
+ *   - Middle, the title: "Today" over "Sat, Dec 12 · List ⌄". A tap opens one
+ *     popover with the layouts, the row size, Display… and Go to date (the
+ *     E2 title menu replaces it in phase 2).
+ *
+ * Behind the title only, a paper fade, so rows scrolling up go quiet under the
+ * words while the corners stay clear and the keys' frost has rows to blur.
+ * The Display shelf hangs under the row whenever it has something to say, and
+ * the header publishes its height as `--m-head-h` so the view starts below it.
  *
  * Ask, or the setup page in its place, brings its own header, so this renders
- * only the safe-area inset there.
+ * nothing there (the shell keeps the safe-area inset).
  */
-export function MobileHeader({ settingsHref, onOpenBugReport }: MobileHeaderProps) {
-  const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, weekStartDay: s.weekStartDay })));
+export function MobileHeader({ settingsHref }: MobileHeaderProps) {
+  const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore(
+    useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, weekStartDay: s.weekStartDay }))
+  );
   const { layout, setLayout } = useViewStore(useShallow((s) => ({ layout: s.layout, setLayout: s.setLayout })));
   const density = useViewStore((s) => s.phoneDensity);
   const setDensity = useViewStore((s) => s.setPhoneDensity);
   // The tab on screen, not the stored one: while the gate offers no chat tab
-  // the shell shows Today for a stored 'chat', and Today needs its dated row
-  // and user menu. The setup page in Ask's place is dateless, as Ask is.
+  // the shell shows Today for a stored 'chat', and Today needs its dated row.
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const activeTab = shownMobileTab(storedTab, chatOffered(useAICapabilities()));
   const [mounted, setMounted] = useState(false);
-  const [calendarOpen, setCalendarOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // The Display menu's handle, shared with the shelf at the foot of the row.
-  // Up here with the other hooks, above the early return for Ask: a hook
-  // below it would run on Today and not on Ask.
   const displayRef = useRef<DisplayMenuHandle>(null);
-  const capsuleRef = useRef<HTMLButtonElement>(null);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Set when a hold opened the menu, so the click that ends the same press
-  // does not also step the layout.
-  const held = useRef(false);
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => setMounted(true), []);
-  useEffect(
-    () => () => {
-      if (holdTimer.current) clearTimeout(holdTimer.current);
-    },
-    []
-  );
+  useShellVar(headerRef, '--m-head-h');
 
-  const currentIndex = Math.max(
-    0,
-    LAYOUTS.findIndex((l) => l.value === layout)
-  );
-  const currentLayout = LAYOUTS[currentIndex];
-  const nextLayout = LAYOUTS[(currentIndex + 1) % LAYOUTS.length];
-  const LayoutIcon = currentLayout.icon;
+  const currentLayout = LAYOUTS.find((l) => l.value === layout) ?? LAYOUTS[0];
 
   // A relative word where there is one, because "Today" is the phone's whole
   // orientation; otherwise the weekday carries it.
@@ -135,20 +110,26 @@ export function MobileHeader({ settingsHref, onOpenBugReport }: MobileHeaderProp
   const subtitle = `${format(selectedDate, 'EEE, MMM d')} · ${currentLayout.label}`;
   const onToday = isToday(selectedDate);
 
-  const cancelHold = () => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = null;
-  };
-
-  if (activeTab !== 'today') return <header className="pt-safe" />;
+  if (activeTab !== 'today') return null;
 
   return (
-    <header className="pt-safe">
-      <div className="flex items-center justify-between gap-2 pb-2 pl-5 pr-4 pt-[10px]">
-        <div className="flex min-w-0 items-center gap-0.5">
-          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+    <header
+      ref={headerRef}
+      data-testid="mobile-header"
+      // Floats over the view. The header itself takes no taps, so a row
+      // under its empty middle band is still a row; each control opts back in.
+      className="pointer-events-none absolute inset-x-0 top-0 z-30"
+    >
+      <span aria-hidden className="m-top-fade pointer-events-none absolute inset-x-0 top-0" />
+
+      <div className="relative flex items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
+        <BraindumpKey />
+
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5">
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
             <PopoverTrigger asChild>
               <button
+                ref={titleRef}
                 type="button"
                 data-testid="header-date"
                 // Same machine-readable date as the desktop capsule, so one
@@ -158,24 +139,86 @@ export function MobileHeader({ settingsHref, onOpenBugReport }: MobileHeaderProp
                 data-date={mounted ? format(selectedDate, 'yyyy-MM-dd') : ''}
                 // Composed FROM the visible words, not instead of them (WCAG
                 // 2.5.3): the readout is the whole of what this button says.
-                aria-label={mounted ? `${title}, ${subtitle}. Go to date.` : 'Go to date'}
-                className="-ml-1.5 flex min-w-0 flex-col items-start rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-accent"
+                aria-label={mounted ? `${title}, ${subtitle}. Layout and date.` : 'Layout and date'}
+                className="pointer-events-auto flex min-w-0 select-none flex-col items-center rounded-lg px-2 py-0.5 text-center [-webkit-touch-callout:none]"
               >
                 {mounted ? (
                   <>
-                    <span className="truncate text-[17px] font-semibold leading-6 tracking-[-0.01em] text-foreground">
+                    <span className="max-w-full truncate text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
                       {title}
                     </span>
-                    <span className="truncate text-[12px] leading-4 text-muted-foreground">{subtitle}</span>
+                    <span className="flex max-w-full items-center gap-0.5 text-[13px] leading-4 text-muted-foreground">
+                      <span className="truncate">{subtitle}</span>
+                      <ChevronDown aria-hidden className="size-3 flex-none" strokeWidth={2} />
+                    </span>
                   </>
                 ) : (
                   // Pre-mount the date is whatever the server rendered; hold the
                   // space rather than paint a value the client may replace.
-                  <span className="h-10 w-40" />
+                  <span className="h-[37px] w-36" />
                 )}
               </button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
+            <PopoverContent className="w-auto p-0" align="center" sideOffset={10} data-testid="mobile-view-menu">
+              <div className="flex flex-col gap-2 p-3 pb-1">
+                {mounted && !onToday && (
+                  <button
+                    type="button"
+                    data-testid="header-today"
+                    onClick={() => {
+                      goToDate(new Date(), selectedDate > new Date() ? 'right' : 'left');
+                      setMenuOpen(false);
+                    }}
+                    className="h-8 rounded-[9px] bg-surface-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
+                  >
+                    Back to today
+                  </button>
+                )}
+                <Segmented label="Layout">
+                  {LAYOUTS.map((l) => (
+                    <SegmentKey
+                      key={l.value}
+                      testId={`mobile-layout-${l.value}`}
+                      pressed={l.value === layout}
+                      onClick={() => {
+                        setLayout(l.value);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <l.icon className="size-4" strokeWidth={1.75} />
+                      {l.label}
+                    </SegmentKey>
+                  ))}
+                </Segmented>
+                <div className="flex items-center gap-2">
+                  <Segmented label="Rows" className="flex-1">
+                    {DENSITIES.map((d) => (
+                      <SegmentKey
+                        key={d.value}
+                        testId={`mobile-density-${d.value}`}
+                        pressed={d.value === density}
+                        onClick={() => setDensity(d.value)}
+                      >
+                        {d.label}
+                      </SegmentKey>
+                    ))}
+                  </Segmented>
+                  <button
+                    type="button"
+                    data-testid="mobile-display-open"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      // After this popover has closed, so the Display menu's
+                      // own focus handling is not fighting this one's return.
+                      setTimeout(() => displayRef.current?.open(titleRef), 0);
+                    }}
+                    className="flex h-8 items-center gap-1.5 rounded-[9px] px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <SlidersHorizontal className="size-4" />
+                    Display…
+                  </button>
+                </div>
+              </div>
               <CalendarComponent
                 mode="single"
                 selected={selectedDate}
@@ -186,142 +229,125 @@ export function MobileHeader({ settingsHref, onOpenBugReport }: MobileHeaderProp
                 weekStartsOn={weekStartIndex(weekStartDay)}
                 onSelect={(date) => {
                   if (date) setSelectedDate(date);
-                  setCalendarOpen(false);
+                  setMenuOpen(false);
                 }}
-                initialFocus
               />
             </PopoverContent>
           </Popover>
-          {/* The day's notes (season, trip, today's review) as glyphs beside
-              the date, the sentences on tap: the desktop capsule's key, here
-              (components/notices/day-messages.tsx). */}
-          <DayMessages scope="day" />
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {/* The way home from another day, now that no strip marks today. */}
-          {mounted && !onToday && (
-            <button
-              type="button"
-              data-testid="header-today"
-              onClick={() => goToDate(new Date(), selectedDate > new Date() ? 'right' : 'left')}
-              className="flex h-[34px] items-center rounded-full bg-surface-3 px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              Today
-            </button>
-          )}
-
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <span className="relative flex">
-              <DropdownMenuTrigger asChild>
-                <button
-                  ref={capsuleRef}
-                  type="button"
-                  data-testid="mobile-view-cycle"
-                  data-layout={currentLayout.value}
-                  aria-label={`View: ${currentLayout.label}. Tap for ${nextLayout.label}, hold for more.`}
-                  // Radix opens a dropdown on pointerdown; this one opens on a
-                  // hold instead, so its own handlers are replaced below and
-                  // the menu is driven by `menuOpen`.
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    held.current = false;
-                    cancelHold();
-                    holdTimer.current = setTimeout(() => {
-                      held.current = true;
-                      setMenuOpen(true);
-                    }, HOLD_MS);
-                  }}
-                  onPointerUp={cancelHold}
-                  onPointerLeave={cancelHold}
-                  onPointerCancel={cancelHold}
-                  onKeyDown={(e) => {
-                    // Enter and Space step, as a tap does; the menu is the
-                    // context-menu key's (below) and ArrowDown's.
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      setMenuOpen(true);
-                    } else if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setLayout(nextLayout.value);
-                    }
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    cancelHold();
-                    held.current = true;
-                    setMenuOpen(true);
-                  }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (held.current) {
-                      held.current = false;
-                      return;
-                    }
-                    setLayout(nextLayout.value);
-                  }}
-                  className="flex h-[34px] select-none items-center gap-1.5 rounded-full bg-surface-3 px-3 text-foreground transition-colors [-webkit-touch-callout:none] hover:bg-accent"
-                >
-                  <LayoutIcon className="size-[17px]" strokeWidth={1.75} />
-                  <ChevronsUpDown className="size-[13px] text-muted-foreground" strokeWidth={2} />
-                </button>
-              </DropdownMenuTrigger>
-              {/* The Display menu, opened from the capsule's menu. Its own
-                  trigger sits invisibly over the capsule so the panel anchors
-                  there, and is inert so it is never a second tab stop. The
-                  `scope="day"` is because this shell IS day-only; a stale
-                  persisted `scope: 'week'` would otherwise report Grouping as
-                  unavailable here. */}
-              <span inert className="pointer-events-none absolute inset-0 opacity-0 [&>button]:size-full">
-                <DisplayMenu ref={displayRef} surface="canvas" trigger="icon" scope="day" />
-              </span>
-            </span>
-            <DropdownMenuContent align="end" sideOffset={8} className="w-52" data-testid="mobile-view-menu">
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Layout</DropdownMenuLabel>
-              {LAYOUTS.map((l) => (
-                <DropdownMenuItem key={l.value} onSelect={() => setLayout(l.value)} data-layout={l.value}>
-                  <l.icon className="size-4" />
-                  <span className="flex-1">{l.label}</span>
-                  {l.value === layout && <Check className="size-4" />}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Rows</DropdownMenuLabel>
-              {DENSITIES.map((d) => (
-                <DropdownMenuItem
-                  key={d.value}
-                  onSelect={() => setDensity(d.value)}
-                  data-testid={`mobile-density-${d.value}`}
-                >
-                  <span className="flex-1">{d.label}</span>
-                  {d.value === density && <Check className="size-4" />}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                // After this menu has closed, so the Display menu's own focus
-                // handling is not fighting this one's return.
-                onSelect={() => setTimeout(() => displayRef.current?.open(capsuleRef), 0)}
-              >
-                <SlidersHorizontal className="size-4" />
-                Display…
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* 30px, as the iPhone's avatar is; the button keeps a 32px target. */}
-          <span className="flex [&_[data-slot=avatar]]:size-[30px]">
-            <UserProfileDropdown settingsHref={settingsHref} onOpenBugReport={onOpenBugReport} />
+          {/* The day's notes (season, trip) as glyphs beside the title, the
+              sentences on tap (components/notices/day-messages.tsx). */}
+          <span className="pointer-events-auto flex empty:hidden">
+            <DayMessages scope="day" />
+          </span>
+          {/* The Display menu, opened from the title's popover. Its own
+              trigger is invisible and inert, so it is never a second tab
+              stop; `open(titleRef)` anchors the panel on the title. The
+              `scope="day"` is because this shell IS day-only. */}
+          <span inert className="pointer-events-none absolute size-0 overflow-hidden opacity-0">
+            <DisplayMenu ref={displayRef} surface="canvas" trigger="icon" scope="day" />
           </span>
         </div>
+
+        <AvatarKey href={settingsHref} />
       </div>
 
-      <div className="flex flex-col gap-1 px-4 empty:hidden">
+      <div className="pointer-events-auto relative flex flex-col gap-1 px-4 pt-1.5 empty:hidden">
         {/* The Display shelf: what the Display menu has set, in words, while
-            anything is. In flow, so the day under it re-fits its hour rows as
-            the shelf comes and goes. */}
+            anything is. */}
         <DisplayShelf surface="canvas" menu={displayRef} touch className="px-1 pt-0 pb-1" />
       </div>
     </header>
+  );
+}
+
+/** The top-left K5 key: Braindump, with how many are waiting. */
+function BraindumpKey() {
+  const count = useBraindumpOpenCount();
+  const open = useMobileNavStore((s) => s.braindumpOpen);
+  return (
+    <button
+      type="button"
+      data-testid="mobile-braindump-count"
+      aria-label={count === null ? 'Braindump' : `Braindump, ${count} ${count === 1 ? 'item' : 'items'}`}
+      aria-expanded={open}
+      onClick={() => useMobileNavStore.getState().setBraindumpOpen(!open)}
+      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center gap-1.5 px-[11px] text-[15px] font-semibold tabular-nums text-foreground"
+    >
+      <Inbox className="size-[19px]" strokeWidth={1.75} />
+      {count !== null && count > 0 && <span className="font-num">{count}</span>}
+    </button>
+  );
+}
+
+/** The top-right K5 key: your avatar (or initials), which opens Settings. */
+function AvatarKey({ href }: { href: string }) {
+  const user = useSessionUserStore((s) => s.user);
+  const email = user?.email ?? null;
+  const initials = email ? getInitials(email, user?.displayName ?? null) : null;
+  return (
+    <Link
+      href={href}
+      data-testid="mobile-avatar-key"
+      aria-label="Settings"
+      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center overflow-hidden text-[14px] font-semibold text-foreground"
+    >
+      {user?.avatarUrl ? (
+        <Avatar className="size-[30px]">
+          <AvatarImage src={user.avatarUrl} alt="" />
+          <AvatarFallback className="bg-transparent text-[13px] font-semibold text-foreground">
+            {initials ?? <User className="size-[18px]" strokeWidth={1.75} />}
+          </AvatarFallback>
+        </Avatar>
+      ) : initials ? (
+        <span>{initials}</span>
+      ) : (
+        <User className="size-[18px]" strokeWidth={1.75} />
+      )}
+    </Link>
+  );
+}
+
+function Segmented({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={label} className={cn('flex gap-0.5 rounded-[11px] bg-surface-3 p-0.5', className)}>
+      {children}
+    </div>
+  );
+}
+
+function SegmentKey({
+  testId,
+  pressed,
+  onClick,
+  children,
+}: {
+  testId: string;
+  pressed: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2.5 text-[13px] transition-colors',
+        pressed
+          ? 'bg-[var(--paper-3)] font-medium text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)]'
+          : 'text-muted-foreground hover:text-foreground'
+      )}
+    >
+      {children}
+    </button>
   );
 }

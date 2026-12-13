@@ -43,7 +43,7 @@ interface UserProfileDropdownProps {
   onOpenBugReport?: () => void;
 }
 
-function getInitials(email: string, name?: string | null): string {
+export function getInitials(email: string, name?: string | null): string {
   if (name) {
     const parts = name.trim().split(/\s+/);
     return parts.length >= 2

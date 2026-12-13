@@ -11,13 +11,14 @@ import { cn } from '@/lib/utils';
 
 /**
  * The braindump, as a sheet over Today (mobile web round 3, the iPhone app's
- * braindump sheet). Opened by the capture bar's count, `goto.braindump` and
+ * braindump sheet). Opened by the top-left Braindump key, `goto.braindump` and
  * the onboarding tour (lib/mobile-nav-store.ts `showMobileSurface`); closed
- * by its handle, a swipe down on its top edge, Escape, the count again, or
+ * by its handle, a swipe down on its top edge, Escape, the key again, or
  * any tab change.
  *
- * It sits in the content area, over the view and above the dock, so the
- * capture bar, its count and the tabs stay in reach while it is open.
+ * It sits in the content area, over the view, between the top keys and the
+ * bar, so the field, the Braindump key and the tabs stay in reach while it is
+ * open. Phase 3 of the mobile overhaul turns it into the half-height drawer.
  *
  * No scrim: the schedule above stays live, because the point of the sheet is
  * dragging a thought onto an hour. While a drag is under way the sheet drops
@@ -62,7 +63,10 @@ export function BraindumpSheet() {
       data-testid="braindump-sheet"
       data-peek={dragging ? 'true' : 'false'}
       className={cn(
-        'absolute inset-x-0 bottom-0 z-20 flex h-[78%] flex-col rounded-t-[22px] bg-[var(--paper-3)]',
+        // Between the top keys and the bar, both of which float over Today
+        // and stay in reach: the Braindump key closes it again, and the
+        // field keeps capturing (the --m-* tokens, app/globals.css).
+        'absolute inset-x-0 bottom-[var(--m-dock-h,132px)] top-[calc(var(--m-keys-top)+var(--m-key)+10px)] z-20 flex flex-col rounded-[22px] bg-[var(--paper-3)]',
         'shadow-[0_-6px_30px_rgb(0_0_0/18%)] dark:shadow-[0_-6px_30px_rgb(0_0_0/45%)]',
         'animate-in slide-in-from-bottom duration-200',
         'transition-transform duration-200 ease-[var(--ease-out-soft)]',

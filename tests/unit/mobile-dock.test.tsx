@@ -51,6 +51,7 @@ import {
   useConversationsStore,
 } from '@/lib/conversations-store';
 import { useRailStore } from '@/lib/rail-store';
+import { useUIStore } from '@/lib/ui-store';
 import {
   AI_HIDDEN,
   CONNECTED_MODEL,
@@ -109,7 +110,7 @@ afterAll(() => {
  */
 let unseed: () => void = () => {};
 beforeEach(() => {
-  useMobileNavStore.setState({ activeTab: 'today', braindumpOpen: false, dockMinimized: false });
+  useMobileNavStore.setState({ activeTab: 'today', braindumpOpen: false });
   useRailStore.getState().reset();
   unseed = seedAI(CONNECTED_MODEL);
   document.documentElement.style.removeProperty('--toast-bottom');
@@ -124,14 +125,27 @@ const askKey = () => screen.queryByTestId('mobile-tab-chat');
 /** The AI's mark on the Ask key (components/ai/ask-mark.tsx). */
 const askMark = () => askKey()?.querySelector('[data-ask-mark]') ?? null;
 
-describe('the tab pill', () => {
-  it('shows Today, Ask and Organize, with the one you are on selected', () => {
+describe('the icon tabs', () => {
+  it('shows Today, Ask, Organize and Search as label-less icons, with the one you are on selected', () => {
     render(<MobileBottomDock />);
     expect(pill()).toHaveAttribute('data-surface', 'today');
+    expect(pill()).toHaveAttribute('data-tabs', '4');
     expect(screen.getByTestId('mobile-tab-today')).toHaveAttribute('aria-current', 'page');
-    expect(askKey()).toHaveTextContent('Ask');
+    // Named for assistive tech, but no words on screen: the bar is icons only.
+    expect(askKey()).toHaveAccessibleName('Ask');
+    expect(askKey()).toHaveTextContent('');
     expect(askKey()).not.toHaveAttribute('aria-current');
-    expect(screen.getByTestId('mobile-tab-organize')).toHaveTextContent('Organize');
+    expect(screen.getByTestId('mobile-tab-organize')).toHaveAccessibleName('Organize');
+    expect(screen.getByTestId('mobile-tab-search')).toHaveAccessibleName('Search and commands');
+  });
+
+  it('opens the launcher from the Search tab, and marks it while it is open', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-search'));
+    expect(useUIStore.getState().activeDialog?.type).toBe('launcher');
+    expect(screen.getByTestId('mobile-tab-search')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('mobile-tab-today')).not.toHaveAttribute('aria-current');
+    act(() => useUIStore.getState().closeDialog());
   });
 
   it("is the tour's spotlight on the phone, at every mobile step", () => {
@@ -159,7 +173,7 @@ describe('the tab pill', () => {
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileBottomDock />);
 
-    expect(askKey()).toHaveTextContent('Ask');
+    expect(askKey()).toHaveAccessibleName('Ask');
     expect(screen.getByTestId('answerer-label')).toHaveTextContent('OpenClaw · kirby-1');
   });
 
@@ -186,21 +200,30 @@ describe('the tab pill', () => {
     expect(screen.getByTestId('omnibar-input')).toBeInTheDocument();
   });
 
-  // Nothing answers, but the gate invites or offers the fix: the Ask key
-  // holds the setup page, named for it, in the unlit mark the desktop's key
-  // wears. The bar stays the omnibar: there is no conversation to type into,
-  // and capture still belongs to it.
-  it.each<[string, SeedAI, string]>([
-    ['invited', NOTHING_CONNECTED, 'Set up AI'],
-    ['offering the fix', KEY_TURNED_DOWN, 'Fix AI'],
-  ])('names the setup page while the gate is %s, and keeps the omnibar there', (_, s, word) => {
+  // No model connected (the gate only invites): the phone stays quiet, with
+  // three tabs, centered, and no Ask. Settings is where a model is connected.
+  it('has three tabs and no Ask while no model is connected', () => {
     unseed();
-    unseed = seedAI(s);
+    unseed = seedAI(NOTHING_CONNECTED);
+    render(<MobileBottomDock />);
+
+    expect(pill()).toHaveAttribute('data-tabs', '3');
+    expect(askKey()).toBeNull();
+    expect(screen.getByTestId('mobile-tab-search')).toBeInTheDocument();
+  });
+
+  // A model is connected but its key was turned down: the Ask tab holds the
+  // fix home, named for it, in the unlit mark the desktop's key wears. The bar
+  // stays the omnibar: there is no conversation to type into, and capture
+  // still belongs to it.
+  it('names the fix home while the gate offers the fix, and keeps the omnibar there', () => {
+    unseed();
+    unseed = seedAI(KEY_TURNED_DOWN);
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileBottomDock />);
 
     expect(pill()).toHaveAttribute('data-surface', 'chat');
-    expect(askKey()).toHaveTextContent(word);
+    expect(askKey()).toHaveAccessibleName('Fix AI');
     expect(askMark()).toHaveAttribute('data-tone', 'aurora');
     expect(askMark()).toHaveAttribute('data-lit', 'false');
     expect(screen.getByTestId('omnibar-input')).toBeInTheDocument();
@@ -216,37 +239,28 @@ describe('the capture bar', () => {
     expect(document.querySelector('[data-omnibar-variant="dock"]')).not.toBeNull();
   });
 
-  it('opens and closes the braindump sheet from its count', () => {
+  it('leads with the grey + key, and shows the ↵ keycap only while there is text', () => {
     render(<MobileBottomDock />);
-    const count = screen.getByTestId('mobile-braindump-count');
-    expect(count).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(count);
-    expect(useMobileNavStore.getState().braindumpOpen).toBe(true);
-    expect(count).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(count);
-    expect(useMobileNavStore.getState().braindumpOpen).toBe(false);
-  });
+    expect(screen.getByTestId('mobile-plus-key')).toBeInTheDocument();
+    expect(screen.queryByTestId('omnibar-enter-key')).toBeNull();
 
-  it('folds to one row on Today, keeping the same field, and a tap on the lime circle unfolds it', () => {
-    render(<MobileBottomDock />);
     const input = screen.getByTestId('omnibar-input');
-    act(() => useMobileNavStore.getState().setDockMinimized(true));
+    fireEvent.change(input, { target: { value: 'call the bank' } });
+    const key = screen.getByTestId('omnibar-enter-key');
+    expect(key).toHaveAccessibleName('Enter');
+    // Desktop's raised keycap on its lime skirt.
+    expect(key.className).toContain('key-main');
 
-    expect(screen.getByTestId('mobile-dock')).toHaveAttribute('data-minimized', 'true');
-    expect(screen.queryByTestId('mobile-tab-pill')).toBeNull();
-    // The same element: a fold never drops what is typed.
-    expect(screen.getByTestId('omnibar-input')).toBe(input);
-    expect(input).toHaveAttribute('placeholder', 'Capture');
-
-    fireEvent.click(screen.getByTestId('mobile-dock-unfold'));
-    expect(screen.getByTestId('mobile-dock')).toHaveAttribute('data-minimized', 'false');
-    expect(pill()).toBeInTheDocument();
+    // A tap on it is Enter, on the field itself.
+    const heard = vi.fn();
+    input.addEventListener('keydown', (e) => heard((e as KeyboardEvent).key));
+    fireEvent.click(key);
+    expect(heard).toHaveBeenCalledWith('Enter');
   });
 
-  it('never folds on Ask', () => {
-    useMobileNavStore.setState({ activeTab: 'chat', dockMinimized: true });
+  it('no longer carries the braindump count, which moved to the top-left key', () => {
     render(<MobileBottomDock />);
-    expect(screen.getByTestId('mobile-dock')).toHaveAttribute('data-minimized', 'false');
+    expect(screen.queryByTestId('mobile-braindump-count')).toBeNull();
   });
 });
 

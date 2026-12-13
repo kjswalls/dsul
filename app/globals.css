@@ -1170,6 +1170,150 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
+/* ── The phone shell (mobile overhaul phase 1, components/shell/mobile-shell.tsx)
+   The numbers the iPhone app and phone web share, as tokens on the shell, so
+   the views, the keys and the bar read one set and a later phase moves them in
+   one place. Phone web only: the desktop never mounts .mobile-ground.
+
+   Top: two frosted K5 keys (Braindump, the avatar) and the title sit in the
+   status bar's shadow; content starts 68pt under the status bar (118pt on an
+   iPhone with a 50pt status bar, keys ending at 92pt). In a Safari tab the
+   status bar is Safari's, the inset is 0, and the 10px floor keeps the keys
+   off the edge.
+
+   Device corners: a bottom key row keeps a 16pt inset, and its outer keys'
+   bottom corners follow the screen's, less that inset. CSS cannot read a
+   display's corner radius, so the screen radius is a token (48, the iPhone
+   17's), which makes the fallback 32px. */
+.mobile-ground {
+  --m-status: max(env(safe-area-inset-top, 0px), 10px);
+  --m-keys-top: var(--m-status);
+  --m-key: 42px;
+  --m-key-radius: 12px;
+  --m-key-gutter: 18px;
+  --m-content-top: calc(var(--m-keys-top) + 68px);
+  --m-row: 40px;
+  --m-row-text: 15px;
+  --m-row-leading: 20px;
+  --m-field-h: 50px;
+  --m-field-radius: 16px;
+  --m-field-pad: 7px;
+  /* A key inside the field sits one even step in from its edge, so the
+     corners nest: 16 - 7. */
+  --m-field-key-radius: calc(var(--m-field-radius) - var(--m-field-pad));
+  --m-inset: 16px;
+  --m-screen-radius: 48px;
+  --m-device-corner: calc(var(--m-screen-radius) - var(--m-inset));
+  /* Bottom of the bar: 22pt above the screen edge on a phone with a home
+     indicator (its 34pt inset less 12), 12px where there is none. */
+  --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+  /* The frosted keys' materials: the key face and its thin skirt. */
+  --m-key-face: var(--paper-3);
+  --m-key-skirt: color-mix(in oklab, var(--paper-3), var(--foreground) 15%);
+  --m-key-hair: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* The soft plate under the tab you are on. */
+  --m-plate: var(--paper-well);
+}
+.dark .mobile-ground {
+  --m-key-face: color-mix(in oklab, var(--paper-3), white 16%);
+  --m-key-skirt: color-mix(in oklab, var(--paper-0), black 20%);
+}
+
+/* Today's views scroll under the keys and the bar: the content box is the
+   whole screen, and the view's own column starts below the title (or below
+   whatever the header grew to, the Display shelf included, measured into
+   --m-head-h) and ends above the bar (measured into --m-dock-h). Unlayered,
+   so it wins the views' own py-6 pb-20 utilities. */
+.mobile-ground [data-m-under] .canvas-container {
+  padding-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
+  padding-bottom: calc(var(--m-dock-h, 132px) + 24px);
+}
+/* A sticky lane caption stops under the title, not under the keys. */
+.mobile-ground [data-m-under] [data-testid='lane-cap-row'] {
+  top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
+}
+
+/* Snug rows in the phone's list: 40pt rows, 15pt titles. Compact keeps its
+   own 30px (above). The tokens are set on the view root, which is
+   display: contents, so they reach every row under it. */
+.mobile-ground:not([data-density='compact']) [data-view-layout='list'] {
+  --text-content: var(--m-row-text);
+  --text-content--line-height: var(--m-row-leading);
+}
+.mobile-ground:not([data-density='compact']) [data-view-layout='list'] [data-testid='item-card'] {
+  min-height: var(--m-row);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* K5: a 42pt square key with a frosted face (the key colour at 62% over a
+   14px blur) on a thin skirt. Rows scroll under it and blur through. */
+.m-frost-key {
+  height: var(--m-key);
+  min-width: var(--m-key);
+  border-radius: var(--m-key-radius);
+  background-color: color-mix(in oklab, var(--m-key-face) 62%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 0.5px var(--m-key-hair),
+    0 1.5px 0 color-mix(in oklab, var(--m-key-skirt) 85%, transparent),
+    0 4px 12px rgb(0 0 0 / 6%);
+  -webkit-touch-callout: none;
+}
+.m-frost-key:active {
+  translate: 0 1px;
+  box-shadow:
+    inset 0 0 0 0.5px var(--m-key-hair),
+    0 0.5px 0 color-mix(in oklab, var(--m-key-skirt) 85%, transparent),
+    0 2px 6px rgb(0 0 0 / 6%);
+}
+
+/* The paper fade behind the title only. Its corners stay clear (the mask
+   opens 78px in from the left, past the wider Braindump key, and 66px in
+   from the right), so the keys' frost has rows to blur. */
+.m-top-fade {
+  height: max(calc(var(--m-content-top) + 10px), calc(var(--m-head-h, 0px) + 20px));
+  background: linear-gradient(var(--background) 0 80%, transparent);
+  -webkit-mask: linear-gradient(
+    90deg,
+    transparent 0 78px,
+    #000 128px calc(100% - 128px),
+    transparent calc(100% - 66px)
+  );
+  mask: linear-gradient(90deg, transparent 0 78px, #000 128px calc(100% - 128px), transparent calc(100% - 66px));
+}
+
+/* The frosted tray: frost from the bottom edge up behind the field, solid to
+   62% of its height and clear just above the field, so rows blur
+   continuously behind the field and the tabs with no gap. Sized off the bar
+   it sits behind (height: 100% / 0.62 of it). */
+.m-tray {
+  height: calc(100% / 0.62);
+  background-color: color-mix(in oklab, var(--background) 55%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-mask: linear-gradient(to top, #000 0 62%, transparent);
+  mask: linear-gradient(to top, #000 0 62%, transparent);
+}
+
+/* The sunrise: the relay field rising 96pt from the bottom edge behind the
+   tabs, solid for its lowest 35% and gone by the top, under heavy frost.
+   Frost, never an opacity, so the field's lime keeps its own strength. */
+.m-sunrise {
+  height: 96px;
+  -webkit-mask: linear-gradient(to top, #000 0 35%, transparent);
+  mask: linear-gradient(to top, #000 0 35%, transparent);
+}
+.m-sunrise-frost {
+  background-color: color-mix(in oklab, var(--background) 72%, transparent);
+  backdrop-filter: blur(13px) saturate(1.2);
+  -webkit-backdrop-filter: blur(13px) saturate(1.2);
+}
+.dark .m-sunrise-frost {
+  background-color: color-mix(in oklab, var(--background) 64%, transparent);
+}
+
 /* ── Themes ───────────────────────────────────────────────────────────────────
    A theme sits UNDER a mode: one light pick and one dark pick, both stamped on
    <html> at all times (data-look-light / data-look-dark, written by

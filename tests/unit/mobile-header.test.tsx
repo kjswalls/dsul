@@ -2,14 +2,15 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 
 /**
- * The phone's top row (mobile web round 3) — the title that is the date
- * control, the Today key, and the layout capsule.
+ * The phone's top row (the mobile overhaul's K5 keys, phase 1): the Braindump
+ * key, the title that opens the layouts and Go to date, and the avatar key
+ * that goes to Settings.
  *
  * Render-and-write tests for the same reason the display-menu ones are: the
  * risk here is in the WIRING. The title carries the machine-readable date
- * tests/e2e/helpers/app.ts navigates by, and the capsule has to both READ and
- * ADVANCE one store field, which a props-level test of an icon would pass with
- * either half wrong.
+ * tests/e2e/helpers/app.ts navigates by, and the title's popover has to both
+ * READ and WRITE the layout and the row size, which a props-level test of an
+ * icon would pass with either half wrong.
  */
 
 vi.mock('@/lib/db', () => ({
@@ -73,8 +74,9 @@ beforeAll(() => {
 /** Monday, 24 August 2026 — the artboard's date, in a Sun-start week 23…29. */
 const MONDAY = new Date(2026, 7, 24);
 
-const renderHeader = () =>
-  render(<MobileHeader settingsHref="/settings/day" onOpenBugReport={() => {}} />);
+const renderHeader = () => render(<MobileHeader settingsHref="/settings/day" />);
+/** The title's popover holds the layouts, the rows, Display… and the calendar. */
+const openMenu = () => fireEvent.click(screen.getByTestId('header-date'));
 
 beforeEach(() => {
   usePlannerStore.setState({ selectedDate: MONDAY, weekStartDay: 'sunday' });
@@ -90,56 +92,46 @@ describe('the title', () => {
     expect(title).toHaveAttribute('data-date', '2026-08-24');
     expect(title).toHaveTextContent('Monday');
     expect(title).toHaveTextContent('Mon, Aug 24 · Buckets');
-    // There is no week strip any more: the title is the date control.
+    // There is no week strip: the title is the date control.
     expect(screen.queryAllByTestId('week-day')).toHaveLength(0);
   });
 
-  it('offers a Today key on another day, and none on today', () => {
+  it('offers a way back to today on another day, and none on today', async () => {
     renderHeader();
-    fireEvent.click(screen.getByTestId('header-today'));
+    openMenu();
+    fireEvent.click(await screen.findByTestId('header-today'));
     const now = usePlannerStore.getState().selectedDate;
     expect(now.toDateString()).toBe(new Date().toDateString());
     cleanup();
     renderHeader();
+    openMenu();
+    await screen.findByTestId('mobile-view-menu');
     expect(screen.queryByTestId('header-today')).toBeNull();
   });
 });
 
-describe('the view cycler', () => {
-  it('reads the current layout and advances to the next one', () => {
+describe("the title's popover", () => {
+  it('reads the current layout and sets another', async () => {
     renderHeader();
-
-    // The button IS the readout, so its label has to name where you are AND
-    // where a tap goes; a picker's "Layout" said neither.
-    const cycle = () => screen.getByTestId('mobile-view-cycle');
-    expect(cycle()).toHaveAttribute('aria-label', 'View: Buckets. Tap for List, hold for more.');
-
-    fireEvent.click(cycle());
-    expect(useViewStore.getState().layout).toBe('list');
-
-    fireEvent.click(cycle());
+    openMenu();
+    expect(await screen.findByTestId('mobile-layout-buckets')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('mobile-layout-schedule'));
     expect(useViewStore.getState().layout).toBe('schedule');
-
-    // …and round, rather than dead-ending on the last one.
-    fireEvent.click(cycle());
-    expect(useViewStore.getState().layout).toBe('buckets');
   });
 
-  it('opens its menu on a right-click (or a hold) without stepping, and sets Compact rows', async () => {
+  it('sets Compact rows, and calls the default Snug', async () => {
     useViewStore.setState({ phoneDensity: 'comfortable' });
     renderHeader();
-    const cycle = screen.getByTestId('mobile-view-cycle');
-    fireEvent.contextMenu(cycle);
-    const compact = await screen.findByTestId('mobile-density-compact');
-    expect(useViewStore.getState().layout).toBe('buckets');
-    fireEvent.click(compact);
+    openMenu();
+    expect(await screen.findByTestId('mobile-density-comfortable')).toHaveTextContent('Snug');
+    fireEvent.click(screen.getByTestId('mobile-density-compact'));
     expect(useViewStore.getState().phoneDensity).toBe('compact');
   });
 
   // The chat tab is on screen only while the gate offers it: Ask while
   // something answers, the setup page or the fix home in its place while the
   // gate invites or offers the fix. Each brings its own capsule and the user
-  // menu in it, so the header is the bare inset.
+  // menu in it, so the header renders nothing.
   it.each<[string, SeedAI]>([
     ['Ask', CONNECTED_MODEL],
     ['the setup page', NOTHING_CONNECTED],
@@ -150,9 +142,9 @@ describe('the view cycler', () => {
       useMobileNavStore.setState({ activeTab: 'chat' });
       renderHeader();
 
-      expect(screen.queryByTestId('mobile-view-cycle')).toBeNull();
       expect(screen.queryByTestId('header-date')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'User menu' })).toBeNull();
+      expect(screen.queryByTestId('mobile-braindump-count')).toBeNull();
+      expect(screen.queryByTestId('mobile-avatar-key')).toBeNull();
     } finally {
       unseed();
     }
@@ -161,19 +153,49 @@ describe('the view cycler', () => {
   it.each<[string, SeedAI | undefined]>([
     ['the gate has not answered', undefined],
     ['the account has said No AI', AI_HIDDEN],
-  ])('follows the tab the shell shows: a stored chat tab that is not offered is Today, card and all (%s)', (_, s) => {
+  ])('follows the tab the shell shows: a stored chat tab that is not offered is Today, keys and all (%s)', (_, s) => {
     // The shell renders Today for it (shownMobileTab); a dateless header over
-    // Today would leave the phone with no date and no user menu.
+    // Today would leave the phone with no date and no way to Settings.
     const unseed = seedAI(s);
     try {
       useMobileNavStore.setState({ activeTab: 'chat' });
       renderHeader();
 
-      expect(screen.getByTestId('mobile-view-cycle')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'User menu' })).toBeInTheDocument();
+      expect(screen.getByTestId('header-date')).toBeInTheDocument();
+      expect(screen.getByTestId('mobile-avatar-key')).toBeInTheDocument();
     } finally {
       unseed();
     }
+  });
+});
+
+describe('the top keys', () => {
+  it('opens and closes the braindump sheet from the left key', () => {
+    useMobileNavStore.setState({ braindumpOpen: false });
+    renderHeader();
+    const key = screen.getByTestId('mobile-braindump-count');
+    expect(key).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(key);
+    expect(useMobileNavStore.getState().braindumpOpen).toBe(true);
+    expect(key).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(key);
+    expect(useMobileNavStore.getState().braindumpOpen).toBe(false);
+  });
+
+  it('reaches Settings from the avatar key through a real link, not a push', () => {
+    // A mounted <Link> prefetches the settings route chunk in production; an
+    // imperative push would pay that fetch at tap time.
+    renderHeader();
+    const avatar = screen.getByTestId('mobile-avatar-key');
+    expect(avatar.tagName).toBe('A');
+    expect(avatar).toHaveAttribute('href', '/settings/day');
+    expect(avatar).toHaveAccessibleName('Settings');
+  });
+
+  it('wears the frosted K5 face on both keys', () => {
+    renderHeader();
+    expect(screen.getByTestId('mobile-braindump-count').className).toContain('m-frost-key');
+    expect(screen.getByTestId('mobile-avatar-key').className).toContain('m-frost-key');
   });
 });
 

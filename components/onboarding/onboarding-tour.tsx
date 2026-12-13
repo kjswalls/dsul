@@ -112,13 +112,13 @@ export const TOUR_DONE_TITLE = "You're all set. One thing at a time.";
 export const TOUR_REPLAY_TIP = 'Tip: replay this tour anytime from Settings.';
 /** Not now's toast: where the invitation waits. The desktop's key, the phone's switcher row. */
 export const TOUR_LATER_DESKTOP = 'Set up AI waits at the top right whenever you want it.';
-export const TOUR_LATER_PHONE = 'Set up AI waits under the mode button whenever you want it.';
+export const TOUR_LATER_PHONE = 'Set up AI waits in Settings whenever you want it.';
 export const TOUR_AI_TITLE = 'AI, if you want it';
 export const TOUR_AI_BODY =
   'AI can plan the day with you, break big tasks into steps, and answer questions about your plan. You always decide.';
 export const TOUR_AI_PREVIEWS_HEADING = 'What you could ask now';
 export const TOUR_AI_CAPTION = 'Built from your planner. Each becomes one click once AI is connected.';
-export const TOUR_AI_PHONE_LINE = 'Later, it waits under the mode button.';
+export const TOUR_AI_PHONE_LINE = 'Later, it waits in Settings.';
 export const TOUR_AI_OFF_TITLE = 'AI stays off';
 export const TOUR_AI_OFF_BODY = 'You turned AI off, so dsul won’t bring it up. You can turn it back on in Settings → AI.';
 

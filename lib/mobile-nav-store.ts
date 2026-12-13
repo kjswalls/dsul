@@ -10,9 +10,10 @@ import type { AICapabilities } from './ai-registry';
  * open).
  *
  * Braindump is not a tab any more. It is a sheet that opens over Today from
- * the capture bar's count (`braindumpOpen` below), the way it opens over the
- * schedule on the iPhone. Organize is a key in the tab pill too, but it opens
- * the Organize console rather than a surface of its own, so it is not here.
+ * the top-left Braindump key (`braindumpOpen` below), the way it opens over
+ * the schedule on the iPhone. Organize and Search are tabs in the bar too, but
+ * they open the Organize console and the ⌘K launcher rather than a surface of
+ * their own, so they are not here.
  */
 export type MobileTab = 'today' | 'chat';
 
@@ -77,26 +78,16 @@ interface MobileNavStore {
    * change: the sheet belongs to Today, and Ask brings its own composer.
    */
   braindumpOpen: boolean;
-  /**
-   * The dock's folded state (round 3's "minimized" dock): scrolling Today's
-   * view down folds the two rows into one, and scrolling back up, or a tap on
-   * the folded tab circle, unfolds it. Never folded on Ask, whose composer is
-   * the bar.
-   */
-  dockMinimized: boolean;
   setActiveTab: (tab: MobileTab) => void;
   setBraindumpOpen: (open: boolean) => void;
-  setDockMinimized: (minimized: boolean) => void;
 }
 
 export const useMobileNavStore = create<MobileNavStore>((set) => ({
   activeTab: 'today',
   braindumpOpen: false,
-  dockMinimized: false,
-  setActiveTab: (tab) => set({ activeTab: tab, braindumpOpen: false, dockMinimized: false }),
+  setActiveTab: (tab) => set({ activeTab: tab, braindumpOpen: false }),
   setBraindumpOpen: (open) =>
     set(open ? { activeTab: 'today', braindumpOpen: true } : { braindumpOpen: false }),
-  setDockMinimized: (minimized) => set({ dockMinimized: minimized }),
 }));
 
 /**
