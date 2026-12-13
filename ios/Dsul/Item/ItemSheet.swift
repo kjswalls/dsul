@@ -77,6 +77,7 @@ private struct ItemSheetStack: View {
         .modifier(ItemEditorSheets(day: day, editor: $editor))
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+    }
 }
 
 /// An item's own sheets, shared by the item sheet's stack and an item's page
