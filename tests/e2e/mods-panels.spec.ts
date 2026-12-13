@@ -234,7 +234,7 @@ test.describe('Mod panels on the phone @mobile', () => {
     await cleanupByTitlePrefix(page, scope.prefix);
   });
 
-  test('⌘K opens the panel in the sheet with nothing focused, and an item row closes it for the drawer', async ({
+  test('⌘K opens the panel in the sheet with nothing focused, and an item row closes it for the item page', async ({
     page,
   }) => {
     const itemTitle = scope.title('dentist');
@@ -257,7 +257,10 @@ test.describe('Mod panels on the phone @mobile', () => {
     // A press on a node shown less than 500ms ago is ignored, by design.
     await page.waitForTimeout(600);
     await row.click();
-    await expect(sheet).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId('item-dialog')).toBeVisible();
+    // The item opens as its page on the phone (lib/phone-pages.ts); the
+    // planner, sheet and all, stays mounted behind it, hidden.
+    await page.waitForURL(new RegExp(`/item/${itemId}$`));
+    await expect(sheet).toBeHidden({ timeout: 5_000 });
+    await expect(page.getByTestId('phone-item-page').getByTestId('item-dialog')).toBeVisible();
   });
 });
