@@ -180,13 +180,15 @@ describe('useDayItemsForDates', () => {
     expect(shows).toEqual([false, false, false, true, true, true, true]);
   });
 
-  it('shows the paused habit in every column when showPausedOnGrid is on', () => {
-    // The preference drops the exclusion rather than emptying the set — the rows
-    // re-ask the resolver at their own date to render greyed.
+  it('puts the paused habit on the Paused line of the paused columns only, when showPausedOnGrid is on', () => {
+    // Paused rows never sit among the day's rows; Show paused gathers them on
+    // each column's Paused line, resolved at that column's date.
     seed({ showPausedOnGrid: true });
+    const days = week();
 
-    expect(week().map((d) => idsOf(d).includes('h-stretch'))).toEqual(
-      Array(7).fill(true)
+    expect(days.map((d) => idsOf(d).includes('h-stretch'))).toEqual([false, false, false, true, true, true, true]);
+    expect(days.map((d) => (d.paused?.items ?? []).some((r) => r.item.id === 'h-stretch'))).toEqual(
+      [true, true, true, false, false, false, false]
     );
   });
 

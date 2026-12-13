@@ -1241,16 +1241,16 @@ export const SETTINGS: SettingRecord[] = [
   {
     id: 'look.showPaused',
     pane: 'look',
-    label: 'Paused items on the grid',
-    description: 'Show them greyed in place rather than hiding them.',
+    label: 'Paused line on the planner',
+    description: 'Gather paused things at the foot of each day.',
     control: 'switch',
     advanced: true,
-    keywords: ['pause', 'snooze', 'greyed', 'hold', 'hidden'],
+    keywords: ['pause', 'snooze', 'shelf', 'hold', 'hidden'],
     // Local-only by design — no user_settings column exists, and adding one to
     // the saveSettings patch would PGRST204 the entire debounced flush.
     read: () => planner().showPausedOnGrid,
     write: (v) => planner().setShowPausedOnGrid(Boolean(v)),
-    defaultValue: false,
+    defaultValue: true,
   },
   {
     id: 'look.sidebarHover',

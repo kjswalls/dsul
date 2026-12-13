@@ -1,8 +1,8 @@
-import type { Item, Task, HabitItem, Project, Routine, TimeBucket } from './planner-types';
+import type { Item, Task, HabitItem, Project, Routine, Season, TimeBucket } from './planner-types';
 import { anchoredSeriesOn, shouldShowOnDate, isCompletedOnDate, isSkippedOnDate, isRecurring } from './recurrence';
 import { EMPTY_VIEW_FILTERS, passesFilters, type ViewFilters } from './filters';
 import { containerRef } from './container-registry';
-import { isPausedOn, membersRevealedByRemoving, type ActivationContext } from './active';
+import { suppressionReason, type ActivationContext } from './active';
 
 /**
  * Pure derivation of what a single day shows, per bucket. Extracted from
@@ -78,13 +78,25 @@ export interface DayItems {
   recurringProjects: Project[];
   totalCount: number;
   /**
-   * Paused routines that would have had rows on this day: each is one chip on
-   * the day's Paused line, at its foot under Skipped (Kirby's pick A,
-   * 2026-12-11; components/planner/skipped-shelf.tsx), never its members.
-   * Filled by hooks/use-day-items.ts, never by deriveDayItems; absent means
-   * none. Not in `totalCount`, which counts rows to do.
+   * Everything paused that would have had a row on this day, for the day's
+   * Paused line at its foot under Skipped (components/planner/skipped-shelf.tsx).
+   * Filled by hooks/use-day-items.ts while Display's Show paused is on, never
+   * by deriveDayItems; absent means none. Not in `totalCount`, which counts
+   * rows to do.
    */
-  pausedRoutines?: Routine[];
+  paused?: PausedOnDay;
+}
+
+/**
+ * The day's Paused line (Kirby, 2026-12-13): every paused thing that would
+ * have landed on this day, each named once by the switch that brings it back.
+ * An item paused on its own is its own chip; an item a paused routine or an
+ * off season holds is gathered into that container's one chip.
+ */
+export interface PausedOnDay {
+  items: { itemType: 'task' | 'habit'; item: Task | HabitItem }[];
+  routines: Routine[];
+  seasons: Season[];
 }
 
 function emptyBuckets<T>(): Record<TimeBucket, T[]> {
@@ -283,39 +295,45 @@ export function deriveDayItems(input: DayItemsInput): DayItems {
 }
 
 /**
- * The routines paused on this day that would have had a row on it. Each
- * stays on the planner as a chip on the day's Paused line (Kirby's pick A,
- * 2026-12-11), so pausing a routine never reads as losing it.
+ * What is paused on this day and would have had a row on it, for the day's
+ * Paused line (see PausedOnDay).
  *
  * "Would have had a row" is asked of the real pipeline, not re-derived: the
- * day is derived a second time with only the routines' own pause lifted
- * (membersRevealedByRemoving, so a member a season or its own pause still
- * holds stays hidden), and a routine counts when one of the members that
- * lifting brought back lands on the day. Every filter, the type filter and the
- * recurrence rule answer exactly as they do for the real rows. A routine an
- * off season is holding is the season's to show (its chip in the band).
+ * day is derived a second time with nothing held back, and every row that
+ * comes back is explained by `suppressionReason`, the same answer the item
+ * panel gives. Every filter, the type filter and the recurrence rule answer
+ * exactly as they do for the real rows. An item held only by a trip is left
+ * out: being away is the day's own message, not a pause.
  *
- * Costs nothing on a day with no paused routine.
+ * Costs nothing on a day where nothing is held back.
  */
-export function pausedRoutinesOn(
+export function pausedOn(
   input: DayItemsInput,
   items: readonly Item[],
   ctx: ActivationContext,
-): Routine[] {
-  const { dateStr } = input;
-  const paused = (ctx.routines ?? []).filter((r) => isPausedOn(r, dateStr, ctx.userTimezone));
-  if (paused.length === 0) return [];
-  const revealedBy = new Map<string, string[]>();
-  const revealed = new Set<string>();
-  for (const routine of paused) {
-    const ids = membersRevealedByRemoving(routine.id, routine.itemIds, items, ctx, dateStr);
-    revealedBy.set(routine.id, ids);
-    ids.forEach((id) => revealed.add(id));
+): PausedOnDay | undefined {
+  const hidden = input.inactiveItemIds;
+  if (!hidden || hidden.size === 0) return undefined;
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const lifted = flattenDayRows(deriveDayItems({ ...input, inactiveItemIds: undefined }));
+  const out: PausedOnDay = { items: [], routines: [], seasons: [] };
+  const seenRoutines = new Set<string>();
+  const seenSeasons = new Set<string>();
+  for (const row of lifted) {
+    if (!hidden.has(row.item.id)) continue;
+    const item = byId.get(row.item.id);
+    const reason = item ? suppressionReason(item, input.dateStr, ctx) : null;
+    if (!reason || reason.kind === 'away') continue;
+    if (reason.kind === 'paused') out.items.push(row);
+    else if (reason.kind === 'routine') {
+      if (!seenRoutines.has(reason.routine.id)) {
+        seenRoutines.add(reason.routine.id);
+        out.routines.push(reason.routine);
+      }
+    } else if (!seenSeasons.has(reason.season.id)) {
+      seenSeasons.add(reason.season.id);
+      out.seasons.push(reason.season);
+    }
   }
-  if (revealed.size === 0) return [];
-  const hidden = new Set(input.inactiveItemIds);
-  revealed.forEach((id) => hidden.delete(id));
-  const lifted = deriveDayItems({ ...input, inactiveItemIds: hidden });
-  const onDay = new Set(flattenDayRows(lifted).map((r) => r.item.id));
-  return paused.filter((r) => revealedBy.get(r.id)!.some((id) => onDay.has(id)));
+  return out.items.length + out.routines.length + out.seasons.length > 0 ? out : undefined;
 }
