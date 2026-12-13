@@ -24,6 +24,7 @@ import UIKit
 
     private func shoot(_ name: String, dark: Bool = false, wait: Int = 900,
                        setup: (SamplePlanner) -> Void = { _ in },
+                       after: (SamplePlanner) -> Void = { _ in },
                        _ make: (SamplePlanner) -> some View) async {
         guard let dir = Self.dir else { return }
         let planner = SamplePlanner()
@@ -34,6 +35,11 @@ import UIKit
         window.isHidden = false
         window.makeKeyAndVisible()
         setup(planner)
+        for _ in 0..<12 {
+            window.rootViewController?.view.layoutIfNeeded()
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        after(planner)
         for _ in 0..<(wait / 50) {
             window.rootViewController?.view.layoutIfNeeded()
             try? await Task.sleep(for: .milliseconds(50))
@@ -56,27 +62,68 @@ import UIKit
     }
 
     @Test(.enabled(if: MobileShotsTests.dir != nil)) func shots() async {
+        let openItem: (SamplePlanner) -> Void = { planner in
+            if let item = planner.items.first(where: { $0.title == "Draft Q4 roadmap" }) {
+                planner.open(item.id, day: .selected)
+            }
+        }
+        let doneDay: (SamplePlanner) -> Void = { planner in
+            let waiting = Set(planner.braindump.map(\.id))
+            planner.items = planner.items.filter { waiting.contains($0.id) } + (1...3).map { n in
+                Item(id: UUID(), type: "task", title: "Done thing \(n)", status: "completed",
+                     startDate: planner.today.description, timeBucket: "anytime", order: n, isScheduled: false)
+            }
+        }
+        UserDefaults.standard.set(false, forKey: "today.buckets.all")
         layout(.list)
         await shoot("01-today-list") { _ in RootView() }
+        await shoot("02-today-list-dark", dark: true) { _ in RootView() }
         layout(.buckets)
-        await shoot("02-today-buckets") { _ in RootView() }
-        layout(.schedule)
-        await shoot("03-today-schedule") { _ in RootView() }
-        await shoot("04-today-schedule-dark", dark: true) { _ in RootView() }
+        await shoot("03-buckets-now", wait: 1500) { _ in RootView() }
+        UserDefaults.standard.set(true, forKey: "today.buckets.all")
+        await shoot("04-buckets-all", wait: 1500) { _ in RootView() }
+        UserDefaults.standard.set(false, forKey: "today.buckets.all")
         layout(.list, .week)
         await shoot("05-week-list") { _ in RootView() }
-        layout(.schedule)
-        await shoot("06-braindump-sheet", wait: 1500, setup: { $0.showBraindumpSheet = true }) { _ in RootView() }
         layout(.list)
-        await shoot("07-item-sheet", wait: 1500, setup: { planner in
-            let pick = planner.items.first { item in
-                item.startTime != nil && !planner.braindump.contains { $0.id == item.id }
-            } ?? planner.items[0]
-            planner.open(pick.id, day: .today)
-        }) { _ in RootView() }
-        await shoot("08-organize") { _ in OrganizeView() }
-        await shoot("09-ask") { _ in AskView() }
-        await shoot("10-capture", wait: 1500, setup: { $0.activeSheet = .capture }) { _ in RootView() }
+        await shoot("06-item-page", wait: 1500, after: openItem) { _ in RootView() }
+        await shoot("07-item-page-dark", dark: true, wait: 1500, after: openItem) { _ in RootView() }
+        await shoot("08-routine-page", wait: 1500, after: { $0.openRoutine("sample-morning-routine") }) { _ in
+            RootView()
+        }
+        await shoot("09-goal-page", wait: 1500,
+                    after: { $0.openContainer(.goal, id: "sample-half-marathon") }) { _ in RootView() }
+        await shoot("10-settings") { _ in SettingsPage(onClose: {}) }
+        await shoot("11-ask-home") { _ in ShotFrame(mode: .ask, text: "") { AskView(asked: nil) } }
+        await shoot("12-search-nomatch") { _ in
+            ShotFrame(mode: .search, text: "dentst") { SearchView(query: "dentst") }
+        }
+        await shoot("13-tour-card1", wait: 1200, setup: { $0.previewFirstRun() }) { _ in RootView() }
+        await shoot("14-day-done", setup: doneDay) { _ in RootView() }
+        await shoot("15-day-done-dark", dark: true, setup: doneDay) { _ in RootView() }
+    }
+}
+/// A page with bar D's field over it, for a shot.
+private struct ShotFrame<Content: View>: View {
+    var mode: ShellField.Mode
+    @State var text: String
+    @ViewBuilder var content: Content
+    @FocusState private var focused: Bool
+
+    init(mode: ShellField.Mode, text: String, @ViewBuilder content: () -> Content) {
+        self.mode = mode
+        _text = State(initialValue: text)
+        self.content = content()
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            content
+            ShellField(mode: mode, text: $text, focused: $focused, onLeftKey: {}, onSubmit: {})
+                .padding(.horizontal, 16)
+                .padding(.bottom, 84)
+        }
+        .environment(\.shellSafeTop, 62)
     }
 }
 #endif
