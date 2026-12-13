@@ -135,6 +135,7 @@ import Testing
                                                          omitting: [PlannerJSON.water])))
         await planner.refresh()
         #expect(planner.dayDone?.done == 1)
-        #expect(planner.dayDone?.tomorrow == 0)
+        // Tomorrow so far: Stretch, a daily habit, is open there.
+        #expect(planner.dayDone?.tomorrow == 1)
     }
 }
