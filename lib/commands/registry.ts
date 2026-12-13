@@ -787,10 +787,8 @@ export const STATIC_COMMANDS: Command[] = [
     icon: Sun,
     keywords: 'day scope today single',
     aliases: ['day'],
-    // Mobile is day-only by construction — MobileViewRouter never reads scope —
-    // so on a phone this row would do nothing visible while still writing
-    // default_view to the server.
-    hidden: (ctx) => ctx.isMobile,
+    // Shown on the phone too since it draws Week (mobile overhaul phase 2,
+    // lib/phone-today.ts phoneView), the same switch as the title menu's.
     run: () => view().setScope('day'),
   },
   {
@@ -801,7 +799,8 @@ export const STATIC_COMMANDS: Command[] = [
     icon: CalendarDays,
     keywords: 'week scope seven days',
     aliases: ['week'],
-    hidden: (ctx) => ctx.isMobile,
+    // Week on the phone is List or Schedule: a Buckets layout carries over as
+    // List there (lib/phone-today.ts phoneView draws it so).
     run: () => view().setScope('week'),
   },
   {
@@ -914,9 +913,8 @@ export const STATIC_COMMANDS: Command[] = [
     keywords: 'day week scope toggle switch flip view',
     aliases: ['toggle'],
     shortcut: { id: 'toggle_view_scope', keys: ['v'], context: 'Desktop only. Mobile is day-only.' },
-    // Same reason as the two commands above: mobile is day-only by
-    // construction, so this would silently write default_view with no
-    // visible effect.
+    // Hidden on the phone, which has no keyboard to press `v` on: Switch to
+    // Day view and Switch to Week view are the palette's rows there.
     hidden: (ctx) => ctx.isMobile,
     run: () => view().setScope(view().scope === 'day' ? 'week' : 'day'),
   },
