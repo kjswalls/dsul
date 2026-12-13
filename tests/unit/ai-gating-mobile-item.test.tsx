@@ -190,14 +190,20 @@ describe('mobileTabOrder', () => {
 describe("the tab pill's Ask key", () => {
   const askKey = () => screen.queryByTestId('mobile-tab-chat');
 
-  it.each<[string, SeedAI, string]>([
-    ['invited', NOTHING_CONNECTED, 'Set up AI'],
-    ['offering the fix', KEY_TURNED_DOWN, 'Fix AI'],
-  ])('is there while the gate is %s, named for the page it holds', (_, s, word) => {
-    seed(s);
+  // The icon tabs have no words: the key is named for assistive tech.
+  it('is there while the gate is offering the fix, named for the page it holds', () => {
+    seed(KEY_TURNED_DOWN);
     render(<MobileBottomDock />);
-    expect(askKey()).toHaveTextContent(word);
-    expect(askKey()).not.toHaveTextContent('Ask');
+    expect(askKey()).toHaveAccessibleName('Fix AI');
+  });
+
+  // No model connected: the phone stays quiet (mobile overhaul, phase 1), with
+  // three tabs and no Ask. Set up AI waits in Settings and the launcher.
+  it('is gone while the gate only invites: no model, no Ask tab', () => {
+    seed(NOTHING_CONNECTED);
+    render(<MobileBottomDock />);
+    expect(askKey()).toBeNull();
+    expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '3');
   });
 
   it.each<[string, SeedAI | undefined]>([
@@ -214,7 +220,7 @@ describe("the tab pill's Ask key", () => {
   it('is named Ask with a model', () => {
     seed(CONNECTED_MODEL);
     render(<MobileBottomDock />);
-    expect(askKey()).toHaveTextContent('Ask');
+    expect(askKey()).toHaveAccessibleName('Ask');
   });
 });
 
@@ -295,7 +301,7 @@ describe('the shell', () => {
   });
 
   it("keeps the preview's sync line outside the keyed tab, so a tab change neither remounts nor fades it", () => {
-    seed(NOTHING_CONNECTED);
+    seed(KEY_TURNED_DOWN);
     usePlannerStore.setState({ isLoading: true, isPreview: true });
     onTestFinished(() => {
       usePlannerStore.setState({ isLoading: false, isPreview: false });
@@ -321,11 +327,8 @@ describe('the shell', () => {
     expect(screen.getByTestId('surface-chat')).toBeInTheDocument();
   });
 
-  it.each<[string, SeedAI]>([
-    ['invited', NOTHING_CONNECTED],
-    ['offering the fix', KEY_TURNED_DOWN],
-  ])('goes to the setup page from the Ask key while the gate is %s', (_, s) => {
-    seed(s);
+  it('goes to the fix home from the Ask key while the gate offers the fix', () => {
+    seed(KEY_TURNED_DOWN);
     render(<MobileShell />);
 
     fireEvent.click(screen.getByTestId('mobile-tab-chat'));

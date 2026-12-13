@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { loginTestUser } from './helpers/auth';
 import { createTestTask, cleanupByTitlePrefix, specScope } from './helpers/api';
 import { getTodayStr } from './helpers/dates';
-import { reloadApp, itemCard, omnibar, switchMobileTab } from './helpers/app';
+import { reloadApp, itemCard, omnibar, runCommand, switchMobileTab } from './helpers/app';
 import {
   gateAnswered,
   pasteInto,
@@ -59,10 +59,10 @@ test.describe('Ask on the phone @mobile', () => {
       await reloadApp(page);
       await answered;
 
-      // 1. The tab pill offers "Ask", and selects it once there.
+      // 1. The icon tabs offer Ask (named, not labelled), and select it once there.
       const pill = page.getByTestId('mobile-tab-pill');
       const askKey = page.getByTestId('mobile-tab-chat');
-      await expect(askKey).toContainText('Ask');
+      await expect(askKey).toHaveAccessibleName('Ask');
       await askKey.click();
       await expect(pill).toHaveAttribute('data-surface', 'chat');
       await expect(askKey).toHaveAttribute('aria-current', 'page');
@@ -115,8 +115,8 @@ test.describe('Ask on the phone @mobile', () => {
 
 /**
  * The same third surface while nothing answers (AI setup PR 5): the gate
- * offers to set AI up, so the sheet lists it as "Set up AI", marked
- * Optional, and the tab holds the setup page, the desktop column's pieces
+ * offers to set AI up. The bar has no Ask tab then (three tabs, mobile
+ * overhaul phase 1), and Set up AI opens the setup page on the chat tab, the desktop column's pieces
  * laid out as a tab (components/mobile/setup-tab.tsx). It is not Ask: the
  * dock keeps its omnibar there. A key that works turns the tab into Ask in
  * place, home first, with "It works.".
@@ -125,7 +125,7 @@ test.describe('Ask on the phone @mobile', () => {
  * does: a real connect would save a key to the shared e2e account.
  */
 test.describe('Set up AI on the phone @mobile', () => {
-  test('nothing connected: the sheet offers Set up AI, its page takes a key, and the tab becomes Ask', async ({
+  test('nothing connected: no Ask tab, Set up AI\'s page takes a key, and the Ask tab appears', async ({
     page,
   }) => {
     const gate = await stubAIGate(page);
@@ -133,11 +133,13 @@ test.describe('Set up AI on the phone @mobile', () => {
     await loginTestUser(page);
     await answered;
 
-    // 1. The tab pill's second key is "Set up AI".
+    // 1. No model connected: the phone stays quiet, three tabs and no Ask
+    //    (mobile overhaul, phase 1). Set up AI is a command away.
     const pill = page.getByTestId('mobile-tab-pill');
     const askKey = page.getByTestId('mobile-tab-chat');
-    await expect(askKey).toContainText('Set up AI');
-    await askKey.click();
+    await expect(pill).toHaveAttribute('data-tabs', '3');
+    await expect(askKey).toHaveCount(0);
+    await runCommand(page, 'ai.setup', { query: '/set up ai' });
     await expect(pill).toHaveAttribute('data-surface', 'chat');
 
     // 2. The setup page, not Ask: the word in its capsule, the key card, the
@@ -162,8 +164,7 @@ test.describe('Set up AI on the phone @mobile', () => {
     await expect(home).toBeVisible();
     await expect(setup).toHaveCount(0);
     await expect(home.getByTestId('it-works').getByRole('heading', { name: 'It works.' })).toBeVisible();
-    await expect(askKey).toContainText('Ask');
-    await expect(askKey).not.toContainText('Set up');
+    await expect(askKey).toHaveAccessibleName('Ask');
     // Ask's box replaces the omnibar, and the keyboard stays down over the card.
     const box = page.getByTestId('chat-dock-input');
     await expect(box).toBeVisible();

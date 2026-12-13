@@ -30,8 +30,8 @@ import { gateAnswered, rail, stubAIGate, unlitKey, type GateStub } from './helpe
 
 const DONE_TITLE = "You're all set. One thing at a time.";
 const AI_OFF = 'AI is off. dsul won’t bring it up again.';
-const PHONE_LINE = 'Later, it waits under the mode button.';
-const PHONE_LATER = 'Set up AI waits under the mode button whenever you want it.';
+const PHONE_LINE = 'Later, it waits in Settings.';
+const PHONE_LATER = 'Set up AI waits in Settings whenever you want it.';
 
 /** The tour's root, on every step: the same classes helpers/app.ts waits on. */
 function tourRoot(page: Page): Locator {

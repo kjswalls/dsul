@@ -209,13 +209,16 @@ export function Omnibar({
   /** Dock only: a layout's own resting line ("write a line…"). Commands still name theirs. */
   placeholder?: string;
   /**
-   * Dock only: draw the bar as the phone's capture capsule (mobile web round
-   * 3, the iPhone app's capture bar) rather than the desktop's keycap: fully
-   * round, raised on the paper, with `leading` in front of the text (the lime
-   * + disc) and `trailing` after it (the braindump count). Behaviour is the
-   * dock's, unchanged.
+   * Dock only: draw the bar as the phone's capture field (the mobile
+   * overhaul's bar D, the iPhone app's capture bar) rather than the desktop's
+   * keycap: 50pt tall with 16pt corners, raised on the paper, with `leading`
+   * in front of the text (the grey + key) and `trailing` after it. With
+   * `enterKey`, a ↵ keycap on a lime skirt stands at the right while there is
+   * text, its corners nested in the field's; a tap on it is Enter, so it does
+   * whatever Enter would (add, open the highlighted row, run a command).
+   * Behaviour is the dock's, unchanged.
    */
-  capsule?: { leading?: ReactNode; trailing?: ReactNode };
+  capsule?: { leading?: ReactNode; trailing?: ReactNode; enterKey?: boolean };
 } = {}) {
   const isLauncher = variant === 'launcher';
   const {
@@ -1694,7 +1697,8 @@ export function Omnibar({
                 ? cn('h-[54px] gap-3 bg-transparent', activeCommand ? 'pl-3 pr-4' : 'px-4')
                 : capsule
                   ? cn(
-                      'h-[50px] gap-2.5 rounded-full bg-[var(--paper-3)] pl-[13px] pr-1.5',
+                      // The phone's tokens (app/globals.css, .mobile-ground).
+                      'h-[var(--m-field-h,50px)] gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] px-[var(--m-field-pad,7px)]',
                       'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]',
                       'transition-[translate] duration-150 ease-[var(--ease-out-soft)]',
                       focused && 'translate-y-px',
@@ -2025,6 +2029,30 @@ export function Omnibar({
                   : 'text-sm placeholder:text-muted-foreground/70'
               )}
             />
+            {!isLauncher && capsule?.enterKey && query.trim() !== '' && (
+              <button
+                type="button"
+                data-testid="omnibar-enter-key"
+                aria-label="Enter"
+                // Keep the caret (and the phone's keyboard) where it is: the
+                // key is pressed beside the field, not instead of it.
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  // Enter itself, on the field, so the key can never mean
+                  // anything Enter does not: cmdk's root and this input's own
+                  // handler both hear it exactly as a typed one.
+                  inputRef.current?.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
+                  );
+                }}
+                // Desktop's raised keycap (.key-main: a paper face on a lime
+                // skirt), squared to nest in the field's corners.
+                className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+              >
+                <span aria-hidden>↵</span>
+              </button>
+            )}
             {!isLauncher && capsule?.trailing}
           </div>
         </div>

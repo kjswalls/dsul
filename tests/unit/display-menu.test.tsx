@@ -663,7 +663,7 @@ describe('each surface renders only what it can honour', () => {
  */
 describe('the mobile header mount', () => {
   const renderHeader = () =>
-    render(<MobileHeader settingsHref="/settings/day" onOpenBugReport={() => {}} />);
+    render(<MobileHeader settingsHref="/settings/day" />);
 
   afterEach(() => useMobileNavStore.setState({ activeTab: 'today' }));
 

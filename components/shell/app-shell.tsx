@@ -833,23 +833,24 @@ export function AppShell() {
           />
           <main className="flex-1 rounded-panel bg-canvas" />
         </div>
-        {/* Mobile skeleton: the round-3 silhouette (mobile-header.tsx,
-            mobile-bottom-dock.tsx), so the first paint does not jump. The top
-            row's title block and capsule, bare content, then the dock's two
-            capsule rows: the 50px capture bar and the 62px tab pill beside
-            the Search circle. If either moves, this moves with it. */}
-        <div className="flex h-[100dvh] flex-col bg-surface-0 pt-safe md:hidden">
-          <div className="flex flex-shrink-0 items-center justify-between pb-2 pl-5 pr-4 pt-[10px]">
-            <div className="h-10 w-36 rounded-lg bg-surface-2" />
-            <div className="h-[34px] w-[62px] rounded-full bg-surface-3" />
+        {/* Mobile skeleton: the phone shell's silhouette (mobile overhaul
+            phase 1: mobile-header.tsx, mobile-bottom-dock.tsx and the --m-*
+            tokens in app/globals.css), so the first paint does not jump. The
+            two 42px K5 keys with the title between them, bare content, then
+            bar D: the 50px field over the row of icon tabs. If either moves,
+            this moves with it. */}
+        <div className="mobile-ground flex h-[100dvh] flex-col bg-surface-0 md:hidden">
+          <div className="flex flex-shrink-0 items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
+            <div className="size-[var(--m-key)] rounded-[var(--m-key-radius)] bg-surface-3" />
+            <div className="flex flex-1 justify-center">
+              <div className="h-[37px] w-36 rounded-lg bg-surface-2" />
+            </div>
+            <div className="size-[var(--m-key)] rounded-[var(--m-key-radius)] bg-surface-3" />
           </div>
           <div className="flex-1" />
-          <div className="flex flex-shrink-0 flex-col gap-2 px-3 pb-3 pt-2">
-            <div className="h-[50px] rounded-full bg-surface-2" />
-            <div className="flex gap-2.5">
-              <div className="h-[62px] flex-1 rounded-full bg-surface-2" />
-              <div className="size-[62px] rounded-full bg-surface-2" />
-            </div>
+          <div className="flex flex-shrink-0 flex-col gap-2.5 px-[var(--m-inset)] pb-[var(--m-bar-bottom)] pt-2">
+            <div className="h-[var(--m-field-h)] rounded-[var(--m-field-radius)] bg-surface-2" />
+            <div className="h-11" />
           </div>
         </div>
       </>

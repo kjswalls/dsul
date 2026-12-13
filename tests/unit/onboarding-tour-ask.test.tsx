@@ -593,7 +593,7 @@ describe('the phone tour', () => {
     toStep4(true);
     expect(screen.getByRole('dialog', { name: 'AI, if you want it' })).toBe(card());
     expect(screen.getByText(TOUR_AI_PHONE_LINE)).toBeInTheDocument();
-    expect(TOUR_AI_PHONE_LINE).toBe('Later, it waits under the mode button.');
+    expect(TOUR_AI_PHONE_LINE).toBe('Later, it waits in Settings.');
     // Under the previews, in the part that scrolls.
     expect(card().querySelector('[data-tour-ai-content]')).toContainElement(screen.getByText(TOUR_AI_PHONE_LINE));
     expect(within(card()).getAllByRole('button').map((b) => b.textContent)).toEqual([
@@ -641,10 +641,10 @@ describe('the phone tour', () => {
     toStep4(true);
     fireEvent.click(inCard('Not now'));
     expect(toastMock.success).toHaveBeenCalledWith(TOUR_DONE_TITLE, {
-      description: 'Set up AI waits under the mode button whenever you want it.',
+      description: 'Set up AI waits in Settings whenever you want it.',
       duration: 5000,
     });
-    expect(TOUR_LATER_PHONE).toBe('Set up AI waits under the mode button whenever you want it.');
+    expect(TOUR_LATER_PHONE).toBe('Set up AI waits in Settings whenever you want it.');
     expect(onSetActiveTab).toHaveBeenLastCalledWith('braindump');
     expect(useMobileNavStore.getState().activeTab).toBe('today');
     expect(useRailStore.getState().summoned).toBe(false);
