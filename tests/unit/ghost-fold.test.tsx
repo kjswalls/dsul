@@ -163,7 +163,7 @@ describe('when the fold is drawn', () => {
     expect(screen.getByTestId('ghost-fold-count')).toHaveTextContent('6');
     expect(rows()).toHaveLength(0);
     expect(screen.getByTestId('ghost-keep-all')).toHaveTextContent('Keep all');
-    expect(screen.getByTestId('ghost-send-all')).toHaveTextContent('Send all to sidebar');
+    expect(screen.getByTestId('ghost-send-all')).toHaveTextContent('Send all to Braindump');
 
     fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
     expect(rows()).toHaveLength(6);
@@ -222,7 +222,7 @@ describe('the verbs are the store’s own', () => {
     expect(lastLabel()).toMatch(/^Move task to /);
   });
 
-  it('Send to sidebar unschedules it', () => {
+  it('Send to Braindump unschedules it', () => {
     render(<GhostFold dateStr={TODAY} />);
     fireEvent.click(within(row('thu')).getByTestId('ghost-sidebar'));
     expect(taskById('thu').isScheduled).toBe(false);
@@ -245,7 +245,7 @@ describe('the verbs are the store’s own', () => {
     expect(lastLabel()).toBe(`Move all tasks to ${TODAY} (2)`);
   });
 
-  it('Send all to sidebar is one bulk unschedule', () => {
+  it('Send all to Braindump is one bulk unschedule', () => {
     render(<GhostFold dateStr={TODAY} />);
     fireEvent.click(screen.getByTestId('ghost-send-all'));
     expect(taskById('thu').isScheduled).toBe(false);
@@ -500,7 +500,7 @@ describe('a ghost inside a project block', () => {
     expect(taskById('blocked').status).toBe('completed');
   });
 
-  it('is skipped by Keep all and by Send all to sidebar', () => {
+  it('is skipped by Keep all and by Send all to Braindump', () => {
     render(<GhostFold dateStr={TODAY} />);
     fireEvent.click(screen.getByTestId('ghost-keep-all'));
     expect(taskById('free').startDate).toBe(TODAY);

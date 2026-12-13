@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useUndoStripStore } from '@/lib/undo-strip-store';
 import { ATLAS_UNDO_PREFIXES } from '@/lib/atlas-copy';
+import { PHONE_MOVE_TOAST_MS, takePhoneMoveLabel } from '@/lib/phone-move-toast';
 
 // Actions that raise the transient strip row (components/notices/undo-strip.tsx).
 const SIGNIFICANT_ACTIONS = [
@@ -154,10 +155,15 @@ export function useUndoToast() {
     // Update our reference to the latest action
     lastActionIdRef.current = latestAction.id;
 
-    if (isToastWorthy(latestAction)) {
+    // A phone move (a swipe, the peek's menu, Pick a day) words its own line,
+    // "Moved to Tomorrow", and always gets one, a skip included
+    // (lib/phone-move-toast.ts). Undo is still the planner's own.
+    const phoneLabel = takePhoneMoveLabel(latestAction.id);
+
+    if (phoneLabel || isToastWorthy(latestAction)) {
       // A receipt has something to read, so it gets longer than the reflexive
       // "oops, undo" window the bare label needs.
-      const durationMs = latestAction.receipt ? 8000 : 5000;
+      const durationMs = phoneLabel ? PHONE_MOVE_TOAST_MS : latestAction.receipt ? 8000 : 5000;
 
       // The previous row is replaced rather than stacked — one transient row at
       // a time, which is what keeps the strip a strip. Its timer goes with it,
@@ -166,7 +172,9 @@ export function useUndoToast() {
 
       useUndoStripStore.getState().show({
         id: latestAction.id,
-        label: latestAction.label,
+        label: phoneLabel ?? latestAction.label,
+        // A phone move's line is a sentence of prose, set in the UI face.
+        ...(phoneLabel ? { face: 'ui' as const } : null),
         // Decision 11's receipt, when the store attached one: the move was
         // allowed, but what it moved is not visible where it landed. Absent on
         // every other action, so this reads as an exception rather than chrome.

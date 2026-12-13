@@ -24,8 +24,9 @@ import { cn } from '@/lib/utils';
  * tomorrow's, and the day's rows folded under "Done · N" (tap to see them).
  *
  * Drawn by Day × List and Day × Buckets (components/views/day-list.tsx,
- * day-buckets.tsx) in their own scroll column, so the glow sits behind the floating header and scrolls away with
- * the day. The field holds still under reduced motion or with dsul's
+ * day-buckets.tsx) in their own scroll column, and by Day × Schedule through
+ * PhoneDayDoneHead (below), so the glow sits behind the floating header and
+ * scrolls away with the day. The field holds still under reduced motion or with dsul's
  * animations off; nothing here fades through an opacity.
  */
 export function PhoneDayDone({
@@ -41,6 +42,26 @@ export function PhoneDayDone({
   bodyStyle?: CSSProperties;
 }) {
   const [open, setOpen] = useState(false);
+
+  return (
+    <div data-testid="phone-day-done">
+      <PhoneDayDoneHead count={count} open={open} onToggle={() => setOpen((o) => !o)} />
+      {open && (
+        <div className={cn('relative z-[1]', bodyClassName)} style={bodyStyle}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The day-done glow, title, line and fold button, for a view that keeps its
+ * own folded body: Day × Schedule hides its hour grid rather than unmounting
+ * it, because the grid measures itself through refs taken once and a block
+ * being dragged must not remount mid-drag.
+ */
+export function PhoneDayDoneHead({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
   const animationsEnabled = usePlannerStore((s) => s.animationsEnabled);
   const items = usePlannerStore((s) => s.items);
   const routines = usePlannerStore((s) => s.routines);
@@ -54,7 +75,7 @@ export function PhoneDayDone({
   }, [items, todayStr, tz, routines, seasons, away]);
 
   return (
-    <div data-testid="phone-day-done">
+    <>
       {RELAY.dock && (
         <div aria-hidden className="m-day-done-glow pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden">
           <RelayField
@@ -83,17 +104,12 @@ export function PhoneDayDone({
         type="button"
         data-testid="phone-day-done-fold"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={onToggle}
         className="relative z-[1] mt-3.5 flex w-full items-center justify-between px-4 py-3 text-[14px] text-muted-foreground"
       >
         <span>{phoneDayDoneFold(count)}</span>
         <ChevronDown aria-hidden className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
       </button>
-      {open && (
-        <div className={cn('relative z-[1]', bodyClassName)} style={bodyStyle}>
-          {children}
-        </div>
-      )}
-    </div>
+    </>
   );
 }
