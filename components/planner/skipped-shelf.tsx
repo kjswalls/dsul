@@ -37,6 +37,10 @@ import { cn } from '@/lib/utils';
  * play key that resumes it. Its members are not drawn anywhere; the routine
  * is resting, not gone, and pausing it never means hunting for it in Organize.
  * The two lines share one hairline, Skipped first.
+ *
+ * A skip or an unskip walks between the row and its chip (lib/skip-travel.ts),
+ * which finds the shelf by `data-skip-shelf` and a new line by
+ * `data-shelf-line`, whose `data-shelf-label` fades in under the arriving chip.
  */
 export function SkippedShelf({
   rows,
@@ -55,10 +59,15 @@ export function SkippedShelf({
   const pausedHere = paused ?? [];
   if (rows.length === 0 && pausedHere.length === 0) return null;
   return (
-    <div className={cn('border-border/70 flex flex-col gap-1.5 border-t px-2 pt-2.5', className)}>
+    <div
+      data-skip-shelf={dateStr}
+      className={cn('border-border/70 flex flex-col gap-1.5 border-t px-2 pt-2.5', className)}
+    >
       {rows.length > 0 && (
-        <div data-testid="skipped-shelf" className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">Skipped</span>
+        <div data-testid="skipped-shelf" data-shelf-line={`skipped:${dateStr}`} className="flex flex-wrap items-center gap-1.5">
+          <span data-shelf-label className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
+            Skipped
+          </span>
           {rows.map((row) => (
             <SkippedChip key={row.item.id} row={row} dateStr={dateStr} date={date} />
           ))}
