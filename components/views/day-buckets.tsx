@@ -40,7 +40,7 @@ import { PartNext, PartStop } from '@/components/mobile/part-line';
 import { partAfter, partPreview, type PhonePart } from '@/lib/phone-today';
 import { PhoneEmptyDay } from '@/components/mobile/phone-empty';
 import { PhoneDayDone } from '@/components/mobile/phone-day-done';
-import { isToday } from 'date-fns';
+import { useToday } from '@/lib/collections';
 import { useTodayDone } from '@/hooks/use-today-done';
 import { formatClock } from '@/lib/time-text';
 
@@ -538,7 +538,9 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
   const phoneDayEmpty = !!phone && day.totalCount === 0 && recurringProjects.length === 0;
   // Today cleared, on the phone: "That's the day." with the parts folded
   // under it (components/mobile/phone-day-done.tsx). Never asked on the desktop.
-  const phoneDone = useTodayDone(!!phone && isToday(selectedDate));
+  // Today in the account's timezone, as useTodayDone counts it.
+  const { todayStr } = useToday();
+  const phoneDone = useTodayDone(!!phone && dateStr === todayStr);
 
   const partBody = (
     <>

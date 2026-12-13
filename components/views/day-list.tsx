@@ -2,7 +2,8 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
-import { format, isToday } from 'date-fns';
+import { format } from 'date-fns';
+import { useToday } from '@/lib/collections';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
@@ -116,7 +117,10 @@ export function DayList() {
   // Today cleared, on the phone: "That's the day." with the rows folded
   // (components/mobile/phone-day-done.tsx). Not while a drawer row is held
   // over the list, whose landing line must show where it goes.
-  const todayDone = useTodayDone(isMobile && !landing && isToday(selectedDate));
+  // Today in the account's timezone, as useTodayDone counts it (not the
+  // device's, which isToday would ask).
+  const { todayStr } = useToday();
+  const todayDone = useTodayDone(isMobile && !landing && dateStr === todayStr);
   const phoneDone = todayDone;
   const dayRows = flattenDayRows(day);
   const rows: ListRow[] = landing ? [...dayRows, { itemType: 'task', item: landing }] : dayRows;

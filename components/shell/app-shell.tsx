@@ -434,9 +434,8 @@ export function AppShell() {
   // so the first check sees no userId and the subscription catches the rest.
   // BOTH answers are applied: a "done" for a newly identified account clears
   // whatever an earlier account left up — see lib/onboarding-watch.ts.
-  useEffect(
-    () =>
-      watchOnboardingAfterLoad({
+  useEffect(() => {
+    const stop = watchOnboardingAfterLoad({
         getState: usePlannerStore.getState,
         subscribe: usePlannerStore.subscribe,
         isComplete: isOnboardingComplete,
@@ -453,9 +452,15 @@ export function AppShell() {
             setTourUserId(null);
           }
         },
-      }),
-    []
-  );
+      });
+    return () => {
+      stop();
+      // A hidden shell (PlannerKeeper) re-asks when it shows again, so until
+      // that answer nothing reads the old one: a Replay tour from Settings
+      // must not let a hint through in the moment before the tour reopens.
+      useTourStateStore.getState().setDoneFor(null);
+    };
+  }, []);
 
   // No ?eod= deep link any more: the end of day review is retired (ghost rows
   // phase 2, memory/plans/ghost-rows.md). A notification an older build sent
