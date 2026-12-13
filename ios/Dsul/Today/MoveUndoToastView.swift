@@ -35,7 +35,6 @@ struct MoveUndoToastView: View {
                     .foregroundStyle(ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -50,6 +49,8 @@ struct MoveUndoToastView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.94))
+            // One line, the words then their Undo: "Moved to Tomorrow · Undo".
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
