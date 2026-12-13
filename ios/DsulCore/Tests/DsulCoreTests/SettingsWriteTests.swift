@@ -17,11 +17,35 @@ import Testing
         #expect(try json(SettingChange.lastCall(false).body) == #"{"lastCallEnabled":false}"#)
         #expect(try json(SettingChange.lastCallTime("21:05").body) == #"{"lastCallTime":"21:05"}"#)
         #expect(try json(SettingChange.leftovers(false).body) == #"{"leftoversOnToday":false}"#)
+        #expect(try json(SettingChange.onboardingCompleted.body) == #"{"onboardingCompleted":true}"#)
+        #expect(try json(SettingChange.dismissNudge("phone.hint.tick").body) == #"{"dismissNudges":["phone.hint.tick"]}"#)
+    }
+
+    @Test func theTourAndAHintStickAndAreNeverPutBack() {
+        var settings = PlannerSettings(onboardingCompleted: false, dismissedNudges: ["streaks-on"])
+        let before = settings
+        SettingChange.onboardingCompleted.apply(to: &settings)
+        SettingChange.dismissNudge("phone.hint.tick").apply(to: &settings)
+        SettingChange.dismissNudge("phone.hint.tick").apply(to: &settings)
+        #expect(settings.onboardingCompleted == true)
+        #expect(settings.dismissedNudges == ["streaks-on", "phone.hint.tick"])
+        SettingChange.onboardingCompleted.revert(&settings, to: before)
+        SettingChange.dismissNudge("phone.hint.tick").revert(&settings, to: before)
+        #expect(settings.onboardingCompleted == true)
+        #expect(settings.dismissedNudges == ["streaks-on", "phone.hint.tick"])
+    }
+
+    @Test func anUnreadSetStaysUnread() {
+        var settings = PlannerSettings(dismissedNudges: nil)
+        SettingChange.dismissNudge("phone.hint.tick").apply(to: &settings)
+        #expect(settings.dismissedNudges == nil)
     }
 
     @Test func theKeysAreTheRoutesList() {
-        let keys = [SettingChange.reminders(true), .lastCall(true), .lastCallTime("09:00"), .leftovers(true)].map(\.key)
-        #expect(keys == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday"])
+        let keys = [SettingChange.reminders(true), .lastCall(true), .lastCallTime("09:00"), .leftovers(true),
+                    .onboardingCompleted, .dismissNudge("phone.hint.tick")].map(\.key)
+        #expect(keys == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday",
+                         "onboardingCompleted", "dismissNudges"])
     }
 
     @Test func theOptimisticStepSetsThePayloadsField() {

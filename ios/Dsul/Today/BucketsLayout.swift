@@ -482,6 +482,11 @@ private struct DayLinePage: View {
                     GhostFold(host: .card)
                         .padding(.bottom, 10)
                 }
+                // (Phase 6, Q1) Nothing on the day: one line, one link.
+                if planner.hasLoaded && buckets.values.allSatisfy(\.isEmpty) {
+                    EmptyLine()
+                        .padding(.vertical, 8)
+                }
                 ForEach(Array(bucketOrder.enumerated()), id: \.element) { index, bucket in
                     DayLinePart(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
                                 isFirst: index == 0,

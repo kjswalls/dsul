@@ -29,6 +29,11 @@ import SwiftUI
 /// `SamplePlanner.pageRequest`). Ask still opens an item's sheet.
 /// An item's page has its own foot keys, so bar D and its tray step aside
 /// while one is on top; a container's page keeps the bar (mock #d-r18, P1).
+///
+/// (Mobile overhaul phase 6) A new account first meets the F2 tour over all
+/// of it (`FirstRunTour`, while `SamplePlanner.tourDue`), which ends on the
+/// empty Today. After it, the one-time hints show one at a time above the
+/// field on Today, each the first time it applies (`HintPill`).
 struct RootView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.scenePhase) private var scenePhase
@@ -60,6 +65,12 @@ struct RootView: View {
     @State private var screenHeight: CGFloat = 800
     /// The drag state the drawer (the source) and the day (the targets) share.
     @State private var drag = ScheduleDrag()
+    /// (Phase 6) The hint above the field, while one shows.
+    @State private var shownHint: PhoneHint? = nil
+    /// Today's layout and scope, which say whether its rows swipe (a hint).
+    @AppStorage(TodayLayout.storageKey) private var todayLayout: TodayLayout = .list
+    @AppStorage(TodayScope.storageKey) private var todayScope: TodayScope = .day
+    @Environment(\.openURL) private var openURL
 
     /// Ask only while the planner says chat is available (false until it
     /// knows): with nothing to answer, three tabs.
@@ -116,11 +127,17 @@ struct RootView: View {
                         .transition(.opacity)
                 }
             }
-            .accessibilityHidden(settingsOpen)
+            .accessibilityHidden(settingsOpen || planner.tourDue)
             if settingsOpen {
                 SettingsPage(onClose: closeSettings)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(10)
+                    .accessibilityHidden(planner.tourDue)
+            }
+            if planner.tourDue {
+                FirstRunTour(onFinish: finishTour)
+                    .transition(.opacity)
+                    .zIndex(20)
             }
         }
         .environment(\.openSettings, openSettingsPage)
@@ -150,7 +167,17 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             if !fieldFocused { barKeyboard = false }
         }
+        // A hint waits a moment after it applies (the tour's last card, a
+        // row just landed), then shows once and is spent.
+        .task(id: hintCandidate) {
+            guard let candidate = hintCandidate, shownHint == nil else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, hintCandidate == candidate, shownHint == nil else { return }
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { shownHint = candidate }
+            planner.markHintShown(candidate)
+        }
         .onChange(of: tab, initial: true) { _, newTab in
+            shownHint = nil
             built.insert(newTab)
             fieldFocused = false
             planner.pagesHosted = Self.hostsPages(newTab)
@@ -263,6 +290,37 @@ struct RootView: View {
         Binding(get: { planner.deleteAsk != nil }, set: { if !$0 { planner.deleteAsk = nil } })
     }
 
+    /// (Phase 6) May a hint show above the field? On Today's own screen, with
+    /// nothing over it and the keyboard down.
+    private var showsHint: Bool {
+        tab == .today && todayPath.isEmpty && planner.drawer == .closed && !fieldFocused && !settingsOpen
+            && planner.activeSheet == nil && !planner.tourDue
+    }
+
+    /// (Phase 6) The hint due now (`PhoneHint.due`), on today only, never
+    /// while one shows or anything covers Today.
+    private var hintCandidate: PhoneHint? {
+        guard showsHint, planner.hasLoaded, planner.isOnToday else { return nil }
+        // Rows sort with a swipe on Day's List and on Buckets.
+        let swipes = todayLayout != .schedule && todayLayout.effectiveScope(todayScope) == .day
+        return planner.dueHint(planner.hintScene(swipes: swipes))
+    }
+
+    /// (Phase 6) The tour's Start, Skip or Set up AI: it is over on the
+    /// account, and the app is on today's Today with nothing over it. Set up
+    /// AI opens the web's Settings > AI, where a model is connected.
+    private func finishTour(setUpAI: Bool) {
+        planner.endTour()
+        tab = .today
+        todayPath = []
+        settingsOpen = false
+        planner.drawer = .closed
+        planner.goToToday()
+        if setUpAI, let url = AppConfig.endpoint("/settings/ai", origin: AppConfig.apiOrigin) {
+            openURL(url)
+        }
+    }
+
     /// Is the braindump drawer drawn? On Today only, while it isn't closed.
     private var showsDrawer: Bool { tab == .today && todayPath.isEmpty && planner.drawer != .closed }
 
@@ -281,6 +339,14 @@ struct RootView: View {
     /// above the field.
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
+            if let shownHint, showsHint {
+                HintPill(hint: shownHint) {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        self.shownHint = nil
+                    }
+                }
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
             if showsDrawer {
                 BraindumpDrawerView(height: drawerHeight)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))

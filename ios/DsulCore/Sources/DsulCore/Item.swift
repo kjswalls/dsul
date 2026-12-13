@@ -628,6 +628,18 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
     /// catch-up window. Nil from a server older than the field, where the
     /// plan's own `reminderGraceMinutes` stands in.
     public var reminderGraceMinutes: Int?
+    /// Has this account finished (or skipped) the first-run tour
+    /// (`user_settings.onboarding_completed`, the one flag the web's tour
+    /// reads; mobile overhaul phase 6)? False with no row yet. Nil from a
+    /// server older than the field, or a value that isn't a bool, which the
+    /// phone reads as done (`FirstRun.tourDue`): it never tours an account it
+    /// couldn't mark.
+    public var onboardingCompleted: Bool?
+    /// The one-time nudges this account has dismissed
+    /// (`user_settings.dismissed_nudges`, migration 043), its strings. Nil
+    /// when the server couldn't read the column, or one older than the field
+    /// sent none: every hint stays quiet (`PhoneHint.due`), as the web's do.
+    public var dismissedNudges: [String]?
 
     public init(
         timezone: String? = nil,
@@ -642,7 +654,9 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         lastCallEnabled: Bool? = nil,
         lastCallTime: String? = nil,
         leftoversOnToday: Bool = true,
-        reminderGraceMinutes: Int? = nil
+        reminderGraceMinutes: Int? = nil,
+        onboardingCompleted: Bool? = nil,
+        dismissedNudges: [String]? = nil
     ) {
         self.timezone = timezone
         self.showCompletedTasks = showCompletedTasks
@@ -657,12 +671,15 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.lastCallTime = lastCallTime
         self.leftoversOnToday = leftoversOnToday
         self.reminderGraceMinutes = reminderGraceMinutes
+        self.onboardingCompleted = onboardingCompleted
+        self.dismissedNudges = dismissedNudges
     }
 
     enum CodingKeys: String, CodingKey {
         case timezone, showCompletedTasks, appIcon, weekStartDay, timeFormat, streaksEnabled, remindersEnabled
         case organizeEnabled, goalsEnabled
         case lastCallEnabled, lastCallTime, leftoversOnToday, reminderGraceMinutes
+        case onboardingCompleted, dismissedNudges
     }
 
     public init(from decoder: Decoder) throws {
@@ -680,6 +697,8 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         self.lastCallTime = c.lenientString(.lastCallTime)
         self.leftoversOnToday = c.lenientBool(.leftoversOnToday) ?? true
         self.reminderGraceMinutes = c.lenientInt(.reminderGraceMinutes)
+        self.onboardingCompleted = c.lenientBool(.onboardingCompleted)
+        self.dismissedNudges = c.lenientStrings(.dismissedNudges)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -697,6 +716,8 @@ public struct PlannerSettings: Codable, Sendable, Hashable {
         try c.encodeIfPresent(lastCallTime, forKey: .lastCallTime)
         try c.encode(leftoversOnToday, forKey: .leftoversOnToday)
         try c.encodeIfPresent(reminderGraceMinutes, forKey: .reminderGraceMinutes)
+        try c.encodeIfPresent(onboardingCompleted, forKey: .onboardingCompleted)
+        try c.encodeIfPresent(dismissedNudges, forKey: .dismissedNudges)
     }
 }
 

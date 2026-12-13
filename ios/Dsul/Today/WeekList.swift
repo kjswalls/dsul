@@ -34,6 +34,14 @@ struct WeekList: View {
                         PlannerLoadingRow()
                     }
                 } else {
+                    // (Phase 6, Q1) Nothing all week: one line, one link,
+                    // above the days.
+                    if weekRows.isEmpty {
+                        Section {
+                            EmptyLine(headline: EmptyLines.nothingThisWeek)
+                                .listRowSeparator(.hidden)
+                        }
+                    }
                     ForEach(week) { day in
                         daySection(day)
                     }

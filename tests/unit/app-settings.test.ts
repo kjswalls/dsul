@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * POST /api/app/settings — the iPhone's Settings page writes Habit reminders,
  * the last call and its time, and Leftovers on Today: the columns the web's
  * own stores write (lib/reminder-store.ts, lib/morning-store.ts), upserted on
- * the user's own row through RLS, and nothing else.
+ * the user's own row through RLS, and nothing else. Since mobile overhaul
+ * phase 6 it also ends the first-run tour (onboarding_completed, true only)
+ * and appends the phone's hints to dismissed_nudges, keeping what is there.
  */
 
 const USER = '6f1c2a9e-3b4d-4e5f-8a6b-7c8d9e0f1a2b';
@@ -24,6 +26,8 @@ vi.mock('@supabase/supabase-js', async (importOriginal) => ({
 
 let queries: Query[] = [];
 let upsertResult: Result;
+/** What a read (a query with a `select`) answers: the stored dismissed set. */
+let selectResult: Result;
 
 function from(table: string) {
   const q: Query = { table, calls: [] };
@@ -35,7 +39,7 @@ function from(table: string) {
         if (prop === 'then') {
           return (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
             Promise.resolve()
-              .then(() => upsertResult)
+              .then(() => (q.calls.some(([m]) => m === 'select') ? selectResult : upsertResult))
               .then(resolve, reject);
         }
         return (...args: unknown[]) => {
@@ -53,7 +57,7 @@ const token = () =>
   [b64({ alg: 'HS256' }), b64({ sub: USER, role: 'authenticated', exp: Date.now() / 1000 + 3600 }), 'sig'].join('.');
 
 import { POST } from '@/app/api/app/settings/route';
-import { SETTINGS_WRITES } from '@/lib/app-api';
+import { PHONE_HINT_NUDGES, SETTINGS_WRITES } from '@/lib/app-api';
 
 const post = (body: unknown) =>
   POST(
@@ -70,6 +74,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
   queries = [];
   upsertResult = { data: null, error: null };
+  selectResult = { data: null, error: null };
   h.createClient.mockImplementation(() => ({
     auth: { getUser: vi.fn(async () => ({ data: { user: { id: USER } }, error: null })) },
     from,
@@ -77,8 +82,66 @@ beforeEach(() => {
 });
 
 describe('POST /api/app/settings', () => {
-  it('lists the four switches it takes', () => {
-    expect([...SETTINGS_WRITES]).toEqual(['remindersEnabled', 'lastCallEnabled', 'lastCallTime', 'leftoversOnToday']);
+  it('lists the writes it takes', () => {
+    expect([...SETTINGS_WRITES]).toEqual([
+      'remindersEnabled',
+      'lastCallEnabled',
+      'lastCallTime',
+      'leftoversOnToday',
+      'onboardingCompleted',
+      'dismissNudges',
+    ]);
+  });
+
+  it('names the phone hints the web uses too (permanent ids)', () => {
+    expect([...PHONE_HINT_NUDGES]).toEqual(['phone.hint.tick', 'phone.hint.swipe', 'phone.hint.drawer']);
+  });
+
+  it('marks the tour done, and nothing else', async () => {
+    const res = await post({ onboardingCompleted: true });
+    expect(res.status).toBe(200);
+    expect(queries.map((q) => [q.table, q.calls])).toEqual([
+      ['user_settings', [['upsert', [{ user_id: USER, onboarding_completed: true }, { onConflict: 'user_id' }]]]],
+    ]);
+  });
+
+  it('appends hints to the stored set, keeping the web’s own dismissals and never repeating one', async () => {
+    selectResult = { data: { dismissed_nudges: ['streaks-on', 'phone.hint.tick', 7] }, error: null };
+    const res = await post({ dismissNudges: ['phone.hint.tick', 'phone.hint.swipe', 'phone.hint.swipe'] });
+    expect(res.status).toBe(200);
+    expect(queries.map((q) => [q.table, q.calls])).toEqual([
+      ['user_settings', [['select', ['dismissed_nudges']], ['eq', ['user_id', USER]], ['maybeSingle', []]]],
+      [
+        'user_settings',
+        [
+          [
+            'upsert',
+            [
+              { user_id: USER, dismissed_nudges: ['streaks-on', 'phone.hint.tick', 'phone.hint.swipe'] },
+              { onConflict: 'user_id' },
+            ],
+          ],
+        ],
+      ],
+    ]);
+  });
+
+  it('starts the set for an account with no row yet, beside another write', async () => {
+    await post({ dismissNudges: ['phone.hint.drawer'], onboardingCompleted: true });
+    expect(queries[1].calls[0][1][0]).toEqual({
+      user_id: USER,
+      onboarding_completed: true,
+      dismissed_nudges: ['phone.hint.drawer'],
+    });
+  });
+
+  it('writes nothing when the stored set can’t be read', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    selectResult = { data: null, error: { code: '42703', message: 'column user_settings.dismissed_nudges does not exist' } };
+    const res = await post({ dismissNudges: ['phone.hint.tick'] });
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(queries.filter((q) => q.calls.some(([m]) => m === 'upsert'))).toEqual([]);
+    spy.mockRestore();
   });
 
   it('upserts each named switch to its column, on the user’s own row', async () => {
@@ -120,6 +183,11 @@ describe('POST /api/app/settings', () => {
       { remindersEnabled: 'yes' },
       { lastCallTime: '25:00' },
       { lastCallTime: '9pm' },
+      { onboardingCompleted: false },
+      { dismissNudges: [] },
+      { dismissNudges: ['streaks-on'] },
+      { dismissNudges: 'phone.hint.tick' },
+      { dismissed_nudges: ['phone.hint.tick'] },
       'not json',
       'null',
     ]) {

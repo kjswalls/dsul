@@ -208,6 +208,16 @@ final class SamplePlanner {
     /// Why the last Settings switch didn't stick, shown on the Settings page
     /// (its own line: the page covers Today's banner). Nil once one lands.
     var settingsError: String? = nil
+    /// (Mobile overhaul phase 6) The tour ended on this planner, by its last
+    /// card or Skip: it never comes back for this planner, whatever a read
+    /// that raced the write says (`FirstRun.tourDue`).
+    var tourEndedHere = false
+    /// (Phase 6) The hints shown on this planner, so one written but not yet
+    /// read back never repeats (`PhoneHint.due`).
+    var hintsShown: Set<String> = []
+    /// (Phase 6) The sample's own walk-through of the tour and the hints
+    /// (`previewFirstRun`); a signed-in planner follows its account.
+    var samplePreview = false
     /// Sends this planner's writes and fetches its data. Nil for the sample,
     /// whose changes last until the app quits.
     @ObservationIgnored private(set) var sync: PlannerSync? = nil
@@ -1791,6 +1801,12 @@ final class SamplePlanner {
             self.settingsError = "That didn\u{2019}t save. Check your connection and try again."
             self.noteChanged()
         }
+    }
+
+    /// A setting's optimistic step with no write and no notice (the first
+    /// run's own writes, FirstRunModel.swift, send it themselves).
+    func applyLocally(_ change: SettingChange) {
+        change.apply(to: &settings)
     }
 
     /// Says the notification plan's inputs may have moved (`onChange`).

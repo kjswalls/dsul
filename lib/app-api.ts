@@ -406,6 +406,24 @@ export interface AppPlannerPayload {
      */
     leftoversOnToday: boolean;
     /**
+     * Whether this account has finished (or skipped) the first-run tour
+     * (user_settings.onboarding_completed, the one flag the web's tour reads:
+     * lib/user-profile.ts isOnboardingComplete). False with no row yet or a
+     * null column, as the web reads it. The iPhone shows its own tour (mobile
+     * overhaul phase 6, F2) only on false; absent, from an older server, it
+     * reads as done, so a phone never tours an account it can't mark.
+     */
+    onboardingCompleted: boolean;
+    /**
+     * The one-time nudges this account has dismissed (user_settings.
+     * dismissed_nudges, migration 043; lib/nudges/service.ts is the web's
+     * reader), strings only. The phone's hints (PHONE_HINT_NUDGES) show only
+     * when their id is missing here. Null when the column couldn't be read,
+     * which keeps every hint quiet (a hint that can't prove it hasn't shown
+     * must not show), as the web's store does on null.
+     */
+    dismissedNudges: string[] | null;
+    /**
      * How long after its minute a missed cue may still ring (the scan's
      * REMINDER_GRACE_MINUTES): the phone's catch-up window, so the two agree.
      */
@@ -525,15 +543,16 @@ export interface AppItemType {
  * 008, all stable.
  */
 const STABLE_SETTINGS_COLUMNS =
-  'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled';
+  'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled, onboarding_completed';
 /**
- * `app_icon` is migration 056 and the three reminder switches 032; all sit in
- * lib/settings-service.ts PENDING_SCHEMA_COLUMNS. PostgREST refuses the whole
+ * `app_icon` is migration 056, the three reminder switches 032 and
+ * `dismissed_nudges` 043; the first four sit in lib/settings-service.ts
+ * PENDING_SCHEMA_COLUMNS. onboarding_completed is migration 001, stable. PostgREST refuses the whole
  * select over one unknown column, so a missing one is read again without
  * any of them (`full` is then false).
  */
 const SETTINGS_COLUMNS =
-  `${STABLE_SETTINGS_COLUMNS}, app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time`;
+  `${STABLE_SETTINGS_COLUMNS}, app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time, dismissed_nudges`;
 
 interface SettingsRow {
   timezone?: string | null;
@@ -545,6 +564,13 @@ interface SettingsRow {
   habit_last_call_enabled?: boolean | null;
   habit_last_call_time?: string | null;
   morning_check_enabled?: boolean | null;
+  onboarding_completed?: boolean | null;
+  dismissed_nudges?: unknown;
+}
+
+/** A jsonb array as the web's nudge reader takes it: its strings, anything else dropped. */
+function nudgeIdsFrom(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
 }
 
 interface SettingsRead {
@@ -721,6 +747,10 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
         // No row yet is the first-run seed's true; a row is read as the
         // web's provider reads it (only true is on).
         leftoversOnToday: settings ? settings.morning_check_enabled === true : true,
+        // As isOnboardingComplete reads it: no row, or null, is not done.
+        onboardingCompleted: settings?.onboarding_completed === true,
+        // Unread (a database without 043) is null, never "nothing dismissed".
+        dismissedNudges: full ? nudgeIdsFrom(settings?.dismissed_nudges) : null,
         reminderGraceMinutes: REMINDER_GRACE_MINUTES,
       },
       snoozes,
@@ -779,18 +809,40 @@ export async function postTimezone(req: Request): Promise<Response> {
 // ── POST /api/app/settings ───────────────────────────────────────────────────
 
 /**
- * The switches the phone's Settings page writes, each the column the web's
- * own store writes (lib/reminder-store.ts, lib/morning-store.ts saveSettings):
- * Habit reminders, the last call and its time, and Leftovers on Today.
+ * The phone's one-time hints (mobile overhaul phase 6), each a permanent id in
+ * user_settings.dismissed_nudges beside the web's own nudges
+ * (lib/nudges/registry.ts): tick the box, swipe a row, the drawer. The phone
+ * web uses the same ids, so a hint seen on one never shows on the other. Add,
+ * never rename: the id is the stored value.
  */
-export const SETTINGS_WRITES = ['remindersEnabled', 'lastCallEnabled', 'lastCallTime', 'leftoversOnToday'] as const;
+export const PHONE_HINT_NUDGES = ['phone.hint.tick', 'phone.hint.swipe', 'phone.hint.drawer'] as const;
+export type PhoneHintNudge = (typeof PHONE_HINT_NUDGES)[number];
+
+/**
+ * What the phone writes here, each the column the web's own code writes:
+ * Habit reminders, the last call and its time, and Leftovers on Today
+ * (lib/reminder-store.ts, lib/morning-store.ts saveSettings, phase 5); the
+ * first-run tour's end (onboarding_completed, lib/user-profile.ts
+ * setOnboardingComplete) and the hints seen (dismissed_nudges, appended to,
+ * never replaced; phase 6).
+ */
+export const SETTINGS_WRITES = [
+  'remindersEnabled',
+  'lastCallEnabled',
+  'lastCallTime',
+  'leftoversOnToday',
+  'onboardingCompleted',
+  'dismissNudges',
+] as const;
 export type AppSettingsWrite = (typeof SETTINGS_WRITES)[number];
 
-const SETTINGS_COLUMN: Record<AppSettingsWrite, string> = {
+/** The writes that set one column to the value sent. */
+const SETTINGS_COLUMN: Record<Exclude<AppSettingsWrite, 'dismissNudges'>, string> = {
   remindersEnabled: 'habit_reminders_enabled',
   lastCallEnabled: 'habit_last_call_enabled',
   lastCallTime: 'habit_last_call_time',
   leftoversOnToday: 'morning_check_enabled',
+  onboardingCompleted: 'onboarding_completed',
 };
 
 export const SettingsWriteSchema = z
@@ -799,6 +851,10 @@ export const SettingsWriteSchema = z
     lastCallEnabled: z.boolean().optional(),
     lastCallTime: TimeStrSchema.optional(),
     leftoversOnToday: z.boolean().optional(),
+    // Only ever done: the tour is never put back from a phone.
+    onboardingCompleted: z.literal(true).optional(),
+    // Ids to add to the dismissed set; only the phone's own hints.
+    dismissNudges: z.array(z.enum(PHONE_HINT_NUDGES)).min(1).max(PHONE_HINT_NUDGES.length).optional(),
   })
   .strict()
   .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'nothing to write' });
@@ -806,9 +862,13 @@ export const SettingsWriteSchema = z
 /**
  * One or more of SETTINGS_WRITES, written to the user's own user_settings
  * row through RLS (an upsert, so an account the web never seeded gets its
- * row). Answers `{ ok: true }`; the phone reads the planner again for the
- * stored values. Body: any of `{ remindersEnabled, lastCallEnabled,
- * lastCallTime ('HH:mm'), leftoversOnToday }`, nothing else.
+ * row). `dismissNudges` reads the stored set first and writes it back with
+ * the new ids appended, so the web's own dismissals stay (the column is one
+ * jsonb array, and an upsert replaces it); a failed read writes nothing.
+ * Answers `{ ok: true }`; the phone reads the planner again for the stored
+ * values. Body: any of `{ remindersEnabled, lastCallEnabled, lastCallTime
+ * ('HH:mm'), leftoversOnToday, onboardingCompleted (true only),
+ * dismissNudges (PHONE_HINT_NUDGES) }`, nothing else.
  */
 export async function postSettings(req: Request): Promise<Response> {
   const auth = await authenticateAppRequest(req);
@@ -819,10 +879,20 @@ export async function postSettings(req: Request): Promise<Response> {
   if (body instanceof Response) return body;
 
   const row: Record<string, unknown> = { user_id: userId };
-  for (const key of SETTINGS_WRITES) {
+  for (const key of Object.keys(SETTINGS_COLUMN) as (keyof typeof SETTINGS_COLUMN)[]) {
     if (body[key] !== undefined) row[SETTINGS_COLUMN[key]] = body[key];
   }
   try {
+    if (body.dismissNudges) {
+      const { data, error } = await client
+        .from('user_settings')
+        .select('dismissed_nudges')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error) throw error;
+      const stored = nudgeIdsFrom((data as { dismissed_nudges?: unknown } | null)?.dismissed_nudges);
+      row.dismissed_nudges = [...stored, ...body.dismissNudges.filter((id, i, all) => !stored.includes(id) && all.indexOf(id) === i)];
+    }
     const { error } = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
     if (error) throw error;
     return ok();

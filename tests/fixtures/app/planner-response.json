@@ -15,6 +15,11 @@
     "lastCallEnabled": true,
     "lastCallTime": "20:45",
     "leftoversOnToday": false,
+    "onboardingCompleted": true,
+    "dismissedNudges": [
+      "streaks-on",
+      "phone.hint.tick"
+    ],
     "reminderGraceMinutes": 30
   },
   "snoozes": [
@@ -96,7 +101,9 @@
     "remindersEnabled",
     "lastCallEnabled",
     "lastCallTime",
-    "leftoversOnToday"
+    "leftoversOnToday",
+    "onboardingCompleted",
+    "dismissNudges"
   ],
   "ai": {
     "chat": true
