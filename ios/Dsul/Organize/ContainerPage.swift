@@ -134,6 +134,12 @@ struct OrganizePageHost<Page: OrganizePageModel, Rows: View>: View {
             }
         }
         .listStyle(.insetGrouped)
+        // (Phase 4) The page is paper, as the shell's top fade is, and the
+        // header starts at the shell's 118pt, not under the list's own top
+        // margin.
+        .scrollContentBackground(.hidden)
+        .background(ShellColors.paper)
+        .contentMargins(.top, 0, for: .scrollContent)
         // Handed to the rows the page drew, as the system's EditButton hands
         // it down.
         .environment(\.editMode, Binding<EditMode>.constant(mode))
