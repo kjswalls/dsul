@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDetailId } from '@/lib/use-detail-id';
 import Link from 'next/link';
@@ -17,6 +18,9 @@ import { isGoalActive } from '@/lib/goals';
 import { useGoalsEnabled } from '@/lib/extension-gates';
 import { GOALS_OFF, goalEndedNote } from '@/lib/organize-copy';
 import { accentColorForName } from '@/lib/accent-colors';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneContainerPage } from '@/components/mobile/phone-container-page';
 
 /**
  * The goal page — a goal's reading surface, and the one container detail that
@@ -53,6 +57,9 @@ export default function GoalPage() {
   const router = useRouter();
 
   const goalsOn = useGoalsEnabled();
+  // The phone opens the goal in its own frame (mobile overhaul phase 4).
+  const isMobile = useIsMobile();
+  const framed = (node: ReactNode) => (isMobile ? <PhonePage>{node}</PhonePage> : node);
 
   // Only once SETTLED: during the look-only preview (reached by client
   // navigation from `/`) `goals` is cached, and every field here writes.
@@ -70,7 +77,7 @@ export default function GoalPage() {
    * goal, so an inert page cannot leak one either.
    */
   if (!goalsOn) {
-    return (
+    return framed(
       <main
         className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16"
         data-testid="goal-page-extension-off"
@@ -93,7 +100,7 @@ export default function GoalPage() {
     // Same reasoning as the item page: initializeStore stamps userId BEFORE the
     // fetches resolve, so "signed in" alone is not "loaded" — without the
     // settled check a valid deep link flashes not-found for the whole fetch.
-    return (
+    return framed(
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
         <h1 className="text-foreground text-lg font-semibold">
           {settled ? 'Goal not found' : 'Loading…'}
@@ -118,6 +125,8 @@ export default function GoalPage() {
       </main>
     );
   }
+
+  if (isMobile) return <PhoneContainerPage kind="goal" id={goal.id} />;
 
   const accent = goal.color ?? accentColorForName(goal.name);
 

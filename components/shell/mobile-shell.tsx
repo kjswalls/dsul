@@ -12,7 +12,6 @@ import { SetupTab } from '@/components/mobile/setup-tab';
 import { ScheduleSheet } from '@/components/mobile/schedule-sheet';
 import { BraindumpSheet } from '@/components/mobile/braindump-sheet';
 import { ModSheet } from '@/components/mods/mod-sheet';
-import { ContainerSheet } from '@/components/mobile/container-sheet';
 import { PeekOverlay } from '@/components/mobile/peek-overlay';
 import { PickDaySheet } from '@/components/mobile/pick-day-sheet';
 import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
@@ -320,7 +319,6 @@ export const MobileShell = memo(function MobileShell() {
       <ScheduleSheet />
       <PickDaySheet />
       <ModSheet />
-      <ContainerSheet />
     </div>
   );
 });

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
 import { addDays, format, parseISO, startOfDay } from 'date-fns';
@@ -362,6 +363,14 @@ interface ItemDialogProps {
    * shape is nothing while nothing answers.
    */
   conversation?: 'pinned' | 'transcript' | 'inline' | 'none';
+  /**
+   * Inline only: the phone's item page (components/mobile/phone-item-page.tsx,
+   * mobile overhaul phase 4). The title gets its box (Done) as the docked
+   * panel's does, the ⋯ menu moves into the page's top-right K5 key
+   * (`moreHost`, portalled), and Reschedule and Open as page go: the page's
+   * foot keys carry the moves, and the page is the page.
+   */
+  phonePage?: { moreHost: HTMLElement | null };
 }
 
 /** Local form state. 'none' / '' are UI sentinels, translated to `undefined`
@@ -853,6 +862,7 @@ function ItemDialogInner({
   flat = false,
   railChrome,
   conversation = 'inline',
+  phonePage,
   isMobile,
   instant,
   readDraftStash,
@@ -3419,9 +3429,13 @@ function ItemDialogInner({
               variant="ghost"
               size="icon"
               data-testid="item-dialog-more"
-              className="text-muted-foreground size-7"
+              className={
+                phonePage
+                  ? 'm-frost-key size-[var(--m-key)] text-foreground hover:bg-transparent'
+                  : 'text-muted-foreground size-7'
+              }
             >
-              <MoreHorizontal className="size-4" />
+              <MoreHorizontal className={phonePage ? 'size-[19px]' : 'size-4'} />
               <span className="sr-only">More actions</span>
             </Button>
           </DropdownMenuTrigger>
@@ -3493,11 +3507,13 @@ function ItemDialogInner({
 
   const headerActions = (
     <div className="ml-auto flex items-center gap-0.5">
-      {rescheduleMenu}
+      {!phonePage && rescheduleMenu}
       {withDetailSections && mode === 'edit' && editItem && !attachInMenu && <AttachFileButton itemId={editItem.id} />}
       {attachInMenu && attachPicker.input}
-      {!actionsInRail && openPageButton}
-      {!actionsInRail && moreMenu}
+      {!actionsInRail && !phonePage && openPageButton}
+      {!actionsInRail && !phonePage && moreMenu}
+      {/* The phone's page: ⋯ is the top-right K5 key. */}
+      {phonePage?.moreHost && moreMenu && createPortal(moreMenu, phonePage.moreHost)}
 
       {/* The modal gets Radix's own close button; the panel has to bring one —
           and it must flush before it goes. An autosaving panel doesn't: its
@@ -3806,7 +3822,11 @@ function ItemDialogInner({
 
   // The tick sits beside the title on the docked panel, AI or not (the panel
   // tidy, round 3); it used to ride the rail header's icons.
-  const railCtx = presentation === 'panel' && mode === 'edit' && editItem ? railVerbContext(editItem) : null;
+  // The phone's item page wears the same box beside its title.
+  const railCtx =
+    (presentation === 'panel' || (inline && !!phonePage)) && mode === 'edit' && editItem
+      ? railVerbContext(editItem)
+      : null;
   const railTick = railCtx && editItem && ITEM_VERBS.tick.eligible(editItem, railCtx) ? railCtx : null;
   const railTarget = editItem?.type === 'habit' ? (editItem.timesPerDay ?? 1) : 1;
   const railCount =

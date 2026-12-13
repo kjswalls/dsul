@@ -212,6 +212,8 @@ export function WeekDots({
       // Hidden on a phone: at bottom-sheet width the dots would leave the title
       // ~30px. The row's own meta column still says when.
       className="hidden shrink-0 items-center gap-[3px] sm:flex"
+      // The phone's container page shows them (app/globals.css, [data-phone-page]).
+      data-week-dots=""
       role="img"
       aria-label={label}
       data-testid="week-dots"
@@ -257,6 +259,8 @@ export function WeekDotsHeader({
         'hidden justify-end overflow-hidden pr-[var(--dots-pad)] sm:flex md:pr-[var(--dots-pad-md)]',
         scrolls && '[scrollbar-gutter:stable]'
       )}
+      data-week-dots=""
+      data-week-dots-head=""
       style={{ '--dots-pad': `${pad.base}px`, '--dots-pad-md': `${pad.md}px` } as React.CSSProperties}
       aria-hidden
     >
@@ -404,6 +408,8 @@ export function BlockWeekRow({
       // bars sit a gutter's width right of the columns they belong to.
       className="hidden h-9 items-center gap-[9px] overflow-hidden px-[7px] [scrollbar-gutter:stable] sm:flex"
       style={{ paddingRight: trailingPad }}
+      data-week-dots=""
+      data-week-dots-head=""
       data-testid="project-block-row"
       role="img"
       aria-label={`Time block ${when}, ${days.filter((d) => d.on).length} days this week`}
