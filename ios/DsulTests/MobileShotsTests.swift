@@ -58,6 +58,7 @@ import UIKit
     @Test(.enabled(if: MobileShotsTests.dir != nil)) func shots() async {
         layout(.list)
         await shoot("01-today-list") { _ in RootView() }
+        await shoot("01b-today-list-dark", dark: true) { _ in RootView() }
         layout(.buckets)
         await shoot("02-today-buckets") { _ in RootView() }
         layout(.schedule)
