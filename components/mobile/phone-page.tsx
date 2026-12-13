@@ -1,10 +1,11 @@
 'use client';
 
-import type { ReactNode, Ref } from 'react';
+import { useRef, type ReactNode, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 
 import { hasPageBehind } from '@/lib/phone-pages';
+import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
 import { cn } from '@/lib/utils';
 
 /**
@@ -20,7 +21,9 @@ import { cn } from '@/lib/utils';
  * a page reached from outside goes home (lib/phone-pages.ts).
  *
  * `foot` floats at the bottom (the item page's V2 keys); the page scrolls
- * under it and keeps room at its end so the last row clears it.
+ * under it and keeps room at its end so the last row clears it. In a Safari
+ * tab it sits 16pt above Safari's floating bar (--m-foot-bottom, phase 7);
+ * installed, 16pt above the screen's edge.
  */
 export function PhonePage({
   children,
@@ -37,8 +40,12 @@ export function PhonePage({
   foot?: ReactNode;
   testId?: string;
 }) {
+  // In a Safari tab the foot keys sit above Safari's floating bar (phase 7).
+  const groundRef = useRef<HTMLDivElement>(null);
+  useSafariBarLift(groundRef);
   return (
     <div
+      ref={groundRef}
       data-testid={testId}
       data-phone-page=""
       className="mobile-ground fixed inset-0 z-10 flex flex-col bg-background"
@@ -48,7 +55,7 @@ export function PhonePage({
         data-phone-page-scroll=""
         className={cn(
           'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-[var(--m-content-top)]',
-          foot ? 'pb-[calc(var(--m-inset)+env(safe-area-inset-bottom,0px)+96px)]' : 'pb-[calc(env(safe-area-inset-bottom,0px)+32px)]'
+          foot ? 'pb-[calc(var(--m-foot-bottom)+env(safe-area-inset-bottom,0px)+96px)]' : 'pb-[calc(env(safe-area-inset-bottom,0px)+32px)]'
         )}
       >
         {children}
@@ -65,7 +72,7 @@ export function PhonePage({
       </header>
 
       {foot && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-[var(--m-inset)] pb-[var(--m-inset)]">
+        <div data-phone-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-[var(--m-inset)] pb-[var(--m-foot-bottom)]">
           <div className="pointer-events-auto">{foot}</div>
         </div>
       )}

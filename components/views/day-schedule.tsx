@@ -2,6 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
+import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
 import { PlannerBands } from '@/components/planner/planner-bands';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
@@ -1653,6 +1654,8 @@ export function DaySchedule({
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
+        {/* The phone's home-screen hint, in a Safari tab only (phase 7). */}
+        {!hideAnytime && <HomeScreenHint dateStr={dayStr} />}
         {/* Seasons on today and goals due this week, when switched on. */}
         {!hideAnytime && <PlannerBands dateStr={dayStr} />}
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}

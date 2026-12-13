@@ -100,6 +100,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useOneTimeNudge } from '@/hooks/use-one-time-nudge';
 import { isOnboardingComplete } from '@/lib/user-profile';
 import { watchOnboardingAfterLoad } from '@/lib/onboarding-watch';
+import { useTourGateStore } from '@/lib/tour-gate-store';
 import type { MobileSurface } from '@/lib/mobile-nav-store';
 import { BOOT_SIDEBAR_VAR } from '@/lib/shell-prepaint';
 import { cueSound } from '@/lib/sounds/cue';
@@ -451,6 +452,11 @@ export function AppShell() {
       }),
     []
   );
+
+  // The tour's settled state, for hints that wait for it (lib/tour-gate-store.ts).
+  useEffect(() => {
+    useTourGateStore.getState().setSettledFor(tourAnsweredFor && !showTour ? tourAnsweredFor : null);
+  }, [tourAnsweredFor, showTour]);
 
   // No ?eod= deep link any more: the end of day review is retired (ghost rows
   // phase 2, memory/plans/ghost-rows.md). A notification an older build sent
