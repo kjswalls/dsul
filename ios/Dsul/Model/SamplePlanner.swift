@@ -208,6 +208,23 @@ final class SamplePlanner {
     /// Why the last Settings switch didn't stick, shown on the Settings page
     /// (its own line: the page covers Today's banner). Nil once one lands.
     var settingsError: String? = nil
+    /// (Mobile overhaul phase 6) The tour ended on this planner, by its last
+    /// card or Skip: it never comes back for this planner, whatever a read
+    /// that raced the write says (`FirstRun.tourDue`).
+    var tourEndedHere = false
+    /// (Phase 6) The hints shown on this planner, so one written but not yet
+    /// read back never repeats (`PhoneHint.due`).
+    var hintsShown: Set<String> = []
+    /// (Phase 6) The sample's own walk-through of the tour and the hints
+    /// (`previewFirstRun`); a signed-in planner follows its account.
+    var samplePreview = false
+    /// (Phase 6) Did this planner's first read hold no items at all? Set once,
+    /// at the first `apply`; nil before it. Only a fresh account tours
+    /// (`FirstRun.tourDue`).
+    private(set) var freshAtFirstRead: Bool? = nil
+    /// (Phase 6) The hint the last add called for, until it shows
+    /// (`noteAdded`, `PhoneHint.Scene.added`).
+    var addedHint: PhoneHint? = nil
     /// Sends this planner's writes and fetches its data. Nil for the sample,
     /// whose changes last until the app quits.
     @ObservationIgnored private(set) var sync: PlannerSync? = nil
@@ -541,6 +558,7 @@ final class SamplePlanner {
         let created = Item(id: id, type: "task", title: clean, status: "pending", order: order, isScheduled: false)
         items.append(created)
         sync?.enqueue(.capture(id: id, title: clean), before: [.item(id): .absent(created: created)])
+        noteAdded(date: nil)
         return id
     }
 
@@ -549,6 +567,7 @@ final class SamplePlanner {
     func captureToToday(_ title: String) {
         guard let id = capture(title) else { return }
         move(id, to: today.description)
+        noteAdded(date: today.description)
     }
 
     // MARK: The item sheet
@@ -1759,6 +1778,7 @@ final class SamplePlanner {
         typeLabels = Dictionary((payload.itemTypes ?? []).map { ($0.name, $0) },
                                 uniquingKeysWith: { first, _ in first })
         itemTypes = payload.itemTypes
+        if freshAtFirstRead == nil { freshAtFirstRead = payload.items.isEmpty }
         hasLoaded = true
         loadError = nil
         if zoneChanged { refreshToday() }
@@ -1791,6 +1811,12 @@ final class SamplePlanner {
             self.settingsError = "That didn\u{2019}t save. Check your connection and try again."
             self.noteChanged()
         }
+    }
+
+    /// A setting's optimistic step with no write and no notice (the first
+    /// run's own writes, FirstRunModel.swift, send it themselves).
+    func applyLocally(_ change: SettingChange) {
+        change.apply(to: &settings)
     }
 
     /// Says the notification plan's inputs may have moved (`onChange`).

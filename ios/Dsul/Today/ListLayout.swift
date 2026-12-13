@@ -9,6 +9,11 @@ import SwiftUI
 /// peeks too (mobile overhaul phase 3, `rowMoves`, `routinePeek`). A row
 /// dragged up from the braindump drawer lands on the day, under a glowing
 /// lime line that follows the finger. Signed in, a pull refreshes it.
+///
+/// (Mobile overhaul phase 6) An empty day says so in one line with one link
+/// (`EmptyLine`). Today, once everything on it is done (lib/day-done.ts),
+/// is the day done: the relay field glows behind "That's the day." and the
+/// count, and the done rows fold under "Done · N".
 struct ListLayout: View {
     @Environment(SamplePlanner.self) private var planner
     @State private var filter: ListFilter = .all
@@ -16,16 +21,29 @@ struct ListLayout: View {
     /// Where a drawer row hovering the list would land, while one does.
     @State private var dropY: CGFloat?
     @Environment(ScheduleDrag.self) private var drag
+    /// The day done's fold is open.
+    @State private var showsDoneRows = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var nowMin: Int
+
+    /// Today's day done, on today under the All chip only.
+    private var dayDone: (done: Int, tomorrow: Int)? {
+        guard planner.isOnToday, filter == .all else { return nil }
+        return planner.dayDone
+    }
 
     var body: some View {
         let sections = planner.listSections(filter)
+        let dayDone = self.dayDone
         List {
-            Section {
-                FilterChips(filter: $filter)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            // An empty day shows no chips (Q1: the one line is all of it).
+            if !planner.hasLoaded || filter != .all || planner.count(.all) > 0 {
+                Section {
+                    FilterChips(filter: $filter)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
             // Leftovers on Today: the fold above the day's sections, on
             // today only, whatever the chip says.
@@ -42,12 +60,39 @@ struct ListLayout: View {
                             withAnimation(.snappy) { filter = .all }
                         }
                     } else {
-                        Text("Nothing on this day")
-                            .foregroundStyle(.secondary)
+                        EmptyLine()
+                            .listRowSeparator(.hidden)
                     }
                 }
             }
-            ForEach(sections) { section in
+            if let dayDone {
+                Section {
+                    DayDoneHeader(done: dayDone.done, tomorrow: dayDone.tomorrow)
+                        .padding(.top, 10)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy) { showsDoneRows.toggle() }
+                    } label: {
+                        HStack {
+                            Text(DayDoneCopy.foldTitle(dayDone.done))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(showsDoneRows ? 180 : 0))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowPressStyle())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityValue(Text(showsDoneRows ? "Expanded" : "Collapsed"))
+                }
+            }
+            ForEach(dayDone == nil || showsDoneRows ? sections : []) { section in
                 Section {
                     if !collapsed.contains(section.id) {
                         ForEach(section.items) { item in
@@ -79,6 +124,16 @@ struct ListLayout: View {
             }
         }
         .listStyle(.plain)
+        // The day done glows from the top, behind the header and the fold.
+        .scrollContentBackground(dayDone == nil ? .automatic : .hidden)
+        .background(alignment: .top) {
+            if dayDone != nil {
+                ZStack(alignment: .top) {
+                    ShellColors.paper.ignoresSafeArea()
+                    DayDoneGlow()
+                }
+            }
+        }
         // Snug rows (mobile overhaul, mock #d-r2): 40pt, 15pt text.
         .environment(\.defaultMinListRowHeight, ShellMetrics.snugRowHeight)
         .modifier(LiveRefresh(planner: planner))

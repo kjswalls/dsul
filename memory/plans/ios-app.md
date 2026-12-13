@@ -495,6 +495,55 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
 - **Not yet:** chat and the change card on the phone, attachments, the web's
   other looks, setting a trip from the phone.
 
+## Mobile overhaul first run and empty screens (phase 6)
+The spec's "first run, empty screens" rows, mock #d-r16.
+- **The tour's flag is the web's.** The planner payload's `settings` gains
+  `onboardingCompleted` (user_settings.onboarding_completed: false with no row
+  or a null column, as isOnboardingComplete reads it) and `dismissedNudges`
+  (dismissed_nudges, migration 043, read with the newer columns, so null when
+  unread). POST /api/app/settings takes `onboardingCompleted` (true only) and
+  `dismissNudges` (lib/app-api.ts `PHONE_HINT_NUDGES` only), which the route
+  appends to the stored set as a compare-and-swap (`appendDismissedNudges`: an
+  update filtered on the jsonb value it read, re-read up to 4 times, 409 after),
+  so the web's own dismissals stay and two racing dismissals both land. The
+  web's own saveDismissedNudges still writes its whole set unconditionally;
+  only an SQL append (a migration) would close that side.
+  An older server's missing flag reads as done: the phone never tours an
+  account it can't mark. DsulCore `SettingChange.onboardingCompleted` /
+  `.dismissNudge` are never put back on a refusal.
+- **F2 tour** (`FirstRun/FirstRunTour.swift`, words in DsulCore `FirstRun`):
+  RootView's top overlay while `SamplePlanner.tourDue` (signed in, after the
+  first read, account says false, that first read held no items at all,
+  `freshAtFirstRead`, and not ended on this planner, `tourEndedHere`, so a
+  read that raced the write never brings it back). The items rule is stricter
+  than the web: an account that only ever used the iPhone has a row with the
+  column's default false and months of items, and must not be toured.
+  Three cards over the relay field under frost (64%), a sample on frosted
+  glass, Next and Skip; card 3 is "Ask about your day." with `ai.chat`, else
+  "Bring your own AI." with Start and Set up AI (the web's /settings/ai).
+  Every ending lands on today's Today with nothing over it.
+- **Hints** (`FirstRun/HintPill.swift`, DsulCore `PhoneHint`): one at a time
+  above the field on Today (on today, nothing over it, keyboard down), 1.2s
+  after it applies. As the web's (lib/phone-hints.ts): tick and drawer answer
+  an add (`PhoneHint.forCreated` = `hintForCreated`; the planner's
+  `addedHint`, set by `capture` and `captureToToday`, waits until Today can
+  show it), swipe is two rows that swipe on List or Buckets. Spent as it shows (`markHintShown`, the
+  planner's `hintsShown` plus the write); gone after 6s or a tap, kept while
+  VoiceOver runs. Nothing while the tour is due or the set is unread.
+- **Q1 empties** (`EmptyLine`): Day List and Buckets' All "Nothing planned."
+  over "Type below, or bring 3 in from Braindump." (the link opens the drawer;
+  with Braindump empty "Type below to add something.", lib/phone-empty.ts).
+  The field captures to Braindump on both the web and the phone, so "Type
+  below" means the same on each; Week List keeps each day's plain "Nothing planned." (no link, no italics, as
+  the web's phone week) The
+  drawer's line was already there; container pages keep their one line.
+- **Day done**: DsulCore `dayDoneCount` (DayDone.swift, lib/day-done.ts, now
+  in ios.yml's filter). Day List on today under All: `DayDoneGlow` (relay field
+  under 74% frost), serif "That's the day.", "All 9 done. Tomorrow has 4 so
+  far.", the done rows folded under "Done · 9".
+- **Not yet:** the home-screen icon's day-done lime (still not ported, see
+  Data), day done on Buckets and Schedule, a link action on container pages.
+
 ## Leftovers on Today (ghost rows phase 3)
 The web's fold, on the phone (memory/plans/ghost-rows.md has the design and
 the phase 3 notes). `Today/GhostFold.swift` draws it as the first section of

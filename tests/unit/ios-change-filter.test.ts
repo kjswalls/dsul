@@ -22,7 +22,6 @@ const WORKFLOW = path.join(ROOT, '.github/workflows/ios.yml');
 /** Cited in a header, and rightly outside the filter. */
 const NOT_MIRRORED: Record<string, string> = {
   'lib/reminders/nudge.ts': 'ReminderCopy.swift: spokenLine and smsLine take its Nudge, and no phone surface says them; not ported',
-  'lib/day-done.ts': 'AppIcon.swift: the phone never re-tints its icon at the end of a day; not ported',
   'lib/db.ts':
     'the server\'s row mapping and membership writes, described, not ported: the phone meets them only through app/api/app/ and tests/fixtures/app/, both in the filter',
   'components/planner/item-dialog.tsx': 'EditCopy.swift: a reader of lib/item-edit.ts EDIT_COPY, whose words are the source (in the filter)',

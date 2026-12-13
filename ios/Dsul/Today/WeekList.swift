@@ -86,9 +86,10 @@ struct WeekList: View {
 
             if sections.isEmpty {
                 // Nothing on the day at all, or only what the chip hides.
+                // (Phase 6, Q1) A plain line, no link, as the web's phone
+                // week (components/views/week-list.tsx): no italics.
                 Text(week.rows.isEmpty ? PlannerFormat.nothingPlanned : PlannerFormat.nothingMatches)
                     .font(.subheadline)
-                    .italic(week.rows.isEmpty)
                     .foregroundStyle(Color.secondary)
                     .listRowSeparator(.hidden)
             }

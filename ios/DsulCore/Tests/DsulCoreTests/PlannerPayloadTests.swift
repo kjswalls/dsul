@@ -71,7 +71,8 @@ private struct RawItems: Decodable, Sendable {
         #expect(p.writes?.last == ItemWriteBody.letGo.action)
         // The Trash's two routes (lib/app-containers.ts TRASH_WRITES, O14).
         #expect(p.trashWrites == ["list", "restore"])
-        #expect(p.settingsWrites == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday"])
+        #expect(p.settingsWrites == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday",
+                                     "onboardingCompleted", "dismissNudges"])
         #expect(p.aiChat == true)
         #expect(p.chatAvailable)
         #expect(TrashRoutes.offered(p.trashWrites))
@@ -119,6 +120,9 @@ private struct RawItems: Decodable, Sendable {
         #expect(p.settings.reminderGraceMinutes == reminderGraceMinutes)
         // ... and the leftovers off, which no default gives.
         #expect(p.settings.leftoversOnToday == false)
+        // (Phase 6) The tour done on the web, and two nudges dismissed.
+        #expect(p.settings.onboardingCompleted == true)
+        #expect(p.settings.dismissedNudges == ["streaks-on", "phone.hint.tick"])
         // The one live snooze with a day, its instant as Postgres wrote it,
         // and the item it names in the payload.
         let snoozes = try #require(p.snoozes)

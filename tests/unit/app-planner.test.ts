@@ -521,6 +521,10 @@ const SETTINGS_ROW = {
   habit_last_call_time: '20:45',
   // The leftovers off, which no default gives (a new account's are on).
   morning_check_enabled: false,
+  // The tour done on the web, and two nudges dismissed (one of them the
+  // phone's), beside a stray non-string the reader drops.
+  onboarding_completed: true,
+  dismissed_nudges: ['streaks-on', 'phone.hint.tick', 7],
   // The retired review's columns stay in the table; the route never reads them.
   eod_review_enabled: true,
   eod_review_time: '21:30',
@@ -704,6 +708,8 @@ describe('the payload fixture shared with DsulCore', () => {
       lastCallEnabled: true,
       lastCallTime: '20:45',
       leftoversOnToday: false,
+      onboardingCompleted: true,
+      dismissedNudges: ['streaks-on', 'phone.hint.tick'],
       reminderGraceMinutes: 30,
     });
     // Each live snooze as plan.ts's PlanSnooze, the instant as Postgres wrote it;
@@ -738,7 +744,14 @@ describe('the payload fixture shared with DsulCore', () => {
     expect(generated.trashWrites).toEqual(['list', 'restore']);
     // The Settings page's switches (POST /api/app/settings). An older server
     // sends no list, and the phone draws each as a plain value.
-    expect(generated.settingsWrites).toEqual(['remindersEnabled', 'lastCallEnabled', 'lastCallTime', 'leftoversOnToday']);
+    expect(generated.settingsWrites).toEqual([
+      'remindersEnabled',
+      'lastCallEnabled',
+      'lastCallTime',
+      'leftoversOnToday',
+      'onboardingCompleted',
+      'dismissNudges',
+    ]);
     // Whether chat is available, and nothing else of the AI.
     expect(generated.ai).toEqual({ chat: true });
     // The field intents the container route takes, per kind (O8a: a routine's
@@ -929,8 +942,8 @@ describe('GET /api/app/planner', () => {
     expect(settings[0].calls).toContainEqual([
       'select',
       [
-        'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled, ' +
-          'app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time',
+        'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled, onboarding_completed, ' +
+          'app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time, dismissed_nudges',
       ],
     ]);
     expect(settings[0].calls).toContainEqual(['eq', ['user_id', USER]]);
@@ -975,6 +988,9 @@ describe('GET /api/app/planner', () => {
       lastCallTime: null,
       // No row is settings-service's first-run seed: the leftovers on.
       leftoversOnToday: true,
+      // A new account: the tour not yet seen, nothing dismissed.
+      onboardingCompleted: false,
+      dismissedNudges: [],
       reminderGraceMinutes: 30,
     });
   });
@@ -1025,12 +1041,16 @@ describe('GET /api/app/planner', () => {
       lastCallTime: null,
       // morning_check_enabled is older than 032, so it is read on the retry.
       leftoversOnToday: true,
+      // onboarding_completed is 001, read on the retry (not in this row: not done);
+      // dismissed_nudges went with the newer columns, so unknown, never "none".
+      onboardingCompleted: false,
+      dismissedNudges: null,
       reminderGraceMinutes: 30,
     });
     const selects = queries.filter((q) => q.table === 'user_settings').map((q) => q.calls.find(([m]) => m === 'select')?.[1][0]);
-    const stable = 'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled';
+    const stable = 'timezone, show_completed_tasks, week_start_day, time_format, morning_check_enabled, onboarding_completed';
     expect(selects).toEqual([
-      `${stable}, app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time`,
+      `${stable}, app_icon, habit_reminders_enabled, habit_last_call_enabled, habit_last_call_time, dismissed_nudges`,
       stable,
     ]);
   });
