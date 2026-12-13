@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Loader2, Check, RotateCcw } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,27 @@ import { cn } from '@/lib/utils';
 /** Shared empty selection — every card starts here, so it need not be rebuilt. */
 const NONE_DROPPED: ReadonlySet<number> = new Set();
 
+/**
+ * How a ready card lays out its lines.
+ *
+ *  - list  the desktop's: the lines as a bulleted list under the summary, the
+ *          buttons on the summary's edge.
+ *  - rows  the phone's change card (C2, mobile overhaul phase 5): one row per
+ *          change, each with a tick that says plainly whether Do it will do it,
+ *          and the buttons in a footer band of their own.
+ *
+ * A context, not a prop, so every phone mount (Ask home, a conversation's
+ * transcript, the dock's catch-up host) answers in rows without threading a
+ * prop through the views that hold it. Same store, same selection, same
+ * buttons; only the layout differs.
+ */
+export type ProposalLook = 'list' | 'rows';
+const ProposalLookContext = createContext<ProposalLook>('list');
+
+export function ProposalLookProvider({ look, children }: { look: ProposalLook; children: ReactNode }) {
+  return <ProposalLookContext.Provider value={look}>{children}</ProposalLookContext.Provider>;
+}
+
 export function ProposalCard({
   className,
   surface = 'chat',
@@ -38,6 +59,7 @@ export function ProposalCard({
    */
   surface?: ProposalSurface;
 }) {
+  const look = useContext(ProposalLookContext);
   const proposal = useProposalStore((s) => s.proposal);
   const status = useProposalStore((s) => s.status);
   const error = useProposalStore((s) => s.error);
@@ -276,19 +298,128 @@ export function ProposalCard({
           ? 'Do just that one'
           : `Do these ${keeping.length}`;
 
-  return (
-    <div className={shell} data-testid="proposal-card" role="status">
-      <div className="flex items-start gap-2">
-        <AskMark className="mt-0.5" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">{proposal.summary}</p>
-          {proposal.rationale && (
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              {proposal.rationale}
-            </p>
+  const header = (
+    <div className="flex items-start gap-2">
+      <AskMark className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-foreground">{proposal.summary}</p>
+        {proposal.rationale && (
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            {proposal.rationale}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  /* What was asked for and could not be done.
+
+     Validation drops individual operations rather than failing the whole
+     plan — right, but it was silent: ask for five things and have three
+     refused, and the card rendered two with no explanation, which reads as
+     the assistant ignoring most of what you said. Phrased as the app's
+     limitation, never the user's mistake. */
+  const refusedNote = (className: string) =>
+    refused.count > 0 ? (
+      <p className={cn('text-2xs leading-relaxed text-muted-foreground', className)} data-testid="proposal-refused">
+        {refused.count === 1 ? 'One other change' : `${refused.count} other changes`} couldn&apos;t
+        be made here: {refused.reasons.join('; ')}.
+      </p>
+    ) : null;
+
+  const acceptButton = (
+    <Button
+      size="sm"
+      variant={destructive ? 'destructive' : 'default'}
+      className="h-7 px-3 text-xs"
+      disabled={keeping.length === 0 || acceptBlocked !== null}
+      onClick={() => accept(keeping)}
+      aria-describedby={acceptBlocked ? reasonId : undefined}
+      data-testid="proposal-accept"
+    >
+      {acceptLabel}
+    </Button>
+  );
+  const acceptReason = acceptBlocked && (
+    <span id={reasonId} className="text-2xs text-muted-foreground" data-testid="proposal-accept-reason">
+      {acceptBlocked === 'syncing' ? 'Syncing…' : 'Can’t apply until your data loads'}
+    </span>
+  );
+  const notNow = (className?: string) => (
+    <Button variant="words" size="sm" className={cn('h-7 px-2 text-xs text-muted-foreground', className)} onClick={dismiss}>
+      Not now
+    </Button>
+  );
+
+  if (look === 'rows') {
+    return (
+      <div
+        className={cn('overflow-hidden rounded-xl border border-border bg-surface-2 shadow-soft-sm', className)}
+        data-testid="proposal-card"
+        data-look="rows"
+        role="status"
+      >
+        <div className="px-3 py-2.5">{header}</div>
+        {/* Plain overflow box, not <ScrollArea>: the Radix wrapper drops max-h. */}
+        <ul className="max-h-64 divide-y divide-border overflow-y-auto border-t border-border">
+          {lines.map((line, index) => {
+            const isDropped = dropped.has(index);
+            return (
+              <li key={line.key}>
+                <button
+                  type="button"
+                  onClick={() => toggle(index)}
+                  aria-pressed={!isDropped}
+                  data-testid="proposal-line"
+                  data-dropped={isDropped || undefined}
+                  className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/60"
+                >
+                  {/* The tick says what Do it will do: ink when kept, an empty
+                      ring when dropped. Ink, not lime: a choice, not a state. */}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'grid size-[18px] shrink-0 place-items-center rounded-full border',
+                      isDropped ? 'border-muted-foreground/60' : 'border-foreground bg-foreground text-background'
+                    )}
+                  >
+                    {!isDropped && <Check className="size-3" strokeWidth={3} />}
+                  </span>
+                  <span className={cn('min-w-0 flex-1 text-sm', isDropped ? 'text-muted-foreground' : 'text-foreground')}>
+                    {line.text}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {refusedNote('border-t border-border px-3 py-2')}
+        <div data-proposal-foot="" className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-3 py-2">
+          {acceptButton}
+          {acceptReason}
+          {canRetry && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-muted-foreground"
+              onClick={() => retry()}
+              aria-label="Something else"
+              title="Something else"
+              data-testid="proposal-retry"
+            >
+              <RotateCcw className="size-3.5" />
+            </Button>
           )}
+          {offerFrom && canChat && <SomethingElse conversationId={offerFrom} onSent={dismiss} />}
+          {notNow('ml-auto')}
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className={shell} data-testid="proposal-card" role="status">
+      {header}
 
       {/* Plain overflow container, not <ScrollArea> — the Radix wrapper silently
           drops max-h, and this list has to stay capped. */}
@@ -318,41 +449,11 @@ export function ProposalCard({
         })}
       </ul>
 
-      {/* What was asked for and could not be done.
-      
-          Validation drops individual operations rather than failing the whole
-          plan — right, but it was silent: ask for five things and have three
-          refused, and the card rendered two with no explanation, which reads as
-          the assistant ignoring most of what you said. Phrased as the app's
-          limitation, never the user's mistake. */}
-      {refused.count > 0 && (
-        <p className="mt-2 pl-6 text-2xs leading-relaxed text-muted-foreground" data-testid="proposal-refused">
-          {refused.count === 1 ? 'One other change' : `${refused.count} other changes`} couldn&apos;t
-          be made here: {refused.reasons.join('; ')}.
-        </p>
-      )}
+      {refusedNote('mt-2 pl-6')}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 pl-6">
-        <Button
-          size="sm"
-          variant={destructive ? 'destructive' : 'default'}
-          className="h-7 px-3 text-xs"
-          disabled={keeping.length === 0 || acceptBlocked !== null}
-          onClick={() => accept(keeping)}
-          aria-describedby={acceptBlocked ? reasonId : undefined}
-          data-testid="proposal-accept"
-        >
-          {acceptLabel}
-        </Button>
-        {acceptBlocked && (
-          <span
-            id={reasonId}
-            className="text-2xs text-muted-foreground"
-            data-testid="proposal-accept-reason"
-          >
-            {acceptBlocked === 'syncing' ? 'Syncing…' : 'Can’t apply until your data loads'}
-          </span>
-        )}
+        {acceptButton}
+        {acceptReason}
         {canRetry && (
           <Button
             variant="ghost"
@@ -366,14 +467,7 @@ export function ProposalCard({
           </Button>
         )}
         {offerFrom && canChat && <SomethingElse conversationId={offerFrom} onSent={dismiss} />}
-        <Button
-          variant="words"
-          size="sm"
-          className="h-7 px-2 text-xs text-muted-foreground"
-          onClick={dismiss}
-        >
-          Not now
-        </Button>
+        {notNow()}
       </div>
     </div>
   );

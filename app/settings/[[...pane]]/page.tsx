@@ -8,6 +8,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 import { SettingsShell } from '@/components/settings/settings-shell';
+import { PhoneSettings } from '@/components/settings/phone-settings';
 import { SETTINGS_PAGE_WIDTH } from '@/components/settings/page-width';
 import { ConfirmDialog } from '@/components/shell/confirm-dialog';
 import { Button, ButtonKey } from '@/components/ui/button';
@@ -80,6 +81,9 @@ import { MARKETING_URL } from '@/lib/marketing-site';
  *      `isLoading`, which is the seven-table item load this route never reads,
  *      and which the settings request usually beats anyway.
  */
+
+/** A phone, as hooks/use-mobile.ts and the mobile shell's md:hidden draw it. */
+const PHONE_QUERY = '(max-width: 767px)';
 
 /** The modals this page owns and opens by name (see the dynamic imports below). */
 type LocalDialog = 'bug' | 'deleteAccount';
@@ -359,9 +363,14 @@ function SettingsSurface() {
      `?connect=`, which a replace here would drop. */
   useEffect(() => {
     if (resolvePaneSlug(path)) return;
+    // A bare /settings on a phone is the phone's own short page (PhoneSettings,
+    // below), not the day pane. Read off the media query here, not `isMobile`,
+    // which answers false for the first frame; it rides the deps so a phone
+    // turned wide lands on the full surface.
+    if (!path && !focusId && window.matchMedia(PHONE_QUERY).matches) return;
     const query = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
     router.replace(`${paneHref(fallbackPane(path))}${query}`);
-  }, [path, focusId, router]);
+  }, [path, focusId, router, isMobile]);
 
   /* ── A ?focus= always lands on the pane that actually holds the row ───────
      The shell finds the row by querying the DOM, so a focus id belonging to
@@ -573,6 +582,7 @@ function SettingsSurface() {
   // planner-store's `isLoading` — the seven-table item load — is deliberately
   // not part of it.
   const hydrated = settingsBelongToUser(userId, hydratedUserId);
+  const phonePage = !path && !focusId && isMobile;
 
   // Delete account sits OUTSIDE the gate, so it keeps its state when the gate
   // drops. A browser can switch accounts under an open dialog (an email link
@@ -592,6 +602,11 @@ function SettingsSurface() {
     <>
       {hydrated ? (
         <div data-testid="settings-page" data-settings-state="ready">
+          {/* The phone's short page at a bare /settings (mobile overhaul phase
+              5); every pane address is the full surface, on a phone too. */}
+          {phonePage ? (
+            <PhoneSettings ctx={ctx} />
+          ) : (
           <SettingsShell
             // One mount per pane, as when each pane was its own navigation:
             // the shell's per-pane state (search, the arrival ring, the
@@ -603,6 +618,7 @@ function SettingsSurface() {
             isMobile={isMobile}
             onOpenDestination={openDestination}
           />
+          )}
 
           {/* Mounted here because AppShell isn't. */}
           <ConfirmDialog />

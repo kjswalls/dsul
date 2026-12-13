@@ -5,7 +5,7 @@ import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 import { LayoutGrid, Plus, Search, Sun } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { AnswererLabel, BoundComposer } from '@/components/ai/bound-composer';
-import { ProposalCard } from '@/components/ai/proposal-card';
+import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-card';
 import { useNeedsYouCount } from '@/components/ai/needs-you/needs-you-badge';
 import { Omnibar } from '@/components/sidebar/omnibar';
 import { RelayField } from '@/components/primitives/relay-field';
@@ -178,7 +178,9 @@ export function MobileBottomDock() {
             The margin lives on the box, which exists only while the card shows. */}
         {catchUpHost && (
           <div className="mb-1.5 max-h-[50vh] overflow-y-auto" data-testid="mobile-catch-up-host">
-            <ProposalCard surface={hostSurface} />
+            <ProposalLookProvider look="rows">
+              <ProposalCard surface={hostSurface} />
+            </ProposalLookProvider>
           </div>
         )}
 

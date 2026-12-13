@@ -1075,7 +1075,7 @@ describe('ai.setup and ai.fix: "Set up AI" and "Fix AI"', () => {
     unseed = () => {};
   });
 
-  it('shows each only in its own state of the gate, on desktop and on the phone', () => {
+  it('shows each only in its own state of the gate, on desktop and on the phone (never Set up AI there)', () => {
     for (const [label, seed, offered] of [
       ['nothing connected', NOTHING_CONNECTED, 'setup'],
       ['a key turned down', KEY_TURNED_DOWN, 'fix'],
@@ -1092,12 +1092,15 @@ describe('ai.setup and ai.fix: "Set up AI" and "Fix AI"', () => {
       unseed = seedAI(seed);
       for (const c of [ctx, phone]) {
         const where = `${label}, ${c.isMobile ? 'phone' : 'desktop'}`;
-        expect(setup().availableWhen!(c), where).toBe(offered === 'setup');
-        expect((setup().hidden as (x: CommandContext) => boolean)(c), where).toBe(offered !== 'setup');
+        // With no model connected the phone stays quiet: Settings holds
+        // Connect a model (mobile overhaul phase 5).
+        const setupHere = offered === 'setup' && !c.isMobile;
+        expect(setup().availableWhen!(c), where).toBe(setupHere);
+        expect((setup().hidden as (x: CommandContext) => boolean)(c), where).toBe(!setupHere);
         expect(fix().availableWhen!(c), where).toBe(offered === 'fix');
         expect((fix().hidden as (x: CommandContext) => boolean)(c), where).toBe(offered !== 'fix');
         const ids = matchCommands('', c).map((r) => r.command.id);
-        expect(ids.includes('ai.setup'), where).toBe(offered === 'setup');
+        expect(ids.includes('ai.setup'), where).toBe(setupHere);
         expect(ids.includes('ai.fix'), where).toBe(offered === 'fix');
       }
     }
@@ -1153,11 +1156,11 @@ describe('ai.setup and ai.fix: "Set up AI" and "Fix AI"', () => {
 
   // The phone's palette (Ctrl+K and `/` focus the dock's omnibar there) lists
   // these too, and the Ask tab holds the setup page while nothing answers.
-  it('on the phone, shows the Ask tab and never summons the desktop column', () => {
-    for (const [seed, command] of [
-      [NOTHING_CONNECTED, setup],
-      [KEY_TURNED_DOWN, fix],
-    ] as const) {
+  it('on the phone, Fix AI shows the Ask tab and never summons the desktop column; Set up AI is not offered', () => {
+    unseed();
+    unseed = seedAI(NOTHING_CONNECTED);
+    expect(matchCommands('', phone).map((r) => r.command.id)).not.toContain('ai.setup');
+    for (const [seed, command] of [[KEY_TURNED_DOWN, fix]] as const) {
       unseed();
       unseed = seedAI(seed);
       useMobileNavStore.setState({ activeTab: 'today' });

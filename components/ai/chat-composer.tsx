@@ -241,7 +241,8 @@ export function ChatComposer({
   const listed = useItemFilesStore((s) => (itemId ? (s.byItem[itemId]?.files.length ?? 0) : 0));
   const uploading = useItemFilesStore((s) => (itemId ? (s.uploading[itemId] ?? 0) : 0));
   const toItem = variant === 'panel' && !!itemId && filesAvailable !== false;
-  const canAttach = variant === 'panel' && (target === 'model' || toItem);
+  // The phone's dock attaches pictures from its + key, to the connected model only.
+  const canAttach = variant === 'panel' ? target === 'model' || toItem : target === 'model';
   const [pictures, setPictures] = useState<{ id: string; image: ChatImage }[]>([]);
   const [attached, setAttached] = useState<ItemAttachment[]>([]);
   // The chips' object URLs go with the box.
@@ -464,83 +465,149 @@ export function ChatComposer({
   ) : null;
 
   if (variant === 'dock') {
+    // Bar D's field (mobile overhaul, phase 5): the same 50pt field with 16pt
+    // corners the omnibar wears on the other tabs (components/sidebar/
+    // omnibar.tsx `capsule`), a plain grey + key in front that attaches
+    // pictures for the connected model, and while there is text the ↵ keycap
+    // on its lime skirt, corners nested in the field's. The phone's tokens
+    // live on .mobile-ground (app/globals.css); the fallbacks are the same.
     return (
-      <div
-        // The pill LOOKS like the field, so all of it behaves like one — the
-        // 22px side padding and the slack above and below a 22px text line
-        // would otherwise be dead. Same treatment, and the same reason, as the
-        // omnibar this bar stands in for on the other two tabs.
-        onMouseDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          e.preventDefault();
-          textareaRef.current?.focus();
-        }}
-        className={cn(
-          'relative flex min-h-[48px] w-full items-end gap-2 rounded-[10px] bg-surface-2 py-[13px]',
-          'shadow-[var(--shadow-key-rest)] transition-[padding] duration-150',
-          hasText ? 'pl-[22px] pr-2' : 'px-[22px]'
+      <div className="flex flex-col gap-1.5" {...dropProps}>
+        {canAttach && pictures.length > 0 && (
+          <ul className="flex flex-wrap gap-2 px-1 pt-1" aria-label="Attached pictures" data-testid="chat-attachments">
+            {pictures.map((p, i) => (
+              <li key={p.id} className="relative" data-testid="chat-attachment">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL in memory, nothing to optimise */}
+                <img
+                  src={imageDataUrl(p.image)}
+                  alt={`Picture ${i + 1}`}
+                  className="size-12 rounded-lg border border-border object-cover"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove picture ${i + 1}`}
+                  data-testid="chat-attachment-remove"
+                  onClick={() => {
+                    setPictures((cur) => cur.filter((x) => x.id !== p.id));
+                    textareaRef.current?.focus();
+                  }}
+                  className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+                >
+                  <X className="size-3" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-      >
-        {list}
-        <Textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            setHighlight(0);
-            readCaret(e.target);
+        <div
+          // The pill LOOKS like the field, so all of it behaves like one — the
+          // side padding and the slack above and below the text line would
+          // otherwise be dead. Same treatment, and the same reason, as the
+          // omnibar this bar stands in for on the other tabs.
+          onMouseDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            e.preventDefault();
+            textareaRef.current?.focus();
           }}
-          onSelect={(e) => readCaret(e.currentTarget)}
-          onBlur={() => setCaret(null)}
-          onKeyDown={onKeyDown}
-          {...comboProps}
-          placeholder={placeholder}
-          rows={1}
-          data-testid="chat-dock-input"
-          aria-label={`Message ${displayName}`}
-          // 13px + 22px + 13px is the pill's 48px exactly, so a one-line field
-          // sits centred without the row having to guess at a height.
-          //
-          // dark:bg-transparent is load-bearing (same reason as
-          // components/planner/item-dialog.tsx:2226): Textarea's base carries
-          // dark:bg-input/30, which compiles to `&:is(.dark *)` and outranks a
-          // plain bg-transparent on specificity — leaving a lighter rounded-md
-          // rectangle floating inside the pill in dark mode.
-          className="max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-sm leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
-          disabled={isLoading}
-        />
-        {isLoading ? (
-          /* A reply that has started going wrong is worth interrupting, and the
-             store can (it aborts the reply's stream) — there was simply no way to
-             ask. Send is disabled mid-stream anyway, so this occupies a slot
-             that was dead, and on the phone this bar is the only control the
-             chat tab has. */
-          <Button
-            size="icon"
-            className="-my-[5px] size-8 shrink-0 rounded-full"
-            onClick={stop}
-            aria-label="Stop generating"
-            data-testid="chat-stop"
+          data-chat-dock-field=""
+          className={cn(
+            'relative flex min-h-[var(--m-field-h,50px)] w-full items-end gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
+            'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]'
+          )}
+        >
+          {list}
+          {/* + attaches pictures (the model reads them with the next message).
+              With nothing that can read a picture it stays, inert, and says so:
+              the field keeps one shape whoever answers. */}
+          <button
+            type="button"
+            data-testid="chat-attach"
+            aria-label="Attach pictures"
+            title={canAttach ? 'Attach pictures' : 'Pictures go to a connected model only'}
+            disabled={!canAttach || isLoading || pictures.length >= MAX_CHAT_IMAGES}
+            // Keep the caret (and the keyboard) where it is.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => fileRef.current?.click()}
+            className="flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground disabled:text-muted-foreground"
           >
-            <Square className="size-3 fill-current" />
-          </Button>
-        ) : (
-          hasText && (
+            <Plus className="size-[18px]" strokeWidth={2} aria-hidden />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
+            hidden
+            data-testid="chat-attach-input"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void attach(files);
+            }}
+          />
+          <Textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setHighlight(0);
+              readCaret(e.target);
+            }}
+            onSelect={(e) => readCaret(e.currentTarget)}
+            onBlur={() => setCaret(null)}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            {...comboProps}
+            placeholder={placeholder}
+            rows={1}
+            data-testid="chat-dock-input"
+            aria-label={`Message ${displayName}`}
+            // 16px text, so iOS Safari does not zoom the page on focus; 7 + 22
+            // + 7 inside the 7px pad centres one line in the 50px field.
+            //
+            // dark:bg-transparent is load-bearing (same reason as
+            // components/planner/item-dialog.tsx:2226): Textarea's base carries
+            // dark:bg-input/30, which compiles to `&:is(.dark *)` and outranks a
+            // plain bg-transparent on specificity — leaving a lighter rounded-md
+            // rectangle floating inside the pill in dark mode.
+            className="my-[7px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
+            disabled={isLoading}
+          />
+          {isLoading ? (
+            /* A reply that has started going wrong is worth interrupting, and the
+               store can (it aborts the reply's stream) — there was simply no way to
+               ask. Send is disabled mid-stream anyway, so this occupies a slot
+               that was dead, and on the phone this bar is the only control the
+               chat tab has. */
             <Button
-              variant="key"
               size="icon"
-              // -my-[5px] lets the 32px button overhang the 22px text line rather
-              // than set the pill's floor — without it the bar is 58px tall the
-              // moment you type, and 10px taller than the omnibar it replaces.
-              className="-my-[5px] size-8 shrink-0 rounded-full"
-              onClick={handleSend}
-              disabled={isLoading}
-              aria-label="Send"
+              className="size-9 shrink-0 rounded-[var(--m-field-key-radius,9px)]"
+              onClick={stop}
+              aria-label="Stop generating"
+              data-testid="chat-stop"
             >
-              <ArrowUp className="size-4" />
+              <Square className="size-3 fill-current" />
             </Button>
-          )
-        )}
+          ) : (
+            hasText && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleSend}
+                disabled={isLoading}
+                aria-label="Send"
+                data-testid="chat-send"
+                // Desktop's raised keycap (.key-main: a paper face on a lime
+                // skirt), squared to nest in the field's corners, as the
+                // omnibar's ↵ on the other tabs.
+                className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+              >
+                <span aria-hidden>↵</span>
+              </button>
+            )
+          )}
+        </div>
       </div>
     );
   }
