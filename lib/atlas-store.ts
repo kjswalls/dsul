@@ -13,6 +13,7 @@ import {
   type AtlasPlace,
 } from './atlas-positions';
 import { ATLAS_COPY } from './atlas-copy';
+import type { AtlasCardSize } from '@/lib/atlas-seed';
 import type { AtlasKind } from './atlas-model';
 
 /**
@@ -81,6 +82,11 @@ interface AtlasStore {
    * seeding (insert-only) can't fill.
    */
   pin: (kind: AtlasKind, id: string, band: AtlasBand | null, at?: { x: number; y: number }) => void;
+  /**
+   * The size a card is drawn at on Your map (migration 092); medium and null
+   * are one (stored as null). `at` works as it does for `pin`.
+   */
+  setSize: (kind: AtlasKind, id: string, size: AtlasCardSize | null, at?: { x: number; y: number }) => void;
   reset: () => void;
 }
 
@@ -91,6 +97,19 @@ const INITIAL = {
   loaded: false,
   failed: false,
 } satisfies Partial<AtlasStore>;
+
+/** Medium is the default and is never stored. */
+const storedSize = (size: AtlasCardSize | null | undefined): AtlasCardSize | null =>
+  size === 's' || size === 'l' ? size : null;
+
+/** A place with its size, carried only when it has one (medium is never stored). */
+const sized = (place: AtlasPlace, size: AtlasCardSize | null | undefined): AtlasPlace => {
+  const keep = storedSize(size);
+  if (keep) return { ...place, size: keep };
+  const { size: _drop, ...rest } = place;
+  void _drop;
+  return rest;
+};
 
 const index = (list: readonly AtlasPlace[]): Record<string, AtlasPlace> => {
   const out: Record<string, AtlasPlace> = {};
@@ -299,7 +318,8 @@ export const useAtlasStore = create<AtlasStore>()((set, get) => {
     place: (kind, id, x, y) => {
       if (!finite(x) || !finite(y)) return;
       const key = atlasPlaceKey(kind, id);
-      const next: AtlasPlace = { kind, id, x, y, band: get().places[key]?.band ?? null };
+      const prev = get().places[key];
+      const next: AtlasPlace = sized({ kind, id, x, y, band: prev?.band ?? null }, prev?.size);
       set((s) => ({ places: { ...s.places, [key]: next } }));
       send([next], 'xy');
     },
@@ -310,7 +330,10 @@ export const useAtlasStore = create<AtlasStore>()((set, get) => {
       for (const p of list) {
         if (p.x === null || p.y === null || !finite(p.x) || !finite(p.y)) continue;
         const key = atlasPlaceKey(p.kind, p.id);
-        const next: AtlasPlace = { kind: p.kind, id: p.id, x: p.x, y: p.y, band: places[key]?.band ?? null };
+        const next: AtlasPlace = sized(
+          { kind: p.kind, id: p.id, x: p.x, y: p.y, band: places[key]?.band ?? null },
+          places[key]?.size
+        );
         places[key] = next;
         changed.push(next);
       }
@@ -326,12 +349,12 @@ export const useAtlasStore = create<AtlasStore>()((set, get) => {
       const prev = get().places[key];
       const placeless = prev?.x == null || prev?.y == null;
       if (band !== null && placeless && at && finite(at.x) && finite(at.y)) {
-        const next: AtlasPlace = { kind, id, x: at.x, y: at.y, band };
+        const next: AtlasPlace = sized({ kind, id, x: at.x, y: at.y, band }, prev?.size);
         set((s) => ({ places: { ...s.places, [key]: next } }));
         send([next], 'all');
         return;
       }
-      if (band === null && (prev?.x == null || prev?.y == null)) {
+      if (band === null && (prev?.x == null || prev?.y == null) && !storedSize(prev?.size)) {
         // Nothing left in the row: forget it rather than keep an empty one.
         if (!prev) return;
         set((s) => {
@@ -342,9 +365,37 @@ export const useAtlasStore = create<AtlasStore>()((set, get) => {
         forget(kind, id);
         return;
       }
-      const next: AtlasPlace = { kind, id, x: prev?.x ?? null, y: prev?.y ?? null, band };
+      const next: AtlasPlace = sized({ kind, id, x: prev?.x ?? null, y: prev?.y ?? null, band }, prev?.size);
       set((s) => ({ places: { ...s.places, [key]: next } }));
       send([next], 'band');
+    },
+
+    setSize: (kind, id, size, at) => {
+      const key = atlasPlaceKey(kind, id);
+      const prev = get().places[key];
+      const nextSize = storedSize(size);
+      if (storedSize(prev?.size) === nextSize) return;
+      const placeless = prev?.x == null || prev?.y == null;
+      if (nextSize !== null && placeless && at && finite(at.x) && finite(at.y)) {
+        const next: AtlasPlace = sized({ kind, id, x: at.x, y: at.y, band: prev?.band ?? null }, nextSize);
+        set((s) => ({ places: { ...s.places, [key]: next } }));
+        send([next], 'all');
+        return;
+      }
+      if (nextSize === null && placeless && !prev?.band) {
+        // Nothing left in the row: forget it rather than keep an empty one.
+        if (!prev) return;
+        set((s) => {
+          const places = { ...s.places };
+          delete places[key];
+          return { places };
+        });
+        forget(kind, id);
+        return;
+      }
+      const next: AtlasPlace = { kind, id, x: prev?.x ?? null, y: prev?.y ?? null, band: prev?.band ?? null, size: nextSize };
+      set((s) => ({ places: { ...s.places, [key]: next } }));
+      send([next], 'size');
     },
 
     reset: () => {

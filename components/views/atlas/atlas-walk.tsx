@@ -194,7 +194,7 @@ function WalkOn({
     }
     if (!key || atX === undefined || atY === undefined) return;
     const el = rootRef.current?.querySelector<HTMLElement>(`[data-atlas-card="${key}"]`);
-    const rect: Rect = { x: atX, y: atY, w: ATLAS_CARD_W, h: el?.offsetHeight || ATLAS_CARD_H };
+    const rect: Rect = { x: atX, y: atY, w: el?.offsetWidth || ATLAS_CARD_W, h: el?.offsetHeight || ATLAS_CARD_H };
     flyTo(walkCamera(rect, viewportRef.current, cam), undefined, walkFlightFlourishes(cam));
     // Not on the card count: a Realtime change or a filter mid-walk must not
     // fly back over a pan the person made. returnTo moves only on a layout
@@ -532,6 +532,7 @@ function WalkVeil({
   const raf = useRef<number | null>(null);
   const cardEl = useRef<HTMLElement | null>(null);
   const height = useRef(ATLAS_CARD_H);
+  const width = useRef(ATLAS_CARD_W);
   const ro = useRef<ResizeObserver | null>(null);
 
   const draw = useCallback(() => {
@@ -563,10 +564,12 @@ function WalkVeil({
       cardEl.current = el;
       if (!el) return;
       height.current = el.offsetHeight || ATLAS_CARD_H;
+      width.current = el.offsetWidth || ATLAS_CARD_W;
       if (typeof ResizeObserver === 'undefined') return;
       ro.current = new ResizeObserver(() => {
         height.current = el.offsetHeight || ATLAS_CARD_H;
-        if (target.current) target.current = { ...target.current, h: height.current };
+        width.current = el.offsetWidth || ATLAS_CARD_W;
+        if (target.current) target.current = { ...target.current, w: width.current, h: height.current };
         draw();
       });
       ro.current.observe(el);
@@ -580,7 +583,7 @@ function WalkVeil({
   const atY = at?.y;
   useLayoutEffect(() => {
     watchCard(holeKey);
-    const next = holeKey && atX !== undefined && atY !== undefined ? { x: atX, y: atY, w: ATLAS_CARD_W, h: height.current } : null;
+    const next = holeKey && atX !== undefined && atY !== undefined ? { x: atX, y: atY, w: width.current, h: height.current } : null;
     const from = drawn.current;
     target.current = next;
     slide.current = !reduced && from && next ? { from, t0: null } : null;

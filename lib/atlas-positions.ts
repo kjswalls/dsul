@@ -20,6 +20,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase';
 import type { AtlasKind } from '@/lib/atlas-model';
+import type { AtlasCardSize } from '@/lib/atlas-seed';
 
 export type AtlasBand = 'now' | 'soon' | 'resting';
 
@@ -33,18 +34,20 @@ export interface AtlasPlace {
   y: number | null;
   /** Momentum's pin (PR2); null = the app sorts it. */
   band: AtlasBand | null;
+  /** The size it is drawn at on Your map (migration 092); null = medium. */
+  size?: AtlasCardSize | null;
   updatedAt?: string;
 }
 
 /** Which columns an upsert writes; the others keep what the row holds. */
-export type AtlasFields = 'all' | 'xy' | 'band';
+export type AtlasFields = 'all' | 'xy' | 'band' | 'size';
 
 export type AtlasWrite = 'ok' | 'unavailable' | 'full' | 'failed';
 
 type Db = SupabaseClient;
 
 export const ATLAS_TABLE = 'atlas_positions';
-export const ATLAS_COLUMNS = 'container_kind, container_id, x, y, pinned_band, updated_at';
+export const ATLAS_COLUMNS = 'container_kind, container_id, x, y, pinned_band, card_size, updated_at';
 export const ATLAS_CONFLICT = 'user_id,container_kind,container_id';
 export const ATLAS_LOCAL_KEY = 'dsul-atlas-places';
 /** 087's CHECK: world px within ±1,000,000. */
@@ -52,6 +55,8 @@ export const ATLAS_COORD_LIMIT = 1_000_000;
 
 const KINDS: readonly AtlasKind[] = ['project', 'routine', 'season', 'goal'];
 const BANDS: readonly AtlasBand[] = ['now', 'soon', 'resting'];
+/** Stored sizes: medium is the default and is stored as null. */
+const STORED_SIZES: readonly AtlasCardSize[] = ['s', 'l'];
 
 export const atlasPlaceKey = (kind: AtlasKind, id: string): string => `${kind}:${id}`;
 
@@ -83,6 +88,8 @@ export function coercePlace(raw: unknown): AtlasPlace | null {
     y: both ? clampCoord(r.y as number) : null,
     band: BANDS.includes(band) ? band : null,
   };
+  const size = (r.size ?? r.card_size) as AtlasCardSize;
+  if (STORED_SIZES.includes(size)) place.size = size;
   const updatedAt = r.updatedAt ?? r.updated_at;
   if (typeof updatedAt === 'string') place.updatedAt = updatedAt;
   return place;
@@ -125,6 +132,13 @@ export async function fetchAtlasPlaces(db?: Db): Promise<AtlasPlace[] | 'unavail
 /** The row an upsert sends: never user_id (087 grants no write of it; its default is auth.uid()). */
 function rowFor(p: AtlasPlace, fields: AtlasFields): Record<string, unknown> {
   const row: Record<string, unknown> = { container_kind: p.kind, container_id: p.id };
+  if (fields === 'size') {
+    row.card_size = p.size && STORED_SIZES.includes(p.size) ? p.size : null;
+    return row;
+  }
+  // 'all' sends a size only when it has one, so a pin or an upload never
+  // clears a size another device set.
+  if (fields === 'all' && p.size && STORED_SIZES.includes(p.size)) row.card_size = p.size;
   if (fields !== 'band') {
     const both = finite(p.x) && finite(p.y);
     row.x = both ? clampCoord(p.x as number) : null;
@@ -201,7 +215,7 @@ export function readLocalPlaces(userId: string): AtlasPlace[] {
 export function writeLocalPlaces(userId: string, places: readonly AtlasPlace[]): void {
   if (typeof window === 'undefined') return;
   try {
-    const clean = coerceAll(places.map((p) => ({ kind: p.kind, id: p.id, x: p.x, y: p.y, band: p.band })));
+    const clean = coerceAll(places.map((p) => ({ kind: p.kind, id: p.id, x: p.x, y: p.y, band: p.band, size: p.size })));
     window.localStorage.setItem(ATLAS_LOCAL_KEY, JSON.stringify({ userId, places: clean }));
   } catch {
     // Private mode or a full quota: the places stay in memory for this tab.

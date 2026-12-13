@@ -74,6 +74,12 @@ export const ATLAS_COPY = {
   setAside: 'set aside',
   usually: (time: string) => `usually ${time}`,
   target: (day: string) => `by ${day}`,
+  /** Card sizes (Kirby's D): picked per card on Your map, kept with its place. */
+  cardSize: 'Card size',
+  sizeS: 'S',
+  sizeM: 'M',
+  sizeL: 'L',
+  sizeName: (size: string) => (size === 's' ? 'Small' : size === 'l' ? 'Large' : 'Medium'),
   /** Card faces by kind (P2, G1, R3, S3; Kirby's picks 2026-12-07 to 12-12). */
   ringLabel: (lit: number, total: number) => `${lit} of ${total} done`,
   cardNextDate: (day: string) => `next date: ${day}`,

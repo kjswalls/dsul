@@ -21,8 +21,15 @@ import type { Point, Viewport } from './atlas-camera';
  * anything.
  */
 
-/** Card A's width, and the room a seeded card is given. */
+/** A medium card's width, and the room a seeded card is given. */
 export const ATLAS_CARD_W = 260;
+
+/** The three card sizes (Kirby's D, 2026-12-05); null or absent is medium. */
+export type AtlasCardSize = 's' | 'm' | 'l';
+export const ATLAS_CARD_SIZES: readonly AtlasCardSize[] = ['s', 'm', 'l'];
+export const ATLAS_CARD_WIDTHS: Readonly<Record<AtlasCardSize, number>> = { s: 180, m: ATLAS_CARD_W, l: 360 };
+/** The width a card is drawn at. */
+export const atlasCardWidth = (size: AtlasCardSize | null | undefined): number => ATLAS_CARD_WIDTHS[size ?? 'm'];
 /** A seeded card's assumed height: a collapsed card A with room to spare. */
 export const ATLAS_CARD_H = 190;
 export const ATLAS_SEED_GAP = 40;

@@ -156,6 +156,25 @@ describe('upsert', () => {
     expect(JSON.stringify(op[1])).not.toContain('user_id');
   });
 
+  it("sends only the size for 'size', null for medium, and a size with 'all' only when it has one (092)", async () => {
+    const { db, calls } = fakeDb([]);
+    await upsertAtlasPlaces([place({ size: 'l' })], db, 'size');
+    await upsertAtlasPlaces([place({ size: null })], db, 'size');
+    await upsertAtlasPlaces([place({ size: 's' })], db, 'all');
+    await upsertAtlasPlaces([place()], db, 'all');
+    const rows = calls.map((c) => c.ops.find((o) => o[0] === 'upsert')![1] as Record<string, unknown>[]);
+    expect(rows[0]).toEqual([{ container_kind: 'project', container_id: 'p1', card_size: 'l' }]);
+    expect(rows[1]).toEqual([{ container_kind: 'project', container_id: 'p1', card_size: null }]);
+    expect(rows[2][0].card_size).toBe('s');
+    expect('card_size' in rows[3][0]).toBe(false);
+  });
+
+  it('reads a stored size and drops one not in the check', () => {
+    expect(coercePlace({ container_kind: 'goal', container_id: 'g', x: null, y: null, card_size: 'l' })?.size).toBe('l');
+    expect(coercePlace({ container_kind: 'goal', container_id: 'g', card_size: 'm' })).not.toHaveProperty('size');
+    expect(coercePlace({ container_kind: 'goal', container_id: 'g', card_size: 'xl' })).not.toHaveProperty('size');
+  });
+
   it("sends only x and y for a drag ('xy') and only the band for a pin ('band')", async () => {
     const { db, calls } = fakeDb([{}, {}]);
     await upsertAtlasPlaces([place({ band: 'soon' })], db, 'xy');

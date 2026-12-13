@@ -59,7 +59,7 @@ import {
   type Viewport,
 } from '@/lib/atlas-camera';
 import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
-import { ATLAS_CARD_H, ATLAS_CARD_W, seedPlaces } from '@/lib/atlas-seed';
+import { ATLAS_CARD_H, ATLAS_CARD_W, atlasCardWidth, seedPlaces, type AtlasCardSize } from '@/lib/atlas-seed';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import type { AtlasCard as AtlasCardModel } from '@/lib/atlas-model';
 import type { AtlasBand } from '@/lib/atlas-positions';
@@ -242,6 +242,12 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
   const [hold, setHold] = useState<{ layout: string; result: AtlasLayoutResult } | null>(null);
   const result = hold && hold.layout === layout && layout !== 'map' ? hold.result : computed;
   const positions = result.positions;
+  // Sizes are Your map's (Kirby's D, stored with the place, migration 092):
+  // the computed layouts lay cards out in fixed slots, so they draw medium.
+  const sizeOf = useCallback(
+    (key: string): AtlasCardSize => (layout === 'map' ? (stored[key]?.size ?? 'm') : 'm'),
+    [layout, stored]
+  );
   // Where the cards rest, for the world's fold (it writes only to cards in view).
   const positionsRef = useRef(positions);
   useLayoutEffect(() => {
@@ -416,7 +422,7 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
         name: c.name,
         kindLabel: c.kindLabel,
         color: c.color,
-        x: p.x + ATLAS_CARD_W / 2,
+        x: p.x + atlasCardWidth(sizeOf(c.key)) / 2,
         y: p.y + ATLAS_CARD_H / 2,
         tiles,
         lit: Math.min(c.lit, tiles),
@@ -428,7 +434,7 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
       });
     }
     return out;
-  }, [visible, positions]);
+  }, [visible, positions, sizeOf]);
   // What feeds what, computed ONCE for both zooms: each drawn card to the
   // goal holding most of its items (laneFor), and each season to its drawn
   // routines. The far canvas draws them as threads and rings, the card layer
@@ -499,11 +505,11 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     (): Rect[] => [
       ...visible.flatMap((c) => {
         const p = positions.get(c.key);
-        return p ? [{ x: p.x, y: p.y, w: ATLAS_CARD_W, h: ATLAS_CARD_H }] : [];
+        return p ? [{ x: p.x, y: p.y, w: atlasCardWidth(sizeOf(c.key)), h: ATLAS_CARD_H }] : [];
       }),
       ...result.lanes.filter((l) => l.kind !== 'timeline').map((l) => l.rect),
     ],
-    [visible, positions, result.lanes]
+    [visible, positions, result.lanes, sizeOf]
   );
   const minimapLayout = layout === 'map' || layout === 'momentum' || layout === 'timeline';
 
@@ -693,11 +699,11 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     (list: readonly AtlasCardModel[]): Rect[] => [
       ...list.flatMap((c) => {
         const p = positions.get(c.key);
-        return p ? [{ x: p.x, y: p.y, w: ATLAS_CARD_W, h: measuredHeight(rootRef.current, c.key) }] : [];
+        return p ? [{ x: p.x, y: p.y, w: atlasCardWidth(sizeOf(c.key)), h: measuredHeight(rootRef.current, c.key) }] : [];
       }),
       ...result.lanes.filter((l) => l.kind !== 'timeline').map((l) => l.rect),
     ],
-    [positions, result.lanes]
+    [positions, result.lanes, sizeOf]
   );
 
   // The viewport, from a ResizeObserver. A resize (the rail docking) updates
@@ -823,6 +829,13 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     useAtlasStore.getState().pin(card.kind, card.id, band, ctx.places[key]);
     toast(band ? ATLAS_COPY.pinned(card.name, bandLabel(band)) : ATLAS_COPY.unpinned(card.name));
   }, []);
+  const onSize = useCallback((key: string, size: AtlasCardSize) => {
+    if (previewingRef.current) return;
+    const ctx = dropCtx.current;
+    const card = ctx.cards.find((c) => c.key === key);
+    if (!card) return;
+    useAtlasStore.getState().setSize(card.kind, card.id, size, ctx.result.positions.get(key));
+  }, []);
   const dayAt = useCallback((x: number) => goalDayAtClamped(dropCtx.current.result, x), []);
   const onToggleExpanded = useCallback((key: string) => {
     useAtlasUiStore.getState().toggleExpanded(key);
@@ -910,7 +923,12 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
     const p = key ? positions.get(key) : undefined;
     if (!key || !p) return;
     const ui = useAtlasUiStore.getState();
-    const rect = { x: p.x, y: p.y, w: ATLAS_CARD_W, h: (card as HTMLElement).offsetHeight || ATLAS_CARD_H };
+    const rect = {
+      x: p.x,
+      y: p.y,
+      w: (card as HTMLElement).offsetWidth || ATLAS_CARD_W,
+      h: (card as HTMLElement).offsetHeight || ATLAS_CARD_H,
+    };
     const next = ensureVisible(ui.camera, rect, viewportRef.current);
     if (next !== ui.camera) ui.setCamera(next);
   };
@@ -1036,6 +1054,8 @@ export function AtlasView({ activeId }: { activeId?: string | null }) {
                 onTick={layout === 'map' ? undefined : onTick}
                 handoff={inBand && !reduced}
                 glideDelay={delays.get(card.key)}
+                size={sizeOf(card.key)}
+                onSize={layout === 'map' ? onSize : undefined}
               />
             );
           })}
