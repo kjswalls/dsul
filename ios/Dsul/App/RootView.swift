@@ -169,8 +169,10 @@ struct RootView: View {
             if !fieldFocused { barKeyboard = false }
         }
         // A hint waits a moment after it applies (the tour's last card, a
-        // row just landed), then shows once and is spent.
-        .task(id: hintCandidate) {
+        // row just landed), then shows once and is spent. Keyed on the pill
+        // too, so the next hint due behind one waits out its own moment once
+        // the pill goes, rather than until the candidate changes.
+        .task(id: shownHint == nil ? hintCandidate : nil) {
             guard let candidate = hintCandidate, shownHint == nil else { return }
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled, hintCandidate == candidate, shownHint == nil else { return }
