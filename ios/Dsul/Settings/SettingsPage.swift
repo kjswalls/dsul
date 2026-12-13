@@ -172,6 +172,7 @@ struct SettingsPage: View {
                 set: { on in
                     lookRaw = on ? AppLook.system.rawValue : AppLook.shown(.system, in: colorScheme).rawValue
                 }))
+                .tint(Color.accentColor)
                 .settingsRow()
         }
     }
@@ -317,6 +318,9 @@ struct SettingsPage: View {
             Toggle(isOn: Binding(get: { value }, set: { planner.change(change($0)) })) {
                 RowLabel(title: title, systemImage: systemImage, detail: detail)
             }
+            // A switch that is on is state, which is what lime marks (the
+            // page's tint is ink, for its text buttons).
+            .tint(Color.accentColor)
             .settingsRow()
         } else {
             valueRow(title, systemImage: systemImage,
@@ -463,7 +467,7 @@ private struct SettingsGlow: View {
     var body: some View {
         ZStack {
             RelayField(focalX: 0.5, focalY: 0.2, pitch: 18, period: 8)
-                .blur(radius: 5.5)
+                .blur(radius: 3)
             ShellColors.paper.opacity(0.7)
         }
         .frame(height: height)
