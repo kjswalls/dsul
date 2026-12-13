@@ -1409,6 +1409,57 @@
   -webkit-backdrop-filter: blur(6px);
 }
 
+/* F2, the phone's first-run tour (components/onboarding/phone-tour.tsx): the
+   relay field across the top under frost (bg 64%, blur 13), solid for half its
+   height and clear at its foot; the sample on frosted glass; the Next key with
+   its lime skirt, the one make action. Frost and masks, never an opacity. */
+.m-tour-glow {
+  height: min(520px, 62dvh);
+  -webkit-mask: linear-gradient(to bottom, #000 0 50%, transparent);
+  mask: linear-gradient(to bottom, #000 0 50%, transparent);
+}
+.m-tour-frost {
+  background-color: color-mix(in oklab, var(--background) 64%, transparent);
+  backdrop-filter: blur(13px) saturate(1.3);
+  -webkit-backdrop-filter: blur(13px) saturate(1.3);
+}
+.m-tour-sample {
+  background-color: color-mix(in oklab, var(--paper-3, var(--card)) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 0.5px var(--border), 0 10px 26px rgb(0 0 0 / 8%);
+}
+.m-tour-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+  background-color: var(--paper-3, var(--card));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--primary), var(--paper-3, var(--card)) 40%),
+    0 2.5px 0 var(--primary),
+    0 4px 10px rgb(0 0 0 / 8%);
+}
+
+/* Day done on the phone (components/mobile/phone-day-done.tsx): the relay
+   field behind the top of the day under frost (bg 74%, blur 12), gone by half
+   its height. */
+.m-day-done-glow {
+  height: 330px;
+  -webkit-mask: linear-gradient(to bottom, #000 0 50%, transparent);
+  mask: linear-gradient(to bottom, #000 0 50%, transparent);
+}
+.m-day-done-frost {
+  background-color: color-mix(in oklab, var(--background) 74%, transparent);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
 /* ── Themes ───────────────────────────────────────────────────────────────────
    A theme sits UNDER a mode: one light pick and one dark pick, both stamped on
    <html> at all times (data-look-light / data-look-dark, written by

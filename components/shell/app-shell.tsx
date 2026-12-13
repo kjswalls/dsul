@@ -37,6 +37,8 @@ import { KeyboardShortcutsModal } from '@/components/planner/keyboard-shortcuts-
 import { MobileShell } from '@/components/shell/mobile-shell';
 import { ZenStage } from '@/components/zen/zen-stage';
 import { OnboardingTour } from '@/components/onboarding/onboarding-tour';
+import { PhoneTour } from '@/components/onboarding/phone-tour';
+import { useTourStateStore } from '@/lib/tour-state';
 import { BugReportDialog } from '@/components/bug-report/bug-report-dialog';
 import { VacationDialog } from '@/components/planner/vacation-dialog';
 import { OneTimeNudge } from '@/components/primitives/one-time-nudge';
@@ -440,6 +442,9 @@ export function AppShell() {
         isComplete: isOnboardingComplete,
         onResult: (uid, needed) => {
           setTourAnsweredFor(uid);
+          // Mirrored for readers outside this shell: the phone's one-time
+          // hints wait for the tour to be done (lib/tour-state.ts).
+          useTourStateStore.getState().setDoneFor(needed ? null : uid);
           if (needed) {
             setTourUserId(uid);
             setShowTour(true);
@@ -946,10 +951,24 @@ export function AppShell() {
       {/* ⌘K launcher — reads its own `launcher` slot off activeDialog. */}
       <OmniLauncher />
 
-      {showTour && tourUserId && (
+      {/* The phone gets its own first run, F2 (components/onboarding/phone-tour.tsx):
+          three cards, no spotlight. Same onboarding flag either way. */}
+      {showTour && tourUserId && isMobile && (
+        <PhoneTour
+          userId={tourUserId}
+          onComplete={() => {
+            useTourStateStore.getState().setDoneFor(tourUserId);
+            setShowTour(false);
+          }}
+        />
+      )}
+      {showTour && tourUserId && !isMobile && (
         <OnboardingTour
           userId={tourUserId}
-          onComplete={() => setShowTour(false)}
+          onComplete={() => {
+            useTourStateStore.getState().setDoneFor(tourUserId);
+            setShowTour(false);
+          }}
           // The tour shows Ask for its step and puts it back, never writing
           // `askOpen` (lib/rail-store.ts tourShowAsk, tourHideAsk).
           onExpandChat={tourShowAsk}
