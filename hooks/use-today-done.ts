@@ -17,8 +17,11 @@ import { selectPlannerSettled } from '@/lib/planner-ready';
  * not read as today's. `today` is recomputed every render (useToday), so a
  * caller that must notice midnight on its own re-renders itself (favicon-sync
  * ticks once a minute).
+ *
+ * `enabled: false` reads nothing and answers null, for a caller that only
+ * wants the answer in one shell (the phone's Day × List).
  */
-export function useTodayDone(): number | null {
+export function useTodayDone(enabled = true): number | null {
   const items = usePlannerStore((s) => s.items);
   const routines = usePlannerStore((s) => s.routines);
   const seasons = usePlannerStore((s) => s.seasons);
@@ -27,7 +30,7 @@ export function useTodayDone(): number | null {
   const { todayStr, tz } = useToday();
 
   return useMemo(
-    () => (loaded ? dayDoneCount(items, todayStr, { userTimezone: tz, routines, seasons, away }) : null),
-    [loaded, items, todayStr, tz, routines, seasons, away]
+    () => (enabled && loaded ? dayDoneCount(items, todayStr, { userTimezone: tz, routines, seasons, away }) : null),
+    [enabled, loaded, items, todayStr, tz, routines, seasons, away]
   );
 }

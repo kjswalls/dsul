@@ -411,6 +411,12 @@ test.describe('Mobile @mobile', () => {
 
       // Navigate back to today (schedule tab stays open — no need to re-open it)
       await navigateByDaysFromCurrent(page, -1);
+      // Ticking today's last open thing clears the day, and the phone then
+      // folds its rows under "Done · N" (components/mobile/phone-day-done.tsx).
+      const doneFold = page.getByTestId('phone-day-done-fold');
+      if (await doneFold.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+        await doneFold.click();
+      }
       await expectCompleted(page, taskId, true);
     } finally {
       await cleanupTestData(page, accessToken, [taskId]);

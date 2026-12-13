@@ -14,6 +14,7 @@ import { BraindumpSheet } from '@/components/mobile/braindump-sheet';
 import { ModSheet } from '@/components/mods/mod-sheet';
 import { PeekOverlay } from '@/components/mobile/peek-overlay';
 import { PickDaySheet } from '@/components/mobile/pick-day-sheet';
+import { PhoneHints } from '@/components/mobile/phone-hints';
 import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
 import { usePeekStore } from '@/lib/peek-store';
 import { useDragJump } from '@/hooks/use-drag-jump';
@@ -324,6 +325,10 @@ export const MobileShell = memo(function MobileShell() {
       </div>
 
       <MobileBottomDock />
+
+      {/* The one-time hints above the bar (lib/phone-hints.ts), each once,
+          never before the first-run tour is done. */}
+      <PhoneHints />
 
       {/* The long-hold peek, over everything in the shell, the bar included. */}
       <PeekOverlay />

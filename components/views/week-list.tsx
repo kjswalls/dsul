@@ -29,6 +29,7 @@ import { AddRow } from '@/components/planner/slot-composer';
 import { rowScope, useSlotComposer, type SlotTarget } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import { PHONE_EMPTY_DAY } from '@/lib/phone-empty';
 
 /**
  * Week × List (P5c): the week as a stacked agenda — a date heading per day
@@ -77,7 +78,8 @@ function DaySection({ date }: { date: Date }) {
     [date, userTimezone]
   );
   const { completedAs, rootRef } = useSinkHold<HTMLElement>();
-  const addHere = !useIsMobile();
+  const isMobile = useIsMobile();
+  const addHere = !isMobile;
   const addTarget = useMemo<Extract<SlotTarget, { kind: 'row' }>>(
     () => ({ kind: 'row', scope: rowScope('weeklist', dateStr), dateStr, bucket: 'anytime' }),
     [dateStr]
@@ -159,7 +161,15 @@ function DaySection({ date }: { date: Date }) {
         </div>
 
         {day.totalCount === 0 && !blockAlone ? (
-          <p className="px-2 pb-2 font-serif text-sm italic text-muted-foreground/50">Nothing planned.</p>
+          <p
+            className={cn(
+              'px-2 pb-2',
+              // The phone's empties are one plain line (Q1, lib/phone-empty.ts).
+              isMobile ? 'text-[13px] text-muted-foreground' : 'font-serif text-sm italic text-muted-foreground/50'
+            )}
+          >
+            {PHONE_EMPTY_DAY}
+          </p>
         ) : (
           <div className="space-y-0 pl-2">
             {sections.map((g) =>

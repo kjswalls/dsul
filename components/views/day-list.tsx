@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { GhostFold } from '@/components/planner/ghost-fold';
 import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
 import { format } from 'date-fns';
+import { useToday } from '@/lib/collections';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow } from '@/components/primitives/task-row';
@@ -22,6 +23,9 @@ import { ListDropZone } from '@/components/views/list-drop-zone';
 import { AddRow } from '@/components/planner/slot-composer';
 import { rowScope } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useTodayDone } from '@/hooks/use-today-done';
+import { PhoneEmptyDay } from '@/components/mobile/phone-empty';
+import { PhoneDayDone } from '@/components/mobile/phone-day-done';
 import { usePhoneListLanding } from '@/hooks/use-phone-list-landing';
 import { LandingRow } from '@/components/sidebar/braindump';
 import type { Task, HabitItem } from '@/lib/planner-types';
@@ -111,6 +115,14 @@ export function DayList() {
   // it will sort once dropped (hooks/use-phone-list-landing.ts). Never on the
   // desktop.
   const { landing, onLit } = usePhoneListLanding(dateStr, isMobile);
+  // Today cleared, on the phone: "That's the day." with the rows folded
+  // (components/mobile/phone-day-done.tsx). Not while a drawer row is held
+  // over the list, whose landing line must show where it goes.
+  // Today in the account's timezone, as useTodayDone counts it (not the
+  // device's, which isToday would ask).
+  const { todayStr } = useToday();
+  const todayDone = useTodayDone(isMobile && !landing && dateStr === todayStr);
+  const phoneDone = todayDone;
   const dayRows = flattenDayRows(day);
   const rows: ListRow[] = landing ? [...dayRows, { itemType: 'task', item: landing }] : dayRows;
   // In the user's own order, so rows can be dragged into a new one (lib/reorder.ts).
@@ -153,6 +165,48 @@ export function DayList() {
     // A section left holding only skips says nothing on its own.
     .filter((g) => g.entries.length > 0);
 
+  const sectionRows = sections.map((g) => {
+    const entries = g.entries;
+    // Only loose rows are put in order by hand: a folded member's
+    // order is its routine's, set in the routine.
+    // The landing preview is not a row of the list: it never takes
+    // part in reordering (it is the dragged item's own id).
+    const loose = entries.flatMap((e) => (e.kind === 'row' && e.row.item.id !== landing?.id ? [e.row] : []));
+    return (
+      <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
+        <ReorderSection
+          id={`list:${dateStr}:${g.key}`}
+          rows={loose}
+          dateStr={dateStr}
+          completedAs={completedAs}
+          enabled={canReorder}
+        >
+          {entries.map((e) =>
+            e.kind === 'row' ? (
+              e.row.item.id === landing?.id ? (
+                <LandingRow key={`landing:${landing.id}`} title={landing.title} reveal testId="list-landing" />
+              ) : (
+                <TaskRow key={e.row.item.id} row={e.row as never} />
+              )
+            ) : e.kind === 'routine' ? (
+              <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={dateStr} />
+            ) : (
+              <ProjectFold
+                key={`project:${e.project.id}`}
+                project={e.project}
+                rows={e.rows}
+                dateStr={dateStr}
+                canReorder={canReorder}
+                completedAs={completedAs}
+                block={e.block}
+              />
+            )
+          )}
+        </ReorderSection>
+      </GroupSection>
+    );
+  });
+
   return (
     <ScrollArea className="h-full flex-1">
       <div
@@ -160,6 +214,7 @@ export function DayList() {
         key={selectedDate.toDateString()}
         className={cn(
           'canvas-container space-y-5 py-6 pb-20',
+          phoneDone !== null && 'relative',
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
@@ -178,53 +233,21 @@ export function DayList() {
           <div className="space-y-5">
             {day.totalCount === 0 && !landing &&
             !(defaultLook && day.recurringProjects.length) ? (
-              <div className="py-16 text-center">
-                <p className="font-serif text-lg italic text-muted-foreground">
-                  Nothing planned for {format(selectedDate, 'EEEE')} yet.
-                </p>
-              </div>
+              isMobile ? (
+                <PhoneEmptyDay />
+              ) : (
+                <div className="py-16 text-center">
+                  <p className="font-serif text-lg italic text-muted-foreground">
+                    Nothing planned for {format(selectedDate, 'EEEE')} yet.
+                  </p>
+                </div>
+              )
             ) : (
-              sections.map((g) => {
-                const entries = g.entries;
-                // Only loose rows are put in order by hand: a folded member's
-                // order is its routine's, set in the routine.
-                // The landing preview is not a row of the list: it never takes
-                // part in reordering (it is the dragged item's own id).
-                const loose = entries.flatMap((e) => (e.kind === 'row' && e.row.item.id !== landing?.id ? [e.row] : []));
-                return (
-                  <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                    <ReorderSection
-                      id={`list:${dateStr}:${g.key}`}
-                      rows={loose}
-                      dateStr={dateStr}
-                      completedAs={completedAs}
-                      enabled={canReorder}
-                    >
-                      {entries.map((e) =>
-                        e.kind === 'row' ? (
-                          e.row.item.id === landing?.id ? (
-                            <LandingRow key={`landing:${landing.id}`} title={landing.title} reveal testId="list-landing" />
-                          ) : (
-                            <TaskRow key={e.row.item.id} row={e.row as never} />
-                          )
-                        ) : e.kind === 'routine' ? (
-                          <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={dateStr} />
-                        ) : (
-                          <ProjectFold
-                            key={`project:${e.project.id}`}
-                            project={e.project}
-                            rows={e.rows}
-                            dateStr={dateStr}
-                            canReorder={canReorder}
-                            completedAs={completedAs}
-                            block={e.block}
-                          />
-                        )
-                      )}
-                    </ReorderSection>
-                  </GroupSection>
-                );
-              })
+              phoneDone !== null ? (
+                <PhoneDayDone count={phoneDone}>{sectionRows}</PhoneDayDone>
+              ) : (
+                sectionRows
+              )
             )}
           </div>
           {/* The day's own add line, at its end like the braindump's. Pointer

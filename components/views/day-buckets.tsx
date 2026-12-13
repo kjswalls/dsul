@@ -39,6 +39,10 @@ import { cn } from '@/lib/utils';
 import { Fragment, useMemo } from 'react';
 import { PartNext, PartStop } from '@/components/mobile/part-line';
 import { partAfter, partPreview, type PhonePart } from '@/lib/phone-today';
+import { PhoneEmptyDay } from '@/components/mobile/phone-empty';
+import { PhoneDayDone } from '@/components/mobile/phone-day-done';
+import { useToday } from '@/lib/collections';
+import { useTodayDone } from '@/hooks/use-today-done';
 import { formatClock } from '@/lib/time-text';
 
 /**
@@ -532,6 +536,55 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
     habitsByBucket[onePart].length === 0 &&
     !recurringProjects.some((p) => p.timeBucket === onePart);
 
+  const phoneDayEmpty = !!phone && day.totalCount === 0 && recurringProjects.length === 0;
+  // Today cleared, on the phone: "That's the day." with the parts folded
+  // under it (components/mobile/phone-day-done.tsx). Never asked on the desktop.
+  // Today in the account's timezone, as useTodayDone counts it.
+  const { todayStr } = useToday();
+  const phoneDone = useTodayDone(!!phone && dateStr === todayStr);
+
+  const partBody = (
+    <>
+    {shown.map((bucket, i) => {
+      const card = (
+        <DayBucket
+          bucket={bucket}
+          tasks={tasksByBucket[bucket]}
+          habits={habitsByBucket[bucket]}
+          recurringProjects={recurringProjects}
+          activeId={activeId}
+          isCurrent={currentBucket === bucket}
+          variant={bucketStyle}
+          dateStr={dateStr}
+          collapsible={!onePart}
+        />
+      );
+      return phone && !onePart ? (
+        <PartStop
+          key={bucket}
+          bucket={bucket}
+          nowPart={phone.nowPart}
+          last={i === shown.length - 1}
+          gap={gap}
+          onPick={phone.onPick}
+        >
+          {card}
+        </PartStop>
+      ) : (
+        <Fragment key={bucket}>{card}</Fragment>
+      );
+    })}
+    {onePartEmpty && !phoneDayEmpty && (
+      <p data-testid="phone-part-empty" className="-mt-1 px-1 text-[13px] text-muted-foreground">
+        Nothing in {BUCKET_META[onePart].label}.
+      </p>
+    )}
+    {phone && onePart && !phoneDayEmpty && (
+      <PartNext bucket={onePart} preview={nextPreview} date={selectedDate} onPick={phone.onPick} />
+    )}
+    </>
+  );
+
   return (
     <ScrollArea className="h-full flex-1">
       <div
@@ -553,6 +606,7 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
         data-part-line={phone && !onePart ? '' : undefined}
         className={cn(
           'canvas-container flex flex-col py-6 pb-20',
+          phoneDone !== null && 'relative',
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
@@ -562,42 +616,15 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
         <PlannerBands dateStr={dateStr} className="mb-4" />
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         <GhostFold dateStr={dateStr} />
-        {shown.map((bucket, i) => {
-          const card = (
-            <DayBucket
-              bucket={bucket}
-              tasks={tasksByBucket[bucket]}
-              habits={habitsByBucket[bucket]}
-              recurringProjects={recurringProjects}
-              activeId={activeId}
-              isCurrent={currentBucket === bucket}
-              variant={bucketStyle}
-              dateStr={dateStr}
-              collapsible={!onePart}
-            />
-          );
-          return phone && !onePart ? (
-            <PartStop
-              key={bucket}
-              bucket={bucket}
-              nowPart={phone.nowPart}
-              last={i === shown.length - 1}
-              gap={gap}
-              onPick={phone.onPick}
-            >
-              {card}
-            </PartStop>
-          ) : (
-            <Fragment key={bucket}>{card}</Fragment>
-          );
-        })}
-        {onePartEmpty && (
-          <p data-testid="phone-part-empty" className="-mt-1 px-1 text-[13px] text-muted-foreground">
-            Nothing in {BUCKET_META[onePart].label}.
-          </p>
-        )}
-        {phone && onePart && (
-          <PartNext bucket={onePart} preview={nextPreview} date={selectedDate} onPick={phone.onPick} />
+        {/* An empty day on the phone says so once, above the line or in
+            place of the part's own line (Q1, components/mobile/phone-empty.tsx). */}
+        {phoneDayEmpty && <PhoneEmptyDay />}
+        {phoneDone !== null ? (
+          <PhoneDayDone count={phoneDone} bodyClassName="flex flex-col" bodyStyle={{ gap }}>
+            {partBody}
+          </PhoneDayDone>
+        ) : (
+          partBody
         )}
         <SkippedShelf rows={shelf} paused={day.pausedRoutines} dateStr={dateStr} date={selectedDate} />
       </div>
