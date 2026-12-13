@@ -71,6 +71,9 @@ private struct RawItems: Decodable, Sendable {
         #expect(p.writes?.last == ItemWriteBody.letGo.action)
         // The Trash's two routes (lib/app-containers.ts TRASH_WRITES, O14).
         #expect(p.trashWrites == ["list", "restore"])
+        #expect(p.settingsWrites == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday"])
+        #expect(p.aiChat == true)
+        #expect(p.chatAvailable)
         #expect(TrashRoutes.offered(p.trashWrites))
         // The container write route's intents (lib/app-containers.ts
         // CONTAINER_WRITES): O8a's routine pause and season state; O8b's usual
@@ -634,6 +637,41 @@ private struct RawItems: Decodable, Sendable {
         #expect(try trashWrites("[]") == [])
         #expect(try trashWrites(#"["list",7,"restore"]"#) == ["list", "restore"])
         #expect(TrashRoutes.offered(try trashWrites(nil)) == false)
+    }
+
+    /// Phase 5's `ai`: only `{ "chat": true }` is a yes; absent (an older
+    /// server), null, or anything malformed is unknown, which is no.
+    @Test func theAIAnswerFailsClosed() throws {
+        func payload(_ value: String?) throws -> PlannerPayload {
+            let key = value.map { #","ai":\#($0)"# } ?? ""
+            let json = """
+            {"v":1,"userId":"\(user)","fetchedAt":"x","settings":{}\(key),
+             "items":[],"projects":[],"routines":[],"seasons":[]}
+            """
+            return try decode(json)
+        }
+        #expect(try payload(#"{"chat":true}"#).chatAvailable)
+        #expect(try payload(#"{"chat":false}"#).aiChat == false)
+        for value in [nil, "null", "{}", #"{"chat":"yes"}"#, "true", #"["chat"]"#] {
+            let p = try payload(value)
+            #expect(p.aiChat == nil || p.aiChat == false)
+            #expect(!p.chatAvailable)
+        }
+    }
+
+    /// Phase 5's `settingsWrites`, read as `writes` is: absent is nil.
+    @Test func theSettingsWritesAreReadLeniently() throws {
+        func settingsWrites(_ value: String?) throws -> [String]? {
+            let key = value.map { #","settingsWrites":\#($0)"# } ?? ""
+            let json = """
+            {"v":1,"userId":"\(user)","fetchedAt":"x","settings":{}\(key),
+             "items":[],"projects":[],"routines":[],"seasons":[]}
+            """
+            return try decode(json).settingsWrites
+        }
+        #expect(try settingsWrites(nil) == nil)
+        #expect(try settingsWrites("null") == nil)
+        #expect(try settingsWrites(#"["remindersEnabled",3,"leftoversOnToday"]"#) == ["remindersEnabled", "leftoversOnToday"])
     }
 
     /// O8a's `containerWrites`: absent, null or not an object (a server

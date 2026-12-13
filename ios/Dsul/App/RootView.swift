@@ -5,8 +5,9 @@ import SwiftUI
 /// under bar D, a slim field floating over label-less icon tabs, with the
 /// frosted tray and the sunrise behind them (ShellBackdrop). The field
 /// captures on Today and Organize (what's typed goes to the braindump), is
-/// the query on Search, and is absent on Ask, whose composer will take its
-/// place. While it is being typed in, the tabs step aside and the field
+/// the query on Search, and asks on Ask. Ask shows only while the planner
+/// says chat is available (phase 5); otherwise three tabs, centered. The
+/// avatar opens the Settings page over all of it. While it is being typed in, the tabs step aside and the field
 /// rides on the keyboard; a tap on the screen above stops typing.
 ///
 /// Each tab is built the first time it shows and then kept, hidden, as the
@@ -32,6 +33,11 @@ struct RootView: View {
     @State private var organizeReset = 0
     @State private var captureText = ""
     @State private var searchText = ""
+    @State private var askText = ""
+    /// The last question asked on Ask (it can't be sent from the phone yet).
+    @State private var asked: String? = nil
+    /// The Settings page, over everything but the planner's sheets.
+    @State private var settingsOpen = false
     @FocusState private var fieldFocused: Bool
     /// The keyboard up is the bar's: set as its field takes focus, cleared
     /// once the keyboard has gone, so the pages don't jump while it slides
@@ -43,27 +49,45 @@ struct RootView: View {
     /// The drag state the drawer (the source) and the day (the targets) share.
     @State private var drag = ScheduleDrag()
 
-    /// Not known on the phone yet (see `AppTab.shown`), so Ask shows.
-    private var tabs: [AppTab] { AppTab.shown(modelConnected: nil) }
+    /// Ask only while the planner says chat is available (false until it
+    /// knows): with nothing to answer, three tabs.
+    private var tabs: [AppTab] { AppTab.shown(chatAvailable: planner.chatAvailable) }
 
     private var fieldMode: ShellField.Mode? {
         switch tab {
         case .today, .organize: .capture
         case .search: .search
-        case .ask: nil
+        case .ask: .ask
+        }
+    }
+
+    private func fieldText(_ mode: ShellField.Mode) -> Binding<String> {
+        switch mode {
+        case .capture: $captureText
+        case .search: $searchText
+        case .ask: $askText
         }
     }
 
     var body: some View {
         @Bindable var planner = planner
         ZStack(alignment: .bottom) {
-            pages
-            if !fieldFocused {
-                ShellBackdrop()
-                    .transition(.opacity)
+            Group {
+                pages
+                if !fieldFocused {
+                    ShellBackdrop()
+                        .transition(.opacity)
+                }
+                bar
             }
-            bar
+            .accessibilityHidden(settingsOpen)
+            if settingsOpen {
+                SettingsPage(onClose: closeSettings)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .zIndex(10)
+            }
         }
+        .environment(\.openSettings, openSettingsPage)
         // The screen's own insets, measured on a view that ignores the
         // keyboard, so a keyboard (the bar's, or a field's on a page) never
         // counts in the reserve under the pages.
@@ -92,6 +116,10 @@ struct RootView: View {
         .onChange(of: tab) { _, newTab in
             built.insert(newTab)
             fieldFocused = false
+        }
+        // Chat went away (a model disconnected on the web): Ask goes with it.
+        .onChange(of: planner.chatAvailable) { _, available in
+            if !available && tab == .ask { tab = .today }
         }
         // A routine fold's peek ▸ Open: Organize shows the page.
         .onChange(of: planner.organizeRequest) { _, request in
@@ -163,9 +191,9 @@ struct RootView: View {
     private func content(_ page: AppTab) -> some View {
         switch page {
         case .today: TodayView()
-        case .ask: AskView()
+        case .ask: AskView(asked: asked)
         case .organize: OrganizeView(resetSignal: organizeReset)
-        case .search: SearchView(query: searchText)
+        case .search: SearchView(query: searchText, onAdded: { searchText = "" })
         }
     }
 
@@ -197,7 +225,7 @@ struct RootView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             if let fieldMode {
-                ShellField(mode: fieldMode, text: fieldMode == .search ? $searchText : $captureText,
+                ShellField(mode: fieldMode, text: fieldText(fieldMode),
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
                            onSubmit: { submit(fieldMode) })
                     // A pull up on Today's field opens the drawer; typing
@@ -231,6 +259,8 @@ struct RootView: View {
             planner.activeSheet = .capture
         case .search:
             fieldFocused = true
+        case .ask:
+            break
         }
     }
 
@@ -245,7 +275,25 @@ struct RootView: View {
             fieldFocused = true
         case .search:
             fieldFocused = false
+        case .ask:
+            // Nothing is sent from the phone yet: Ask shows the question and
+            // copies it for the web (AskView).
+            let trimmed = askText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            asked = trimmed
+            UIPasteboard.general.string = trimmed
+            askText = ""
+            fieldFocused = false
         }
+    }
+
+    private func openSettingsPage() {
+        fieldFocused = false
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = true }
+    }
+
+    private func closeSettings() {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = false }
     }
 
     private func reselect(_ page: AppTab) {

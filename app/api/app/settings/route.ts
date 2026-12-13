@@ -1,0 +1,13 @@
+import { postSettings } from '@/lib/app-api';
+
+/**
+ * POST /api/app/settings — the iPhone's Settings page: Habit reminders, the
+ * last call and its time, and Leftovers on Today (SETTINGS_WRITES). Bearer
+ * Supabase access token only (lib/app-auth.ts); the handler is in
+ * lib/app-api.ts.
+ */
+export const dynamic = 'force-dynamic';
+
+export function POST(req: Request): Promise<Response> {
+  return postSettings(req);
+}

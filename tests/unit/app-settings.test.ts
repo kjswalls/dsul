@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * POST /api/app/settings — the iPhone's Settings page writes Habit reminders,
+ * the last call and its time, and Leftovers on Today: the columns the web's
+ * own stores write (lib/reminder-store.ts, lib/morning-store.ts), upserted on
+ * the user's own row through RLS, and nothing else.
+ */
+
+const USER = '6f1c2a9e-3b4d-4e5f-8a6b-7c8d9e0f1a2b';
+
+type Result = { data?: unknown; error?: unknown };
+interface Query {
+  table: string;
+  calls: [string, unknown[]][];
+}
+
+const h = vi.hoisted(() => ({ createClient: vi.fn() }));
+
+vi.mock('@supabase/supabase-js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@supabase/supabase-js')>()),
+  createClient: h.createClient,
+}));
+
+let queries: Query[] = [];
+let upsertResult: Result;
+
+function from(table: string) {
+  const q: Query = { table, calls: [] };
+  queries.push(q);
+  const builder: unknown = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (prop === 'then') {
+          return (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+            Promise.resolve()
+              .then(() => upsertResult)
+              .then(resolve, reject);
+        }
+        return (...args: unknown[]) => {
+          q.calls.push([String(prop), args]);
+          return builder;
+        };
+      },
+    },
+  );
+  return builder;
+}
+
+const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const token = () =>
+  [b64({ alg: 'HS256' }), b64({ sub: USER, role: 'authenticated', exp: Date.now() / 1000 + 3600 }), 'sig'].join('.');
+
+import { POST } from '@/app/api/app/settings/route';
+import { SETTINGS_WRITES } from '@/lib/app-api';
+
+const post = (body: unknown) =>
+  POST(
+    new Request('https://do.dsul.app/api/app/settings', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://ref.supabase.co');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
+  queries = [];
+  upsertResult = { data: null, error: null };
+  h.createClient.mockImplementation(() => ({
+    auth: { getUser: vi.fn(async () => ({ data: { user: { id: USER } }, error: null })) },
+    from,
+  }));
+});
+
+describe('POST /api/app/settings', () => {
+  it('lists the four switches it takes', () => {
+    expect([...SETTINGS_WRITES]).toEqual(['remindersEnabled', 'lastCallEnabled', 'lastCallTime', 'leftoversOnToday']);
+  });
+
+  it('upserts each named switch to its column, on the user’s own row', async () => {
+    const res = await post({ remindersEnabled: true, lastCallEnabled: false, lastCallTime: '21:15', leftoversOnToday: false });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(queries.map((q) => [q.table, q.calls])).toEqual([
+      [
+        'user_settings',
+        [
+          [
+            'upsert',
+            [
+              {
+                user_id: USER,
+                habit_reminders_enabled: true,
+                habit_last_call_enabled: false,
+                habit_last_call_time: '21:15',
+                morning_check_enabled: false,
+              },
+              { onConflict: 'user_id' },
+            ],
+          ],
+        ],
+      ],
+    ]);
+  });
+
+  it('writes only what was sent', async () => {
+    await post({ leftoversOnToday: true });
+    expect(queries[0].calls[0][1][0]).toEqual({ user_id: USER, morning_check_enabled: true });
+  });
+
+  it('400s an empty body, an unknown key, a wrong type, a bad time and bad JSON, writing nothing', async () => {
+    for (const body of [
+      {},
+      { theme: 'night' },
+      { user_id: 'someone-else', remindersEnabled: true },
+      { remindersEnabled: 'yes' },
+      { lastCallTime: '25:00' },
+      { lastCallTime: '9pm' },
+      'not json',
+      'null',
+    ]) {
+      const res = await post(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect((await res.json()).error).toBe('invalid');
+    }
+    expect(queries).toEqual([]);
+  });
+
+  it('500s a failed write without the database’s words', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    upsertResult = { data: null, error: { code: 'XX000', message: 'disk full on node 7' } };
+    const res = await post({ remindersEnabled: false });
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain('disk full');
+    spy.mockRestore();
+  });
+
+  it('401s a token PostgREST rejects, so the phone refreshes', async () => {
+    upsertResult = { data: null, error: { code: 'PGRST301', message: 'JWT expired' } };
+    expect((await post({ remindersEnabled: true })).status).toBe(401);
+  });
+});

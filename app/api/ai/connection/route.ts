@@ -16,14 +16,13 @@ import {
   type ModelProviderId,
 } from '@/lib/ai-types'
 import { checkConnection, type PingOutcome } from '@/lib/ai-server/check'
+import { readConnectionAnswer } from '@/lib/ai-server/connection-answer'
 import {
   AiDbError,
   deleteModelConnection,
   isReadable,
   openConnectionKey,
-  readAIHidden,
   readModelConnection,
-  readOpenClawStatus,
   saveModelConnection,
   setConnectionLimit,
   setConnectionModel,
@@ -32,7 +31,6 @@ import {
   writeAIHidden,
   type ModelConnectionRow,
   type OpenedKey,
-  type RowRead,
 } from '@/lib/ai-server/connections'
 import { logProviderError, toProviderError, type ProviderError, type ProviderErrorKind } from '@/lib/ai-server/errors'
 import {
@@ -107,25 +105,7 @@ export async function GET(): Promise<Response> {
   if (!user) return jsonError(401, 'unauthorized')
 
   try {
-    // OpenClaw needs no encryption key, so it is answered either way.
-    const key = loadEncryptionKey()
-    const noKey: RowRead = { kind: 'unavailable', reason: 'no_key' }
-    const [openclaw, read, aiHidden] = await Promise.all([
-      readOpenClawStatus(user.id),
-      key.ok ? readModelConnection(user.id) : Promise.resolve(noKey),
-      readAIHidden(user.id),
-    ])
-
-    let body: AIConnectionResponse
-    if (read.kind === 'unavailable') body = { available: false, model: null, openclaw, aiHidden }
-    else if (read.kind === 'none') body = { available: true, model: null, openclaw, aiHidden }
-    else {
-      // An unreadable key (another deploy's encryption key, say) shows as
-      // failing from memory. It is NEVER written: the row may be perfectly
-      // good to the deploy that sealed it.
-      const readable = isReadable(read.row, user.id)
-      body = { available: true, model: toConnectionView(read.row, readable), openclaw, aiHidden }
-    }
+    const body: AIConnectionResponse = await readConnectionAnswer(user.id)
     return jsonOk(body)
   } catch (err) {
     return dbFailure(err, 'connection read')
