@@ -35,11 +35,14 @@ struct ListLayout: View {
         let sections = planner.listSections(filter)
         let dayDone = self.dayDone
         List {
-            Section {
-                FilterChips(filter: $filter)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            // An empty day shows no chips (Q1: the one line is all of it).
+            if !planner.hasLoaded || filter != .all || planner.count(.all) > 0 {
+                Section {
+                    FilterChips(filter: $filter)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
             // Leftovers on Today: the fold above the day's sections, on
             // today only, whatever the chip says.
