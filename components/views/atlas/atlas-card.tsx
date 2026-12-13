@@ -22,7 +22,7 @@ import type { AtlasBand } from '@/lib/atlas-positions';
 import { useAtlasPointer } from '@/components/views/atlas/use-atlas-pointer';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { touchDay, type AtlasCard as AtlasCardModel, type AtlasMember } from '@/lib/atlas-model';
-import { ATLAS_CARD_W } from '@/lib/atlas-seed';
+import { ATLAS_CARD_SIZES, atlasCardWidth, type AtlasCardSize } from '@/lib/atlas-seed';
 import { formatDay } from '@/lib/active';
 import { formatCueTime, type TimeFormat } from '@/lib/reminders/copy';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -99,6 +99,8 @@ export const AtlasCard = memo(function AtlasCard({
   onTick,
   handoff,
   glideDelay = 0,
+  size = 'm',
+  onSize,
 }: {
   card: AtlasCardModel;
   at: Point;
@@ -142,7 +144,12 @@ export const AtlasCard = memo(function AtlasCard({
   handoff?: boolean;
   /** A layout switch's cascade: this card's glide starts this many ms late. */
   glideDelay?: number;
+  /** The size it is drawn at (Your map keeps one per card; other layouts draw medium). */
+  size?: AtlasCardSize;
+  /** Your map only: pick this card's size (the hover bar's S M L). */
+  onSize?: (key: string, size: AtlasCardSize) => void;
 }) {
+  const width = atlasCardWidth(size);
   const ref = useRef<HTMLElement>(null);
   const commit = useCallback((to: Point) => onMove(card.key, to), [onMove, card.key]);
   const drag = useCallback((pos: Point | null) => onDrag?.(card.key, pos), [onDrag, card.key]);
@@ -167,7 +174,7 @@ export const AtlasCard = memo(function AtlasCard({
   // What the card offers before it is expanded, by kind: a project its next
   // two steps (P2), a goal its next milestone (G1), a routine its next step
   // (R3), a season the routines it turns on instead of rows (S3).
-  const collapsed = useMemo(() => collapsedRows(card), [card]);
+  const collapsed = useMemo(() => collapsedRows(card, size), [card, size]);
   // Expanded: what the card offered, then every other open step.
   const all = useMemo(() => {
     const ids = new Set(collapsed.map((m) => m.item.id));
@@ -277,7 +284,7 @@ export const AtlasCard = memo(function AtlasCard({
 
   const center = () => {
     const h = ref.current?.offsetHeight ?? 0;
-    onCenter({ x: at.x, y: at.y, w: ATLAS_CARD_W, h });
+    onCenter({ x: at.x, y: at.y, w: width, h });
   };
 
   return (
@@ -285,6 +292,7 @@ export const AtlasCard = memo(function AtlasCard({
       ref={ref}
       data-atlas-card={card.key}
       data-atlas-kind={card.kind}
+      data-atlas-size={size}
       data-resting={resting ? 'true' : undefined}
       data-all-done={card.allDone ? 'true' : undefined}
       data-click-away-ignore=""
@@ -317,7 +325,7 @@ export const AtlasCard = memo(function AtlasCard({
       data-leaving={leaving ? 'true' : undefined}
       data-pinned={pinned ? 'true' : undefined}
       style={{
-        width: ATLAS_CARD_W,
+        width,
         transform: `translate(${pos.x}px, ${pos.y}px)${leaving ? ' scale(.96)' : handoff ? ' scale(var(--atlas-fold-x, 1), var(--atlas-fold-y, 1))' : ''}`,
         // Transform only (D8). A hidden card scales down quickly; the glide
         // carries a layout switch (with its cascade) or a spring back;
@@ -333,7 +341,7 @@ export const AtlasCard = memo(function AtlasCard({
         pointerEvents: leaving ? 'none' : undefined,
         // The handoff folds the card flat onto its tile strip, whose tiles
         // then fly to the grid (atlas-handoff-canvas.tsx), so it closes there.
-        transformOrigin: handoff && !leaving ? `${ATLAS_CARD_W / 2}px ${ATLAS_FOLD_Y}px` : undefined,
+        transformOrigin: handoff && !leaving ? `${width / 2}px ${ATLAS_FOLD_Y}px` : undefined,
       }}
     >
       {/* The drop target (PR4): a braindump row, or a row from another card,
@@ -433,7 +441,7 @@ export const AtlasCard = memo(function AtlasCard({
             ) : (
               <span className="flex-none text-2xs text-muted-foreground">{card.kindLabel}</span>
             ))}
-          {all.length > collapsed.length && (
+          {size !== 's' && all.length > collapsed.length && (
             <button
               type="button"
               aria-expanded={expanded}
@@ -455,6 +463,27 @@ export const AtlasCard = memo(function AtlasCard({
         data-testid="atlas-card-hoverbar"
         className="invisible absolute -top-8 right-1.5 flex gap-0.5 rounded-[10px] border border-border bg-card p-0.5 shadow-[var(--shadow-elev-sm)] after:absolute after:inset-x-0 after:top-full after:h-2 group-hover/card:visible group-focus-within/card:visible"
       >
+        {onSize && (
+          <span role="group" aria-label={ATLAS_COPY.cardSize} className="flex gap-px border-r border-border pr-0.5" data-testid="atlas-card-size">
+            {ATLAS_CARD_SIZES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={size === s}
+                aria-label={ATLAS_COPY.sizeName(s)}
+                title={ATLAS_COPY.sizeName(s)}
+                data-size={s}
+                onClick={() => onSize(card.key, s)}
+                className={cn(
+                  'grid h-6 min-w-6 place-items-center rounded-[7px] px-1 text-2xs font-medium',
+                  size === s ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                )}
+              >
+                {s === 's' ? ATLAS_COPY.sizeS : s === 'l' ? ATLAS_COPY.sizeL : ATLAS_COPY.sizeM}
+              </button>
+            ))}
+          </span>
+        )}
         <button
           type="button"
           data-testid="atlas-card-focus"
@@ -477,11 +506,15 @@ export const AtlasCard = memo(function AtlasCard({
 
       <div className="flex flex-col gap-2 px-3.5 pb-3 pt-2">
         {card.kind === 'goal' && <AtlasGoalPath card={card} />}
-        {card.kind === 'routine' && <AtlasRoutineWeek card={card} todayStr={todayStr} />}
-        {card.kind === 'season' && <AtlasSeasonMonths card={card} todayStr={todayStr} />}
-        {card.kind === 'season' && !expanded && <AtlasSeasonRoutines card={card} max={3} />}
+        {card.kind === 'routine' && <AtlasRoutineWeek card={card} todayStr={todayStr} compact={size === 's'} />}
+        {card.kind === 'season' && <AtlasSeasonMonths card={card} todayStr={todayStr} compact={size === 's'} />}
+        {card.kind === 'season' && !expanded && size !== 's' && (
+          <AtlasSeasonRoutines card={card} max={size === 'l' ? 6 : 3} />
+        )}
         {card.kind === 'goal' && !expanded && collapsed[0] && card.milestones?.some((m) => m.id === collapsed[0].item.id) && (
-          <span className="text-[10px] uppercase tracking-[.04em] text-muted-foreground">{ATLAS_COPY.nextMilestone}</span>
+          <span className="text-[10px] uppercase tracking-[.04em] text-muted-foreground">
+            {size === 'l' ? ATLAS_COPY.milestonePath : ATLAS_COPY.nextMilestone}
+          </span>
         )}
 
         {rows.length > 0 ? (
@@ -520,7 +553,7 @@ export const AtlasCard = memo(function AtlasCard({
           />
         )}
 
-        {(footerLeft || footerRight) && (
+        {size !== 's' && (footerLeft || footerRight) && (
           <footer data-testid="atlas-card-footer" className="flex justify-between gap-2 text-2xs text-muted-foreground">
             {countEl === 'footer' ? (
               <span ref={countRef} className="origin-left truncate" data-testid="atlas-count">
@@ -563,14 +596,28 @@ export function touchLine(card: AtlasCardModel, timeFormat: TimeFormat, withTouc
 }
 
 /** The rows a card shows before it is expanded (see the card's `collapsed`). */
-export function collapsedRows(card: AtlasCardModel): AtlasMember[] {
-  if (card.kind === 'project') return card.openRows.slice(0, 2);
+export function collapsedRows(card: AtlasCardModel, size: AtlasCardSize = 'm'): AtlasMember[] {
+  // Small is the shape alone (D's S): no rows.
+  if (size === 's') return [];
+  const large = size === 'l';
+  if (card.kind === 'project') return card.openRows.slice(0, large ? 5 : 2);
   if (card.kind === 'season' && (card.routines?.length ?? 0) > 0) return [];
   if (card.kind === 'goal') {
+    if (large) {
+      // Every open milestone in path order, then the next feeder step.
+      const open = (card.milestones ?? [])
+        .filter((m) => !m.done)
+        .map((m) => card.members.find((x) => x.item.id === m.id))
+        .filter((m): m is AtlasMember => !!m)
+        .slice(0, 4);
+      const rest = card.next && !open.includes(card.next) ? [card.next] : [];
+      if (open.length > 0) return [...open, ...rest];
+    }
     const nextMs = card.milestones?.find((m) => m.next && !m.done);
     const member = nextMs ? card.members.find((m) => m.item.id === nextMs.id) : undefined;
     if (member) return [member];
   }
+  if (large) return card.openRows.slice(0, 3);
   return card.next ? [card.next] : [];
 }
 

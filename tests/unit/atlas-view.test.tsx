@@ -278,6 +278,38 @@ describe('focus and the camera', () => {
   });
 });
 
+describe('card sizes (092)', () => {
+  it('picks S, M or L from the hover bar on Your map, and the card is drawn at that width', () => {
+    seed([task('a'), task('b'), task('c')]);
+    render(<AtlasView />);
+    expect(card().style.width).toBe('260px');
+    const picker = within(card()).getByTestId('atlas-card-size');
+    fireEvent.click(within(picker).getByRole('button', { name: 'Large' }));
+    expect(useAtlasStore.getState().places['project:p1']?.size).toBe('l');
+    expect(card().style.width).toBe('360px');
+    expect(card().dataset.atlasSize).toBe('l');
+    // Large shows every open step without expanding.
+    expect(rowsIn(card())).toHaveLength(3);
+    expect(within(card()).queryByTestId('atlas-card-expand')).toBeNull();
+    fireEvent.click(within(picker).getByRole('button', { name: 'Small' }));
+    expect(card().style.width).toBe('180px');
+    // Small is the shape alone: no rows, no footer, no chevron.
+    expect(rowsIn(card())).toHaveLength(0);
+    expect(within(card()).queryByTestId('atlas-card-footer')).toBeNull();
+    expect(within(card()).queryByTestId('atlas-card-expand')).toBeNull();
+  });
+
+  it('draws medium, with no picker, in a computed layout', () => {
+    seed([task('a')]);
+    useAtlasStore.setState({ places: { 'project:p1': { kind: 'project', id: 'p1', x: 0, y: 0, band: null, size: 'l' } } });
+    useViewStore.setState({ atlasLayout: 'momentum' });
+    render(<AtlasView />);
+    expect(card().style.width).toBe('260px');
+    expect(within(card()).queryByTestId('atlas-card-size')).toBeNull();
+    useViewStore.setState({ atlasLayout: 'map' });
+  });
+});
+
 describe('card states', () => {
   it('lifts an expanded card above its neighbours', () => {
     seed([task('a'), task('b'), task('c')]);

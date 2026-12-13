@@ -112,7 +112,7 @@ const WEEK_BARS = 6;
 const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 /** R3's week: a column of bars a day, the done share lit, today on a well. */
-export function AtlasRoutineWeek({ card, todayStr }: { card: AtlasCard; todayStr: string }) {
+export function AtlasRoutineWeek({ card, todayStr, compact = false }: { card: AtlasCard; todayStr: string; compact?: boolean }) {
   const week = card.week ?? [];
   if (week.length === 0) return null;
   const most = Math.min(WEEK_BARS, Math.max(1, ...week.map((d) => d.total)));
@@ -135,7 +135,7 @@ export function AtlasRoutineWeek({ card, todayStr }: { card: AtlasCard; todayStr
               today ? 'bg-accent text-foreground' : 'text-muted-foreground'
             )}
           >
-            <span aria-hidden>{DAY_LETTER[weekdayOf(d.day)]}</span>
+            {!compact && <span aria-hidden>{DAY_LETTER[weekdayOf(d.day)]}</span>}
             <span aria-hidden className="flex flex-col-reverse gap-0.5" style={{ minHeight: most * 6 - 2 }}>
               {Array.from({ length: bars }, (_, i) => (
                 <i
@@ -207,7 +207,7 @@ export function seasonMonths(startsOn: string | undefined, endsOn: string | unde
 }
 
 /** S3's strip. Today's line is ink, never the accent. */
-export function AtlasSeasonMonths({ card, todayStr }: { card: AtlasCard; todayStr: string }) {
+export function AtlasSeasonMonths({ card, todayStr, compact = false }: { card: AtlasCard; todayStr: string; compact?: boolean }) {
   const months = seasonMonths(card.startsOn, card.endsOn, todayStr);
   if (!months) return null;
   return (
@@ -242,7 +242,7 @@ export function AtlasSeasonMonths({ card, todayStr }: { card: AtlasCard; todaySt
               />
             )}
           </i>
-          {m.label}
+          {compact ? m.label.charAt(0) : m.label}
         </span>
       ))}
     </div>
