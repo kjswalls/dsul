@@ -1238,6 +1238,21 @@
   --week-head-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
 }
 
+/* A phone row is held for its peek and its drag (mobile overhaul phase 3),
+   so Safari's own long-press callout and text selection must never fire on
+   it: they would preview a link or select the title under the finger. */
+.mobile-ground [data-phone-row] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* An in-place rename inside a held row still takes text (iOS will not type
+   into a field under user-select: none). */
+.mobile-ground [data-phone-row] :is(input, textarea, [contenteditable='true']) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* Snug rows in the phone's list: 40pt rows, 15pt titles. Compact keeps its
    own 30px (above). The tokens are set on the view root, which is
    display: contents, so they reach every row under it. */

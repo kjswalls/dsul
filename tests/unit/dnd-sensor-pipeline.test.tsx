@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core';
 import type { DragPendingEvent } from '@dnd-kit/core';
+import { setPhoneHoldMode, setPeekProbe } from '@/lib/dnd/hold-touch-sensor';
 
 /**
  * The sensor arbitration, end to end (lib/dnd/CONTRACT.md § Sensors).
@@ -171,5 +172,55 @@ describe('a mouse on the same draggable', () => {
     // mouse produced carried a hold to sit through.
     const holds = onDragPending.mock.calls.filter(([event]) => 'delay' in event.constraint);
     expect(holds).toHaveLength(0);
+  });
+});
+
+describe('a finger on the phone shell (hold arms, a move starts)', () => {
+  let undo: () => void = () => {};
+  let peekOpen = false;
+  beforeEach(() => {
+    undo = setPhoneHoldMode(true);
+    peekOpen = false;
+    setPeekProbe(() => peekOpen);
+  });
+  afterEach(() => {
+    undo();
+    setPeekProbe(() => false);
+  });
+
+  const hold = () => {
+    fireEvent.pointerDown(row(), finger());
+    fireEvent.touchStart(row(), touchAt(0, 0));
+    act(() => vi.advanceTimersByTime(250));
+  };
+
+  it('lifts nothing on a still hold, so the peek can open over a still list', () => {
+    hold();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(onDragStart).not.toHaveBeenCalled();
+  });
+
+  it('starts the drag when the held finger moves 8px', () => {
+    hold();
+    fireEvent.touchMove(row(), touchAt(0, 7));
+    expect(onDragStart).not.toHaveBeenCalled();
+    fireEvent.touchMove(row(), touchAt(0, 8));
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('still lets a scroll win before the hold is up', () => {
+    fireEvent.pointerDown(row(), finger());
+    fireEvent.touchStart(row(), touchAt(0, 0));
+    fireEvent.touchMove(row(), touchAt(0, 6));
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.touchMove(row(), touchAt(0, 30));
+    expect(onDragStart).not.toHaveBeenCalled();
+  });
+
+  it('never starts a drag under an open peek', () => {
+    hold();
+    peekOpen = true;
+    fireEvent.touchMove(row(), touchAt(0, 40));
+    expect(onDragStart).not.toHaveBeenCalled();
   });
 });

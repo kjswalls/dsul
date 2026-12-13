@@ -193,8 +193,9 @@ describe('the capture relay in the phone’s command bar', () => {
 
 describe('a swiped row', () => {
   it('names no ground, so it reads the paper and a bucket card alike', () => {
+    const item = { id: 't1', type: 'task', title: 'Water the plants', status: 'pending', isScheduled: true, order: 0, startDate: '2026-12-13' };
     render(
-      <SwipeRow onComplete={() => {}} onSchedule={() => {}} onDelete={() => {}}>
+      <SwipeRow item={item as never} dateStr="2026-12-13">
         <span>Water the plants</span>
       </SwipeRow>
     );
@@ -202,16 +203,13 @@ describe('a swiped row', () => {
     // The face used to be painted `bg-canvas` so it could hide the action tray
     // at rest. On the paper that is correct and on a bucket card it is not — a
     // 0.004 mismatch in light, 0.105 in dark, which is a visible dark strip
-    // dragged behind every swiped row on Buckets. The tray is clipped to the
-    // strip the row has vacated now, so the face has nothing to hide and needs
-    // no fill of its own.
+    // dragged behind every swiped row on Buckets. The swipe's word is clipped
+    // to the strip the row has vacated, so the face has nothing to hide and
+    // needs no fill of its own.
     const face = screen.getByText('Water the plants').parentElement!;
     expect(face.className).not.toMatch(/\bbg-/);
 
-    // Clipped to nothing at rest — the buttons are in the DOM but occupy no
-    // width, which is what replaces the cover the opaque face used to be.
-    const tray = document.querySelector('[aria-label="Delete"]')!.parentElement as HTMLElement;
-    expect(tray.style.width).toBe('0px');
-    expect(tray.className).toContain('overflow-hidden');
+    // At rest there is no word at all (G4: no fill, no key).
+    expect(screen.queryByTestId('swipe-word')).toBeNull();
   });
 });

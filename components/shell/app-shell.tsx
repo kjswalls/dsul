@@ -5,7 +5,6 @@ import { PrepPacksBoot } from '@/components/ai/ai-work-badge';
 import { toast } from 'sonner';
 import {
   DndContext,
-  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -27,6 +26,9 @@ import {
   TOUCH_ACTIVATION_DELAY_MS,
   TOUCH_ACTIVATION_TOLERANCE_PX,
 } from '@/lib/dnd/sensors';
+// The finger's sensor: stock TouchSensor, except that on the phone shell a hold
+// arms the drag and a move starts it, so a still hold can open the peek.
+import { HoldTouchSensor } from '@/lib/dnd/hold-touch-sensor';
 import { ItemDialog, type ItemDialogState } from '@/components/planner/item-dialog';
 import { ContainerDialog } from '@/components/planner/container-dialog';
 import { BulkAddDialog } from '@/components/planner/bulk-add-dialog';
@@ -197,7 +199,7 @@ export function FirstRunNudges({
 export function useShellSensors() {
   return useSensors(
     useSensor(NonTouchPointerSensor, POINTER_SENSOR_OPTIONS),
-    useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS)
+    useSensor(HoldTouchSensor, TOUCH_SENSOR_OPTIONS)
   );
 }
 

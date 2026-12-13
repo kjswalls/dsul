@@ -21,6 +21,8 @@ import { ListDropZone } from '@/components/views/list-drop-zone';
 import { AddRow } from '@/components/planner/slot-composer';
 import { rowScope } from '@/lib/slot-add';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { usePhoneListLanding } from '@/hooks/use-phone-list-landing';
+import { LandingRow } from '@/components/sidebar/braindump';
 import type { Task, HabitItem } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
 import { RoutineFold } from '@/components/planner/routine-fold';
@@ -103,10 +105,16 @@ export function DayList() {
    * or late for anyone east or west of it.
    */
   const dateStr = toDateStr(selectedDate, userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const rows = flattenDayRows(day);
+  const isMobile = useIsMobile();
+  // A row from the phone's Braindump drawer, held over this list: drawn where
+  // it will sort once dropped (hooks/use-phone-list-landing.ts). Never on the
+  // desktop.
+  const { landing, onLit } = usePhoneListLanding(dateStr, isMobile);
+  const dayRows = flattenDayRows(day);
+  const rows: ListRow[] = landing ? [...dayRows, { itemType: 'task', item: landing }] : dayRows;
   // In the user's own order, so rows can be dragged into a new one (lib/reorder.ts).
   const canReorder = reorderAllowed(sortBy, canvasGroupBy);
-  const addHere = !useIsMobile();
+  const addHere = !isMobile;
   const defaultLook = canvasGroupBy === 'none' && !ungrouped;
   const groups = (
     defaultLook
@@ -160,12 +168,12 @@ export function DayList() {
         <GhostFold dateStr={dateStr} />
         {/* The floor gives an empty or short day a target worth aiming at;
             the negative margin lets the drop tint breathe past the rows. */}
-        <ListDropZone dateStr={dateStr} className="-mx-2 min-h-[50vh] px-2">
+        <ListDropZone dateStr={dateStr} onLit={onLit} className="-mx-2 min-h-[50vh] px-2">
           {/* The groups keep their 20px apart; the add row does not take it.
               It sits flush under the last row, where the next one will land
               (the quick-add round's one spacing rule). */}
           <div className="space-y-5">
-            {day.totalCount === 0 &&
+            {day.totalCount === 0 && !landing &&
             !(defaultLook && day.recurringProjects.length) ? (
               <div className="py-16 text-center">
                 <p className="font-serif text-lg italic text-muted-foreground">
@@ -177,7 +185,9 @@ export function DayList() {
                 const entries = g.entries;
                 // Only loose rows are put in order by hand: a folded member's
                 // order is its routine's, set in the routine.
-                const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
+                // The landing preview is not a row of the list: it never takes
+                // part in reordering (it is the dragged item's own id).
+                const loose = entries.flatMap((e) => (e.kind === 'row' && e.row.item.id !== landing?.id ? [e.row] : []));
                 return (
                   <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
                     <ReorderSection
@@ -189,7 +199,11 @@ export function DayList() {
                     >
                       {entries.map((e) =>
                         e.kind === 'row' ? (
-                          <TaskRow key={e.row.item.id} row={e.row as never} />
+                          e.row.item.id === landing?.id ? (
+                            <LandingRow key={`landing:${landing.id}`} title={landing.title} reveal testId="list-landing" />
+                          ) : (
+                            <TaskRow key={e.row.item.id} row={e.row as never} />
+                          )
                         ) : e.kind === 'routine' ? (
                           <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={dateStr} />
                         ) : (

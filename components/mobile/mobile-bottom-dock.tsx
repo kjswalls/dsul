@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 import { LayoutGrid, Plus, Search, Sun } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { AnswererLabel, BoundComposer } from '@/components/ai/bound-composer';
@@ -137,6 +138,23 @@ export function MobileBottomDock() {
   useToastAnchor(dockRef);
   useShellVar(dockRef, '--m-dock-h');
 
+  // A pull up from the bar opens the Braindump drawer (mobile overhaul phase
+  // 3), on Today only. Not from a field holding text, where a vertical drag
+  // is the caret's or the results panel's.
+  const pullUp = useSwipeable({
+    onSwipedUp: (e: SwipeEventData) => {
+      if (activeTab !== 'today') return;
+      const t = e.event.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) {
+        if (t.value) return;
+      }
+      useMobileNavStore.getState().setBraindumpOpen(true);
+    },
+    trackMouse: false,
+    delta: 30,
+    preventScrollOnSwipe: false,
+  });
+
   return (
     <div
       ref={dockRef}
@@ -148,7 +166,7 @@ export function MobileBottomDock() {
       <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
       <Sunrise />
 
-      <div className="pointer-events-auto relative z-10">
+      <div {...pullUp} data-testid="mobile-bar-pull" className="pointer-events-auto relative z-10">
         {/* The notice and undo strips, above the bar on every tab, chat
             included: one voice with one address, so going quiet on the tab
             where the user is talking to the AI would put the two halves of the
