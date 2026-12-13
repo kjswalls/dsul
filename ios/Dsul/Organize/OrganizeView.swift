@@ -57,6 +57,13 @@ struct OrganizeView: View {
         .onChange(of: resetSignal) { _, _ in
             path = []
         }
+        // A page another tab asked for (a routine fold's peek ▸ Open, mobile
+        // overhaul phase 3): shown over the list, then the ask is cleared.
+        .onChange(of: planner.organizeRequest, initial: true) { _, request in
+            guard let request else { return }
+            path = [request]
+            planner.organizeRequest = nil
+        }
         .sheet(item: $creating, onDismiss: { pushCreated() }) { edit in
             CreateSheet(edit: edit) { created = $0 }
                 .environment(planner)

@@ -1,10 +1,9 @@
 import DsulCore
 import SwiftUI
 
-/// The Schedule layout: the Anytime band above the hours, the grid, and the
-/// braindump sheet over them. Its drag answers whether a system drag that
-/// starts in the sheet lands on the grid behind it, while the sheet changes
-/// size. See memory/plans/ios-app.md.
+/// The Schedule layout: the Anytime band above the hours and the grid, which
+/// takes a braindump row dragged up from the drawer (RootView's, above bar D's
+/// field) onto an hour. See memory/plans/ios-app.md.
 ///
 /// The day is laid out here, once per change (`daySchedule(on:fieldWidth:)`),
 /// and handed down as a value. This body never reads the drag: only the
@@ -17,36 +16,28 @@ struct ScheduleView: View {
     var nowMin: Int
 
     @Environment(SamplePlanner.self) private var planner
-    @State private var drag: ScheduleDrag
-    @State private var detent: PresentationDetent = .medium
+    /// The app's one drag state, shared with the drawer (RootView makes it).
+    @Environment(ScheduleDrag.self) private var drag
     @State private var position = ScrollPosition(edge: .top)
     @State private var autoscroller = EdgeAutoscroller()
     /// The grid right of the gutter, as last measured: what the overlap pass
     /// lays the blocks out on. Nil until the first layout, when no block draws.
     @State private var fieldWidth: Double?
 
-    /// `drag` is for hosted tests, which step the ghost on the view's own
-    /// drag state; the app passes none.
-    init(showProbe: Bool, nowMin: Int, drag: ScheduleDrag? = nil) {
-        self.showProbe = showProbe
-        self.nowMin = nowMin
-        _drag = State(initialValue: drag ?? ScheduleDrag())
-    }
-
     var body: some View {
-        @Bindable var planner = planner
+        let drawerOpen = planner.drawer == .open
         let day = planner.daySchedule(on: planner.selectedDay, fieldWidth: fieldWidth)
         VStack(spacing: 0) {
             // Leftovers on Today, above Anytime as on the web. Three rows,
             // then they scroll, so the hours keep their room; the caption
-            // alone while the braindump sheet is up, as the band shows its
+            // alone while the braindump drawer is open, as the band shows its
             // header alone.
             if planner.showsGhostFold {
-                GhostFold(host: .card, rowCap: 3, rowsHidden: planner.showBraindumpSheet)
+                GhostFold(host: .card, rowCap: 3, rowsHidden: drawerOpen)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
             }
-            AnytimeBand(schedule: day, sheetUp: planner.showBraindumpSheet)
+            AnytimeBand(schedule: day, sheetUp: drawerOpen)
             ScheduleGrid(position: $position, day: day, nowMin: planner.isOnToday ? nowMin : nil,
                          fieldWidth: $fieldWidth)
                 // Signed in, before the first fetch lands: the spinner, or why
@@ -65,7 +56,6 @@ struct ScheduleView: View {
                     }
                 }
         }
-        .environment(drag)
         .background {
             AutoscrollSwitch(drag: drag, autoscroller: autoscroller)
         }
@@ -73,39 +63,27 @@ struct ScheduleView: View {
             if showProbe {
                 // "Load 40 blocks" is sample only: its blocks exist nowhere
                 // on the server.
-                DragProbeHUD(detent: detent, onStress: planner.isLive ? nil : { planner.stress() })
-                    .environment(drag)
+                DragProbeHUD(drawer: planner.drawer, onStress: planner.isLive ? nil : { planner.stress() })
                     .padding(.horizontal, 12)
             }
-        }
-        .sheet(isPresented: $planner.showBraindumpSheet) {
-            BraindumpSheet(detent: $detent)
-                .environment(planner)
-                .environment(drag)
-                // Capture and Go to date, stacked on the braindump while
-                // it is up (RootView presents them otherwise).
-                .sheet(item: $planner.sheetOverBraindump) { sheet in
-                    PlannerSheetContent(sheet: sheet)
-                        .environment(planner)
-                }
         }
         .onAppear {
             autoscroller.onTick = { dt in tick(dt: dt) }
         }
         .onDisappear {
             autoscroller.stop()
-            // A drag cut off by the layout switching away never ends on
-            // its own; let its hold on fetched data go.
-            if drag.phase != "idle" { drag.reset() }
+            // The drag itself belongs to the drawer, which ends it; only the
+            // ghost this grid drew goes with the grid.
+            drag.clearGhost()
         }
     }
 
-    /// One autoscroll frame. Only the bottom edge, the one the sheet covers;
+    /// One autoscroll frame. Only the bottom edge, the one the drawer covers;
     /// the top edge is left to the system's own drag autoscroll.
     private func tick(dt: Double) {
         guard let contentY = drag.contentY else { return }
         let fingerY = contentY - drag.offsetY
-        let covered = max(0, drag.viewportBottomGlobal - drag.sheetTopGlobal)
+        let covered = max(0, drag.viewportBottomGlobal - drag.drawerTopGlobal)
         let visibleBottom = drag.viewportH - covered
         let step = autoscrollStep(fingerY: fingerY, visibleTop: 0, visibleBottom: visibleBottom, dt: dt)
         guard step > 0 else { return }

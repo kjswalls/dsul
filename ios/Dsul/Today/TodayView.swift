@@ -51,12 +51,6 @@ struct TodayView: View {
                 }
             }
         }
-        .onChange(of: layout) { _, newLayout in
-            // The braindump sheet belongs to Schedule; leaving it closes the sheet.
-            if newLayout != .schedule {
-                planner.showBraindumpSheet = false
-            }
-        }
     }
 
     @ViewBuilder
@@ -75,11 +69,10 @@ struct TodayView: View {
         }
     }
 
-    /// The Braindump key: Today, on Schedule, with the braindump sheet over
-    /// it (the sheet belongs to Schedule).
+    /// The Braindump key: the drawer above the field opens over whatever
+    /// layout shows, or closes when it is up (mobile overhaul phase 3).
     private func openTray() {
-        layout = .schedule
-        planner.showBraindumpSheet = true
+        withAnimation(.snappy(duration: 0.3)) { planner.toggleDrawer() }
     }
 
     /// A week day's heading: that day in Day, on the same layout (W7).
@@ -222,6 +215,6 @@ private struct BraindumpKey: View {
             Label("Braindump, \(count)", systemImage: "tray")
         }
         .accessibilityLabel("Braindump, \(count) items")
-        .accessibilityHint("Opens the braindump over the schedule")
+        .accessibilityHint("Opens or closes the braindump above the field")
     }
 }

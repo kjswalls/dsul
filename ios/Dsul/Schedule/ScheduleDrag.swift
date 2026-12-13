@@ -3,9 +3,10 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// The one piece of state the braindump sheet (the drag source) and the grid
-/// (the drop target) share. The grid's drop callbacks carry no item ids, so the
-/// sheet tells it what is being dragged when the drag starts.
+/// The one piece of state the braindump drawer (the drag source) and the day
+/// (the drop targets: the Schedule grid, the List, a Buckets card) share. The
+/// drop callbacks carry no item ids, so the drawer tells them what is being
+/// dragged when the drag starts. One for the app, made by RootView.
 @Observable @MainActor
 final class ScheduleDrag {
     var itemID: UUID?
@@ -13,14 +14,17 @@ final class ScheduleDrag {
     /// The finger, in the grid's content space (scroll offset included).
     var contentY: Double?
     var ghostStartMin: Int?
-    var detentBeforeDrag: PresentationDetent?
+    /// Where the drawer was when the drag began, so a cancelled drag puts
+    /// it back.
+    var drawerBeforeDrag: BraindumpDrawer?
 
-    // Geometry, fed by the grid and the sheet.
+    // Geometry, fed by the grid and the drawer.
     var offsetY: Double = 0
     var viewportH: Double = 0
     var contentH: Double = 0
     var viewportBottomGlobal: Double = 0
-    var sheetTopGlobal: Double = .infinity
+    /// The drawer's top edge on screen; infinity while it is closed.
+    var drawerTopGlobal: Double = .infinity
 
     // Probe readings for the on-phone HUD (spike tests 1 to 5).
     var phase = "idle"
@@ -31,10 +35,10 @@ final class ScheduleDrag {
     private var windowStart = Date()
     private var windowCount = 0
 
-    func begin(itemID: UUID?, durationMin: Int, detent: PresentationDetent) {
+    func begin(itemID: UUID?, durationMin: Int, drawer: BraindumpDrawer) {
         self.itemID = itemID
         self.durationMin = durationMin
-        detentBeforeDrag = detent
+        drawerBeforeDrag = drawer
         phase = "dragging"
         note("lift \(durationMin)m")
         DragHold.shared.hold()
@@ -63,7 +67,7 @@ final class ScheduleDrag {
         }
     }
 
-    /// The finger moved over the sheet (`.active`): the drag is still on,
+    /// The finger moved (`.active`, from the drawer): the drag is still on,
     /// so the hold on fetched data starts its lease over.
     func noteMove() {
         DragHold.shared.renew()
@@ -74,14 +78,14 @@ final class ScheduleDrag {
         if events.count > 8 { events.removeFirst(events.count - 8) }
     }
 
-    /// The drag session ended (`.ended`, from the sheet). The grid's drop
+    /// The drag session ended (`.ended`, from the drawer). The grid's drop
     /// handler can still be on its way, so the hold on fetched data outlives
     /// this by half a second; the drop itself releases it at once
     /// (`SamplePlanner.schedule`).
     func reset() {
         itemID = nil
         clearGhost()
-        detentBeforeDrag = nil
+        drawerBeforeDrag = nil
         phase = "idle"
         DragHold.shared.release(after: .milliseconds(500))
     }
@@ -92,12 +96,12 @@ final class ScheduleDrag {
 /// a just-dropped one back in the braindump. Set when a drag begins, released
 /// by the drop or shortly after the session ends; PlannerSync asks it before
 /// applying anything and refetches once it lets go. One for the app, since
-/// there is one braindump sheet.
+/// there is one braindump drawer.
 ///
 /// A hold is a lease, not a flag: it lapses by itself `lease` after the last
-/// sign of the drag (the lift, a move over the sheet, a drop update over the
-/// grid). A drag whose view is torn down mid-flight (Close, or the layout
-/// capsule tapped with a second finger) never delivers `.ended`, and a flag
+/// sign of the drag (the lift, a move, a drop update over the
+/// grid). A drag whose view is torn down mid-flight (the drawer closed, or the
+/// tab switched with a second finger) never delivers `.ended`, and a flag
 /// would then hold every fetch back for the life of the process.
 /// PlannerSync waits up to two minutes for a hold, longer than the lease, so
 /// the fetch it held back is made once the lease runs out.

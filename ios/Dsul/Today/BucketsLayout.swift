@@ -4,7 +4,10 @@ import SwiftUI
 /// The Buckets layout (E and G boards): one card per bucket with its count,
 /// or "Nothing yet" when it's empty. The rule that files each item is
 /// DsulCore's `bucketDayRows`, the port of lib/day-items.ts. Rows tick and
-/// open as on List. Signed in, a pull refreshes it.
+/// open as on List, and swipe and peek as on List (mobile overhaul phase 3).
+/// A row dragged up from the braindump drawer onto a card lands in that part
+/// of the day, under a glowing lime line at the card's foot. Signed in, a pull
+/// refreshes it.
 struct BucketsLayout: View {
     @Environment(SamplePlanner.self) private var planner
     var nowMin: Int
@@ -41,6 +44,9 @@ private struct BucketCard: View {
     var nowMin: Int
 
     @Environment(SamplePlanner.self) private var planner
+    @Environment(ScheduleDrag.self) private var drag
+    /// A drawer row hovers this card.
+    @State private var targeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -69,12 +75,33 @@ private struct BucketCard: View {
                             withAnimation(.snappy) { planner.toggle(item.id) }
                         },
                         onOpen: { planner.open(item.id, day: .selected) })
+                .rowMoves(item, day: planner.selectedDay, surface: Color(.secondarySystemBackground))
+            }
+            if targeted {
+                DropLine(inset: 0)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
             .fill(Color(.secondarySystemBackground)))
+        // A braindump row dragged up from the drawer lands in this part of
+        // the day.
+        .dropDestination(for: ItemRef.self) { (refs: [ItemRef], _: DropSession) in
+            targeted = false
+            guard let ref = refs.first else { return }
+            withAnimation(.snappy) { planner.placeOnDay(ref.id, bucket: bucket) }
+        }
+        .onDropSessionUpdated { session in
+            drag.noteDropUpdate()
+            switch session.phase {
+            case .entering, .active: targeted = true
+            case .exiting, .ended: targeted = false
+            default: break
+            }
+        }
+        .sensoryFeedback(.selection, trigger: targeted)
+        .animation(.snappy(duration: 0.2), value: targeted)
     }
 
     private static func icon(_ bucket: DayBucket) -> String {

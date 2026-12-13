@@ -36,7 +36,7 @@ struct ListSection: Identifiable, Hashable, Sendable {
 }
 
 /// The sheets anything in the app can raise, one at a time. The braindump
-/// sheet is not one of them: it stays up over Schedule, and these stack on it.
+/// drawer is not one of them: it sits above bar D's field, under any sheet.
 enum PlannerSheet: Identifiable, Hashable, Sendable {
     case capture, datePicker
     /// An item's sheet: what it is, and its verbs on `day`. Opened through
@@ -50,6 +50,10 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
     /// the one slot and both hosts, the braindump sheet's too. A deletion
     /// drops the planner, and the sheet with it.
     case deleteAccount
+    /// (Mobile overhaul phase 3) Pick a day for a Today row, from a pull
+    /// further left or a peek's Pick a day: `DayPickSheet`, which moves the
+    /// item to the day picked. `from` is the row's day, where the picker opens.
+    case pickDay(UUID, from: DayString)
 
     var id: String {
         switch self {
@@ -58,6 +62,7 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
         case .item(let id, _): return "item-" + id.uuidString.lowercased()
         case .ghost(let id): return "ghost-" + id.uuidString.lowercased()
         case .deleteAccount: return "deleteAccount"
+        case .pickDay(let id, _): return "pickDay-" + id.uuidString.lowercased()
         }
     }
 }
@@ -145,10 +150,20 @@ final class SamplePlanner {
     /// view's body.
     private(set) var today: DayString
     var selectedDay: DayString
-    var showBraindumpSheet = false
-    /// The one sheet up besides the braindump, if any. The single source of
-    /// truth: the two hosts below read it, and a dismissal clears it.
+    /// (Mobile overhaul phase 3) The braindump drawer above bar D's field:
+    /// closed, open at half height, or sunk to a strip while one of its rows
+    /// is dragged onto the day (and after a drop, so the row shows where it
+    /// landed). Today's top-left key and a pull up on the field open it.
+    var drawer: BraindumpDrawer = .closed
+    /// The one sheet up, if any. RootView presents it, over the drawer too.
     var activeSheet: PlannerSheet? = nil
+    /// (Mobile overhaul phase 3) A peek's Delete, waiting on its confirm,
+    /// which RootView asks (the phone has no undo).
+    var deleteAsk: DeleteAsk? = nil
+    /// (Mobile overhaul phase 3) A page another tab asked Organize to show (a
+    /// routine fold's peek ▸ Open): RootView switches to Organize, which
+    /// pushes it and clears this.
+    var organizeRequest: OrganizeRoute? = nil
     /// Signed in: false until the first fetch lands. The sample starts loaded.
     private(set) var hasLoaded: Bool
     /// Signed in: why the first fetch failed, for the empty state.
@@ -203,19 +218,6 @@ final class SamplePlanner {
     /// Ignored by Observation, so counting re-renders nothing.
     @ObservationIgnored private(set) var derivations = 0
     #endif
-
-    /// What RootView presents: the sheet, unless the braindump sheet is up,
-    /// since a view can't present over a sheet its own subtree put up.
-    var sheetOverApp: PlannerSheet? {
-        get { showBraindumpSheet ? nil : activeSheet }
-        set { activeSheet = newValue }
-    }
-
-    /// What the braindump sheet presents, stacked on itself, while it is up.
-    var sheetOverBraindump: PlannerSheet? {
-        get { showBraindumpSheet ? activeSheet : nil }
-        set { activeSheet = newValue }
-    }
 
     /// Is an item's sheet up? It draws the banner itself, so Today doesn't.
     var isShowingItemSheet: Bool {

@@ -15,8 +15,3 @@ struct ItemRef: Codable, Transferable, Identifiable, Hashable, Sendable {
         CodableRepresentation(contentType: .dsulItemRef)
     }
 }
-
-extension PresentationDetent {
-    /// The braindump sheet's smallest size: one row's peek above the tab bar.
-    static let peek = Self.height(96)
-}
