@@ -34,6 +34,7 @@ import { shortAwayDay } from '@/lib/away-dates';
 import { toDateStr } from '@/lib/recurrence';
 import { RELAY } from '@/lib/relay-config';
 import { openSetup } from '@/lib/open-chat';
+import { hasPageBehind } from '@/lib/phone-pages';
 import { cn } from '@/lib/utils';
 
 /**
@@ -63,14 +64,7 @@ export function PhoneSettings({ ctx }: { ctx: SettingCtx }) {
       <SettingsGlow />
       <div className="relative z-10 mx-auto flex max-w-[480px] flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),10px)]">
         <header className="grid h-[52px] grid-cols-[42px_1fr_42px] items-center">
-          <Link
-            href="/"
-            aria-label="Back to dsul"
-            data-testid="phone-settings-back"
-            className="m-settings-key flex size-[42px] items-center justify-center rounded-[12px] text-foreground"
-          >
-            <ChevronLeft className="size-5" aria-hidden />
-          </Link>
+          <BackKey />
           <h1 className="text-center text-[17px] font-semibold text-foreground">Settings</h1>
         </header>
 
@@ -111,6 +105,31 @@ export function PhoneSettings({ ctx }: { ctx: SettingCtx }) {
         </p>
       </div>
     </main>
+  );
+}
+
+/**
+ * The K5 back key, as the phone's item and container pages have it
+ * (components/mobile/phone-page.tsx): the browser's Back when one of our
+ * pages is behind this one, so it and Safari's edge swipe walk one stack;
+ * home when /settings was opened from outside.
+ */
+function BackKey() {
+  const router = useRouter();
+  return (
+    <Link
+      href="/"
+      aria-label="Back to dsul"
+      data-testid="phone-settings-back"
+      onClick={(e) => {
+        if (!hasPageBehind()) return;
+        e.preventDefault();
+        router.back();
+      }}
+      className="m-settings-key flex size-[42px] items-center justify-center rounded-[12px] text-foreground"
+    >
+      <ChevronLeft className="size-5" aria-hidden />
+    </Link>
   );
 }
 
