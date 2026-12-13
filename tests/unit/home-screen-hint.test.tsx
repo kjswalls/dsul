@@ -12,7 +12,8 @@ vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useNudgeStore } from '@/lib/nudge-store';
-import { useTourGateStore } from '@/lib/tour-gate-store';
+import { useTourStateStore } from '@/lib/tour-state';
+import { usePhoneHintSlot, PHONE_HINT_SWIPE } from '@/lib/phone-hints';
 import { NUDGE_PHONE_HOMESCREEN, VISITS_KEY, VISIT_COUNTED_KEY } from '@/lib/phone-web';
 import { toDateStr } from '@/lib/recurrence';
 import { saveDismissedNudges } from '@/lib/nudges/service';
@@ -32,7 +33,8 @@ describe('HomeScreenHint', () => {
     sessionStorage.clear();
     usePlannerStore.setState({ userId: 'u1' });
     useNudgeStore.setState({ dismissed: [], hydratedUserId: 'u1' });
-    useTourGateStore.setState({ settledFor: 'u1' });
+    useTourStateStore.setState({ doneFor: 'u1' });
+    usePhoneHintSlot.setState({ showing: null });
   });
   afterEach(() => {
     cleanup();
@@ -60,11 +62,11 @@ describe('HomeScreenHint', () => {
 
   it('not before the tour is done, not off today, not installed, not once dismissed', () => {
     localStorage.setItem(VISITS_KEY, '5');
-    useTourGateStore.setState({ settledFor: null });
+    useTourStateStore.setState({ doneFor: null });
     const { rerender } = render(<HomeScreenHint dateStr={today()} />);
     expect(screen.queryByTestId('home-screen-hint')).toBeNull();
 
-    act(() => useTourGateStore.setState({ settledFor: 'u1' }));
+    act(() => useTourStateStore.setState({ doneFor: 'u1' }));
     rerender(<HomeScreenHint dateStr="2001-01-01" />);
     expect(screen.queryByTestId('home-screen-hint')).toBeNull();
 
@@ -77,5 +79,14 @@ describe('HomeScreenHint', () => {
     window.matchMedia = ((q: string) => ({ matches: q === '(display-mode: standalone)', media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
     render(<HomeScreenHint dateStr={today()} />);
     expect(screen.queryByTestId('home-screen-hint')).toBeNull();
+  });
+
+  it('steps aside while a row hint is on screen, and comes back after', () => {
+    localStorage.setItem(VISITS_KEY, '5');
+    usePhoneHintSlot.setState({ showing: PHONE_HINT_SWIPE });
+    render(<HomeScreenHint dateStr={today()} />);
+    expect(screen.queryByTestId('home-screen-hint')).toBeNull();
+    act(() => usePhoneHintSlot.setState({ showing: null }));
+    expect(screen.getByTestId('home-screen-hint')).toBeTruthy();
   });
 });

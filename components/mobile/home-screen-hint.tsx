@@ -4,11 +4,11 @@ import { useState, useSyncExternalStore } from 'react';
 import { Share, X } from 'lucide-react';
 
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useOneTimeNudge } from '@/hooks/use-one-time-nudge';
 import { useToday } from '@/lib/collections';
-import { browserStores, countVisit, homeScreenHintShown, NUDGE_PHONE_HOMESCREEN } from '@/lib/phone-web';
+import { browserStores, countVisit, homeScreenHintShown } from '@/lib/phone-web';
+import { PHONE_HINT_HOMESCREEN, usePhoneHint, usePhoneHintSlot } from '@/lib/phone-hints';
 import { isIosBrowserTabHere } from '@/lib/reminders/reach';
-import { useTourSettled } from '@/lib/tour-gate-store';
+import { useTourDone } from '@/lib/tour-state';
 import { cn } from '@/lib/utils';
 
 /** Read once per page load on the client; the server says no. */
@@ -39,14 +39,18 @@ const serverZero = () => 0;
 export function HomeScreenHint({ dateStr, className }: { dateStr: string; className?: string }) {
   const isMobile = useIsMobile();
   const { todayStr } = useToday();
-  const nudge = useOneTimeNudge(NUDGE_PHONE_HOMESCREEN);
-  const tourDone = useTourSettled(nudge.userId);
+  // One of the phone's one-time hints (lib/phone-hints.ts): the same stored
+  // set and the same tour gate as the others, and it steps aside while a row
+  // hint is on screen so two never show at once.
+  const hint = usePhoneHint(PHONE_HINT_HOMESCREEN);
+  const tourDone = useTourDone();
+  const rowHintShowing = usePhoneHintSlot((s) => s.showing !== null);
   const iosTab = useSyncExternalStore(noSubscribe, clientIosTab, serverNo);
   const visits = useSyncExternalStore(noSubscribe, clientVisits, serverZero);
   const [open, setOpen] = useState(false);
 
-  if (!isMobile || dateStr !== todayStr) return null;
-  if (!homeScreenHintShown({ iosTab, visits, tourDone, nudgeActive: nudge.active })) return null;
+  if (!isMobile || dateStr !== todayStr || rowHintShowing) return null;
+  if (!homeScreenHintShown({ iosTab, visits, tourDone, nudgeActive: hint.due })) return null;
 
   return (
     <div
@@ -75,7 +79,7 @@ export function HomeScreenHint({ dateStr, className }: { dateStr: string; classN
         type="button"
         aria-label="Hide this for good"
         data-testid="home-screen-hint-close"
-        onClick={nudge.dismiss}
+        onClick={hint.markSeen}
         className="-my-1 flex size-7 flex-none items-center justify-center rounded-md text-muted-foreground"
       >
         <X className="size-4" aria-hidden />

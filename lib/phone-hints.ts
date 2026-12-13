@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
+import { create } from 'zustand';
 import { useOneTimeNudge } from '@/hooks/use-one-time-nudge';
 import { useTourDone } from './tour-state';
 import { PHONE_HINT_DRAWER, PHONE_HINT_SWIPE, PHONE_HINT_TICK } from './phone-hint-keys';
@@ -26,6 +27,7 @@ export {
   PHONE_HINT_TICK,
   PHONE_HINT_SWIPE,
   PHONE_HINT_DRAWER,
+  PHONE_HINT_HOMESCREEN,
   PHONE_HINTS,
 } from './phone-hint-keys';
 export type RowHintKey = typeof PHONE_HINT_TICK | typeof PHONE_HINT_SWIPE | typeof PHONE_HINT_DRAWER;
@@ -81,3 +83,18 @@ export function usePhoneHint(key: string): PhoneHintState {
   const markSeen = useCallback(() => dismiss(), [dismiss]);
   return { due: active && tourDone, markSeen };
 }
+
+/**
+ * Which row hint is on screen now, if any (components/mobile/phone-hints.tsx
+ * writes it). The home-screen hint (components/mobile/home-screen-hint.tsx)
+ * steps aside while one shows, so two hints are never on screen at once.
+ */
+interface PhoneHintSlot {
+  showing: string | null;
+  setShowing: (key: string | null) => void;
+}
+
+export const usePhoneHintSlot = create<PhoneHintSlot>((set) => ({
+  showing: null,
+  setShowing: (key) => set({ showing: key }),
+}));

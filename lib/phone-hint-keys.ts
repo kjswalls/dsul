@@ -19,5 +19,8 @@ export const PHONE_HINT_SWIPE = phoneHintKey('swipe');
 /** The drawer: the first thing added with no day. */
 export const PHONE_HINT_DRAWER = phoneHintKey('drawer');
 
+/** Add to the home screen: the quiet line at the top of Today in an iPhone Safari tab (phase 7). */
+export const PHONE_HINT_HOMESCREEN = phoneHintKey('homescreen');
+
 /** Every phone hint, for a reader that must mark them all seen. */
-export const PHONE_HINTS: readonly string[] = [PHONE_HINT_TICK, PHONE_HINT_SWIPE, PHONE_HINT_DRAWER];
+export const PHONE_HINTS: readonly string[] = [PHONE_HINT_TICK, PHONE_HINT_SWIPE, PHONE_HINT_DRAWER, PHONE_HINT_HOMESCREEN];

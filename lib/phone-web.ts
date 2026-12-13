@@ -52,7 +52,7 @@ export function safariBarUnder(m: {
  * hooks/use-one-time-nudge.ts). Permanent: renaming it un-dismisses it for
  * everyone who closed it. `phone.hint.*` is the phone's hint family.
  */
-export const NUDGE_PHONE_HOMESCREEN = 'phone.hint.homescreen';
+export { PHONE_HINT_HOMESCREEN as NUDGE_PHONE_HOMESCREEN } from './phone-hint-keys';
 
 /** The visit the hint first shows on. */
 export const HOMESCREEN_HINT_FROM_VISIT = 3;
