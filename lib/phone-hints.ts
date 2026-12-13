@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useOneTimeNudge } from '@/hooks/use-one-time-nudge';
 import { useTourDone } from './tour-state';
+import { PHONE_HINT_DRAWER, PHONE_HINT_SWIPE, PHONE_HINT_TICK } from './phone-hint-keys';
 
 /**
  * The phone's one-time hints (mobile overhaul phase 6, spec "Hints", mock
@@ -19,19 +20,14 @@ import { useTourDone } from './tour-state';
  * Shared: anything on the phone that wants a once-only line asks
  * `usePhoneHint(key)` for whether it may show, and marks it seen when it does.
  */
-export const PHONE_HINT_PREFIX = 'phone.hint.';
-
-export function phoneHintKey(name: string): string {
-  return `${PHONE_HINT_PREFIX}${name}`;
-}
-
-/** Tick the box: the first thing added that lands on today. */
-export const PHONE_HINT_TICK = phoneHintKey('tick');
-/** Swipe a row: the first time the day shows two rows or more. */
-export const PHONE_HINT_SWIPE = phoneHintKey('swipe');
-/** The drawer: the first thing added with no day. */
-export const PHONE_HINT_DRAWER = phoneHintKey('drawer');
-
+export {
+  PHONE_HINT_PREFIX,
+  phoneHintKey,
+  PHONE_HINT_TICK,
+  PHONE_HINT_SWIPE,
+  PHONE_HINT_DRAWER,
+  PHONE_HINTS,
+} from './phone-hint-keys';
 export type RowHintKey = typeof PHONE_HINT_TICK | typeof PHONE_HINT_SWIPE | typeof PHONE_HINT_DRAWER;
 
 export const PHONE_HINT_COPY: Record<RowHintKey, string> = {
