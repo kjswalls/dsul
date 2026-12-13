@@ -49,7 +49,7 @@ export function PartStop({
         <button
           type="button"
           data-testid={`phone-part-stop-${bucket}`}
-          aria-label={`Only ${meta.label}`}
+          aria-label={`Show only ${meta.label}`}
           onClick={() => onPick(bucket)}
           className={cn(
             'relative grid size-[22px] place-items-center rounded-full bg-background text-muted-foreground',

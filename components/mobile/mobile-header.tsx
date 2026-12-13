@@ -158,7 +158,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
               // assertion could match.
               data-date={mounted ? format(selectedDate, 'yyyy-MM-dd') : ''}
               aria-expanded={menuOpen}
-              aria-controls="mobile-title-menu"
+              aria-controls={menuOpen ? 'mobile-title-menu' : undefined}
               // Composed FROM the visible words, not instead of them (WCAG
               // 2.5.3): the readout is the whole of what this button says.
               aria-label={mounted ? `${title}, ${subtitle}. Layout and date.` : 'Layout and date'}
@@ -277,7 +277,9 @@ function TitleMenu({
     <div
       id="mobile-title-menu"
       data-testid="mobile-view-menu"
-      className="flex flex-col gap-3 px-[var(--m-key-gutter)] pt-3 pb-3.5 animate-in fade-in-0 slide-in-from-top-2 duration-200"
+      // A slide only, no fade: the strip's lime today would otherwise be
+      // faded through this parent's opacity (CLAUDE.md's accent rule).
+      className="flex flex-col gap-3 px-[var(--m-key-gutter)] pt-3 pb-3.5 animate-in slide-in-from-top-2 duration-200 motion-reduce:animate-none"
     >
       <div role="group" aria-label="Week" className="grid grid-cols-7 gap-1" {...swipe}>
         {week.map((d) => {

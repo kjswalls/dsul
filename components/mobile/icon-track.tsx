@@ -62,7 +62,7 @@ export function IconTrack<T extends string>({
             aria-label={o.now ? `${o.label}, now` : o.label}
             onClick={() => onChange(o.value)}
             className={cn(
-              'relative flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] text-[13px] transition-[flex-grow,background-color,color] duration-200 ease-[var(--ease-out-soft)]',
+              'relative flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] text-[13px] transition-[flex-grow,background-color,color] duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none',
               on
                 ? 'flex-[2.6] bg-[var(--m-key-face)] font-semibold text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)]'
                 : 'flex-1 text-muted-foreground',
