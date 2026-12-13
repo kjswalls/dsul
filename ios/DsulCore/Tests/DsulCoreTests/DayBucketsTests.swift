@@ -23,6 +23,18 @@ import DsulCore
         #expect(DayBucket.owning(minute: 23 * 60 + 45) == .evening)
     }
 
+    /// hooks/use-current-bucket.ts `bucketNow`: the small hours are evening.
+    @Test func nowIsThePartOfTheDayTheWebMarks() {
+        #expect(currentBucket(minute: 0) == .evening)
+        #expect(currentBucket(minute: 4 * 60 + 59) == .evening)
+        #expect(currentBucket(minute: 5 * 60) == .morning)
+        #expect(currentBucket(minute: 11 * 60 + 59) == .morning)
+        #expect(currentBucket(minute: 12 * 60) == .afternoon)
+        #expect(currentBucket(minute: 16 * 60 + 59) == .afternoon)
+        #expect(currentBucket(minute: 17 * 60) == .evening)
+        #expect(currentBucket(minute: 23 * 60 + 59) == .evening)
+    }
+
     @Test func anItemGoesInItsStoredBucketEvenAgainstItsTime() {
         // The stored bucket wins: deriveDayItems never re-reads the hour.
         let out = bucketDayRows([row("late", .morning, at: 20 * 60)])
