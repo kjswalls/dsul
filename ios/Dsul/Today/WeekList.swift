@@ -40,6 +40,8 @@ struct WeekList: View {
                 }
             }
             .listStyle(.plain)
+            // Snug rows (mobile overhaul, mock #d-r2): 40pt, 15pt text.
+            .environment(\.defaultMinListRowHeight, ShellMetrics.snugRowHeight)
             // The chips are a bar over the list, not its first row: the list
             // opens on the selected day's heading, which would scroll a first
             // row out of sight every time Week opens (§4.3 keeps the chips).
@@ -112,6 +114,7 @@ struct WeekList: View {
                     withAnimation(.snappy) { planner.toggleRow(item.id, on: day) }
                 },
                 onOpen: { planner.open(item.id, day: .on(day)) })
+        .listRowInsets(.vertical, ShellMetrics.snugRowInset)
     }
 
     /// A project caption's dot, in the project's own colour

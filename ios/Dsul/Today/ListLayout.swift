@@ -52,6 +52,7 @@ struct ListLayout: View {
                                     steps: planner.stepProgress(of: item, on: planner.selectedDay),
                                     onToggle: { toggle(item.id) },
                                     onOpen: { planner.open(item.id, day: .selected) })
+                            .listRowInsets(.vertical, ShellMetrics.snugRowInset)
                         }
                     }
                 } header: {
@@ -69,6 +70,8 @@ struct ListLayout: View {
             }
         }
         .listStyle(.plain)
+        // Snug rows (mobile overhaul, mock #d-r2): 40pt, 15pt text.
+        .environment(\.defaultMinListRowHeight, ShellMetrics.snugRowHeight)
         .modifier(LiveRefresh(planner: planner))
         .onChange(of: planner.dayProjects) { _, projects in
             // A project chip can vanish when the day changes; fall back to All.

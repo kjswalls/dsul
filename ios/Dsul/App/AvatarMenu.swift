@@ -8,11 +8,15 @@ import SwiftUI
 /// too; the sample has no account to delete.
 struct AvatarMenu<Extra: View>: View {
     private let extra: Extra
+    /// Drawn as the shell's K5 key (Today's top right) rather than the
+    /// toolbar's small circle.
+    private let asKey: Bool
 
     @Environment(SamplePlanner.self) private var planner
     @Environment(AuthStore.self) private var auth
 
-    init(@ViewBuilder extra: () -> Extra) {
+    init(asKey: Bool = false, @ViewBuilder extra: () -> Extra) {
+        self.asKey = asKey
         self.extra = extra()
     }
 
@@ -41,10 +45,19 @@ struct AvatarMenu<Extra: View>: View {
             }
             extra
         } label: {
-            Text(planner.isLive ? AccountFormat.initials(auth.email) : "KI")
-                .font(.caption.weight(.semibold))
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(Color(.tertiarySystemFill)))
+            let initials = Text(planner.isLive ? AccountFormat.initials(auth.email) : "KI")
+            if asKey {
+                initials
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
+                    .background(FrostKeyBackground())
+                    .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
+            } else {
+                initials
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color(.tertiarySystemFill)))
+            }
         }
         // A toolbar menu takes the app's accent; the initials are text, so
         // they take the label colour (lime is a mark, never text).
@@ -55,8 +68,8 @@ struct AvatarMenu<Extra: View>: View {
 
 extension AvatarMenu where Extra == EmptyView {
     /// The account alone, with no sections of the tab's own.
-    init() {
-        self.init { EmptyView() }
+    init(asKey: Bool = false) {
+        self.init(asKey: asKey) { EmptyView() }
     }
 }
 
