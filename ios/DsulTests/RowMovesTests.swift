@@ -168,6 +168,15 @@ import Testing
         #expect(planner.buckets()[.evening]?.contains { $0.id == row.id } == true)
     }
 
+    @Test func aRowDroppedOnAnytimeLeavesThePartItHad() throws {
+        let planner = makePlanner()
+        let row = try #require(planner.braindump.first)
+        planner.placeOnDay(row.id, bucket: .evening)
+        planner.placeOnDay(row.id, bucket: .anytime)
+        #expect(planner.buckets()[.anytime]?.contains { $0.id == row.id } == true)
+        #expect(planner.buckets()[.evening]?.contains { $0.id == row.id } != true)
+    }
+
     @Test func theDragStateRemembersTheDrawer() {
         let drag = ScheduleDrag()
         drag.begin(itemID: nil, durationMin: 30, drawer: .open)

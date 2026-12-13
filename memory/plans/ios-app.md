@@ -328,6 +328,38 @@ for device corners uses `ConcentricRectangle`, since iOS has no public display
 corner radius.
 This replaces the capture bar described under Today (PR 2) below.
 
+## Mobile overhaul Today and Week (phase 2)
+The spec's Today and Week rows, on the phone. The title is one button
+(`TodayTitle`): "Today" over "Sat, Dec 12 · List ⌄", or in Week the range in
+words over "Week · List ⌄" ("Dec 6 to 12", `PlannerFormat.weekRangeTitle`). A
+tap opens the title menu (E2, `Today/TitleMenu.swift`) as a top safe-area
+inset under the shell's top, so the layout moves down and keeps its scroll:
+the week strip (today's number lime, a deeper lime on Paper; the chosen day on
+a plate; a swipe moves a week), Day or Week as two words, the layouts on an
+`IconTrack`, and a calendar key for Go to date. A second tap folds it; a swipe
+across the title moves a day (a week in Week). `LayoutSwitcher` is gone; its
+VoiceOver adjustable action and Show week / Show day live on the title.
+Week offers List and Schedule (`TodayLayout.shown(in:)`); Week Buckets is
+computer only, so `buckets.hasWeek` is false and `WeekBuckets` is unreachable,
+kept until the phone's Week settles. Schedule still has no week form, so Week
+on Schedule draws Day, as before (W17).
+Buckets (`BucketsLayout`) is one part at a time: a horizontal paging scroll of
+five pages (All, then Anytime to Evening, the web's order) under an
+`IconTrack` pinned under the title (S1: the chosen part widens to its name,
+no counts; N3: the part it is now, DsulCore `currentBucket` from
+hooks/use-current-bucket.ts, wears a lime skirt, along the plate or under the
+icon). Each page reads the shell's insets once (a GeometryReader that keeps to
+the safe area while the pages inside ignore it) and pads itself by them and
+the track's row, so rows scroll under the keys,
+the track and bar D. A part's page is its heading and count, its rows with the
+now tick among them on today, and a Next card (the next part's first row, or
+tomorrow's count after Evening). All is B2's day line: a rail lime up to now, a
+ring on each part (lime on now), the now tick between rows. Today opens on the
+part it is now, other days on All, and All once picked is remembered
+(`today.buckets.all`, set by a tap or a swipe that settles, never by the app's
+own scroll). The checkbox's open box is now the desktop's ring box for a task
+and a habit alike (`TickBox`); the ghost's box stays dashed.
+
 ## Mobile overhaul moves (phase 3)
 The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
 #d-r17, #d-r12 and #d-r19. What each surface offers is
@@ -347,16 +379,24 @@ The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
   hierarchy, cut to nothing, so `.ended` still arrives); a cancel puts it back,
   a drop leaves the strip. Targets: the Schedule grid as before, now with a
   `DropLine` at the ghost's start; the Day List (`placeOnDay(_, bucket: nil)`,
-  the line following the finger); a Buckets card (`placeOnDay(_, bucket:)`,
-  `move` then the Time chip's write, the line at the card's foot).
-- **Sorting swipes (G4)** on Day List and Buckets rows (`rowMoves`):
+  the line following the finger); a Buckets part's page (`placeOnDay(_,
+  bucket:)`, `move` then the Time chip's write when the row's part differs,
+  Anytime included, the line following the finger; on All the row keeps its
+  own part). Held over a part's stop on the track (`IconTrackDrop`), Buckets
+  pages to that part; let go on the stop, it files there.
+- **Sorting swipes (G4)** on Day List and Buckets rows (both a part's page
+  and All) (`rowMoves`):
   `swipeMoves` right Back to Braindump (`offers(.braindump)`), left Tomorrow
   (`offers(.nextDay)`, the bar's word) with Pick a day past `SwipeMoves.far`
   (`offers(.reschedule)`, `PlannerSheet.pickDay`); a habit or series swipes
   left to Skip today instead and has no pull further (a series' new start
   day stays behind the sheet's ⋯). The pan is a `UIPanGestureRecognizer`
   through `UIGestureRecognizerRepresentable` whose delegate begins only on a
-  sideways velocity, so the List keeps its scroll and a still hold its peek.
+  sideways velocity toward a side the row has a move on, so the List keeps its
+  scroll and a still hold its peek. Buckets' paging scroll waits for it to
+  fail (`shouldBeRequiredToFailBy`, for any sideways-scrolling scroll view):
+  a sideways swipe on a row sorts it, off the rows (or toward a side with no
+  move) it pages, as on the web.
   The word is grey until `SwipeMoves.commit`, then ink, with a light impact.
 - **Peek** is `contextMenu(menuItems:preview:)` on the same rows: Open, then
   `peekMoves` (Tomorrow or Skip today, Back to Braindump, Pick a day, Delete);
@@ -365,8 +405,7 @@ The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
   Open (`organizeRequest`, which switches to Organize and pushes the routine's
   page), Tick the next open habit, Skip today, Pause routine. Today rows carry
   no drag, so nothing fights the peek's hold.
-- **Not yet:** a Buckets part tab that jumps on hover (needs phase 2's B3
-  tabs), moves on Week rows, Schedule blocks and the Anytime band, an undo
+- **Not yet:** moves on Week rows, Schedule blocks and the Anytime band, an undo
   after a swipe, and an exact slot for a List drop (it lands by sort).
 
 ## Leftovers on Today (ghost rows phase 3)

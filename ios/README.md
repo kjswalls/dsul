@@ -365,7 +365,8 @@ on your own planner, but every move is then saved.)
 2. **Drag.** Tap the avatar → Drag probe for the readings if you like. Hold a
    drawer row: the drawer sinks to a strip, the row lifts, and a glowing lime
    line shows where it lands: an hour on Schedule (with the ghost), the day on
-   List, a part of the day's card on Buckets. Drop it: it lands, the strip
+   List, a part's page on Buckets (hold it over another part's stop on the
+   track and the pages jump there). Drop it: it lands, the strip
    stays; tap the strip to open the drawer. Drag one and let go over the
    drawer: the drawer comes back. Hold a finger just above the strip on
    Schedule: the grid scrolls down.

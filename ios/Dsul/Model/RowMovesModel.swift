@@ -248,15 +248,19 @@ extension SamplePlanner {
 
     /// A drawer row dropped on the selected day in List or Buckets: carried
     /// to that day (`move`, as the sheet's Schedule ▸ a day, Anytime when it
-    /// had no part of day), then, dropped on a part of day's card, filed
-    /// there (the Time chip's write). Ends the drag's hold on fetched data:
+    /// had no part of day), then, dropped on a part of day's page or its stop
+    /// on the track, filed there (the Time chip's write). Ends the drag's hold on fetched data:
     /// the drop has landed.
     func placeOnDay(_ id: UUID, bucket: DayBucket?) {
         DragHold.shared.releaseNow()
         guard item(id) != nil else { return }
         move(id, to: selectedDay.description)
-        guard let bucket, bucket != .anytime, let moved = item(id),
-              DayString(moved.startDate ?? "") == selectedDay else { return }
+        // Filed in the part dropped on unless it is there already. Anytime
+        // too: `moving` keeps a part the row still carries, so a row dropped
+        // on Anytime would otherwise land in its old part.
+        guard let bucket, let moved = item(id),
+              DayString(moved.startDate ?? "") == selectedDay,
+              moved.timeBucket != bucket.rawValue else { return }
         let edit = ItemEdit.time(bucket: .set(bucket.rawValue), startTime: nil, duration: nil)
         if canEdit(edit, moved) { self.edit(id, edit) }
     }

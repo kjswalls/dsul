@@ -147,11 +147,14 @@ struct ItemRow: View {
 /// and the `--check-*` tokens in app/globals.css): a rounded square that, when
 /// done, lifts off the page as a small card with a fine lime tick. Light is
 /// white paper over a soft shadow; dark is a lighter graphite tile, lit on its
-/// top edge, over a deep shadow. Open, it is a ring: dashed for a habit, solid
-/// for a task. The box is 90% of `diameter`, so it sits at the weight the old
-/// circle did; the caller gives it its hit area.
+/// top edge, over a deep shadow. Open, it is a ring box, as the desktop's
+/// (components/primitives/task-row.tsx): a fine ring in the muted ink on the
+/// surface's face, the same for a task and a habit (mobile overhaul spec:
+/// checkboxes match desktop). The box is 90% of `diameter`, so it sits at the
+/// weight the old circle did; the caller gives it its hit area.
 struct TickBox: View {
     var done: Bool
+    /// Kept for its callers; the desktop draws a habit's box as a task's.
     var habit: Bool
     var diameter: CGFloat = 22
 
@@ -185,10 +188,12 @@ struct TickBox: View {
                     .stroke(Color.accentColor,
                             style: StrokeStyle(lineWidth: unit * (dark ? 1.3 : 1.6),
                                                lineCap: .round, lineJoin: .round))
-            } else if habit {
-                shape.strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             } else {
-                shape.strokeBorder(Color.secondary, lineWidth: 1.5)
+                // The desktop's open box (task-row.tsx): the surface's own
+                // face with a fine ring in the muted ink at 45%, the same for
+                // a task and a habit.
+                shape.fill(ShellColors.face)
+                shape.strokeBorder(Color.primary.opacity(dark ? 0.34 : 0.28), lineWidth: 1.25 * unit)
             }
         }
         .frame(width: side, height: side)

@@ -39,12 +39,24 @@ enum TodayLayout: String, CaseIterable, Identifiable, Sendable {
     /// The AppStorage key, shared by Today and the capture bar's tray button.
     static let storageKey = "today.layout"
 
-    /// Has this layout a week form? List and Buckets do. Schedule has none
-    /// yet (design PR 10), so a stored Week draws Day there (W17).
+    /// Has this layout a week form on the phone? List does. Week Buckets is
+    /// computer only (mobile overhaul spec, Scope), and Schedule has none yet
+    /// (design PR 10), so a stored Week draws Day on both (W17).
     var hasWeek: Bool {
         switch self {
-        case .list, .buckets: true
-        case .schedule: false
+        case .list: true
+        case .buckets, .schedule: false
+        }
+    }
+
+    /// The title menu's layout track for a scope (mock #d-r11, E2): the three
+    /// Day layouts, or Week's List and Schedule (the spec's "Week: List and
+    /// Schedule only"). Schedule in Week still draws Day until it has a week
+    /// form.
+    static func shown(in scope: TodayScope) -> [TodayLayout] {
+        switch scope {
+        case .day: return allCases
+        case .week: return [.list, .schedule]
         }
     }
 
@@ -191,6 +203,33 @@ extension PlannerFormat {
             .month(.abbreviated).day()
         if start.year != today.year || last.year != today.year { style = style.year() }
         return style.format(noon(start)..<noon(last))
+    }
+
+    /// The big title in Week (mobile overhaul spec, Title): the range in
+    /// words, "Dec 6 to 12", "Nov 29 to Dec 5", and with the years when the
+    /// week isn't all in today's year, said as `spokenWeekRange` says them:
+    /// "Jan 4 to Jan 10, 2027", "Dec 28, 2026 to Jan 3, 2027". `start` is the
+    /// week's first day.
+    static func weekRangeTitle(start: DayString, today: DayString, locale: Locale = .autoupdatingCurrent) -> String {
+        let last = start.adding(days: 6)
+        let withYear = start.year != today.year || last.year != today.year
+        let monthDay = dayStyle(locale).month(.abbreviated).day()
+        if !withYear {
+            let tail = start.month == last.month ? dayStyle(locale).day() : monthDay
+            return monthDay.format(noon(start)) + " to " + tail.format(noon(last))
+        }
+        let head = start.year == last.year ? monthDay : monthDay.year()
+        return head.format(noon(start)) + " to " + monthDay.year().format(noon(last))
+    }
+
+    /// The title menu's week strip: a day's one-letter weekday, "T".
+    static func narrowWeekday(_ day: DayString, locale: Locale = .autoupdatingCurrent) -> String {
+        return dayStyle(locale).weekday(.narrow).format(noon(day))
+    }
+
+    /// The title menu's week strip: a day's number, "8".
+    static func dayNumber(_ day: DayString, locale: Locale = .autoupdatingCurrent) -> String {
+        return dayStyle(locale).day().format(noon(day))
     }
 
     /// Week's subtitle: the range and the layout, "Oct 26 – Nov 1 · List".

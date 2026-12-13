@@ -98,7 +98,9 @@ private struct SortingSwipe: ViewModifier {
                     .accessibilityHidden(true)
                 }
             }
-            .gesture(HorizontalPan(enabled: !moves.isEmpty, onChange: { translation in
+            .gesture(HorizontalPan(allowsRight: moves.right != nil,
+                                   allowsLeft: moves.left != nil || moves.farLeft != nil,
+                                   onChange: { translation in
                 dx = CGFloat(moves.follow(Double(translation)))
             }, onEnd: { translation in
                 let move = moves.committed(at: moves.follow(Double(translation)))
@@ -117,12 +119,18 @@ private struct SortingSwipe: ViewModifier {
 }
 
 /// A pan that begins only when the finger moves more sideways than up or
-/// down, so a scroll view's vertical pan, a tap and a long press go on as
-/// before. Hands the horizontal translation along, and 0 on a cancel.
+/// down, toward a side the row has a move on, so a scroll view's vertical
+/// pan, a tap and a long press go on as before. A horizontal scroll view
+/// around the row (Buckets' paged parts) waits for it to fail: on a row a
+/// sideways swipe sorts it, and off the rows, or toward a side with nothing,
+/// it pages. Hands the horizontal translation along, and 0 on a cancel.
 private struct HorizontalPan: UIGestureRecognizerRepresentable {
-    var enabled: Bool
+    var allowsRight: Bool
+    var allowsLeft: Bool
     var onChange: (Double) -> Void
     var onEnd: (Double) -> Void
+
+    private var enabled: Bool { allowsRight || allowsLeft }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
         Coordinator()
@@ -132,11 +140,15 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
         let pan = UIPanGestureRecognizer()
         pan.delegate = context.coordinator
         pan.isEnabled = enabled
+        context.coordinator.allowsRight = allowsRight
+        context.coordinator.allowsLeft = allowsLeft
         return pan
     }
 
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
         recognizer.isEnabled = enabled
+        context.coordinator.allowsRight = allowsRight
+        context.coordinator.allowsLeft = allowsLeft
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
@@ -150,10 +162,25 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var allowsRight = false
+        var allowsLeft = false
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: pan.view)
-            return abs(velocity.x) > abs(velocity.y) * 1.2
+            guard abs(velocity.x) > abs(velocity.y) * 1.2 else { return false }
+            return velocity.x > 0 ? allowsRight : allowsLeft
+        }
+
+        /// A sideways-scrolling scroll view's pan (Buckets' pages) waits for
+        /// this row's swipe to fail; a vertical one (the List, a page's own
+        /// scroll) never does, since this fails at once on an upright move.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard let scroll = other.view as? UIScrollView, other === scroll.panGestureRecognizer else {
+                return false
+            }
+            return scroll.contentSize.width > scroll.bounds.width + 1
         }
     }
 }

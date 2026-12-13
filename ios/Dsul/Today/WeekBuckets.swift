@@ -1,6 +1,11 @@
 import DsulCore
 import SwiftUI
 
+/// Not drawn since the mobile overhaul (phase 2): Week Buckets is computer
+/// only on the phone, so the title menu offers Week with List and Schedule
+/// alone and `TodayLayout.buckets.hasWeek` is false. Kept, unreachable, until
+/// the phone's Week settles.
+///
 /// Week × Buckets (design §4.4, W3): the selected day's week as seven day
 /// sections, each its heading over one card of that day's parts of the day,
 /// in the phone's order (Morning, Afternoon, Evening, Anytime), filed by
@@ -69,9 +74,9 @@ private struct WeekBucketsDay: View {
 
     @Environment(SamplePlanner.self) private var planner
 
-    /// Day's order (`BucketsLayout.order`), the parts with rows only.
+    /// The phone's old Day order (Anytime last), the parts with rows only.
     private var filled: [DayBucket] {
-        BucketsLayout.order.filter { !(buckets[$0] ?? []).isEmpty }
+        [DayBucket.morning, .afternoon, .evening, .anytime].filter { !(buckets[$0] ?? []).isEmpty }
     }
 
     var body: some View {

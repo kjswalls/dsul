@@ -1,21 +1,26 @@
 import DsulCore
 import SwiftUI
 
-/// Today: one day, or its week, in three layouts, List, Buckets and Schedule
-/// (G board), inside the phone shell's top (mock #d-r15, K5): the Braindump
-/// key at the top left, the avatar key at the top right, the title between.
-/// The title is the day (or the week); a tap on it picks another day, and the
-/// week is that day's. The layout is the title's second line ("· List ⌄"),
-/// whose menu holds Day and Week. Schedule has no week form
-/// yet, so there a stored Week draws Day (design W17). The planner's banner
-/// ("Signed in as …", a write that didn't save) shows over the top for a few
-/// seconds.
+/// Today: one day, or its week, in three layouts, List, Buckets and Schedule,
+/// inside the phone shell's top (mock #d-r15, K5): the Braindump key at the
+/// top left, the avatar key at the top right, the title between. The title
+/// is the day ("Today" over "Sat, Dec 12 · List ⌄") or the week ("Dec 6 to
+/// 12" over "Week · List ⌄"); a tap opens the title menu (E2, `TitleMenu`),
+/// which grows the header downward with the week strip, Day or Week and the
+/// layouts, and a second tap folds it. A swipe across the title moves a day
+/// (a week in Week). Week draws List alone on the phone (Week Buckets is
+/// computer only, Schedule has no week form yet), so a stored Week draws Day
+/// on those (W17). The planner's banner ("Signed in as …", a write that
+/// didn't save) shows over the top for a few seconds.
 struct TodayView: View {
     @Environment(SamplePlanner.self) private var planner
     @AppStorage(TodayLayout.storageKey) private var layout: TodayLayout = .list
     /// Day or Week, device-local, never the web's `default_view`.
     @AppStorage(TodayScope.storageKey) private var scope: TodayScope = .day
     @State private var showProbe = false
+    /// The title menu is open (E2).
+    @State private var menuOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What Today draws: the stored scope where the layout has a week form,
     /// else Day. The title and the content read this one value.
@@ -26,13 +31,22 @@ struct TodayView: View {
             TimelineView(.everyMinute) { context in
                 content(nowMin: planner.minuteOfDay(context.date))
             }
+            // The title menu pushes the layout down rather than covering it.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if menuOpen {
+                    TitleMenu(layout: $layout, scope: $scope)
+                        // Reduce Motion: it fades in place, never slides.
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+            }
             // The banner over the top ("Signed in as …", a write that didn't
             // save), as on Organize.
             .plannerBanner()
             .shellTopChrome {
                 BraindumpKey(count: planner.braindump.count, action: openTray)
             } title: {
-                TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope)
+                TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope,
+                           menuOpen: $menuOpen)
             } trailing: {
                 AvatarMenu(asKey: true) {
                     // The drag spike's switches. "Load 40 blocks" is
@@ -60,19 +74,21 @@ struct TodayView: View {
             ListLayout(nowMin: nowMin)
         case (.list, .week):
             WeekList(nowMin: nowMin, openDay: { openDay($0) })
-        case (.buckets, .day):
+        case (.buckets, _):
             BucketsLayout(nowMin: nowMin)
-        case (.buckets, .week):
-            WeekBuckets(nowMin: nowMin, openDay: { openDay($0) })
         case (.schedule, _):
             ScheduleView(showProbe: showProbe, nowMin: nowMin)
         }
     }
 
     /// The Braindump key: the drawer above the field opens over whatever
-    /// layout shows, or closes when it is up (mobile overhaul phase 3).
+    /// layout shows, or closes when it is up (mobile overhaul phase 3). The
+    /// title menu folds.
     private func openTray() {
-        withAnimation(.snappy(duration: 0.3)) { planner.toggleDrawer() }
+        withAnimation(.snappy(duration: 0.3)) {
+            menuOpen = false
+            planner.toggleDrawer()
+        }
     }
 
     /// A week day's heading: that day in Day, on the same layout (W7).
@@ -84,65 +100,116 @@ struct TodayView: View {
     }
 }
 
-/// "Today" (or the date) over "Tue, Sep 29 · List ⌄"; in Week, "This week"
-/// (or "Week of Oct 26") over "Oct 19 – 25 · List ⌄". A tap on the title or
-/// the date opens the date picker (a `PlannerSheet`, so it shows over the
-/// braindump sheet too); the layout's name is the layout switcher. Off today,
-/// or in Week off today's week, a Today button jumps back.
+/// "Today" (or the date) over "Tue, Sep 29 · List ⌄"; in Week, the range,
+/// "Dec 6 to 12", over "Week · List ⌄". The two lines are one button that
+/// opens and folds the title menu; the chevron turns up while it is open. A
+/// swipe across moves a day, or a week in Week. Off today, or in Week off
+/// today's week, a Today button beside it jumps back. To VoiceOver it is one
+/// element: the title, the layout as its value, swipe up or down to change
+/// the layout, and Show week / Show day as actions.
 private struct TodayTitle: View {
     @Binding var layout: TodayLayout
     @Binding var scope: TodayScope
     /// The scope Today draws (`effectiveScope`), never the stored one.
     var effectiveScope: TodayScope
+    @Binding var menuOpen: Bool
 
     @Environment(SamplePlanner.self) private var planner
+    /// Counts the title's swipes, for their haptic alone (not midnight's move).
+    @State private var swipes = 0
 
     var body: some View {
-        VStack(spacing: 1) {
-            HStack(spacing: 8) {
-                Button {
-                    planner.activeSheet = .datePicker
-                } label: {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(.snappy) { menuOpen.toggle() }
+            } label: {
+                VStack(spacing: 1) {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(Color.primary)
                         .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(spokenTitle))
-                .accessibilityHint("Picks another day")
-
-                if showsToday {
-                    Button("Today") {
-                        withAnimation(.snappy) { planner.goToToday() }
+                    HStack(spacing: 3) {
+                        Text(dateLine + " \u{00B7} " + layout.title)
+                            .lineLimit(1)
+                            .contentTransition(.opacity)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(menuOpen ? 180 : 0))
                     }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.mini)
-                    // A bordered button takes the tint for its words and fill,
-                    // and the tint is the lime accent, which is a mark, never text.
-                    .tint(Color.primary)
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+                }
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.97))
+            // High priority, so a swipe never also toggles the menu.
+            .highPriorityGesture(DragGesture(minimumDistance: 24).onEnded { value in
+                let dx = value.translation.width
+                guard abs(dx) > 44, abs(dx) > abs(value.translation.height) else { return }
+                move(by: dx < 0 ? 1 : -1)
+            })
+            .sensoryFeedback(.selection, trigger: swipes)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(spokenTitle))
+            .accessibilityValue(Text(layout.spokenValue(scope)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(menuOpen ? "Folds the days and layouts" : "Shows the days and layouts")
+            .accessibilityAction {
+                withAnimation(.snappy) { menuOpen.toggle() }
+            }
+            .accessibilityActions {
+                if layout.hasWeek && effectiveScope == .day {
+                    Button(TodayScope.week.showActionName) { show(.week) }
+                }
+                if effectiveScope == .week {
+                    Button(TodayScope.day.showActionName) { show(.day) }
                 }
             }
-            HStack(spacing: 4) {
-                Button {
-                    planner.activeSheet = .datePicker
-                } label: {
-                    Text(dateLine + " \u{00B7}")
-                        .lineLimit(1)
+            .accessibilityAdjustableAction { direction in
+                let shown = TodayLayout.shown(in: effectiveScope)
+                let i = shown.firstIndex(of: layout) ?? 0
+                switch direction {
+                case .increment:
+                    layout = shown[(i + 1) % shown.count]
+                case .decrement:
+                    layout = shown[(i + shown.count - 1) % shown.count]
+                @unknown default:
+                    break
                 }
-                .buttonStyle(.plain)
-                // The title button already says the date.
-                .accessibilityHidden(true)
-                LayoutSwitcher(layout: $layout, scope: $scope, inline: true)
             }
-            .font(.footnote)
-            .foregroundStyle(Color.secondary)
+
+            if showsToday {
+                Button("Today") {
+                    withAnimation(.snappy) { planner.goToToday() }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.mini)
+                // A bordered button takes the tint for its words and fill,
+                // and the tint is the lime accent, which is a mark, never text.
+                .tint(Color.primary)
+            }
         }
         // As wide as the room between the keys, never wider: a long week
         // title truncates instead of running under the keys.
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func show(_ option: TodayScope) {
+        withAnimation(.snappy) {
+            scope = option
+            if option == .week && !layout.hasWeek { layout = .list }
+        }
+    }
+
+    /// A day, or a week in Week (the mock's swipe on the title).
+    private func move(by steps: Int) {
+        swipes += 1
+        withAnimation(.snappy) {
+            planner.shiftDay(by: effectiveScope == .week ? steps * 7 : steps)
+        }
     }
 
     /// The selected day's week's first day, by the user's Week starts on.
@@ -155,29 +222,30 @@ private struct TodayTitle: View {
         case .day:
             return PlannerFormat.title(selected: planner.selectedDay, today: planner.today)
         case .week:
-            return PlannerFormat.weekTitle(start: weekStart, today: planner.today,
-                                           weekStart: planner.settings.weekStartDay)
+            return PlannerFormat.weekRangeTitle(start: weekStart, today: planner.today)
         }
     }
 
-    /// The second line's date: "Tue, Sep 29", or Week's range.
+    /// The second line's lead: "Tue, Sep 29", or "Week".
     private var dateLine: String {
         switch effectiveScope {
         case .day:
             return PlannerFormat.shortDate(planner.selectedDay)
         case .week:
-            return PlannerFormat.weekRange(start: weekStart, today: planner.today)
+            return TodayScope.week.title
         }
     }
 
     /// The title as VoiceOver says it: "Today, Tue, Sep 29"; in Week, "This
-    /// week, October 19 to 25". The layout is its own element after it.
+    /// week, October 19 to 25". The layout is the element's value.
     private var spokenTitle: String {
         switch effectiveScope {
         case .day:
-            return title + ", " + dateLine
+            return title + ", " + PlannerFormat.shortDate(planner.selectedDay)
         case .week:
-            return title + ", " + PlannerFormat.spokenWeekRange(start: weekStart, today: planner.today)
+            return PlannerFormat.weekTitle(start: weekStart, today: planner.today,
+                                           weekStart: planner.settings.weekStartDay)
+                + ", " + PlannerFormat.spokenWeekRange(start: weekStart, today: planner.today)
         }
     }
 

@@ -139,6 +139,11 @@ struct BraindumpDrawerView: View {
                     .draggable(containerItemID: item.id)
                     .accessibilityAction { planner.open(item.id, day: .selected) }
                     .accessibilityAction(named: "Mark done") { tick(item.id) }
+                    // The drag's VoiceOver way: onto the day shown, as a
+                    // drop on List does.
+                    .accessibilityAction(named: Text(addLabel)) {
+                        withAnimation(reduceMotion ? nil : .snappy) { planner.placeOnDay(item.id, bucket: nil) }
+                    }
                     .accessibilityAction(named: "Schedule at 9:00") {
                         planner.schedule(item.id, startMin: 9 * 60)
                     }
@@ -194,6 +199,11 @@ struct BraindumpDrawerView: View {
                     setDrawer(.open)
                 }
             }
+    }
+
+    /// "Add to today", or to the day shown ("Add to Tue, Sep 29").
+    private var addLabel: String {
+        planner.isOnToday ? "Add to today" : "Add to " + PlannerFormat.shortDate(planner.selectedDay)
     }
 
     private func tick(_ id: UUID) {
