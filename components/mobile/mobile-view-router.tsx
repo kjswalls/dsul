@@ -1,17 +1,23 @@
 'use client';
 
-import { DayBuckets } from '@/components/views/day-buckets';
 import { DayList } from '@/components/views/day-list';
 import { DaySchedule } from '@/components/views/day-schedule';
+import { WeekList } from '@/components/views/week-list';
+import { WeekSchedule } from '@/components/views/week-schedule';
+import { PhoneBuckets } from '@/components/mobile/phone-buckets';
+import { phoneView } from '@/lib/phone-today';
 import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import { useViewStore } from '@/lib/view-store';
 import { useDragStore } from '@/lib/drag-store';
 import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
 
 /**
- * The Today tab's view. Mobile ships a clamped subset of the desktop matrix —
- * day scope only, in Buckets / List / Schedule. It reuses the exact desktop
- * view components + the shared derivation, and reads its own drag state (drop
+ * The Today tab's view. Mobile ships a clamped subset of the desktop matrix
+ * (lib/phone-today.ts phoneView): Day in Buckets / List / Schedule, Week in
+ * List / Schedule (Week Buckets is computer only, and Atlas draws Day). It
+ * reuses the exact desktop view components + the shared derivation, except
+ * Day × Buckets, which the phone draws one part at a time
+ * (components/mobile/phone-buckets.tsx). It reads its own drag state (drop
  * hints) rather than threading it down from the shell.
  *
  * Skeleton until there is something to show, then the view — the look-only
@@ -19,28 +25,31 @@ import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
  * See the desktop ViewRouter for both edges and why.
  */
 export function MobileViewRouter() {
-  const layout = useViewStore((s) => s.layout);
+  const storedScope = useViewStore((s) => s.scope);
+  const storedLayout = useViewStore((s) => s.layout);
+  const { scope, layout } = phoneView(storedScope, storedLayout);
   const settled = usePlannerSettled();
   const previewing = usePlannerPreviewing();
   const visible = settled || previewing;
   const activeId = useDragStore((s) => s.activeId);
 
   const view = (() => {
+    if (scope === 'week') return layout === 'schedule' ? <WeekSchedule activeId={activeId} /> : <WeekList />;
     if (layout === 'list') return <DayList />;
     // No overlap-column prop here on purpose: DaySchedule measures its own field
     // and derives how many channels fit at MIN_CHANNEL_PX, so this shell's ~294px
     // gets two where the desktop's ~900px gets six. Neither shell has to know.
     if (layout === 'schedule') return <DaySchedule activeId={activeId} />;
-    return <DayBuckets activeId={activeId} />;
+    return <PhoneBuckets activeId={activeId} />;
   })();
 
   // Same marker the desktop ViewRouter carries, so one readiness check and one
-  // set of view assertions work across both shells. Mobile is day-scope only by
-  // design, hence the fixed scope. `display: contents` keeps this out of layout.
+  // set of view assertions work across both shells. The scope and layout are
+  // the ones drawn, not the stored ones. `display: contents` keeps this out of layout.
   return (
     <div
       data-testid="view-root"
-      data-view-scope="day"
+      data-view-scope={scope}
       data-view-layout={layout}
       data-shell="mobile"
       // See the desktop ViewRouter — one readiness contract (and one skeleton
@@ -52,7 +61,7 @@ export function MobileViewRouter() {
       inert={previewing}
       style={{ display: 'contents' }}
     >
-      {visible ? view : <PlannerSkeleton variant={layout} scope="day" />}
+      {visible ? view : <PlannerSkeleton variant={layout} scope={scope} />}
     </div>
   );
 }

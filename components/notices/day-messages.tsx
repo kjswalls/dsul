@@ -42,8 +42,8 @@ import { cn } from '@/lib/utils';
  *
  * It costs the capsule nothing in height: an h-8 key in a row of h-8 keys.
  *
- * `scope` overrides the view store for the phone, whose day-only router can sit
- * under a stale persisted `scope: 'week'`.
+ * `scope` overrides the view store for the phone, whose router draws a
+ * clamped subset of the store's scopes (lib/phone-today.ts phoneView).
  */
 export function DayMessages({
   scope,

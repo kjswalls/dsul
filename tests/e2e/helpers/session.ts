@@ -153,6 +153,10 @@ export function seededLocalStorage(userId: string): Array<{ name: string; value:
  * store on first mount — and setScope mirrors into that column — so one spec
  * switching to Week leaks into every other spec's fresh context, where it makes
  * the date chevrons step 7 days and removes [data-dnd-bucket] entirely.
+ *
+ * `phoneAllParts: true` opens the phone's Buckets on All (every part of the
+ * day as one line) rather than on the part it is now, so a @mobile spec finds
+ * a morning row whatever hour the suite runs at. The desktop never reads it.
  */
 export function seededViewState(): { name: string; value: string } {
   return {
@@ -166,6 +170,7 @@ export function seededViewState(): { name: string; value: string } {
         canvasGroupBy: 'none',
         braindumpGroupBy: 'none',
         typeMode: 'sans',
+        phoneAllParts: true,
         adoptedLegacy: true,
       },
     }),

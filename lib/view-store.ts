@@ -257,6 +257,13 @@ interface ViewStore {
    * has no density setting, and the desktop never reads it.
    */
   phoneDensity: PhoneDensity;
+  /**
+   * Whether the phone's Buckets opens on All (the whole day as one line of
+   * parts) rather than on the part of the day it is now. Set by the last
+   * choice on the phone's part track (lib/phone-today.ts openingPart), so
+   * someone who reads the whole day keeps reading it. Phone web only.
+   */
+  phoneAllParts: boolean;
   /** One-time adoption of legacy planner-store view prefs (see adoptLegacyViewPrefs). */
   adoptedLegacy: boolean;
 
@@ -299,6 +306,7 @@ interface ViewStore {
   stepWeekDaysVisible: (delta: number) => void;
   setBucketStyle: (style: BucketStyle) => void;
   setPhoneDensity: (density: PhoneDensity) => void;
+  setPhoneAllParts: (all: boolean) => void;
   setZenOpen: (open: boolean) => void;
   toggleZen: () => void;
   toggleBucketCollapsed: (bucket: TimeBucket) => void;
@@ -377,6 +385,7 @@ const INERT_DEFAULTS = {
   bucketStyle: 'spine',
   collapsedBuckets: [],
   phoneDensity: 'comfortable',
+  phoneAllParts: false,
   zenOpen: false,
   zenMoving: false,
   plannerShows: PLANNER_SHOWS_DEFAULT,
@@ -475,6 +484,7 @@ export const useViewStore = create<ViewStore>()(
         set((s) => ({ weekDaysVisible: stepWeekDaysFromLastCanvas(s.weekDaysVisible, delta) })),
       setBucketStyle: (bucketStyle) => set({ bucketStyle }),
       setPhoneDensity: (phoneDensity) => set({ phoneDensity }),
+      setPhoneAllParts: (phoneAllParts) => set({ phoneAllParts }),
       setZenOpen: (zenOpen) => set((s) => zenSwitch(s, zenOpen)),
       toggleZen: () => set((s) => zenSwitch(s, !s.zenOpen)),
       toggleBucketCollapsed: (bucket) =>
@@ -587,6 +597,7 @@ export const useViewStore = create<ViewStore>()(
           // A closed pair, coerced like the enums above: anything else reads
           // as the default rows.
           phoneDensity: p.phoneDensity === 'compact' ? 'compact' : 'comfortable',
+          phoneAllParts: p.phoneAllParts === true,
           // A reload lands on a surface, never mid-animation.
           zenMoving: false,
         };

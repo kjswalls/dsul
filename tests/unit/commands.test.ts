@@ -296,7 +296,10 @@ describe('matchCommands', () => {
     const unseed = seedAI(CONNECTED_MODEL);
     try {
       const mobile = matchCommands('', { ...ctx, isMobile: true }).map((r) => r.command.id);
-      expect(mobile).not.toContain('view.scopeWeek');
+      // The phone draws Week (mobile overhaul phase 2), so both scope rows
+      // show there; the `v` toggle has no keyboard to be pressed on.
+      expect(mobile).toContain('view.scopeWeek');
+      expect(mobile).not.toContain('view.toggleScope');
       expect(mobile).not.toContain('workspace.toggleChat');
 
       const desktop = matchCommands('', ctx).map((r) => r.command.id);

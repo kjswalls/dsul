@@ -495,13 +495,11 @@ export function DisplayMenu({
    * The scope the MOUNTING SHELL actually renders by, when that is not the
    * store's.
    *
-   * Mobile is day-only by construction: MobileViewRouter reads `layout` and
-   * hardcodes `data-view-scope="day"` (mobile-view-router.tsx:34), and the
-   * palette hides both scope commands there for the same reason
-   * (commands/registry.ts:623-626). So the phone states its scope rather than
-   * inheriting a preference it never renders by — a stale `scope: 'week'` in the
-   * persisted blob would otherwise report Grouping as unavailable on a surface
-   * that honours it, with nothing on that surface able to correct it.
+   * The phone draws a clamped subset of the matrix (lib/phone-today.ts
+   * phoneView: Atlas draws Day, Week Buckets draws Week List), so it states
+   * the scope it draws rather than inheriting a preference it never renders
+   * by — a stale `scope: 'atlas'` in the persisted blob would otherwise report
+   * Grouping for a surface that is not on screen.
    */
   scope?: ViewScope;
   /**

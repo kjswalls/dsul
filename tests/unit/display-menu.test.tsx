@@ -687,17 +687,17 @@ describe('the mobile header mount', () => {
     expect(screen.getByTestId('display-trigger-canvas')).toBeInTheDocument();
   });
 
-  it('answers for DAY under a stale week scope, because the phone is day-only', async () => {
+  it('answers for DAY under a stale Atlas scope, because the phone draws Atlas as Day', async () => {
     // `scope` persists across the 768px breakpoint, and useIsMobile is a live
     // matchMedia listener — a narrowed desktop window, a snapped half-screen or
     // a rotated tablet all reach the phone shell carrying whatever scope was
-    // last set. MobileViewRouter ignores it and renders day either way, so the
-    // menu must too.
+    // last set. The phone has no Atlas (lib/phone-today.ts phoneView draws it
+    // as Day), so the menu must answer for Day too.
     //
     // Buckets, not list: that is the only layout whose answer differs by scope
     // (see the DisplayMenu case above), and it is the phone's default. On list
     // this asserted something true with or without the prop.
-    seed({ scope: 'week', layout: 'buckets' });
+    seed({ scope: 'atlas', layout: 'buckets' });
     useMobileNavStore.setState({ activeTab: 'today' });
     renderHeader();
 

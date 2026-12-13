@@ -3,12 +3,13 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 
 /**
  * The phone's top row (the mobile overhaul's K5 keys, phase 1): the Braindump
- * key, the title that opens the layouts and Go to date, and the avatar key
- * that goes to Settings.
+ * key, the title that opens E2, the title menu (phase 2: the week strip, Day
+ * or Week, the layouts, the rows, Display… and Go to date), and the avatar
+ * key that goes to Settings.
  *
  * Render-and-write tests for the same reason the display-menu ones are: the
  * risk here is in the WIRING. The title carries the machine-readable date
- * tests/e2e/helpers/app.ts navigates by, and the title's popover has to both
+ * tests/e2e/helpers/app.ts navigates by, and the title menu has to both
  * READ and WRITE the layout and the row size, which a props-level test of an
  * icon would pass with either half wrong.
  */
@@ -75,12 +76,12 @@ beforeAll(() => {
 const MONDAY = new Date(2026, 7, 24);
 
 const renderHeader = () => render(<MobileHeader settingsHref="/settings/day" />);
-/** The title's popover holds the layouts, the rows, Display… and the calendar. */
+/** The title menu holds the week, Day or Week, the layouts, the rows, Display… and the calendar. */
 const openMenu = () => fireEvent.click(screen.getByTestId('header-date'));
 
 beforeEach(() => {
   usePlannerStore.setState({ selectedDate: MONDAY, weekStartDay: 'sunday' });
-  useViewStore.setState({ layout: 'buckets' });
+  useViewStore.setState({ layout: 'buckets', scope: 'day', phoneAllParts: false });
   useMobileNavStore.setState({ activeTab: 'today' });
 });
 afterEach(cleanup);
@@ -92,8 +93,23 @@ describe('the title', () => {
     expect(title).toHaveAttribute('data-date', '2026-08-24');
     expect(title).toHaveTextContent('Monday');
     expect(title).toHaveTextContent('Mon, Aug 24 · Buckets');
-    // There is no week strip: the title is the date control.
+    // The week strip lives in the title menu, folded at rest.
     expect(screen.queryAllByTestId('week-day')).toHaveLength(0);
+    expect(title).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('names the week as a range on Week, with the layout under it', () => {
+    useViewStore.setState({ scope: 'week', layout: 'schedule' });
+    renderHeader();
+    const title = screen.getByTestId('header-date');
+    expect(title).toHaveTextContent('Aug 23 to 29');
+    expect(title).toHaveTextContent('Week · Schedule');
+  });
+
+  it('draws a stored Week Buckets as Week List, which the phone offers', () => {
+    useViewStore.setState({ scope: 'week', layout: 'buckets' });
+    renderHeader();
+    expect(screen.getByTestId('header-date')).toHaveTextContent('Week · List');
   });
 
   it('offers a way back to today on another day, and none on today', async () => {
@@ -110,7 +126,57 @@ describe('the title', () => {
   });
 });
 
-describe("the title's popover", () => {
+describe('the title menu (E2)', () => {
+  it('grows under the title on a tap and folds on the next', () => {
+    renderHeader();
+    openMenu();
+    expect(screen.getByTestId('header-date')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('mobile-view-menu')).toBeInTheDocument();
+    openMenu();
+    expect(screen.queryByTestId('mobile-view-menu')).toBeNull();
+  });
+
+  it('shows the week with the chosen day pressed, and moves to a day from it', () => {
+    renderHeader();
+    openMenu();
+    const days = screen.getAllByTestId('week-day');
+    expect(days).toHaveLength(7);
+    expect(days[0]).toHaveAttribute('data-date', '2026-08-23');
+    expect(days[1]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(days[3]);
+    expect(usePlannerStore.getState().selectedDate.getDate()).toBe(26);
+  });
+
+  it('switches to Week, carrying Buckets over as List, and offers no Week Buckets', () => {
+    renderHeader();
+    openMenu();
+    fireEvent.click(screen.getByTestId('mobile-scope-week'));
+    expect(useViewStore.getState().scope).toBe('week');
+    expect(useViewStore.getState().layout).toBe('list');
+    expect(screen.queryByTestId('mobile-layout-buckets')).toBeNull();
+    expect(screen.getByTestId('mobile-layout-list')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('hangs the part track under the title on Day × Buckets only', () => {
+    renderHeader();
+    expect(screen.getByTestId('phone-part-track')).toBeInTheDocument();
+    cleanup();
+    useViewStore.setState({ layout: 'list' });
+    renderHeader();
+    expect(screen.queryByTestId('phone-part-track')).toBeNull();
+  });
+
+  it('picks a part on the track, and remembers All', () => {
+    renderHeader();
+    // Not today: Buckets opens on All.
+    expect(screen.getByTestId('phone-part-all')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('phone-part-evening'));
+    expect(screen.getByTestId('phone-part-evening')).toHaveAttribute('aria-pressed', 'true');
+    expect(useViewStore.getState().phoneAllParts).toBe(false);
+    fireEvent.click(screen.getByTestId('phone-part-all'));
+    expect(useViewStore.getState().phoneAllParts).toBe(true);
+  });
+
   it('reads the current layout and sets another', async () => {
     renderHeader();
     openMenu();
