@@ -8,8 +8,11 @@ import SwiftUI
 ///   to clear just above the field, so rows blur continuously behind the
 ///   field and the tabs with no gap.
 /// - The sunrise: the relay field rising from the bottom edge behind the
-///   tabs, 96pt tall, under heavy frost (the page colour at 72%, 64% in dark,
-///   over a 13pt blur), solid to 35% and fading out above.
+///   tabs, 96pt tall, under heavy frost (the page colour at 72%, 64% in dark),
+///   solid to 35% and fading out above. The spec's frost blurs 13, but in the
+///   mock (and in Chrome, where a masked parent keeps the backdrop blur off
+///   the field) the squares stay crisp; a 13pt blur on 18pt tiles melts them
+///   to nothing, so the field takes a light 2.5pt soften instead.
 ///
 /// Never takes a touch, and VoiceOver never meets it.
 struct ShellBackdrop: View {
@@ -37,7 +40,7 @@ struct ShellBackdrop: View {
     private var sunrise: some View {
         ZStack {
             RelayField(focalX: 0.5, focalY: 1.05)
-                .blur(radius: 13)
+                .blur(radius: 2.5)
             ShellColors.paper.opacity(colorScheme == .dark ? 0.64 : 0.72)
         }
         .frame(height: ShellMetrics.sunriseHeight)
