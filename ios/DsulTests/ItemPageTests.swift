@@ -47,7 +47,7 @@ import Testing
         let keys = planner.footKeyModels(for: roadmap, on: planner.today)
         #expect(keys.map(\.id) == [FootKeys.tomorrow, FootKeys.braindump, FootKeys.pickDay, FootKeys.skip])
         #expect(keys.map(\.word) == ["Tomorrow", "Braindump", "Pick a day", "Skip"])
-        #expect(keys.prefix(3).allSatisfy(\.enabled))
+        #expect(keys.prefix(3).allSatisfy { $0.enabled })
     }
 
     /// A habit comes back on its own: Skip is on, the carries are off.
