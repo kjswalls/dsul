@@ -96,7 +96,7 @@ import UIKit
         await shoot("10-settings") { _ in SettingsPage(onClose: {}) }
         await shoot("11-ask-home") { _ in ShotFrame(mode: .ask, text: "") { AskView(asked: nil) } }
         await shoot("12-search-nomatch") { _ in
-            ShotFrame(mode: .search, text: "dentst") { SearchView(query: "dentst") }
+            ShotFrame(mode: .search, text: "dentst") { SearchView(path: .constant([]), query: "dentst") }
         }
         await shoot("13-tour-card1", wait: 1200, setup: { $0.previewFirstRun() }) { _ in RootView() }
         await shoot("14-day-done", setup: doneDay) { _ in RootView() }
