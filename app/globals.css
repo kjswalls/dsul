@@ -4366,6 +4366,85 @@ button[data-ai-chip]:focus-visible {
   }
 }
 
+/* ── Rewrap shimmer (hooks/use-canvas-ease-hold.ts) ──────────────────────
+   Kirby's ask, 2026-12-13: when the right column opens or closes and a row
+   title takes or loses a line, that title plays the planner preview's
+   shimmer once, so the re-wrap reads as the text settling into its new
+   shape rather than a jump. Only a title whose height changed in the glide
+   is marked (data-rewrap-shimmer, set and cleared by the hook); a row whose
+   wrapping held keeps still.
+
+   It borrows the waiting shimmer's paint whole (its tokens: the level, the
+   band; its trick: the title's own ground clipped to its glyphs, never an
+   opacity, never lime, never a muted title), and its one light: each title's
+   gradient is offset by its own left edge in the viewport (--planner-
+   shimmer-x, which the hook sets), so every marked title is a window onto one
+   band crossing the screen. One pass, 1.4s (REWRAP_SHIMMER_MS): the ink
+   eases down on --ease-roll as the glide runs, the band crosses, the ink
+   eases back up, and the last frame is plain text, so the attribute coming
+   off changes nothing on screen.
+
+   Off under reduced motion (which never holds or glides anyway), the app's
+   own animations switch, forced colours, and while the preview's own shimmer
+   has a phase (the hook does not mark then either). No transitions. */
+@keyframes planner-rewrap-ink {
+  from {
+    background-color: var(--foreground);
+    -webkit-text-fill-color: transparent;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); /* --ease-roll */
+  }
+  22%,
+  70% {
+    background-color: var(--planner-rewrap-ink);
+    -webkit-text-fill-color: transparent;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); /* --ease-roll */
+  }
+  99.9% {
+    background-color: var(--foreground);
+    -webkit-text-fill-color: transparent;
+  }
+  to {
+    background-color: transparent;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+@keyframes planner-rewrap-sweep {
+  0%,
+  12% {
+    background-position-x: calc(-2 * var(--planner-shimmer-band) - var(--planner-shimmer-x, 0px));
+  }
+  88%,
+  100% {
+    background-position-x: calc(100vw - var(--planner-shimmer-x, 0px));
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-reduce-motion='true']):not([data-planner-shimmer]) [data-row-title='open'][data-rewrap-shimmer] {
+    --planner-rewrap-ink: color-mix(in oklab, var(--foreground) var(--planner-shimmer-level), var(--muted-foreground));
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--foreground) 45%, transparent) 27.5%,
+      var(--foreground) 50%,
+      color-mix(in oklab, var(--foreground) 45%, transparent) 72.5%,
+      transparent
+    );
+    background-size: calc(2 * var(--planner-shimmer-band)) 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation:
+      planner-rewrap-ink 1400ms linear both,
+      planner-rewrap-sweep 1400ms linear both;
+  }
+  :root:not([data-reduce-motion='true']):not([data-planner-shimmer])
+    [data-row-title='open'][data-rewrap-shimmer]
+    [data-row-emoji] {
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
 /* ── Zen transition (components/zen/zen-stage.tsx) ─────────────────────
    Two pieces that only exist for the second the switch takes.
 
