@@ -117,6 +117,8 @@ private struct TodayTitle: View {
     @Binding var menuOpen: Bool
 
     @Environment(SamplePlanner.self) private var planner
+    /// Counts the title's swipes, for their haptic alone (not midnight's move).
+    @State private var swipes = 0
 
     var body: some View {
         HStack(spacing: 8) {
@@ -143,12 +145,13 @@ private struct TodayTitle: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.97))
-            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            // High priority, so a swipe never also toggles the menu.
+            .highPriorityGesture(DragGesture(minimumDistance: 24).onEnded { value in
                 let dx = value.translation.width
                 guard abs(dx) > 44, abs(dx) > abs(value.translation.height) else { return }
                 move(by: dx < 0 ? 1 : -1)
             })
-            .sensoryFeedback(.selection, trigger: planner.selectedDay)
+            .sensoryFeedback(.selection, trigger: swipes)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(spokenTitle))
             .accessibilityValue(Text(layout.spokenValue(scope)))
@@ -205,6 +208,7 @@ private struct TodayTitle: View {
 
     /// A day, or a week in Week (the mock's swipe on the title).
     private func move(by steps: Int) {
+        swipes += 1
         withAnimation(.snappy) {
             planner.shiftDay(by: effectiveScope == .week ? steps * 7 : steps)
         }

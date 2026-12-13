@@ -65,6 +65,8 @@ private struct HeaderCard: View {
 /// week either way.
 private struct WeekStrip: View {
     @Environment(SamplePlanner.self) private var planner
+    /// Counts picks and week moves, for their haptic.
+    @State private var moves = 0
 
     var body: some View {
         HStack(spacing: 0) {
@@ -73,12 +75,14 @@ private struct WeekStrip: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 24).onEnded { value in
+        // High priority, so a swipe that ends on a day doesn't also pick it.
+        .highPriorityGesture(DragGesture(minimumDistance: 24).onEnded { value in
             let dx = value.translation.width
             guard abs(dx) > 44, abs(dx) > abs(value.translation.height) else { return }
+            moves += 1
             withAnimation(.snappy) { planner.shiftDay(by: dx < 0 ? 7 : -7) }
         })
-        .sensoryFeedback(.selection, trigger: planner.selectedDay)
+        .sensoryFeedback(.selection, trigger: moves)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Week")
         .accessibilityAction(named: "Next week") {
@@ -94,6 +98,7 @@ private struct WeekStrip: View {
         let isToday = day == planner.today
         let plate = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Button {
+            if !selected { moves += 1 }
             withAnimation(.snappy) { planner.select(day) }
         } label: {
             VStack(spacing: 3) {
@@ -130,6 +135,8 @@ private struct WeekStrip: View {
 private struct ScopeWords: View {
     @Binding var layout: TodayLayout
     @Binding var scope: TodayScope
+    /// Counts the picks that change what shows, for their haptic.
+    @State private var picks = 0
 
     var body: some View {
         HStack(spacing: 2) {
@@ -150,10 +157,11 @@ private struct ScopeWords: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .sensoryFeedback(.selection, trigger: layout.effectiveScope(scope))
+        .sensoryFeedback(.selection, trigger: picks)
     }
 
     private func pick(_ option: TodayScope) {
+        if layout.effectiveScope(scope) != option { picks += 1 }
         withAnimation(.snappy) {
             scope = option
             if option == .week && !layout.hasWeek {

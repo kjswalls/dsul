@@ -345,11 +345,11 @@ kept until the phone's Week settles. Schedule still has no week form, so Week
 on Schedule draws Day, as before (W17).
 Buckets (`BucketsLayout`) is one part at a time: a horizontal paging scroll of
 five pages (All, then Anytime to Evening, the web's order) under an
-`IconTrack` pinned as a safe-area bar (S1: the chosen part widens to its name,
+`IconTrack` pinned under the title (S1: the chosen part widens to its name,
 no counts; N3: the part it is now, DsulCore `currentBucket` from
 hooks/use-current-bucket.ts, wears a lime skirt, along the plate or under the
 icon). Each page reads the shell's insets once (a GeometryReader that ignores
-the container safe area) and pads itself, so rows still scroll under the keys,
+the container safe area) and pads itself by them and the track's row, so rows scroll under the keys,
 the track and bar D. A part's page is its heading and count, its rows with the
 now tick among them on today, and a Next card (the next part's first row, or
 tomorrow's count after Evening). All is B2's day line: a rail lime up to now, a

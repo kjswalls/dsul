@@ -100,6 +100,9 @@ struct BucketsLayout: View {
     var nowMin: Int
 
     @State private var page: BucketsPage?
+    /// The page Buckets opened on, which alone holds Leftovers on Today:
+    /// all five pages are drawn at once, and one fold is enough.
+    @State private var openedOn: BucketsPage = .all
     /// All was the last page picked (a tap or a swipe), device-local.
     @AppStorage("today.buckets.all") private var prefersAll = false
 
@@ -108,67 +111,89 @@ struct BucketsLayout: View {
         let nowPart: DayBucket? = planner.isOnToday ? DayBucket(currentBucket(minute: nowMin)) : nil
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(BucketsPage.order, id: \.self) { item in
-                        Group {
-                            switch item {
-                            case .all:
-                                DayLinePage(buckets: buckets, nowMin: nowMin, nowPart: nowPart) { bucket in
-                                    pick(.part(bucket))
-                                }
-                            case .part(let bucket):
-                                PartPage(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
-                                         nowPart: nowPart, showsFold: bucket == nowPart) { next in
-                                    if let next { pick(.part(next)) } else { openTomorrow() }
+            ZStack(alignment: .top) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(BucketsPage.order, id: \.self) { item in
+                            Group {
+                                switch item {
+                                case .all:
+                                    DayLinePage(buckets: buckets, nowMin: nowMin, nowPart: nowPart,
+                                                showsFold: openedOn == .all) { bucket in
+                                        pick(.part(bucket))
+                                    }
+                                case .part(let bucket):
+                                    PartPage(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
+                                             nowPart: nowPart, showsFold: openedOn == item) { next in
+                                        if let next { pick(.part(next)) } else { openTomorrow() }
+                                    }
                                 }
                             }
+                            // Each page scrolls under the shell's top and foot,
+                            // as every other layout does.
+                            .safeAreaPadding(.top, insets.top + Self.trackRow)
+                            .safeAreaPadding(.bottom, insets.bottom)
+                            .containerRelativeFrame(.horizontal)
+                            .id(item)
                         }
-                        // Each page scrolls under the shell's top and foot,
-                        // as every other layout does.
-                        .safeAreaPadding(.top, insets.top)
-                        .safeAreaPadding(.bottom, insets.bottom)
-                        .containerRelativeFrame(.horizontal)
-                        .id(item)
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $page)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onScrollPhaseChange { old, new in
+                    // A swipe that settles is a pick, as a tap on the track is;
+                    // a move the app makes (opening a day) is not.
+                    if old == .interacting || old == .decelerating, new == .idle, let page {
+                        prefersAll = page == .all
                     }
                 }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $page)
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .onScrollPhaseChange { old, new in
-                // A swipe that settles is a pick, as a tap on the track is;
-                // a move the app makes (opening a day) is not.
-                if old == .interacting || old == .decelerating, new == .idle, let page {
-                    prefersAll = page == .all
-                }
+                track(nowPart: nowPart)
+                    .padding(.top, insets.top)
             }
         }
         // The pages reach the screen's top and foot and pad themselves by
-        // the insets read here (the shell's top, the track, bar D), so their
-        // rows scroll under all three. Container only: a keyboard still
+        // the insets read here (the shell's top, bar D) and the track's row, so
+        // their rows scroll under all three. Container only: a keyboard still
         // moves them.
         .ignoresSafeArea(.container, edges: .vertical)
-        .safeAreaBar(edge: .top) {
-            IconTrack(items: BucketsPage.order.map {
-                          IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
-                      },
-                      selection: Binding(get: { page ?? .all }, set: { page = $0 }),
-                      nowID: nowPart.map { BucketsPage.part($0) },
-                      label: "Part of the day",
-                      onPick: { prefersAll = $0 == .all })
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-        }
         .onAppear { open() }
         .onChange(of: planner.selectedDay) { _, _ in open() }
         .onChange(of: planner.today) { _, _ in open() }
     }
 
+    /// The track's row: the 38pt track and 6pt above and below it.
+    private static let trackRow: CGFloat = 50
+
+    /// The parts' track, pinned under the title (S1, N3) on a band of the
+    /// page colour that fades out at its foot, so rows pass under it.
+    private func track(nowPart: DayBucket?) -> some View {
+        IconTrack(items: BucketsPage.order.map {
+                      IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
+                  },
+                  selection: Binding(get: { page ?? .all }, set: { page = $0 }),
+                  nowID: nowPart.map { BucketsPage.part($0) },
+                  label: "Part of the day",
+                  onPick: { prefersAll = $0 == .all })
+            .padding(.horizontal, 16)
+            .frame(height: Self.trackRow)
+            .background {
+                LinearGradient(stops: [
+                    .init(color: ShellColors.paper, location: 0),
+                    .init(color: ShellColors.paper, location: 0.8),
+                    .init(color: ShellColors.paper.opacity(0), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -8)
+                .allowsHitTesting(false)
+            }
+    }
+
     private func open() {
-        page = BucketsPage.opening(isToday: planner.isOnToday, nowMin: nowMin, prefersAll: prefersAll)
+        let opening = BucketsPage.opening(isToday: planner.isOnToday, nowMin: nowMin, prefersAll: prefersAll)
+        openedOn = opening
+        page = opening
     }
 
     private func pick(_ next: BucketsPage) {
@@ -189,7 +214,7 @@ private struct PartPage: View {
     var items: [SampleItem]
     var nowMin: Int
     var nowPart: DayBucket?
-    /// Leftovers on Today sit at the top of the page Today opens on.
+    /// Leftovers on Today sit at the top of the page Buckets opened on.
     var showsFold: Bool
     /// The Next card's tap: the next part, or nil for tomorrow.
     var onNext: (DayBucket?) -> Void
@@ -367,6 +392,7 @@ private struct DayLinePage: View {
     var buckets: [DayBucket: [SampleItem]]
     var nowMin: Int
     var nowPart: DayBucket?
+    var showsFold: Bool
     var openPart: (DayBucket) -> Void
 
     @Environment(SamplePlanner.self) private var planner
@@ -379,8 +405,10 @@ private struct DayLinePage: View {
                     PlannerLoadingRow()
                         .padding(.vertical, 6)
                 }
-                GhostFold(host: .card)
-                    .padding(.bottom, 10)
+                if showsFold {
+                    GhostFold(host: .card)
+                        .padding(.bottom, 10)
+                }
                 ForEach(Array(bucketOrder.enumerated()), id: \.element) { index, bucket in
                     DayLinePart(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
                                 isFirst: index == 0,

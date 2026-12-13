@@ -25,6 +25,7 @@ struct IconTrack<ID: Hashable>: View {
     var onPick: (ID) -> Void = { _ in }
 
     @Namespace private var plateSpace
+    @State private var taps = 0
 
     private static var height: CGFloat { 38 }
     private static var inset: CGFloat { 3 }
@@ -41,7 +42,9 @@ struct IconTrack<ID: Hashable>: View {
             .fill(ShellColors.well))
         // A fixed 38pt row: past xxxLarge the names would spill out of it.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .sensoryFeedback(.selection, trigger: selection)
+        // A tap's haptic alone: a page that settles after a swipe, or one
+        // the app opens, changes `selection` without one.
+        .sensoryFeedback(.selection, trigger: taps)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -51,6 +54,7 @@ struct IconTrack<ID: Hashable>: View {
         let isNow = item.id == nowID
         let plate = RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
         return Button {
+            if !selected { taps += 1 }
             withAnimation(.snappy) { selection = item.id }
             onPick(item.id)
         } label: {
