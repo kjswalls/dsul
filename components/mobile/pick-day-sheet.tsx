@@ -7,6 +7,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { ITEM_VERBS } from '@/lib/item-verbs';
 import { phoneVerbContext } from '@/lib/phone-moves';
 import { addDaysStr, weekStartOf } from '@/lib/container-schedule';
+import { weekStartIndex } from '@/lib/phone-today';
 
 function parseDay(s: string | undefined): Date | undefined {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
@@ -77,6 +78,7 @@ export function PickDaySheet() {
             mode="single"
             selected={parseDay(startDate)}
             defaultMonth={parseDay(startDate) ?? parseDay(today)}
+            weekStartsOn={weekStartIndex(weekStartDay)}
             onSelect={(d) => d && pick(dayStr(d))}
           />
         </div>

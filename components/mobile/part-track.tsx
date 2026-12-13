@@ -19,6 +19,10 @@ const PART_META: Record<PhonePart, { label: string; icon: React.ComponentType<{ 
  * the four parts of the day on the icon track, the part it is now wearing
  * N3's lime skirt (components/mobile/icon-track.tsx). It hangs under the
  * title while Day × Buckets is on screen and stays there as the list scrolls.
+ *
+ * Its tabs are drag-jump targets: a row dragged out of the Braindump drawer
+ * and rested on a tab opens that part (hooks/use-drag-jump.ts), so it can be
+ * dropped into a part that is not on screen.
  */
 export function PartTrack({
   part,
@@ -36,6 +40,7 @@ export function PartTrack({
       <IconTrack
         label="Part of the day"
         testIdPrefix="phone-part-"
+        dragJump
         value={part}
         onChange={onPick}
         options={PHONE_PARTS.map((p) => ({ value: p, ...PART_META[p], now: p !== 'all' && p === nowPart }))}

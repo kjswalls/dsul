@@ -1,5 +1,6 @@
 'use client';
 
+import { DRAG_JUMP_EVENT } from '@/lib/mobile-gestures';
 import { cn } from '@/lib/utils';
 
 export interface IconTrackOption<T extends string> {
@@ -29,6 +30,7 @@ export function IconTrack<T extends string>({
   value,
   onChange,
   testIdPrefix,
+  dragJump = false,
   className,
 }: {
   label: string;
@@ -36,6 +38,12 @@ export function IconTrack<T extends string>({
   value: T;
   onChange: (value: T) => void;
   testIdPrefix: string;
+  /**
+   * Each option is a drag-jump target (`data-drag-jump={value}`): a row
+   * dragged by a finger and rested on it picks it, as a tap would
+   * (hooks/use-drag-jump.ts, through DRAG_JUMP_EVENT).
+   */
+  dragJump?: boolean;
   className?: string;
 }) {
   return (
@@ -58,6 +66,17 @@ export function IconTrack<T extends string>({
             type="button"
             data-testid={`${testIdPrefix}${o.value}`}
             data-now={o.now ? 'true' : undefined}
+            data-drag-jump={dragJump ? o.value : undefined}
+            ref={
+              dragJump
+                ? (el) => {
+                    if (!el) return;
+                    const jump = () => onChange(o.value);
+                    el.addEventListener(DRAG_JUMP_EVENT, jump);
+                    return () => el.removeEventListener(DRAG_JUMP_EVENT, jump);
+                  }
+                : undefined
+            }
             aria-pressed={on}
             aria-label={o.now ? `${o.label}, now` : o.label}
             onClick={() => onChange(o.value)}

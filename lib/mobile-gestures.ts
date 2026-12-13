@@ -139,6 +139,14 @@ export const SWIPE_WORDS: Readonly<Record<SwipeAction, string>> = {
 
 /* ── drag hover: a tab you hold a row over opens ──────────────────────── */
 
+/**
+ * The event a jump target is opened with (hooks/use-drag-jump.ts dispatches
+ * it on the `[data-drag-jump]` element; the target listens for it). Not a
+ * click: while a dnd-kit drag is active its sensor stops every click at the
+ * document in the capture phase, so a synthetic click never reaches the tab.
+ */
+export const DRAG_JUMP_EVENT = 'dsul:drag-jump';
+
 /** How long a dragged row rests over a jump target before it opens. */
 export const DRAG_JUMP_DWELL_MS = 450;
 

@@ -65,7 +65,7 @@ export function PeekOverlay() {
     <div
       data-testid="peek-overlay"
       data-peek-kind={target.kind}
-      className="absolute inset-0 z-[45] animate-in fade-in-0 duration-150"
+      className="absolute inset-0 z-[45]"
     >
       {/* The blurred day: tapping it closes the peek. */}
       <button
@@ -73,7 +73,9 @@ export function PeekOverlay() {
         aria-label="Close preview"
         data-testid="peek-backdrop"
         onClick={close}
-        className="absolute inset-0 bg-[color-mix(in_oklab,var(--background)_30%,transparent)] backdrop-blur-[14px]"
+        // The fade is the backdrop's own, never the layer's: the card's ticked
+        // boxes are lime, and lime is never faded through a parent.
+        className="absolute inset-0 bg-[color-mix(in_oklab,var(--background)_30%,transparent)] backdrop-blur-[14px] animate-in fade-in-0 duration-150 motion-reduce:animate-none"
       />
       <div className="pointer-events-none absolute inset-x-[22px] top-[calc(var(--m-keys-top,54px)+12px)] flex flex-col gap-3">
         {target.kind === 'item' ? <ItemPeek target={target} /> : <RoutinePeek target={target} />}
@@ -107,7 +109,7 @@ function Card({ onOpen, label, children }: { onOpen: () => void; label: string; 
           onOpen();
         }
       }}
-      className="pointer-events-auto rounded-[18px] bg-[var(--paper-3,var(--card))] px-5 pt-3.5 pb-2.5 text-left shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/18%)] animate-in zoom-in-95 duration-150 dark:shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/50%)]"
+      className="pointer-events-auto rounded-[18px] bg-[var(--paper-3,var(--card))] px-5 pt-3.5 pb-2.5 text-left shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/18%)] animate-in zoom-in-95 duration-150 motion-reduce:animate-none dark:shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/50%)]"
     >
       {children}
     </div>
@@ -151,7 +153,7 @@ function Menu({ rows }: { rows: MenuRow[] }) {
     <div
       role="menu"
       data-testid="peek-menu"
-      className="pointer-events-auto w-[250px] overflow-hidden rounded-[14px] bg-[color-mix(in_oklab,var(--paper-3,var(--card))_88%,transparent)] shadow-[0_0_0_0.5px_var(--border),0_12px_30px_rgb(0_0_0/14%)] backdrop-blur-[16px] animate-in fade-in-0 slide-in-from-top-1 duration-150"
+      className="pointer-events-auto w-[250px] overflow-hidden rounded-[14px] bg-[color-mix(in_oklab,var(--paper-3,var(--card))_88%,transparent)] shadow-[0_0_0_0.5px_var(--border),0_12px_30px_rgb(0_0_0/14%)] backdrop-blur-[16px] animate-in fade-in-0 slide-in-from-top-1 duration-150 motion-reduce:animate-none"
     >
       {rows.map((r, i) => (
         <button
