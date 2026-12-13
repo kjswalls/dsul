@@ -1072,18 +1072,16 @@ describe('the doors into setup, with nothing connected', () => {
       expect(useUIStore.getState().activeDialog).toBeNull();
     });
 
-    it('on the phone, shows neither hint nor pill, and opens the Ask tab without a summon', () => {
+    it('on the phone, is plain text: no setup door, no question kept, nothing opened (mobile overhaul phase 5)', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
       const input = renderDock('?what first');
-      const row = setupRow('dock') as HTMLElement;
-      expect(row).toHaveTextContent(/^Set up AI to ask this$/);
-      expect(row.querySelector('[data-slot="command-shortcut"]')).toBeNull();
-      expect(row.querySelector('[data-testid="omnibar-enter-pill"]')).toBeNull();
+      // With no model connected the phone stays quiet; Settings holds Connect a model.
+      expect(setupRow('dock')).toBeNull();
+      expect(screen.getByTestId('omnibar-add-row')).toHaveTextContent('“?what first”');
 
       fireEvent.keyDown(input, { key: 'Enter' });
-      expect(keptNow()?.text).toBe('what first');
-      expect(useMobileNavStore.getState().activeTab).toBe('chat');
-      // A summon on the phone shell arms a column that springs open on a wider window.
+      expect(keptNow()).toBeNull();
+      expect(useMobileNavStore.getState().activeTab).not.toBe('chat');
       expect(useRailStore.getState().summoned).toBe(false);
     });
 

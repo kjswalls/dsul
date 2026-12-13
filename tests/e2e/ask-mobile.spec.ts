@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { loginTestUser } from './helpers/auth';
 import { createTestTask, cleanupByTitlePrefix, specScope } from './helpers/api';
 import { getTodayStr } from './helpers/dates';
-import { reloadApp, itemCard, omnibar, runCommand, switchMobileTab } from './helpers/app';
+import { reloadApp, itemCard, omnibar, switchMobileTab } from './helpers/app';
 import {
   gateAnswered,
   pasteInto,
@@ -118,7 +118,7 @@ test.describe('Ask on the phone @mobile', () => {
 /**
  * The same third surface while nothing answers (AI setup PR 5): the gate
  * offers to set AI up. The bar has no Ask tab then (three tabs, mobile
- * overhaul phase 1), and Set up AI opens the setup page on the chat tab, the desktop column's pieces
+ * overhaul phase 1), and Settings' AI row opens the setup page on the chat tab, the desktop column's pieces
  * laid out as a tab (components/mobile/setup-tab.tsx). It is not Ask: the
  * dock keeps its omnibar there. A key that works turns the tab into Ask in
  * place, home first, with "It works.".
@@ -136,12 +136,17 @@ test.describe('Set up AI on the phone @mobile', () => {
     await answered;
 
     // 1. No model connected: the phone stays quiet, three tabs and no Ask
-    //    (mobile overhaul, phase 1). Set up AI is a command away.
+    //    (mobile overhaul, phase 1), and no command offers AI (phase 5).
+    //    Settings holds Connect a model: the avatar key, then its AI row,
+    //    which opens the setup page on the chat tab back home.
     const pill = page.getByTestId('mobile-tab-pill');
     const askKey = page.getByTestId('mobile-tab-chat');
     await expect(pill).toHaveAttribute('data-tabs', '3');
     await expect(askKey).toHaveCount(0);
-    await runCommand(page, 'ai.setup', { query: '/set up ai' });
+    await page.getByTestId('mobile-avatar-key').click();
+    const aiRow = page.getByTestId('phone-settings-ai');
+    await expect(aiRow).toContainText('Connect a model');
+    await aiRow.click();
     await expect(pill).toHaveAttribute('data-surface', 'chat');
 
     // 2. The setup page, not Ask: the word in its capsule, the key card, the

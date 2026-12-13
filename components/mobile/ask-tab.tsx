@@ -15,6 +15,7 @@ import {
   useConversationTitle,
 } from '@/components/ai/rail/rail-header';
 import { ItemDialog, type ItemDialogState } from '@/components/planner/item-dialog';
+import { ProposalLookProvider } from '@/components/ai/proposal-card';
 import { SurfaceHeader } from '@/components/primitives/surface-header';
 import { resolveConversationId, useConversationsStore } from '@/lib/conversations-store';
 import { openHistory } from '@/lib/open-chat';
@@ -217,7 +218,9 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
           lastNav === 'back' && 'animate-in slide-in-from-left-2 duration-200 motion-reduce:animate-none'
         )}
       >
-        {body}
+        {/* The phone's change card (C2): one row per change, a tick each,
+            the buttons in a footer band (components/ai/proposal-card.tsx). */}
+        <ProposalLookProvider look="rows">{body}</ProposalLookProvider>
       </div>
     </div>
   );

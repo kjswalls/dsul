@@ -752,10 +752,10 @@ describe("the dock's box", () => {
   it('follows the top view: a new conversation from home, a reply in a conversation, an ask about an item', () => {
     seedConversation('c1');
     renderShell();
-    expect(dockInput()).toHaveAttribute('placeholder', 'Ask anything…');
+    expect(dockInput()).toHaveAttribute('placeholder', 'Ask about your day');
 
     act(() => rail().push('phone', { kind: 'history' }));
-    expect(dockInput()).toHaveAttribute('placeholder', 'Ask anything…');
+    expect(dockInput()).toHaveAttribute('placeholder', 'Ask about your day');
     act(() => rail().push('phone', { kind: 'conversation', id: 'c1' }));
     expect(dockInput()).toHaveAttribute('placeholder', 'Reply…');
     act(() => rail().push('phone', { kind: 'item', itemId: 'item-1' }));

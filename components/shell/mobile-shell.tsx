@@ -202,7 +202,7 @@ export const MobileShell = memo(function MobileShell() {
     // and the Today card's copy keep the default.
     <span className="flex [&>button]:size-7 [&_[data-slot=avatar]]:size-6">
       <UserProfileDropdown
-        settingsHref="/settings/day"
+        settingsHref="/settings"
         onOpenBugReport={() => openDialog({ type: 'bug-report' })}
       />
     </span>
@@ -242,7 +242,7 @@ export const MobileShell = memo(function MobileShell() {
       {/* Today's header floats over the view (the K5 keys and the title,
           components/mobile/mobile-header.tsx), which scrolls under it. Ask and
           the setup page bring their own header, in flow, under the inset. */}
-      {activeTab === 'today' ? <MobileHeader settingsHref="/settings/day" /> : <div className="pt-safe flex-none" />}
+      {activeTab === 'today' ? <MobileHeader settingsHref="/settings" /> : <div className="pt-safe flex-none" />}
 
       {/* The past-due pill used to sit here, mounted on Today only — which is
           also what made it a per-tab surface with a single global open flag, and

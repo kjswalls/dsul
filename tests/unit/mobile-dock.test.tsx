@@ -327,7 +327,7 @@ describe('the omnibar in the dock', () => {
 
     expect(screen.getByTestId('chat-dock-input')).toHaveAttribute(
       'placeholder',
-      'Ask anything…'
+      'Ask about your day'
     );
     expect(screen.getByTestId('answerer-label')).toHaveTextContent('GPT-4o mini');
   });
@@ -467,7 +467,7 @@ describe('the chat composer in the dock', () => {
     expect(input().value).toBe('for the chat');
     act(() => rail().back('phone'));
     expect(input().value).toBe('for home');
-    expect(input()).toHaveAttribute('placeholder', 'Ask anything…');
+    expect(input()).toHaveAttribute('placeholder', 'Ask about your day');
   });
 
   it('keeps every draft through a trip to Today, which swaps the bar for the omnibar', () => {

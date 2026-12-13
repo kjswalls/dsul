@@ -1,14 +1,37 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ChevronLeft } from 'lucide-react';
 import { Omnibar, launcherDescription } from '@/components/sidebar/omnibar';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { useUIStore } from '@/lib/ui-store';
+
+/**
+ * The visual viewport's height while a soft keyboard covers the page, else
+ * null: the phone's Search page ends above the keyboard, so its field (at the
+ * foot) stays in sight. The mobile shell's rule (components/shell/
+ * mobile-shell.tsx useKeyboardSafeHeight): a 120px floor tells a keyboard from
+ * Safari's bars, and pinch-zoom is measured out.
+ */
+function useKeyboardSafeHeight(on: boolean): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!on || !vv) return;
+    const sync = () => setHeight(window.innerHeight - vv.height * vv.scale > 120 ? vv.height : null);
+    sync();
+    vv.addEventListener('resize', sync);
+    return () => vv.removeEventListener('resize', sync);
+  }, [on]);
+  return on ? height : null;
+}
 
 /**
  * The ⌘K launcher shell: a summoned, centered command + search modal. It hosts
@@ -35,6 +58,57 @@ export function OmniLauncher() {
   // The screen-reader line says what the omnibar's placeholder says, so it can
   // only offer to ask when something will answer.
   const { canChat, answererName } = useAICapabilities();
+  const isMobile = useIsMobile();
+  const keyboardHeight = useKeyboardSafeHeight(isMobile && isOpen);
+
+  if (isMobile) {
+    return (
+      <Dialog open={isOpen} onOpenChange={(next) => !next && closeDialog()}>
+        <DialogContent
+          showCloseButton={false}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => {
+            const active = document.activeElement;
+            if (active && active !== document.body) e.preventDefault();
+          }}
+          // Search on the phone is a page (mobile overhaul phase 5): the
+          // results fill it under a "Search" title and the field sits at its
+          // foot, where bar D's field is on every other tab. No entrance fade:
+          // the field's glow carries lime, which never fades through a parent.
+          style={{ animation: 'none', ...(keyboardHeight ? { height: `${keyboardHeight}px` } : {}) }}
+          className="mobile-ground inset-0 top-0 left-0 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-background p-0 shadow-none sm:max-w-none"
+          data-testid="omni-launcher"
+          data-launcher-page=""
+        >
+          <DialogDescription className="sr-only">
+            {`${launcherDescription(canChat, answererName)}.`}
+          </DialogDescription>
+          <div className="grid shrink-0 grid-cols-[42px_1fr_42px] items-center px-[var(--m-inset,14px)] pt-[var(--m-keys-top,10px)] pb-2">
+            <button
+              type="button"
+              aria-label="Close search"
+              data-testid="omni-launcher-close"
+              onClick={closeDialog}
+              className="flex size-[42px] items-center justify-center rounded-[12px] bg-[var(--paper-3)] text-foreground shadow-[0_1px_2px_rgb(0_0_0/6%)]"
+            >
+              <ChevronLeft className="size-5" aria-hidden />
+            </button>
+            <DialogTitle className="text-center text-[17px] font-semibold">Search</DialogTitle>
+          </div>
+          {isOpen && (
+            <div className="min-h-0 flex-1">
+              <Omnibar
+                variant="launcher"
+                page
+                initialQuery={initialQuery}
+                initialCommandId={initialCommandId}
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={(next) => !next && closeDialog()}>

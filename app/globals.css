@@ -1377,6 +1377,38 @@
   background-color: color-mix(in oklab, var(--background) 64%, transparent);
 }
 
+/* H1b: the phone's Settings page (components/settings/phone-settings.tsx).
+   The relay field glows behind the header and your row under heavy frost
+   (bg 70%, blur 11) and is gone by the first group: solid for its top 45%,
+   clear at its foot. Frost and a mask, never an opacity, so the field's lime
+   keeps its strength. Not under .mobile-ground: /settings has no shell. */
+.m-settings-glow {
+  height: 190px;
+  -webkit-mask: linear-gradient(to bottom, #000 0 45%, transparent);
+  mask: linear-gradient(to bottom, #000 0 45%, transparent);
+}
+.m-settings-glow-frost {
+  background-color: color-mix(in oklab, var(--background) 70%, transparent);
+  backdrop-filter: blur(11px) saturate(1.2);
+  -webkit-backdrop-filter: blur(11px) saturate(1.2);
+}
+/* The back key and your picture on that page: K5's frosted face and thin skirt. */
+.m-settings-key {
+  background-color: color-mix(in oklab, var(--paper-3, var(--card)) 62%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 12%, transparent), 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+/* Search on the phone (the launcher as a page, components/shell/omni-launcher.tsx):
+   the search field carries the relay field under thin frost, brighter while
+   typing (the field's `active`). Thin frost, so the squares read through. */
+.m-search-frost {
+  background-color: color-mix(in oklab, var(--paper-3, var(--card)) 45%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 /* ── Themes ───────────────────────────────────────────────────────────────────
    A theme sits UNDER a mode: one light pick and one dark pick, both stamped on
    <html> at all times (data-look-light / data-look-dark, written by

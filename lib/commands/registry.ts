@@ -1053,8 +1053,10 @@ export const STATIC_COMMANDS: Command[] = [
     keywords: 'ai ask chat assistant connect key gemini openrouter model',
     aliases: ['setup', 'connect'],
     verb: 'open',
-    hidden: () => !getAICapabilities().askInvite,
-    availableWhen: () => getAICapabilities().askInvite,
+    // Never on the phone: with no model connected the phone stays quiet (no
+    // AI copy anywhere), and Settings holds Connect a model (mobile overhaul).
+    hidden: (ctx) => ctx.isMobile || !getAICapabilities().askInvite,
+    availableWhen: (ctx) => !ctx.isMobile && getAICapabilities().askInvite,
     run: (ctx) => {
       openSetup(ctx.isMobile);
     },
