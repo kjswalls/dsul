@@ -49,7 +49,7 @@ const SECTION: Record<ContainerPanelRef['kind'], string> = {
 
 const close = () => useRailStore.getState().closeContainerPanel();
 
-function openItemHere(item: Item): void {
+export function openItemHere(item: Item): void {
   openEditFor(item as unknown as Task, item.type === 'habit' ? 'habit' : 'task');
 }
 
@@ -263,7 +263,7 @@ export function ContainerRail({
 
 /**
  * What a container panel shows, wherever it opens (the desktop's rail, the
- * phone's sheet): the card Atlas draws for it, its routine when it is one, and
+ * phone's page): the card Atlas draws for it, its routine when it is one, and
  * whether its kind is switched on (routines and seasons need Organize, goals
  * Goals too). No card means gone, or not loaded yet.
  */
@@ -283,7 +283,7 @@ export function useContainerView(panelRef: Pick<ContainerPanelRef, 'kind' | 'id'
 }
 
 /** A goal's status as the ⋯ menu's verbs, as a routine's Pause is there. */
-const GOAL_STATE_VERBS: Record<Goal['state'], string> = {
+export const GOAL_STATE_VERBS: Record<Goal['state'], string> = {
   active: 'Make active again',
   achieved: 'Mark achieved',
   abandoned: 'Set aside',
@@ -295,7 +295,7 @@ function useGoalOf(card: AtlasCard | undefined) {
 }
 
 /** A season's states in the ⋯ menu's order. */
-const SEASON_STATES_ORDER: Season['state'][] = ['auto', 'active', 'paused'];
+export const SEASON_STATES_ORDER: Season['state'][] = ['auto', 'active', 'paused'];
 
 /** The season a card stands for, when it is one. */
 function useSeasonOf(card: AtlasCard | undefined) {
@@ -315,7 +315,7 @@ function useProjectOf(card: AtlasCard | undefined) {
  * The panel's body, per kind, each in the item panel's grammar: its head
  * (title, notes, chips) and then its members, the same body its Organize pane
  * and page draw. `todayStr` and `milestoneIds` are the callers' shared view,
- * kept for the phone's sheet.
+ * kept for the phone's page (components/mobile/phone-container-page.tsx).
  */
 export function ContainerViewBody({
   card,

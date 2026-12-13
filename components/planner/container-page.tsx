@@ -35,6 +35,9 @@ import { SeasonIconChip, SeasonSwitch, SeasonTitle } from '@/components/ai/rail/
 import { SeasonPath } from '@/components/planner/season-path';
 import { formatCueTime } from '@/lib/reminders/copy';
 import type { Item, Season, Project, Routine } from '@/lib/planner-types';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneContainerPage } from '@/components/mobile/phone-container-page';
 
 /**
  * A routine's, season's or project's page — the reading surface /goal/[id]
@@ -80,7 +83,10 @@ const ROW_LINK =
   'hover:bg-accent/60 -mx-2 flex h-9 items-center gap-2.5 rounded-md px-2 text-sm transition-colors';
 
 function Shell({ children }: { children: ReactNode }) {
-  return <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">{children}</main>;
+  const isMobile = useIsMobile();
+  const main = <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">{children}</main>;
+  // The phone keeps its frame (and its back key) around the message too.
+  return isMobile ? <PhonePage>{main}</PhonePage> : main;
 }
 
 export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undefined }) {
@@ -90,6 +96,8 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
   const items = usePlannerStore((s) => s.items);
   const userId = usePlannerStore((s) => s.userId);
   const settled = usePlannerSettled();
+  // The phone opens the container in its own frame (mobile overhaul phase 4).
+  const isMobile = useIsMobile();
   const timeFormat = usePlannerStore((s) => s.timeFormat);
   const updateRoutine = usePlannerStore((s) => s.updateRoutine);
   const setRoutinePaused = usePlannerStore((s) => s.setRoutinePaused);
@@ -174,6 +182,8 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
       </Shell>
     );
   }
+
+  if (isMobile) return <PhoneContainerPage kind={kind} id={container.id} />;
 
   const name = container.name;
   const accent = container.color ?? accentColorForName(name);

@@ -1,8 +1,8 @@
 import { leaveZen } from './open-chat';
 import { useRailStore, type ContainerPanelRef } from './rail-store';
 import { closeItemPanel, letGoHeldItem, useUIStore } from './ui-store';
-import { closeModSheet, isSheetHosted } from './mods/ui/open-panel';
-import { useContainerSheet } from './container-sheet-store';
+import { closeModSheet } from './mods/ui/open-panel';
+import { openPhonePage } from './phone-pages';
 
 /**
  * THE ONE DOOR that opens a project, routine, season or goal where the planner
@@ -16,9 +16,10 @@ import { useContainerSheet } from './container-sheet-store';
  * shell the rail lives in, then the rail's 'container' mode. `returnTo` names
  * the item it was opened from, whose panel the container's Back re-opens.
  *
- * On the phone (its shell hosts the mod sheet, the one signal that it is
- * mounted) the container opens in the phone's container sheet
- * (components/mobile/container-sheet.tsx), over whatever tab shows.
+ * On the phone the container opens as its page, /<kind>/<id>, pushed onto
+ * the browser's history (lib/phone-pages.ts, mobile overhaul phase 4; it
+ * replaced the phone's container sheet), so the K5 back key and Safari's edge
+ * swipe come back to where it was opened from.
  */
 
 export type ContainerKind = ContainerPanelRef['kind'];
@@ -31,10 +32,9 @@ export function openContainer(ref: ContainerPanelRef): void {
   letGoHeldItem();
   // An open item gives way first, so two drawers never stack on the phone.
   if (useUIStore.getState().activeDialog?.type === 'edit-item') closeItemPanel();
-  if (isSheetHosted()) {
-    // One sheet at a time: a mod's panel gives way, as the item does.
+  if (openPhonePage(containerHref(ref.kind, ref.id))) {
+    // A mod's sheet does not ride along onto the page.
     closeModSheet();
-    useContainerSheet.getState().show(ref);
     return;
   }
   leaveZen();

@@ -16,7 +16,7 @@ import {
  * own stack (components/mobile/ask-tab.tsx). What this pins that the unit
  * suite cannot: the real shell, the real mode sheet, and the openEditFor
  * interception, which pushes an item opened FROM Ask inline over it, while the
- * same item opened from Today still gets the drawer, because the interceptor
+ * same item opened from Today opens as its page, because the interceptor
  * lives exactly as long as the Ask tab is mounted.
  *
  * The item is opened from Needs you rather than from "With AI activity":
@@ -40,7 +40,7 @@ test.describe('Ask on the phone @mobile', () => {
     await answered;
   });
 
-  test('Ask is the third surface: History pushes and pops, an item from Ask opens inline, from Today in the drawer', async ({
+  test('Ask is the third surface: History pushes and pops, an item from Ask opens inline, from Today as its page', async ({
     page,
   }) => {
     const title = scope.title('blocked');
@@ -99,14 +99,16 @@ test.describe('Ask on the phone @mobile', () => {
       await expect(home).toBeVisible();
 
       // 4. The same item from Today: Ask is not mounted there, so nothing
-      //    intercepts, and it opens in the drawer as it always has.
+      //    intercepts, and it opens as its page (mobile overhaul phase 4,
+      //    lib/phone-pages.ts), not a drawer.
       await switchMobileTab(page, 'today');
       await expect(tab).toHaveCount(0);
       await itemCard(page, id).getByText(title, { exact: true }).click();
-      const drawer = page.getByTestId('item-dialog');
-      await expect(drawer).toBeVisible();
-      await expect(drawer).toHaveAttribute('role', 'dialog');
-      await expect(drawer.getByTestId('item-dialog-title-input')).toHaveValue(title);
+      await page.waitForURL(new RegExp(`/item/${id}$`));
+      const itemPage = page.getByTestId('phone-item-page');
+      await expect(itemPage.getByTestId('item-dialog')).toBeVisible();
+      await expect(itemPage.getByTestId('item-dialog')).not.toHaveAttribute('role', 'dialog');
+      await expect(itemPage.getByTestId('item-dialog-title-input')).toHaveValue(title);
     } finally {
       await cleanupByTitlePrefix(page, title);
     }
