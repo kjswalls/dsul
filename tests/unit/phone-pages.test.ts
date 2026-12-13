@@ -12,10 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetPhonePagesForTests,
   hasPageBehind,
-  notePageBack,
   notePageForward,
+  notePagePop,
   openPhonePage,
   registerPhoneNavigator,
+  startPageCount,
 } from '@/lib/phone-pages';
 import { openEditFor, useUIStore } from '@/lib/ui-store';
 import { openContainer } from '@/lib/open-container';
@@ -77,14 +78,47 @@ describe('openPhonePage', () => {
 });
 
 describe('the back key’s count', () => {
-  it('counts forward steps and browser Backs, never below zero', () => {
+  afterEach(() => {
+    delete (window as unknown as { navigation?: unknown }).navigation;
+  });
+
+  it('walks back and forward through the pages it saw', () => {
+    startPageCount('/');
     expect(hasPageBehind()).toBe(false);
-    notePageForward();
-    notePageForward();
-    notePageBack();
+    notePageForward('/routine/r1');
+    notePageForward('/item/h1');
+    notePagePop('/routine/r1'); // Back
     expect(hasPageBehind()).toBe(true);
-    notePageBack();
-    notePageBack();
+    notePagePop('/item/h1'); // Forward, not another Back
+    expect(hasPageBehind()).toBe(true);
+    notePagePop('/routine/r1');
+    notePagePop('/');
+    expect(hasPageBehind()).toBe(false);
+  });
+
+  it('a push after going back drops what was ahead', () => {
+    startPageCount('/');
+    notePageForward('/routine/r1');
+    notePagePop('/');
+    notePageForward('/goal/g1');
+    notePagePop('/');
+    expect(hasPageBehind()).toBe(false);
+  });
+
+  it('starts again from a page it never saw', () => {
+    startPageCount('/item/x');
+    notePagePop('/somewhere');
+    expect(hasPageBehind()).toBe(false);
+  });
+
+  it('asks the Navigation API first, where there is one', () => {
+    const nav = { currentEntry: { index: 3 } };
+    (window as unknown as { navigation?: unknown }).navigation = nav;
+    startPageCount('/item/x');
+    expect(hasPageBehind()).toBe(false);
+    nav.currentEntry.index = 4;
+    expect(hasPageBehind()).toBe(true);
+    nav.currentEntry.index = 2; // an earlier document's entry
     expect(hasPageBehind()).toBe(false);
   });
 });
