@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { useDragStore } from '@/lib/drag-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -47,8 +48,15 @@ export function ListDropZone({
   className,
   children,
   as: Tag = 'div',
+  onLit,
 }: {
   dateStr: string;
+  /**
+   * Told the dragged item's id while this zone is lit, and null when it goes
+   * out: the phone's list draws where a braindump row will land with it
+   * (hooks/use-phone-list-landing.ts). Nothing passes it on the desktop.
+   */
+  onLit?: (activeId: string | null) => void;
   className?: string;
   children: React.ReactNode;
   as?: 'div' | 'section';
@@ -57,6 +65,10 @@ export function ListDropZone({
   const { isOver, setNodeRef } = useDroppable({ id });
   const activeId = useDragStore((s) => s.activeId);
   const lit = isOver && !!activeId && dropActs(activeId, dateStr);
+  const litId = lit ? activeId : null;
+  useEffect(() => {
+    onLit?.(litId);
+  }, [onLit, litId]);
 
   return (
     <Tag

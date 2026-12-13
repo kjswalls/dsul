@@ -15,6 +15,9 @@ import { isRowSkippedOn } from '@/lib/sort-rows';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { usePeekHold } from '@/hooks/use-peek-hold';
+import { usePeekStore } from '@/lib/peek-store';
 import { cn } from '@/lib/utils';
 import type { Routine } from '@/lib/planner-types';
 import type { SortableRow } from '@/lib/sort-rows';
@@ -87,6 +90,10 @@ export function RoutineFold({
   const nextMinutes = (next?.item as { duration?: number } | undefined)?.duration;
 
   const toggle = () => setFoldOpen(key, !open);
+  // The phone's peek: a still long-hold on the fold's head (mobile overhaul
+  // phase 3). Not in a week column, whose compact fold has no room to hold.
+  const isMobile = useIsMobile();
+  const peek = usePeekHold(() => usePeekStore.getState().open({ kind: 'routine', id: routine.id, dateStr, memberIds: rows.map((r) => r.item.id) }), isMobile && !compact);
   const countText = `${through} of ${total}`;
 
   return (
@@ -97,6 +104,8 @@ export function RoutineFold({
             chevron folds), so the row itself is no button of its own. */}
         <div
           data-testid="routine-fold-head"
+          data-phone-row={isMobile ? '' : undefined}
+          {...peek}
           onClick={toggle}
           className={cn(
             'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',

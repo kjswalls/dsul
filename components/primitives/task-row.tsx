@@ -1269,15 +1269,12 @@ const TaskRowBody = memo(function TaskRowBody({
     </ItemContextMenu>
   );
 
-  // Mobile: reveal Schedule / Complete / Delete on swipe-left. Desktop returns
-  // the row unchanged (hover controls + the ellipsis handle these actions).
+  // Phone: the sorting swipes (right to the Braindump, left to Tomorrow,
+  // further left Pick a day) and the long-hold peek. Desktop returns the row
+  // unchanged (hover controls + the ellipsis handle these actions).
   if (isMobile) {
     return (
-      <SwipeRow
-        onComplete={isTask ? handleTaskToggle : handleHabitToggle}
-        onSchedule={() => useScheduleSheet.getState().open(row, inBraindump ? null : dateStr)}
-        onDelete={handleDelete}
-      >
+      <SwipeRow item={item as Item} dateStr={inBraindump ? null : dateStr}>
         {rowContent}
       </SwipeRow>
     );

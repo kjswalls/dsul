@@ -13,6 +13,11 @@ import { ScheduleSheet } from '@/components/mobile/schedule-sheet';
 import { BraindumpSheet } from '@/components/mobile/braindump-sheet';
 import { ModSheet } from '@/components/mods/mod-sheet';
 import { ContainerSheet } from '@/components/mobile/container-sheet';
+import { PeekOverlay } from '@/components/mobile/peek-overlay';
+import { PickDaySheet } from '@/components/mobile/pick-day-sheet';
+import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
+import { usePeekStore } from '@/lib/peek-store';
+import { useDragJump } from '@/hooks/use-drag-jump';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import {
@@ -144,8 +149,18 @@ export const MobileShell = memo(function MobileShell() {
     }
   }, [known, offered, storedTab]);
 
-  // Close any open row swipe-actions when switching tabs.
-  useEffect(() => closeAllRowSwipes(), [activeTab]);
+  // Close any open row swipe-actions, and a peek, when switching tabs.
+  useEffect(() => {
+    closeAllRowSwipes();
+    usePeekStore.getState().close();
+  }, [activeTab]);
+
+  // On the phone a touch hold arms a drag and a move starts it, so a still
+  // hold can open the peek instead (lib/dnd/hold-touch-sensor.ts).
+  useEffect(() => setPhoneHoldMode(true), []);
+
+  // A row dragged over a Buckets part tab opens that part (hooks/use-drag-jump.ts).
+  useDragJump(activeTab === 'today');
 
   // A mod's panel opens in this shell's sheet while it is mounted, never in
   // the desktop rail (lib/mods/ui/open-panel.ts).
@@ -299,7 +314,11 @@ export const MobileShell = memo(function MobileShell() {
 
       <MobileBottomDock />
 
+      {/* The long-hold peek, over everything in the shell, the bar included. */}
+      <PeekOverlay />
+
       <ScheduleSheet />
+      <PickDaySheet />
       <ModSheet />
       <ContainerSheet />
     </div>
