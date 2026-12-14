@@ -79,6 +79,10 @@ public enum ItemWriteBody: Encodable, Sendable, Hashable {
     /// (Ghost rows phase 3) Let it go: `{"action":"letGo"}`, the item
     /// cancelled and kept in history. It names no field, so it is no `ItemEdit`.
     case letGo
+    /// (R3, from a chat card) Join, leave, or take a role in one goal:
+    /// `{"action":"goal","goalId":…,"member":…,"role"?:…}` (ChatCardWrites.swift
+    /// holds the contract). A membership, never an item field.
+    case goal(goalId: String, member: Bool, role: String?)
 
     /// The route's `action`, which is also the name `writes` lists.
     public var action: String {
@@ -90,6 +94,7 @@ public enum ItemWriteBody: Encodable, Sendable, Hashable {
         case .collect: "collect"
         case .unschedule: "unschedule"
         case .letGo: "letGo"
+        case .goal: "goal"
         }
     }
 
@@ -99,6 +104,7 @@ public enum ItemWriteBody: Encodable, Sendable, Hashable {
         case frequency, days, monthDay
         case projectId
         case kind, containerId, member
+        case goalId, role
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -178,6 +184,10 @@ public enum ItemWriteBody: Encodable, Sendable, Hashable {
             try c.encode(kind.rawValue, forKey: .kind)
             try c.encode(containerId.lowercased(), forKey: .containerId)
             try c.encode(member, forKey: .member)
+        case .goal(let goalId, let member, let role):
+            try c.encode(goalId.lowercased(), forKey: .goalId)
+            try c.encode(member, forKey: .member)
+            try c.encodeIfPresent(role, forKey: .role)
         case .delete, .resetStreak, .unschedule, .letGo:
             break
         }

@@ -10,6 +10,10 @@ import Foundation
 // `tallyOperations` (what an accepted card counts as). Which row runs through
 // which /api/app intent is handoffs/iphone-chat.md's table ("Applying a card
 // on the phone"): rows with no intent on the phone are drawn without a tick.
+// From R3 a habit or a custom-type item is made with the create route's
+// `itemType` and a goal membership is the item intent `goal` (ChatCardWrites.swift
+// holds both bodies, the one place the server contract is spelled out), and
+// CardUndo.swift works out the writes that take an applied card back.
 
 // MARK: - The card
 
@@ -664,6 +668,11 @@ public enum ProposalItemStep: Sendable, Hashable {
     case project(id: String?, name: String?)
     /// `collect {kind, containerId, member}`.
     case collect(kind: String, containerId: String, member: Bool)
+    /// (R3) `goal {goalId, member, role?}`: one goal membership, or its role.
+    case goal(goalId: String, member: Bool, role: String?)
+    /// (R3, an Undo only) `schedule {date, startTime}`: back on its day at
+    /// its time, as a timed row was before the card moved it.
+    case schedule(date: String, startTime: String)
     case delete
     case resetStreak
 }
@@ -673,7 +682,8 @@ public enum ProposalContainerStep: Sendable, Hashable {
     case rename(String)
     case notes(String?)
     case why(String?)
-    case usualTime(String)
+    /// "HH:mm", or nil to clear it (an Undo of a usual time that was unset).
+    case usualTime(String?)
     case pause(until: String?)
     case resume
     case seasonState(String)
@@ -681,19 +691,48 @@ public enum ProposalContainerStep: Sendable, Hashable {
     case seasonDates(startsOn: String?, endsOn: String?)
     case goalState(String)
     case goalWindow(startsOn: String?, targetOn: String?)
+    /// (R3, an Undo only) A season's Runs exactly as given, nil clearing an
+    /// end: the dates as they were before the card.
+    case seasonDatesExact(startsOn: String?, endsOn: String?)
+    /// (R3, an Undo only) A goal's window exactly as given.
+    case goalWindowExact(startsOn: String?, targetOn: String?)
     case delete
+}
+
+/// (R3) A new habit or custom-type item from a card: `POST /api/app/items`
+/// with its `itemType` (ChatCardWrites.swift `ItemCreateBody`), then the
+/// usual follow-up intents on it.
+public struct ProposalNewItem: Sendable, Hashable {
+    /// "habit", or a custom type's slug. Never "task", which is a capture.
+    public var itemType: String
+    public var title: String
+    public var repeats: ItemCreateBody.Repeat?
+    public var startDate: String?
+    public var steps: [ProposalItemStep]
+
+    public init(itemType: String, title: String, repeats: ItemCreateBody.Repeat? = nil, startDate: String? = nil,
+                steps: [ProposalItemStep] = []) {
+        self.itemType = itemType
+        self.title = title
+        self.repeats = repeats
+        self.startDate = startDate
+        self.steps = steps
+    }
 }
 
 /// What one ticked row does on the phone.
 public enum ProposalApply: Sendable, Hashable {
     /// `POST /api/app/items {id, title}`, then the steps on the new item.
     case createTask(title: String, date: String?, steps: [ProposalItemStep])
+    /// (R3) A habit or a custom-type item: the create route with its type.
+    case createItem(ProposalNewItem)
     /// The parent's `addSubtask`.
     case subtask(parent: UUID, title: String)
     /// Steps on an existing item.
     case item(UUID, [ProposalItemStep])
     /// `POST /api/app/containers/:kind {id, name}`, its fields, then each
-    /// member (a project's re-filed, a routine's or season's collected).
+    /// member (a project's re-filed, a routine's or season's collected, a
+    /// goal's joined as a member through the `goal` intent).
     case newContainer(kind: String, name: String, steps: [ProposalContainerStep], members: [UUID])
     /// Steps on an existing container.
     case container(kind: String, id: String, [ProposalContainerStep])
@@ -701,8 +740,9 @@ public enum ProposalApply: Sendable, Hashable {
 
 /// Why a row has no tick.
 public enum ProposalHold: Sendable, Hashable {
-    /// No intent on the phone (a habit outside a routine, a custom type, a
-    /// goal's members or roles): "Do this one on your computer".
+    /// No intent on the phone: "Do this one on your computer". Since R3 no
+    /// operation the schema takes lands here; kept for one a later schema
+    /// adds before the phone learns it.
     case computerOnly
     /// What it names is not in the phone's planner now.
     case gone
@@ -759,9 +799,7 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
             guard let parent = world.item(parentId), parent.parentItemId == nil else { return .gone }
             return .does(.subtask(parent: parent.id, title: op.title))
         }
-        // A habit has no create intent outside a routine, and a custom type
-        // none at all (gaps 1).
-        guard op.itemType == "task" else { return .computer }
+        guard op.itemType == "task" else { return planNewItem(op, world) }
         var steps: [ProposalItemStep] = []
         if op.startTime != nil || op.timeBucket != nil {
             if op.startDate != nil {
@@ -853,8 +891,6 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
             return steps.isEmpty ? .gone : .does(.container(kind: op.container, id: id, steps))
         }
         guard let name = op.name, !jsTrim(name).isEmpty else { return .gone }
-        // A goal's members join with a role, which has no intent here (gap 2).
-        if op.container == "goal", !(op.itemIds ?? []).isEmpty { return .computer }
         if let n = op.notes, op.container != "goal", !jsTrim(n).isEmpty { steps.append(.notes(n)) }
         if let w = op.why, op.container == "goal", !jsTrim(w).isEmpty { steps.append(.why(w)) }
         if let t = op.usualTime, op.container == "routine" { steps.append(.usualTime(t)) }
@@ -868,11 +904,13 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
         return .does(.newContainer(kind: op.container, name: name, steps: steps, members: members))
 
     case .membership(let op):
-        // A goal's membership or role has no intent here (gap 2).
-        guard op.container != "goal" else { return .computer }
         guard let item = world.item(op.itemId),
               let name = world.containerName(op.container, op.containerId)
         else { return .gone }
+        if op.container == "goal" {
+            return .does(.item(item.id, [.goal(goalId: op.containerId, member: op.member,
+                                               role: op.member ? op.role : nil)]))
+        }
         if op.container == "project" {
             return .does(.item(item.id, [op.member ? .project(id: op.containerId, name: name) : .project(id: nil, name: nil)]))
         }
@@ -890,6 +928,31 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
         guard let item = world.item(itemId) else { return .gone }
         return .does(.item(item.id, [.resetStreak]))
     }
+}
+
+/// (R3) A habit or a custom-type item: made with its type, its repeat and
+/// its day in the create body, then its part of day or time (a habit's
+/// needs no day; another type's only with one, as a task's), priority, notes,
+/// times a day and project as follow-up intents.
+private func planNewItem(_ op: ProposalCreateOp, _ world: ProposalWorld) -> Plan {
+    let isHabit = op.itemType == "habit"
+    var repeats: ItemCreateBody.Repeat? = nil
+    if let f = op.repeatFrequency, f != "none" {
+        repeats = ItemCreateBody.Repeat(frequency: f, days: f == "custom" ? op.repeatDays : nil,
+                                        monthDay: f == "monthly" ? op.repeatMonthDay : nil)
+    }
+    var steps: [ProposalItemStep] = []
+    if (op.startTime != nil || op.timeBucket != nil) && (isHabit || op.startDate != nil) {
+        steps.append(.time(bucket: op.timeBucket.map { .set($0) }, startTime: op.startTime.map { .set($0) }))
+    }
+    if let p = op.priority { steps.append(.priority(p)) }
+    if let n = op.notes, !jsTrim(n).isEmpty { steps.append(.notes(n)) }
+    if let n = op.timesPerDay, n > 1 { steps.append(.timesPerDay(n)) }
+    if let name = op.project, let project = world.project(named: name) {
+        steps.append(.project(id: project.id, name: project.name))
+    }
+    return .does(.createItem(ProposalNewItem(itemType: op.itemType, title: op.title, repeats: repeats,
+                                             startDate: op.startDate, steps: steps)))
 }
 
 // MARK: - The make action's words and the tally
