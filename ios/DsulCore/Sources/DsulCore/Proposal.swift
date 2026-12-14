@@ -41,6 +41,22 @@ public struct ProposalCreateOp: Sendable, Hashable {
     public var repeatDays: [Int]?
     public var repeatMonthDay: Int?
     public var timesPerDay: Int?
+
+    public init(itemType: String, title: String, startDate: String? = nil, startTime: String? = nil, timeBucket: String? = nil, priority: String? = nil, notes: String? = nil, project: String? = nil, parentItemId: String? = nil, repeatFrequency: String? = nil, repeatDays: [Int]? = nil, repeatMonthDay: Int? = nil, timesPerDay: Int? = nil) {
+        self.itemType = itemType
+        self.title = title
+        self.startDate = startDate
+        self.startTime = startTime
+        self.timeBucket = timeBucket
+        self.priority = priority
+        self.notes = notes
+        self.project = project
+        self.parentItemId = parentItemId
+        self.repeatFrequency = repeatFrequency
+        self.repeatDays = repeatDays
+        self.repeatMonthDay = repeatMonthDay
+        self.timesPerDay = timesPerDay
+    }
 }
 
 public struct ProposalUpdateOp: Sendable, Hashable {
@@ -56,6 +72,21 @@ public struct ProposalUpdateOp: Sendable, Hashable {
     public var repeatDays: [Int]?
     public var repeatMonthDay: Int?
     public var timesPerDay: Int?
+
+    public init(itemId: String, title: String? = nil, notes: String? = nil, startDate: ProposalField<String> = .absent, startTime: ProposalField<String> = .absent, timeBucket: ProposalField<String> = .absent, priority: ProposalField<String> = .absent, status: String? = nil, repeatFrequency: String? = nil, repeatDays: [Int]? = nil, repeatMonthDay: Int? = nil, timesPerDay: Int? = nil) {
+        self.itemId = itemId
+        self.title = title
+        self.notes = notes
+        self.startDate = startDate
+        self.startTime = startTime
+        self.timeBucket = timeBucket
+        self.priority = priority
+        self.status = status
+        self.repeatFrequency = repeatFrequency
+        self.repeatDays = repeatDays
+        self.repeatMonthDay = repeatMonthDay
+        self.timesPerDay = timesPerDay
+    }
 }
 
 public struct ProposalVerbOp: Sendable, Hashable {
@@ -63,6 +94,13 @@ public struct ProposalVerbOp: Sendable, Hashable {
     public var itemId: String
     public var date: String?
     public var until: String?
+
+    public init(verb: String, itemId: String, date: String? = nil, until: String? = nil) {
+        self.verb = verb
+        self.itemId = itemId
+        self.date = date
+        self.until = until
+    }
 }
 
 public struct ProposalContainerOp: Sendable, Hashable {
@@ -78,6 +116,21 @@ public struct ProposalContainerOp: Sendable, Hashable {
     public var itemIds: [String]?
     public var state: String?
     public var until: String?
+
+    public init(container: String, containerId: String? = nil, name: String? = nil, notes: String? = nil, why: String? = nil, usualTime: String? = nil, startsOn: String? = nil, endsOn: String? = nil, targetOn: String? = nil, itemIds: [String]? = nil, state: String? = nil, until: String? = nil) {
+        self.container = container
+        self.containerId = containerId
+        self.name = name
+        self.notes = notes
+        self.why = why
+        self.usualTime = usualTime
+        self.startsOn = startsOn
+        self.endsOn = endsOn
+        self.targetOn = targetOn
+        self.itemIds = itemIds
+        self.state = state
+        self.until = until
+    }
 }
 
 public struct ProposalMembershipOp: Sendable, Hashable {
@@ -86,6 +139,14 @@ public struct ProposalMembershipOp: Sendable, Hashable {
     public var containerId: String
     public var member: Bool
     public var role: String?
+
+    public init(itemId: String, container: String, containerId: String, member: Bool, role: String? = nil) {
+        self.itemId = itemId
+        self.container = container
+        self.containerId = containerId
+        self.member = member
+        self.role = role
+    }
 }
 
 public enum ProposalOperation: Sendable, Hashable {
