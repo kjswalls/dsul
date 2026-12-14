@@ -19,7 +19,10 @@ import { UUID_RE } from '@/lib/conversation-types'
  * 404 `not_found` for a conversation that is not this user's or no longer
  * exists; the two are the same answer on purpose. PATCH and DELETE are
  * same-origin only. PATCH alone also takes the iPhone app's Bearer token
- * (guard.ts requireCaller). Every response is `no-store`.
+ * (guard.ts requireCaller), and takes from it everything it takes from a
+ * browser: a rename (`title`), a star (`starred`) or a tally (`addChanges`),
+ * each only on the caller's own conversations, under RLS through the token's
+ * client. Every response is `no-store`.
  */
 
 export const runtime = 'nodejs'
@@ -53,9 +56,11 @@ export async function GET(req: Request, { params }: Params): Promise<Response> {
 }
 
 export async function PATCH(req: Request, { params }: Params): Promise<Response> {
-  // The one method here the iPhone app may call too (the tally after a card is
-  // accepted): its Bearer token or the browser's cookie session, guard.ts
-  // requireCaller. GET and DELETE stay cookie-only.
+  // The one method here the iPhone app may call too: its Bearer token or the
+  // browser's cookie session, guard.ts requireCaller. Either caller may send
+  // any patch parsePatch accepts (title, starred, or addChanges, the tally the
+  // phone sends after a card is accepted), on their own rows only: `db` runs as
+  // the caller, under RLS. GET and DELETE stay cookie-only.
   const caller = await requireCaller(req)
   if (!caller.ok) return callerRefused(caller)
   const { user, db } = caller
@@ -70,9 +75,9 @@ export async function PATCH(req: Request, { params }: Params): Promise<Response>
 
   try {
     const done = await patchConversation(db, user.id, id, patch)
-    return done.ok ? jsonOk({ conversation: done.value }) : convFailure(done)
+    return done.ok ? jsonOk({ conversation: done.value }) : convFailure(done, caller.via)
   } catch (err) {
-    return convThrew('patch', err)
+    return convThrew('patch', err, caller.via)
   }
 }
 
