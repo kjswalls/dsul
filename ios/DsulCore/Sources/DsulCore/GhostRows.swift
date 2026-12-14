@@ -80,7 +80,7 @@ public enum GhostVerb: String, Sendable, Hashable, CaseIterable {
     case tomorrow
     /// Reschedule: `moveTaskToDate(id, picked)`.
     case reschedule
-    /// Send to sidebar: `unscheduleTask(id)`.
+    /// Send to Braindump: `unscheduleTask(id)`.
     case sidebar
     /// Let it go: `letGoItems([id])`, kept in history.
     case letGo
@@ -88,7 +88,7 @@ public enum GhostVerb: String, Sendable, Hashable, CaseIterable {
 
 /// ghost-fold.tsx's gates, each asked on the ghost's own day (`ghostDay`) so a
 /// control never no-ops: Keep and Reschedule are lib/row-moves.ts
-/// `canReschedule`, Move to tomorrow `canMoveToNextDay`, Send to sidebar
+/// `canReschedule`, Move to tomorrow `canMoveToNextDay`, Send to Braindump
 /// `canSendToBraindump`, and Let it go the type's cancelled status
 /// (`canLetGo`, which also asks pending and not recurring, as `letGoItems`
 /// filters). Whether the server takes the write is the caller's to ask.

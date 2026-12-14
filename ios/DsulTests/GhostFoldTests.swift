@@ -98,7 +98,7 @@ import Testing
     }
 
     /// A dated row that is neither scheduled nor in a part of day still
-    /// ghosts, and Send to sidebar takes it: its date cleared, the action
+    /// ghosts, and Send to Braindump takes it: its date cleared, the action
     /// alone on the wire, as the web's `unscheduleTask`. Move to Braindump's
     /// "already a braindump row" check is not the fold's.
     @Test func sendingALooseLeftoverToTheSidebarClearsItsDate() async throws {
@@ -223,7 +223,7 @@ import Testing
         #expect(GhostCopy.keepAll == "Keep all")
         #expect(GhostCopy.sendAll == "Send all to Braindump")
         #expect(GhostVerb.allCases.map(GhostCopy.word)
-            == ["Keep for today", "Move to tomorrow", "Reschedule", "Send to sidebar", "Let it go"])
+            == ["Keep for today", "Move to tomorrow", "Reschedule", "Send to Braindump", "Let it go"])
         #expect(GhostCopy.keptInHistory == "Kept in history")
         #expect(GhostCopy.plannedFor("2026-10-15") == "Planned for Thu, Oct 15")
     }

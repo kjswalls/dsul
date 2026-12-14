@@ -26,7 +26,7 @@ extension SamplePlanner {
 
     /// Does the fold offer `verb` on `ghost`? The fold's own gate on the
     /// ghost's day (`ghostVerbAllowed`), and the server taking the write the
-    /// verb sends (`canWrite`), so a control never no-ops. Send to sidebar
+    /// verb sends (`canWrite`), so a control never no-ops. Send to Braindump
     /// asks `canSendToBraindump` alone, as the web's fold does, never Move to
     /// Braindump's "not already a braindump row": a dated row that is neither
     /// scheduled nor in a part of day ghosts too, and the verb clears its date.

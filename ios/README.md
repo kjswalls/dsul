@@ -161,7 +161,7 @@ The phone talks to production, so it can only sign in once `/auth/ios` and
 - **Leftovers on Today**: what was left undone on an earlier day waits, faded,
   in a "From earlier" fold at the top of today (List, Buckets and Schedule).
   Swipe right to keep it for today, left to move it to tomorrow, or tap it for
-  Reschedule, Send to sidebar and Let it go. The web's Settings → Rituals →
+  Reschedule, Send to Braindump and Let it go. The web's Settings → Rituals →
   Leftovers on Today switches it off.
 - **The app icon** follows Settings → Look → App icon on the web: pick Lime
   there and the iPhone swaps to the Lime icon the next time it loads your day
