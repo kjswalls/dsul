@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
 import { CalendarRange, ExternalLink, Flag, LayoutGrid, MoreHorizontal, Pause, Play } from 'lucide-react';
 import {
@@ -321,12 +321,15 @@ export function ContainerViewBody({
   card,
   routine,
   onOpenItem,
+  routineFoot,
 }: {
   card: AtlasCard;
   routine: Routine | undefined;
   todayStr: string;
   milestoneIds: ReadonlySet<string>;
   onOpenItem: (item: Item) => void;
+  /** Drawn under a routine's habits, before Activity: the phone page's four-week strip. Nothing on desktop. */
+  routineFoot?: ReactNode;
 }) {
   const project = useProjectOf(card);
   const goal = useGoalOf(card);
@@ -350,6 +353,7 @@ export function ContainerViewBody({
         <div className="mt-2">
           <RoutineHabits routine={routine} testPrefix="container-rail" onOpenItem={onOpenItem} rail />
         </div>
+        {routineFoot}
         {activity}
       </>
     );

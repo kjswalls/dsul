@@ -1344,8 +1344,15 @@
 }
 [data-phone-page] [data-meta-tip],
 [data-phone-page] [data-member-controls],
-[data-phone-page] [data-member-grip] {
+[data-phone-page] [data-member-grip],
+[data-phone-page] [data-new-habit-days-label] {
   display: none;
+}
+/* The add row's day letters are 14px wide for a mouse; a finger gets 20px. */
+[data-phone-page] [data-new-habit-days] > button {
+  width: 20px;
+  height: 22px;
+  font-size: 11px;
 }
 
 /* The paper fade behind the title only. Its corners stay clear (the mask
