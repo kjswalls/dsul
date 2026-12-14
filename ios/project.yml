@@ -33,6 +33,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         CADisableMinimumFrameDurationOnPhone: true
+        # (R3) Ask's "Take a photo". Picking from the library needs no ask.
+        NSCameraUsageDescription: Take a photo to ask the AI about it. It is sent with that one question and never kept.
         # The emailed sign-in link comes back as app.dsul.ios://auth/callback
         # (GoTrue.callbackScheme) from Safari or Mail, so the app owns the
         # scheme. Google's sheet catches the same scheme itself.

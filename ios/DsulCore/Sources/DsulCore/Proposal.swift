@@ -406,6 +406,10 @@ public struct ProposalWorld: Sendable {
     public var memberCounts: [String: Int]
     /// Goal id → item id → role, for a membership line.
     public var goalRoles: [String: [String: String]]
+    /// (R3) The item writes the server lists (`PlannerPayload.writes`); nil
+    /// when unknown (the sample), which takes every write. A server that
+    /// doesn't list `goal` leaves a goal row to the computer.
+    public var writes: Set<String>? = nil
 
     public init(items: [Item], today: String, typeLabels: [String: String] = [:],
                 containers: [String: [String: String]] = [:], memberCounts: [String: Int] = [:],
@@ -901,6 +905,9 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
             steps.append(.goalWindow(startsOn: op.startsOn, targetOn: op.targetOn))
         }
         let members = (op.itemIds ?? []).compactMap { world.item($0)?.id }
+        if op.container == "goal", !members.isEmpty, let writes = world.writes, !writes.contains("goal") {
+            return .computer
+        }
         return .does(.newContainer(kind: op.container, name: name, steps: steps, members: members))
 
     case .membership(let op):
@@ -908,6 +915,7 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
               let name = world.containerName(op.container, op.containerId)
         else { return .gone }
         if op.container == "goal" {
+            if let writes = world.writes, !writes.contains("goal") { return .computer }
             return .does(.item(item.id, [.goal(goalId: op.containerId, member: op.member,
                                                role: op.member ? op.role : nil)]))
         }

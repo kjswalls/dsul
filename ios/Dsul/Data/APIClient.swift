@@ -203,9 +203,53 @@ final class APIClient {
         guard result.isSuccess else { throw APIError.rejected(status: result.status, code: Self.errorCode(result.data)) }
     }
 
+    // MARK: History (R3)
+
+    /// GET /api/ai/conversations: one page of History, newest first (the
+    /// first page with every starred row too).
+    func conversations(cursor: String?) async throws -> ConversationPage {
+        var path = "/api/ai/conversations?limit=30"
+        if let cursor, let escaped = cursor.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            path += "&cursor=" + escaped
+        }
+        return try await readAI(path, as: ConversationPage.self)
+    }
+
+    /// GET /api/ai/conversations/<id>: the thread, its newest 100 messages.
+    func conversation(_ id: UUID) async throws -> ConversationThread {
+        try await readAI("/api/ai/conversations/" + id.uuidString.lowercased(), as: ConversationThread.self)
+    }
+
+    /// GET /api/ai/conversations?itemId=: the item's one conversation, or nil.
+    func conversation(forItem itemId: UUID) async throws -> ConversationSummary? {
+        let answer = try await readAI("/api/ai/conversations?itemId=" + itemId.uuidString.lowercased(),
+                                      as: ItemConversationAnswer.self)
+        return answer.conversations.first
+    }
+
+    /// DELETE /api/ai/conversations/<id>: gone at once, messages and all. A
+    /// 404 is already gone.
+    func deleteConversation(_ id: UUID) async throws {
+        let result = try await exchangeAI("DELETE", "/api/ai/conversations/" + id.uuidString.lowercased(), body: nil)
+        guard result.isSuccess || result.status == 404 else {
+            throw APIError.rejected(status: result.status, code: Self.errorCode(result.data))
+        }
+    }
+
+    private func readAI<T: Decodable>(_ path: String, as: T.Type) async throws -> T {
+        let result = try await exchangeAI("GET", path, body: nil)
+        if result.status == 503 { throw APIError.unavailable }
+        guard result.isSuccess else { throw APIError.rejected(status: result.status, code: Self.errorCode(result.data)) }
+        do {
+            return try JSONDecoder().decode(T.self, from: result.data)
+        } catch {
+            throw APIError.badResponse
+        }
+    }
+
     /// `exchange` without its 502 to 504 rule: the conversation routes say
     /// 503 for their own reasons, which the caller reads.
-    private func exchangeAI(_ method: String, _ path: String, body: Data) async throws -> HTTPResult {
+    private func exchangeAI(_ method: String, _ path: String, body: Data?) async throws -> HTTPResult {
         let first = try await token(rejecting: nil)
         var result = try await perform(method, path, body: body, token: first)
         if result.status == 401 {
@@ -445,6 +489,19 @@ final class APIClient {
     func capture(id: UUID, title: String) async throws {
         let body = CaptureBody(id: id.uuidString.lowercased(), title: title)
         _ = try await send("POST", "/api/app/items", body: try Self.encode(body))
+    }
+
+    /// (R3) POST /api/app/items for a habit or a custom-type item from a chat
+    /// card (DsulCore `ItemCreateBody`), under the phone's own id. 400
+    /// `unknown_type`: the account holds no such type.
+    func createItem(_ body: ItemCreateBody) async throws {
+        _ = try await send("POST", "/api/app/items", body: try Self.encode(body))
+    }
+
+    /// (R3) POST /api/app/items/:id `goal`: one goal membership or role.
+    func goal(id: UUID, goalId: String, member: Bool, role: String?) async throws {
+        let body = ItemWriteBody.goal(goalId: goalId, member: member, role: role)
+        _ = try await send("POST", Self.itemPath(id), body: try Self.encode(body))
     }
 
     /// GET /api/app/account: what the Delete account sheet says (DsulCore

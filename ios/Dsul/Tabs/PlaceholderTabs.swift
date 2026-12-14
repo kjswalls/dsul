@@ -17,13 +17,17 @@ struct AskView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(AuthStore.self) private var auth
     var thread: AskThread
+    /// (R3) Ask's stack: History.
+    @State private var path: [AskRoute] = []
+    /// (R3) The shots' History rows, with no server.
+    var historyPreview: [ConversationSummary]? = nil
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 18) {
-                        if thread.isEmpty {
+                        if thread.isEmpty && !thread.opening && thread.openError == nil {
                             TimelineView(.everyMinute) { context in
                                 home(now: context.date)
                             }
@@ -35,9 +39,23 @@ struct AskView: View {
                             } else {
                                 Color.clear.frame(height: 104)
                             }
+                            if thread.hasEarlier {
+                                Text(HistoryCopy.earlier)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             ForEach(thread.messages) { message in
                                 AskMessageView(message: message, thread: thread)
                                     .id(message.id)
+                            }
+                            if thread.opening {
+                                ProgressView()
+                                    .accessibilityLabel("Opening the chat")
+                            }
+                            if let error = thread.openError {
+                                Label(error, systemImage: "exclamationmark.circle")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
                             }
                             Color.clear.frame(height: 1).id(AskView.bottom)
                         }
@@ -50,20 +68,38 @@ struct AskView: View {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(AskView.bottom, anchor: .bottom) }
                 }
             }
+            .navigationDestination(for: AskRoute.self) { route in
+                switch route {
+                case .history:
+                    HistoryPage(thread: thread, preview: historyPreview) { path = [] }
+                }
+            }
             .shellTopChrome {
-                if thread.isEmpty && thread.focusTitle == nil {
-                    Color.clear.frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
-                } else {
+                HStack(spacing: 8) {
+                    // (R3) History, the quiet key: the saved chats.
                     Button {
-                        withAnimation(.snappy) {
-                            thread.clearFocus()
-                            thread.startOver()
-                        }
+                        path = [.history]
                     } label: {
-                        PageKeyLabel(systemImage: "square.and.pencil")
+                        PageKeyLabel(systemImage: "clock.arrow.circlepath")
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.94))
-                    .accessibilityLabel("New chat")
+                    .accessibilityLabel(HistoryCopy.title)
+                    .accessibilityHint("Your saved chats")
+                    .accessibilityShowsLargeContentViewer {
+                        Label(HistoryCopy.title, systemImage: "clock.arrow.circlepath")
+                    }
+                    if !(thread.isEmpty && thread.focusTitle == nil) {
+                        Button {
+                            withAnimation(.snappy) {
+                                thread.clearFocus()
+                                thread.startOver()
+                            }
+                        } label: {
+                            PageKeyLabel(systemImage: "square.and.pencil")
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.94))
+                        .accessibilityLabel("New chat")
+                    }
                 }
             } title: {
                 Text("Ask").font(.headline)
@@ -126,6 +162,19 @@ struct AskMessageView: View {
     var body: some View {
         switch message.role {
         case .user:
+            VStack(alignment: .trailing, spacing: 6) {
+                if message.imageCount > 0 || !message.pictures.isEmpty {
+                    AskSentPictures(pictures: message.pictures, count: max(message.imageCount, message.pictures.count))
+                        .padding(.leading, 48)
+                }
+                userBubble
+            }
+        case .reply:
+            reply
+        }
+    }
+
+    private var userBubble: some View {
             Text(message.text)
                 .font(.callout)
                 .textSelection(.enabled)
@@ -135,9 +184,6 @@ struct AskMessageView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
                 .accessibilityLabel("You: \(message.text)")
-        case .reply:
-            reply
-        }
     }
 
     private var reply: some View {
@@ -297,6 +343,10 @@ struct ChangeCard: View {
     @ViewBuilder
     private var foot: some View {
         switch card.state {
+        case .undone:
+            Text(CardUndoCopy.undone)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         case .applied(let n):
             HStack(spacing: 6) {
                 Image(systemName: "checkmark")

@@ -980,6 +980,53 @@ final class SamplePlanner {
         }
     }
 
+    /// (R3) One goal membership or role, from a chat card: the item into the
+    /// goal's list for `role` (its role now when nil, else member) and out of
+    /// the other two, or out of all three. Sends the item intent `goal`
+    /// (DsulCore `ItemWriteBody.goal`); a goal or an item the planner doesn't
+    /// hold, or a change that changes nothing, sends nothing. A failure is
+    /// put right by the refetch every failed write sets off.
+    func setGoalMembership(_ id: UUID, goalId: String, member: Bool, role: String?) {
+        guard let current = item(id), current.parentItemId == nil,
+              let g = goals?.firstIndex(where: { $0.id.lowercased() == goalId.lowercased() }),
+              var goal = goals?[g]
+        else { return }
+        let held: String? = goal.milestoneIds.contains(id) ? "milestone"
+            : goal.checkinIds.contains(id) ? "checkin" : goal.memberIds.contains(id) ? "member" : nil
+        let next: String? = member ? (role ?? held ?? "member") : nil
+        guard next != held else { return }
+        goal.memberIds.removeAll { $0 == id }
+        goal.milestoneIds.removeAll { $0 == id }
+        goal.checkinIds.removeAll { $0 == id }
+        switch next {
+        case "milestone"?: goal.milestoneIds.append(id)
+        case "checkin"?: goal.checkinIds.append(id)
+        case "member"?: goal.memberIds.append(id)
+        default: break
+        }
+        goals?[g] = goal
+        sync?.enqueue(.goal(id: id, goalId: goal.id, member: member, role: member ? role : nil), snapshot: current)
+    }
+
+    /// (R3) A habit or a custom-type item from a chat card, made at once under
+    /// the phone's id (DsulCore `ItemCreateBody`), last among its kind. Its
+    /// Before is absent, so a refusal (a type the account no longer holds,
+    /// 400 `unknown_type`) takes it away again. Answers its id.
+    @discardableResult
+    func createItem(type itemType: String, title raw: String, repeats: ItemCreateBody.Repeat?,
+                    startDate: String?) -> UUID? {
+        let clean = jsTrim(clampUTF16(jsTrim(raw), EditLimits.newTitle))
+        guard !clean.isEmpty, itemType != "task", !itemType.isEmpty else { return nil }
+        let body = ItemCreateBody(id: UUID(), title: clean, itemType: itemType, repeats: repeats,
+                                  startDate: startDate.flatMap { DayString($0)?.description })
+        let order = itemType == "habit" ? nextHabitOrder(items) : DsulCore.project(items).tasks.count
+        let created = body.optimisticItem(order: order)
+        items.append(created)
+        sync?.enqueue(.createItem(body), before: [.item(body.id): .absent(created: created)])
+        noteAdded(date: body.startDate)
+        return body.id
+    }
+
     // MARK: A routine's steps and a season's routines (O12, O13)
 
     /// A routine's step moved, from a drag in Edit mode or from Move up or
