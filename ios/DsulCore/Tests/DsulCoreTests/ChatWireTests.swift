@@ -131,7 +131,18 @@ import Testing
         let conflict = Data("{\"error\":\"conflict\",\"conversationId\":\"\(other.uuidString.lowercased())\"}".utf8)
         #expect(TurnSaveAnswer.read(status: 200, body: Data()) == .saved)
         #expect(TurnSaveAnswer.read(status: 409, body: conflict) == .rebind(other))
-        #expect(TurnSaveAnswer.read(status: 503, body: Data()) == .latchOff)
+        // Only the route's own `unavailable`, without Retry-After, is the
+        // missing migration that turns saving off.
+        let missing = Data("{\"error\":\"unavailable\"}".utf8)
+        #expect(TurnSaveAnswer.read(status: 503, body: missing) == .latchOff)
+        // Auth that could not be asked about the token is a blip, never a latch.
+        let blip = Data("{\"error\":\"auth_unavailable\"}".utf8)
+        #expect(TurnSaveAnswer.read(status: 503, body: blip, retryAfter: "5") == .blip)
+        #expect(TurnSaveAnswer.read(status: 503, body: blip) == .blip)
+        // An older server's blip said `unavailable` with Retry-After.
+        #expect(TurnSaveAnswer.read(status: 503, body: missing, retryAfter: "5") == .blip)
+        // A bare platform 503 is a 5xx, as on the web.
+        #expect(TurnSaveAnswer.read(status: 503, body: Data()) == .blip)
         #expect(TurnSaveAnswer.read(status: 403, body: Data()) == .dropped)
         #expect(TurnSaveAnswer.read(status: 429, body: Data()) == .dropped)
     }

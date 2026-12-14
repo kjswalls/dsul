@@ -64,8 +64,12 @@ final class AskThread {
     private(set) var focusTitle: String? = nil
     /// Has the conversation been written yet (`create` goes on the first).
     @ObservationIgnored private var created = false
-    /// The turns route said 503 unavailable: saving is off for the session.
+    /// The turns route said 503 `unavailable` (no Retry-After): migration 057
+    /// is missing, so saving is off for the session. An `auth_unavailable`
+    /// blip never sets it.
     @ObservationIgnored private var savingOff = false
+    /// How long a blipped save waits before its one retry.
+    static let blipRetryDelay: Double = 5
     @ObservationIgnored private var streamTask: Task<Void, Never>? = nil
 
     var isStreaming: Bool { messages.last?.status == .streaming }
@@ -266,7 +270,8 @@ final class AskThread {
         }
     }
 
-    private func save(_ body: TurnSaveBody, to conversation: UUID, api: APIClient, retried: Bool) async {
+    private func save(_ body: TurnSaveBody, to conversation: UUID, api: APIClient, retried: Bool,
+                      blipRetried: Bool = false) async {
         guard let answer = try? await api.saveTurn(conversation: conversation, body) else { return }
         switch answer {
         case .saved:
@@ -275,6 +280,14 @@ final class AskThread {
             savingOff = true
         case .dropped:
             break
+        case .blip:
+            // Auth could not be asked (`auth_unavailable`), or a bare 5xx:
+            // try once more a little later. The ids are minted here, so a
+            // second landing is `inserted: 0`. Never a latch.
+            guard !blipRetried, !savingOff else { return }
+            try? await Task.sleep(for: .seconds(Self.blipRetryDelay))
+            guard !savingOff else { return }
+            await save(body, to: conversation, api: api, retried: retried, blipRetried: true)
         case .rebind(let existing):
             // The item already has its conversation: this thread is that one
             // from now on, and the turn goes there, without a create.

@@ -185,14 +185,13 @@ final class APIClient {
 
     /// POST /api/ai/conversations/<id>/turns: one finished turn, the web's
     /// exact body (DsulCore `TurnSaveBody`). The route's answer, read
-    /// (`TurnSaveAnswer`); a 503 that carries `Retry-After` is Auth that
-    /// could not be asked, thrown as `unavailable` so it is dropped rather
-    /// than latching saving off.
+    /// (`TurnSaveAnswer`): a 503 `auth_unavailable` (Auth could not be asked,
+    /// with `Retry-After`) is a blip to retry later; only `unavailable`
+    /// without `Retry-After` turns saving off.
     func saveTurn(conversation: UUID, _ body: TurnSaveBody) async throws -> TurnSaveAnswer {
         let path = "/api/ai/conversations/" + conversation.uuidString.lowercased() + "/turns"
         let result = try await exchangeAI("POST", path, body: try Self.encode(body))
-        if result.status == 503 && result.retryAfter != nil { throw APIError.unavailable }
-        return TurnSaveAnswer.read(status: result.status, body: result.data)
+        return TurnSaveAnswer.read(status: result.status, body: result.data, retryAfter: result.retryAfter)
     }
 
     /// PATCH /api/ai/conversations/<id> `{"addChanges":{…}}`: an accepted

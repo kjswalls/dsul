@@ -309,20 +309,29 @@ public enum TurnSaveAnswer: Sendable, Equatable {
     case saved
     /// 409 conflict: the item already has its conversation. Rebind and retry.
     case rebind(UUID)
-    /// 503 unavailable: saving is off for the session; chat goes on.
+    /// 503 `unavailable` with no `Retry-After`: migration 057 is missing, so
+    /// saving is off for the session; chat goes on.
     case latchOff
+    /// A 503 that is a blip: `auth_unavailable` (Auth could not be asked about
+    /// the token), anything carrying `Retry-After`, or a bare platform 503.
+    /// Retried once later (the ids make a retry land once), never a latch.
+    case blip
     /// 403 (a foreign owner), 404, 400, 429: dropped.
     case dropped
 
-    /// Reads a status and body (handoffs/iphone-chat.md, "Saving the turn").
-    public static func read(status: Int, body: Data) -> TurnSaveAnswer {
+    /// Reads a status, body and `Retry-After` (handoffs/iphone-chat.md,
+    /// "Saving the turn"). Only the route's own `unavailable` word, sent
+    /// without `Retry-After`, turns saving off: the web's rule
+    /// (lib/conversations-store.ts latches on that word alone).
+    public static func read(status: Int, body: Data, retryAfter: String? = nil) -> TurnSaveAnswer {
         if (200..<300).contains(status) { return .saved }
-        if status == 503 { return .latchOff }
-        if status == 409,
-           let object = try? JSONSerialization.jsonObject(with: body, options: []),
-           let json = object as? [String: Any],
-           json["error"] as? String == "conflict",
-           let raw = json["conversationId"] as? String, let id = UUID(uuidString: raw) {
+        let json = (try? JSONSerialization.jsonObject(with: body, options: [])) as? [String: Any]
+        let error = json?["error"] as? String
+        if status == 503 {
+            return error == "unavailable" && retryAfter == nil ? .latchOff : .blip
+        }
+        if status == 409, error == "conflict",
+           let raw = json?["conversationId"] as? String, let id = UUID(uuidString: raw) {
             return .rebind(id)
         }
         return .dropped
