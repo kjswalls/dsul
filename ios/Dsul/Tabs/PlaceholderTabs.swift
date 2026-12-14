@@ -1,41 +1,70 @@
 import DsulCore
 import SwiftUI
 
-/// Ask's home (mobile overhaul phase 5, mock #d-r2 "Ask, empty"): the AI's
-/// mark and a short greeting by the user's clock and first name (DsulCore
-/// `AskHome.greeting`, lib/ask-home.ts), with bar D's field asking "Ask
-/// about your day". Shown only while the planner says chat is available
-/// (`chatAvailable`); with nothing to answer, there is no Ask tab at all.
+/// Ask (mobile overhaul phase 5, mock #d-r2; R2-4 sends for real). At home:
+/// the AI's mark and a short greeting by the user's clock and first name
+/// (DsulCore `AskHome.greeting`, lib/ask-home.ts), with bar D's field asking
+/// "Ask about your day". Shown only while the planner says something answers
+/// chat (`chatAvailable`); with nothing to answer, there is no Ask tab at all.
 ///
-/// The phone can't send a question yet: chat runs on the web, whose routes
-/// take a browser session. A question asked here is shown, copied, and the
-/// web is one tap away; nothing is sent to a model from the phone. The
-/// change card (C2) arrives with chat on the phone.
+/// A question goes to POST /api/chat with the app's token (`AskThread`) and
+/// the reply streams in under it: the question in a bubble, the reply as
+/// plain text, what the AI looked up above it, a failure as one plain line.
+/// A reply that offers changes carries the change card (C2, `ChangeCard`).
+/// Bar D's ↵ keycap becomes Stop while a reply is coming. Opened from an
+/// item ("Ask about this"), the thread is about that item (`focusItemId`).
 struct AskView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(AuthStore.self) private var auth
-    @Environment(\.openURL) private var openURL
-    /// The last question typed in bar D's field on this tab, if any.
-    var asked: String?
+    var thread: AskThread
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    TimelineView(.everyMinute) { context in
-                        home(now: context.date)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 18) {
+                        if thread.isEmpty {
+                            TimelineView(.everyMinute) { context in
+                                home(now: context.date)
+                            }
+                            .padding(.top, 120)
+                        } else {
+                            if let title = thread.focusTitle {
+                                aboutLine(title)
+                                    .padding(.top, 112)
+                            } else {
+                                Color.clear.frame(height: 104)
+                            }
+                            ForEach(thread.messages) { message in
+                                AskMessageView(message: message, thread: thread)
+                                    .id(message.id)
+                            }
+                            Color.clear.frame(height: 1).id(AskView.bottom)
+                        }
                     }
-                    if let asked {
-                        handOff(asked)
-                    }
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 120)
+                .scrollDismissesKeyboard(.immediately)
+                .onChange(of: thread.messages) { _, _ in
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(AskView.bottom, anchor: .bottom) }
+                }
             }
-            .scrollDismissesKeyboard(.immediately)
             .shellTopChrome {
-                Color.clear.frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
+                if thread.isEmpty && thread.focusTitle == nil {
+                    Color.clear.frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
+                } else {
+                    Button {
+                        withAnimation(.snappy) {
+                            thread.clearFocus()
+                            thread.startOver()
+                        }
+                    } label: {
+                        PageKeyLabel(systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.94))
+                    .accessibilityLabel("New chat")
+                }
             } title: {
                 Text("Ask").font(.headline)
             } trailing: {
@@ -43,6 +72,8 @@ struct AskView: View {
             }
         }
     }
+
+    private static let bottom = "ask.bottom"
 
     private func home(now: Date) -> some View {
         VStack(spacing: 12) {
@@ -56,6 +87,25 @@ struct AskView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// "About Dentist": the item this conversation is about.
+    private func aboutLine(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "text.bubble")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("About \(Text(title).bold())")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(ShellColors.well))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
     private func greeting(now: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: planner.timeZoneID) ?? .current
@@ -63,29 +113,231 @@ struct AskView: View {
         let minutes = (parts.hour ?? 12) * 60 + (parts.minute ?? 0)
         return AskHome.greeting(minutes: minutes, displayName: planner.isLive ? auth.session?.displayName : nil)
     }
+}
 
-    private func handOff(_ question: String) -> some View {
-        VStack(alignment: .trailing, spacing: 12) {
-            Text(question)
+/// One message on Ask's thread: the user's question in a bubble on the
+/// right; a reply as plain text on the left, what the AI looked up above it,
+/// a failure as one plain line, and its change card under it.
+struct AskMessageView: View {
+    @Environment(SamplePlanner.self) private var planner
+    var message: AskMessage
+    var thread: AskThread
+
+    var body: some View {
+        switch message.role {
+        case .user:
+            Text(message.text)
                 .font(.callout)
+                .textSelection(.enabled)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(ShellColors.well))
                 .frame(maxWidth: .infinity, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("The phone can\u{2019}t send questions yet. Yours is copied, so you can paste it into Ask on the web.")
+                .padding(.leading, 48)
+                .accessibilityLabel("You: \(message.text)")
+        case .reply:
+            reply
+        }
+    }
+
+    private var reply: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !message.actions.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(message.actions.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !message.text.isEmpty {
+                Text(message.text)
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if message.status == .streaming {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Answering")
+            }
+            if let line = message.errorLine, message.status == .failed {
+                Label(line, systemImage: "exclamationmark.circle")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Open dsul on the web") {
-                    if let url = AppConfig.endpoint("/", origin: AppConfig.apiOrigin) { openURL(url) }
-                }
-                .font(.subheadline.weight(.semibold))
-                .tint(Color.primary)
-                .accessibilityHint("Opens in Safari")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if message.status == .stopped {
+                Text(ChatCopy.stopped)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let card = message.card, card.state != .dismissed {
+                ChangeCard(card: card,
+                           onToggle: { index in thread.toggleRow(index, in: message.id) },
+                           onApply: { withAnimation(.snappy) { thread.applyCard(in: message.id, planner: planner) } },
+                           onDismiss: { withAnimation(.snappy) { thread.dismissCard(in: message.id) } })
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The change card (C2, mock #d-r3 / #d-r2; the desktop proposal card's
+/// `rows` look, components/ai/proposal-card.tsx): the mark and the summary,
+/// one row per change with a tick each (ink when kept, a ring when dropped:
+/// a choice, not a state), and a footer band with the one action (lime, the
+/// screen's make action) and Not now. A row the phone has no write for shows
+/// no tick and says "Do this one on your computer"; with no row it can
+/// apply, the card offers only Not now.
+struct ChangeCard: View {
+    var card: AskCard
+    var onToggle: (Int) -> Void
+    var onApply: () -> Void
+    var onDismiss: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            ForEach(card.rows) { row in
+                Divider()
+                rowView(row)
+            }
+            Divider()
+            foot
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ShellColors.well.opacity(0.6))
+        }
+        .background(shape.fill(ShellColors.face))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 8) {
+            AskMark()
+                .frame(width: 16, height: 16)
+                .padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(card.draft.summary)
+                    .font(.subheadline.weight(.semibold))
+                if let rationale = card.draft.rationale, !rationale.isEmpty {
+                    Text(rationale)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ProposalRow) -> some View {
+        let kept = card.kept.contains(row.index)
+        let open = card.state == .open
+        Button {
+            onToggle(row.index)
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                tick(row: row, kept: kept)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.text)
+                        .font(.subheadline)
+                        .foregroundStyle(row.canApply && kept ? Color.primary : Color.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let hold = row.hold {
+                        Text(hold.line)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!row.canApply || !open)
+        .accessibilityAddTraits(row.canApply && kept ? .isSelected : [])
+        .accessibilityHint(row.canApply && open ? (kept ? "Leaves this one out" : "Puts this one back in") : "")
+    }
+
+    @ViewBuilder
+    private func tick(row: ProposalRow, kept: Bool) -> some View {
+        if row.canApply {
+            ZStack {
+                if kept {
+                    Circle().fill(Color.primary)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(ShellColors.face)
+                } else {
+                    Circle().strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .accessibilityHidden(true)
+        } else {
+            Color.clear.frame(width: 18, height: 18)
+        }
+    }
+
+    @ViewBuilder
+    private var foot: some View {
+        switch card.state {
+        case .applied(let n):
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                Text(n == 1 ? "Done. 1 change made." : "Done. \(n) changes made.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        default:
+            HStack(spacing: 8) {
+                if card.anyApplicable {
+                    makeButton
+                }
+                Spacer(minLength: 0)
+                Button("Not now", action: onDismiss)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 32)
+            }
+        }
+    }
+
+    private var makeButton: some View {
+        let label = card.actionLabel
+        let nothing = card.kept.isEmpty
+        let destructive = card.rows.count == 1 && card.rows[0].operation.isDestructive
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return Button(action: onApply) {
+            Text(label)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(nothing ? Color.secondary : (destructive ? Color.white : Color.black))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(shape.fill(nothing ? ShellColors.well : (destructive ? Color.red : Color.accentColor)))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .disabled(nothing)
     }
 }
 

@@ -56,24 +56,24 @@ public enum FirstRun {
     /// OpenClaw by its own name).
     public static let providers = ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter", "OpenClaw"]
 
-    /// The three cards. The third follows the planner's `ai.chat`.
+    /// The cards. The third, "Ask about your day.", only while something
+    /// answers chat; otherwise two (lib/phone-tour.ts `phoneTourCards` with
+    /// no AI to offer): with no model connected the phone says nothing about
+    /// AI (the spec's "No model connected: no Ask tab, no AI copy"). The
+    /// iPhone cannot read the web's `askInvite`, so "Bring your own AI." is
+    /// never drawn here; `providers` stays for the web's card.
     public static func cards(chatAvailable: Bool) -> [Card] {
-        let third: Card = chatAvailable
-            ? Card(title: "Ask about your day.",
-                   body: "Ask can move things, break a task into steps or plan your week. Every change shows first, and can be undone.",
-                   sample: .ask, isLast: true, offersSetUp: false)
-            : Card(title: "Bring your own AI.",
-                   body: "Connect the AI you already use and ask about your day. It\u{2019}s optional: dsul works the same without it, and you can set it up later in Settings.",
-                   sample: .providers, isLast: true, offersSetUp: true)
-        return [
-            Card(title: "Get it out of your head.",
-                 body: "Type anything in the field, half thoughts too. What doesn\u{2019}t get done waits at the top of tomorrow, never as a pile of overdue.",
-                 sample: .capture, isLast: false, offersSetUp: false),
-            Card(title: "A place for the rest.",
-                 body: "Things with no day yet wait in Braindump, the drawer behind the top left key. Drag one up when it\u{2019}s time.",
-                 sample: .braindump, isLast: false, offersSetUp: false),
-            third,
-        ]
+        let capture = Card(title: "Get it out of your head.",
+                           body: "Type anything in the field, half thoughts too. What doesn\u{2019}t get done waits at the top of tomorrow, never as a pile of overdue.",
+                           sample: .capture, isLast: false, offersSetUp: false)
+        let braindump = Card(title: "A place for the rest.",
+                             body: "Things with no day yet wait in Braindump, the drawer behind the top left key. Drag one up when it\u{2019}s time.",
+                             sample: .braindump, isLast: !chatAvailable, offersSetUp: false)
+        guard chatAvailable else { return [capture, braindump] }
+        return [capture, braindump,
+                Card(title: "Ask about your day.",
+                     body: "Ask can move things, break a task into steps or plan your week. Every change shows first, and can be undone.",
+                     sample: .ask, isLast: true, offersSetUp: false)]
     }
 }
 

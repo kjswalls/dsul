@@ -7,10 +7,15 @@ import Foundation
 struct HTTPResult: Sendable {
     var status: Int
     var data: Data
+    /// The answer's `Retry-After`, when it sent one: a 503 with it is Auth
+    /// that could not be asked (wait, never refresh); without it, the route's
+    /// own "unavailable".
+    var retryAfter: String? = nil
 
-    init(status: Int, data: Data = Data()) {
+    init(status: Int, data: Data = Data(), retryAfter: String? = nil) {
         self.status = status
         self.data = data
+        self.retryAfter = retryAfter
     }
 
     var isSuccess: Bool { (200..<300).contains(status) }
@@ -36,9 +41,64 @@ enum HTTP {
     static let live: Transport = { request in
         let (data, response) = try await HTTP.session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return HTTPResult(status: http.statusCode, data: data)
+        return HTTPResult(status: http.statusCode, data: data, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+    }
+
+    /// (R2-4) Chat's own session: a reply may take up to the route's 50
+    /// seconds before its first byte (the tools path runs its rounds first),
+    /// so the wait is longer than the writes'. Same rules otherwise: no
+    /// cookies, nothing cached.
+    nonisolated(unsafe) static let chatSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 75
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Opens POST /api/chat: a 200's body as lines, as they arrive (closing
+    /// the stream, by cancelling the task reading it, closes the connection,
+    /// which is how a reply is stopped); any other answer read whole.
+    static let liveStream: StreamTransport = { request in
+        let (bytes, response) = try await HTTP.chatSession.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+        guard http.statusCode == 200 else {
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > 65_536 { break }
+            }
+            return ChatOpen(status: http.statusCode, body: data, retryAfter: retryAfter, lines: nil)
+        }
+        let lines = AsyncThrowingStream<String, Error> { continuation in
+            let task = Task {
+                do {
+                    for try await line in bytes.lines { continuation.yield(line) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+        return ChatOpen(status: 200, body: Data(), retryAfter: nil, lines: lines)
     }
 }
+
+/// (R2-4) POST /api/chat, opened: a 200 streams `lines`; anything else is a
+/// status and a JSON body (`{error, code}`).
+struct ChatOpen: Sendable {
+    var status: Int
+    var body: Data
+    var retryAfter: String?
+    var lines: AsyncThrowingStream<String, Error>?
+}
+
+/// Opens one streamed request. Injected, so tests answer without a network.
+typealias StreamTransport = @Sendable (URLRequest) async throws -> ChatOpen
 
 /// Where the API client gets a bearer token: AuthStore in the app, a fake in
 /// tests.
@@ -93,12 +153,87 @@ final class APIClient {
     /// on every write so a later wake can skip the device that made the
     /// change. Nil sends no header.
     private let deviceId: String?
+    /// (R2-4) How chat's stream is opened.
+    private let stream: StreamTransport
 
-    init(origin: URL, tokens: any AccessTokenSource, transport: @escaping Transport, deviceId: String? = nil) {
+    init(origin: URL, tokens: any AccessTokenSource, transport: @escaping Transport, deviceId: String? = nil,
+         stream: @escaping StreamTransport = HTTP.liveStream) {
         self.origin = origin
         self.tokens = tokens
         self.transport = transport
         self.deviceId = deviceId
+        self.stream = stream
+    }
+
+    // MARK: Chat (mobile overhaul R2-4, handoffs/iphone-chat.md)
+
+    /// POST /api/chat with the app's Bearer token: one turn, streamed. A 401
+    /// gets one refresh and one retry, as every call's does; a 503 (Auth
+    /// could not be asked, or AI off here) never refreshes. The token is
+    /// only ever a header: never logged, never kept here.
+    func openChat(_ body: ChatRequestBody) async throws -> ChatOpen {
+        let data = try Self.encode(body)
+        let first = try await token(rejecting: nil)
+        var open = try await openStream("/api/chat", body: data, token: first)
+        if open.status == 401 {
+            let second = try await token(rejecting: first)
+            open = try await openStream("/api/chat", body: data, token: second)
+            if open.status == 401 { throw APIError.unauthorized }
+        }
+        return open
+    }
+
+    /// POST /api/ai/conversations/<id>/turns: one finished turn, the web's
+    /// exact body (DsulCore `TurnSaveBody`). The route's answer, read
+    /// (`TurnSaveAnswer`); a 503 that carries `Retry-After` is Auth that
+    /// could not be asked, thrown as `unavailable` so it is dropped rather
+    /// than latching saving off.
+    func saveTurn(conversation: UUID, _ body: TurnSaveBody) async throws -> TurnSaveAnswer {
+        let path = "/api/ai/conversations/" + conversation.uuidString.lowercased() + "/turns"
+        let result = try await exchangeAI("POST", path, body: try Self.encode(body))
+        if result.status == 503 && result.retryAfter != nil { throw APIError.unavailable }
+        return TurnSaveAnswer.read(status: result.status, body: result.data)
+    }
+
+    /// PATCH /api/ai/conversations/<id> `{"addChanges":{…}}`: an accepted
+    /// card's tally, sent once. An increment: the caller never re-sends one.
+    func addChanges(conversation: UUID, _ changes: ConversationChanges) async throws {
+        let path = "/api/ai/conversations/" + conversation.uuidString.lowercased()
+        let data = try JSONSerialization.data(withJSONObject: changes.patchBody, options: [.sortedKeys])
+        let result = try await exchangeAI("PATCH", path, body: data)
+        guard result.isSuccess else { throw APIError.rejected(status: result.status, code: Self.errorCode(result.data)) }
+    }
+
+    /// `exchange` without its 502 to 504 rule: the conversation routes say
+    /// 503 for their own reasons, which the caller reads.
+    private func exchangeAI(_ method: String, _ path: String, body: Data) async throws -> HTTPResult {
+        let first = try await token(rejecting: nil)
+        var result = try await perform(method, path, body: body, token: first)
+        if result.status == 401 {
+            let second = try await token(rejecting: first)
+            result = try await perform(method, path, body: body, token: second)
+            if result.status == 401 { throw APIError.unauthorized }
+        }
+        return result
+    }
+
+    private func openStream(_ path: String, body: Data, token: String) async throws -> ChatOpen {
+        guard let url = AppConfig.endpoint(path, origin: origin) else { throw APIError.badResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        do {
+            return try await stream(request)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.unavailable
+        }
     }
 
     /// GET /api/app/planner.

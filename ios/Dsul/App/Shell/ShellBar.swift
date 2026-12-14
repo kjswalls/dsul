@@ -100,9 +100,9 @@ struct ShellField: View {
         case capture
         /// Search's query; the key is the magnifier.
         case search
-        /// Ask's question (mobile overhaul phase 5). The + key is where
-        /// attachments go; it waits, drawn but off, until the phone can send
-        /// one with a question.
+        /// Ask's question (mobile overhaul phase 5; sent since R2-4). The +
+        /// key is where attachments go; it waits, drawn but off, until the
+        /// phone sends pictures with a question.
         case ask
     }
 
@@ -111,6 +111,10 @@ struct ShellField: View {
     var focused: FocusState<Bool>.Binding
     var onLeftKey: () -> Void
     var onSubmit: () -> Void
+    /// (R2-4) A reply is coming on Ask: the right key is Stop, whatever is
+    /// typed, and Return sends nothing.
+    var streaming: Bool = false
+    var onStop: () -> Void = {}
 
     private var placeholder: String {
         switch mode {
@@ -146,7 +150,10 @@ struct ShellField: View {
                 .frame(maxHeight: .infinity)
                 .accessibilityLabel(fieldLabel)
 
-            if !text.isEmpty {
+            if streaming {
+                StopKey(action: onStop)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            } else if !text.isEmpty {
                 switch mode {
                 case .capture, .ask:
                     ReturnKeycap(label: mode == .ask ? "Ask" : "Add", action: onSubmit)
@@ -184,6 +191,7 @@ struct ShellField: View {
         }
         .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))
         .animation(.snappy(duration: 0.2), value: text.isEmpty)
+        .animation(.snappy(duration: 0.2), value: streaming)
     }
 
     private var leftKeyLabel: String {
@@ -236,6 +244,26 @@ private struct SearchGlow: View {
         .animation(.easeInOut(duration: 0.6), value: lit)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// (R2-4) Stop, in the ↵ keycap's place while a reply is coming: a plain
+/// grey square key (no lime: it makes nothing), closing the reply's stream.
+struct StopKey: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "stop.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 40, height: 34)
+                .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
+                    .fill(ShellColors.well))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel("Stop")
     }
 }
 

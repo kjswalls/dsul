@@ -74,6 +74,7 @@ private struct RawItems: Decodable, Sendable {
         #expect(p.settingsWrites == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday",
                                      "onboardingCompleted", "dismissNudges"])
         #expect(p.aiChat == true)
+        #expect(p.aiTarget == .model)
         #expect(p.chatAvailable)
         #expect(TrashRoutes.offered(p.trashWrites))
         // The container write route's intents (lib/app-containers.ts
@@ -655,8 +656,13 @@ private struct RawItems: Decodable, Sendable {
             """
             return try decode(json)
         }
-        #expect(try payload(#"{"chat":true}"#).chatAvailable)
+        #expect(try payload(#"{"chat":true,"target":"model"}"#).chatAvailable)
+        #expect(try payload(#"{"chat":true,"target":"openclaw"}"#).aiTarget == .openclaw)
         #expect(try payload(#"{"chat":false}"#).aiChat == false)
+        // R2-4: no one to answer is no chat, whatever `chat` says.
+        #expect(try !payload(#"{"chat":true}"#).chatAvailable)
+        #expect(try !payload(#"{"chat":true,"target":null}"#).chatAvailable)
+        #expect(try !payload(#"{"chat":true,"target":"robot"}"#).chatAvailable)
         for value in [nil, "null", "{}", #"{"chat":"yes"}"#, "true", #"["chat"]"#] {
             let p = try payload(value)
             #expect(p.aiChat == nil || p.aiChat == false)
