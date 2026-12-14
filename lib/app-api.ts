@@ -170,6 +170,10 @@ function repeatIssues(body: RepeatBody, ctx: z.RefinementCtx, at: (string | numb
 /**
  * POST /api/app/items. The id is the phone's own, so a retry is the same row.
  * Not strict, as it never was: a key an older phone never sends is dropped.
+ * A card's other create fields (time, bucket, priority, notes, project) are
+ * NOT taken here: the phone sends each as its own item intent after the
+ * create, and a subtask goes through the parent's `addSubtask`
+ * (handoffs/iphone-chat.md, "Applying a card on the phone").
  */
 export const CaptureSchema = z
   .object({

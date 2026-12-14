@@ -9,7 +9,7 @@ import type { SearchResponse } from '@/lib/conversation-types'
  * `{ results }`, at most 50, newest first, one per conversation.
  *
  * A POST, not a GET, so what the user searched for stays out of URLs and
- * request logs. Same-origin only, like every other state-changing AI route.
+ * request logs. The guard's same-origin check refuses a cross-site browser request.
  * Takes the browser's cookie session or the iPhone app's Bearer token
  * (guard.ts requireCaller), and searches only the caller's own rows (RLS).
  */
