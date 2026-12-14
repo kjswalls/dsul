@@ -98,7 +98,7 @@ test.describe('Task date assignment and display', () => {
         .locator('[data-testid="item-dialog-date-shortcut"][data-value="tomorrow"]')
         .click();
 
-      await dialog.getByTestId('item-dialog-submit').click();
+      await dialog.getByTestId('item-dialog-close').click();
       await expect(dialog).toHaveCount(0);
 
       // Gone from today…

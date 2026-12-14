@@ -649,7 +649,7 @@ export const RailColumn = memo(function RailColumn({
   // An item over a mod's panel wears the rail's header, with or without AI:
   // Back closes the item (RailHeader closes it first), which shows the panel
   // again; ✕ closes the item and then the panel. With no mod beneath, Back
-  // goes to Ask, and with no AI either the item keeps Done.
+  // goes to Ask, and with no AI either the item has only ✕.
   //
   // On Atlas, when nothing would show once the item closes (Ask neither open
   // nor summoned), the map is what is beneath it: Back names Atlas and only
@@ -673,7 +673,10 @@ export const RailColumn = memo(function RailColumn({
         onCloseRail: () => useRailStore.getState().closeModPanel(),
       };
     }
-    if (!canChat) return undefined;
+    // No AI: the same pinned header, with no ‹ (nothing is beneath) and a ✕
+    // that only closes the item. Passed while the AI status is still loading
+    // too, so the header never swaps from Done to ✕ at sign-in.
+    if (!canChat) return { onCloseRail: () => {} };
     const onCloseRail = () => useRailStore.getState().closeRail();
     const askBeneath = railMode({ itemOpen: false, askOpen, canChat, overlays, summoned }) === 'ask';
     if (onAtlas && !askBeneath) return { backLabel: ATLAS_COPY.railBack, onBack: undefined, onCloseRail };
