@@ -51,14 +51,16 @@ import Testing
             .collect(kind: "season", containerId: "s1", member: true),
             .goal(goalId: "g1", member: true, role: "milestone"),
             .goal(goalId: "g2", member: true, role: nil),
+            .goal(goalId: "g3", member: true, role: nil),
             .pause(until: "2026-12-20"),
-        ], before: walk, memberships: ["season:s1"], roles: ["g1": "member"])])
+        ], before: walk, memberships: ["season:s1"], roles: ["g1": "member", "g3": "milestone"])])
         #expect(steps == [.item(Self.a, [
             .complete(date: "2026-12-14", done: false),
             .skip(date: "2026-12-15", skipped: false),
             .collect(kind: "routine", containerId: "r1", member: false),
             .goal(goalId: "g1", member: true, role: "member"),
             .goal(goalId: "g2", member: false, role: nil),
+            .goal(goalId: "g3", member: true, role: "milestone"),
             .resume,
         ])])
     }

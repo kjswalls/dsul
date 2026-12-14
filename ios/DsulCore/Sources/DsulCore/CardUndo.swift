@@ -172,8 +172,9 @@ func undoItemSteps(_ steps: [ProposalItemStep], before: Item, memberships: Set<S
             let held = goalRoles[goalId] ?? goalRoles.first { $0.key.lowercased() == goalId.lowercased() }?.value
             if member {
                 if let held {
-                    // A role changed: the one it had. The same role: nothing.
-                    if let role, role != held { add(.goal(goalId: goalId, member: true, role: held)) }
+                    // A role changed (none sent is a plain member, as the
+                    // server reads it): the one it had. The same: nothing.
+                    if (role ?? "member") != held { add(.goal(goalId: goalId, member: true, role: held)) }
                 } else {
                     add(.goal(goalId: goalId, member: false, role: nil))
                 }

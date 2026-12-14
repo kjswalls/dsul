@@ -981,7 +981,7 @@ final class SamplePlanner {
     }
 
     /// (R3) One goal membership or role, from a chat card: the item into the
-    /// goal's list for `role` (its role now when nil, else member) and out of
+    /// goal's list for `role` (a plain member when nil) and out of
     /// the other two, or out of all three. Sends the item intent `goal`
     /// (DsulCore `ItemWriteBody.goal`); a goal or an item the planner doesn't
     /// hold, or a change that changes nothing, sends nothing. A failure is
@@ -993,7 +993,8 @@ final class SamplePlanner {
         else { return }
         let held: String? = goal.milestoneIds.contains(id) ? "milestone"
             : goal.checkinIds.contains(id) ? "checkin" : goal.memberIds.contains(id) ? "member" : nil
-        let next: String? = member ? (role ?? held ?? "member") : nil
+        // No role is a plain member, as the route reads it.
+        let next: String? = member ? (role ?? "member") : nil
         guard next != held else { return }
         goal.memberIds.removeAll { $0 == id }
         goal.milestoneIds.removeAll { $0 == id }
