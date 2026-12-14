@@ -10,6 +10,18 @@ not the product's name. The AI has no name now: the user-facing noun is "AI", Op
 its own name, and `beacon` survives only in ids, file names and stored values (see resolved
 decision 6, superseded).
 
+*Note 2026-12-14 (iPhone chat, mobile overhaul R2-4):* the iPhone app chats through the same
+routes. `/api/chat`, `POST /api/ai/conversations/<id>/turns` and `PATCH /api/ai/conversations/<id>`
+take the app's Bearer Supabase access token beside the cookie session, through one guard
+(`requireCaller` in `app/api/ai/_shared/guard.ts`, which hands the token to `lib/app-auth.ts`):
+an `Authorization` header means Bearer only, never a cookie fallback, and either way the
+route's client runs as the user under RLS. For a Bearer caller `/api/chat` builds the planner
+context itself from the user's own rows (`lib/ai-server/planner-context.ts`) and ignores a
+body's `context`. The saved-conversation contract is unchanged: the phone is a client that
+saves each finished turn, as the browser does. Every other `/api/ai/**` route stays
+cookie-only. The wire contract for the phone is in the R2-4 design note
+(`handoffs/iphone-chat.md` in the project files).
+
 **Status (2026-10-02): step 2a, "Move and save", BUILT.** Chat lives in the right rail as
 **Ask**: a home (greeting, today's load, what needs you, AI activity), with items, History
 and conversations pushed over it and "‹" to go back. Ask starts closed: the Ask button on

@@ -341,6 +341,12 @@ export type ItemWriteAction = (typeof ITEM_WRITES)[number];
 
 // ── GET /api/app/planner ─────────────────────────────────────────────────────
 
+/** The planner payload's AI answer (lib/ai-server/connection-answer.ts phoneAIFrom). */
+export interface AppAI {
+  chat: boolean;
+  target: 'model' | 'openclaw' | null;
+}
+
 /** What the phone reads on sign-in, on foreground and on pull-to-refresh. */
 export interface AppPlannerPayload {
   v: 1;
@@ -474,13 +480,15 @@ export interface AppPlannerPayload {
   settingsWrites: AppSettingsWrite[];
   /**
    * The AI gate, as far as the phone needs it: whether anything answers chat
-   * for this account (lib/ai-server/connection-answer.ts `phoneChatFrom`,
+   * for this account (lib/ai-server/connection-answer.ts `phoneAIFrom`,
    * the web's one gate asked with no device choice). Nothing about the key,
    * the provider or the model. Null when it could not be read; the phone
    * reads null, and an older server's absent field, as no (the gate fails
-   * closed): three tabs and no AI copy.
+   * closed): three tabs and no AI copy. `target` is who answers, what the
+   * phone sends as POST /api/chat's `target` (null exactly when chat is false;
+   * absent from an older server, which could not take the phone's chat).
    */
-  ai: { chat: boolean } | null;
+  ai: AppAI | null;
   items: Item[];
   projects: Project[];
   routines: Routine[] | null;
@@ -702,7 +710,7 @@ async function perTable(userId: string, client: Client): Promise<PlannerData> {
  * the route hands its reader in. Without one, `ai` is null.
  */
 export interface PlannerReadOptions {
-  readAIChat?: (userId: string) => Promise<boolean | null>;
+  readAIChat?: (userId: string) => Promise<AppAI | null>;
 }
 
 export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): Promise<Response> {
@@ -759,7 +767,7 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
       trashWrites: [...TRASH_WRITES],
       containerWrites: containerWrites(),
       settingsWrites: [...SETTINGS_WRITES],
-      ai: aiChat === null ? null : { chat: aiChat },
+      ai: aiChat === null ? null : { chat: aiChat.chat, target: aiChat.target },
       items: data.items,
       projects: data.projects,
       routines: data.routines,

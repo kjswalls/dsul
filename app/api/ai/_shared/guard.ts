@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase-server';
+import { authenticateAppRequest } from '@/lib/app-auth';
 import type { ApiErrorCode } from '@/lib/ai-types';
 
 /**
@@ -44,6 +45,68 @@ export async function requireSession(): Promise<{ user: { id: string }; db: Supa
 /** The signed-in user, validated by the auth server. Null on any failure. */
 export async function requireSessionUser(): Promise<{ id: string } | null> {
   return (await requireSession())?.user ?? null;
+}
+
+/**
+ * Who is calling a route that also serves the iPhone app (mobile overhaul R2-4,
+ * /mnt/project-files/handoffs/iphone-chat.md): `/api/chat`, a turn save and a
+ * conversation PATCH. Every other route here stays cookie-only.
+ *
+ * ONE RULE PICKS THE CREDENTIAL: an `Authorization` header present means the
+ * app's Bearer token and nothing else (lib/app-auth.ts: a live
+ * `authenticated` token for a uuid subject, then `getUser(jwt)` at Auth, so a
+ * signed-out session is refused and the client can never run as anon or
+ * service_role). Cookies are then never read, so an explicit credential that
+ * fails is never quietly swapped for an ambient one. No header means the
+ * cookie session, exactly as `requireSession`.
+ *
+ * Either way `db` runs as the caller: the cookie client, or the anon key plus
+ * the caller's JWT. RLS is the tenant guard on everything a route does with
+ * it; it is never the service role.
+ *
+ * The same-origin check runs on BOTH paths. A native client sends neither
+ * `Origin` nor `Sec-Fetch-Site`, so it passes; a browser cannot attach a Bearer
+ * header cross-site without a CORS preflight these routes never answer.
+ *
+ * Refusals, for the route to word in its own shape:
+ *   unauthorized  401: no session, or a refused token (the phone refreshes once)
+ *   unavailable   503: Auth could not be asked about a token (never a 401,
+ *                 which would send every phone into a refresh storm)
+ *   forbidden     403: cross-site
+ */
+export type Caller = { ok: true; user: { id: string }; db: SupabaseClient; via: 'cookie' | 'bearer' };
+export type CallerRefusal = { ok: false; refused: 'unauthorized' | 'unavailable' | 'forbidden' };
+
+export async function requireCaller(req: Request): Promise<Caller | CallerRefusal> {
+  let caller: Caller;
+  if (req.headers.has('authorization')) {
+    const auth = await authenticateAppRequest(req);
+    if (auth instanceof Response) {
+      return { ok: false, refused: auth.status === 503 ? 'unavailable' : 'unauthorized' };
+    }
+    caller = { ok: true, user: { id: auth.userId }, db: auth.client, via: 'bearer' };
+  } else {
+    const session = await requireSession();
+    if (!session) return { ok: false, refused: 'unauthorized' };
+    caller = { ok: true, ...session, via: 'cookie' };
+  }
+  if (!isSameOrigin(req)) return { ok: false, refused: 'forbidden' };
+  return caller;
+}
+
+/** A refusal as `{ error }` (the conversation routes' shape); 503 carries Retry-After, as /api/app/*. */
+export function callerRefused(r: CallerRefusal): NextResponse {
+  switch (r.refused) {
+    case 'unavailable':
+      return NextResponse.json(
+        { error: 'unavailable' },
+        { status: 503, headers: { ...NO_STORE, 'Retry-After': '5' } }
+      );
+    case 'forbidden':
+      return jsonError(403, 'forbidden');
+    default:
+      return jsonError(401, 'unauthorized');
+  }
 }
 
 /**

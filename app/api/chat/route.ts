@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { isSameOrigin, NO_STORE, readJson, requireSessionUser } from '@/app/api/ai/_shared/guard'
+import { NO_STORE, readJson, requireCaller } from '@/app/api/ai/_shared/guard'
 import type { ChatErrorCode } from '@/lib/ai-types'
 import { ROUTE_ERROR_COPY } from '@/lib/chat-errors'
 import { UUID_RE } from '@/lib/conversation-types'
@@ -38,7 +38,8 @@ import { anySignal, deltasToSse } from '@/lib/ai-server/stream'
 import { supportsTools } from '@/lib/ai-server/tool-support'
 import { makeLookups, type LookupSource } from '@/lib/ai-server/chat-lookups'
 import { lookupLoop, withToolsPrompt, type LoopEvent } from '@/lib/ai-server/chat-loop'
-import { createClient } from '@/lib/supabase-server'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { buildServerChatContext } from '@/lib/ai-server/planner-context'
 import { fetchGoals, fetchItemEvents, fetchItems, fetchItemTypes, fetchProjects, fetchRoutines, fetchSeasons } from '@/lib/db'
 
 /**
@@ -64,6 +65,16 @@ import { fetchGoals, fetchItemEvents, fetchItems, fetchItemTypes, fetchProjects,
  * is sent only today's part of the planner (`context`) and looks up the rest;
  * a model that cannot take tools gets `contextBeyond` too and streams exactly
  * as before.
+ *
+ * Two callers, one pipeline (guard.ts `requireCaller`): a browser's cookie
+ * session, or the iPhone app's Bearer token (mobile overhaul R2-4). Either way
+ * every read of the user's planner here (the lookups, and the phone's
+ * context) goes through a client acting as the caller, under RLS. For a
+ * Bearer caller the server builds the planner context itself
+ * (lib/ai-server/planner-context.ts) and ignores `context`, `contextBeyond`
+ * and `typeNouns` in the body; `focusItemId` and `timeZone` steer that build.
+ * The model connection and the gateway config are read as they are for a
+ * browser, by the verified user id.
  *
  * Stateless: a turn names its saved conversation (`conversationId`) only so
  * the gateway path can key one OpenClaw session per conversation. Nothing here
@@ -97,6 +108,13 @@ function jsonChatError(
   return NextResponse.json({ ...extra, error, code }, { status, headers: NO_STORE })
 }
 
+/** The system prompt for a turn, and what the tools path rebuilds it from. */
+interface Prompt {
+  context: string
+  systemWith: (ctx: string) => string[]
+  system: string[]
+}
+
 const STREAM_HEADERS = { ...SSE_HEADERS, 'Cache-Control': 'no-store' }
 
 interface ChatBody {
@@ -108,12 +126,30 @@ interface ChatBody {
   typeNouns?: unknown
   conversationId?: unknown
   images?: unknown
+  /** Bearer callers only: the item an item conversation is about. */
+  focusItemId?: unknown
+  /** Bearer callers only: the device's zone, used when the account has none stored. */
+  timeZone?: unknown
 }
 
 export async function POST(req: Request): Promise<Response> {
-  const user = await requireSessionUser()
-  if (!user) return jsonChatError(401, ROUTE_ERROR_COPY.unauthorized, 'unauthorized')
-  if (!isSameOrigin(req)) return jsonChatError(403, ROUTE_ERROR_COPY.forbidden, 'forbidden')
+  const caller = await requireCaller(req)
+  if (!caller.ok) {
+    switch (caller.refused) {
+      case 'unavailable':
+        // Auth could not be asked about a Bearer token: never a 401, which
+        // the phone answers by refreshing (lib/app-auth.ts).
+        return NextResponse.json(
+          { error: USER_MESSAGES.upstream, code: 'server' satisfies ChatErrorCode },
+          { status: 503, headers: { ...NO_STORE, 'Retry-After': '5' } }
+        )
+      case 'forbidden':
+        return jsonChatError(403, ROUTE_ERROR_COPY.forbidden, 'forbidden')
+      default:
+        return jsonChatError(401, ROUTE_ERROR_COPY.unauthorized, 'unauthorized')
+    }
+  }
+  const { user, db } = caller
 
   const read = await readJson<ChatBody>(req, MAX_BODY_BYTES)
   if (!read.ok) {
@@ -145,12 +181,32 @@ export async function POST(req: Request): Promise<Response> {
   // The planner in two parts (lib/ai-context.ts `buildDsulContextParts`):
   // today's, and the rest (Coming up and the Braindump). A model that can look
   // things up is sent only today's below; every other answerer gets both, in
-  // one cap between them. An older client sends it all as `context`.
-  const context = clipText(body.context, MAX_CHAT_CONTEXT_CHARS)
-  const beyond = clipText(body.contextBeyond, Math.max(0, MAX_CHAT_CONTEXT_CHARS - context.length - 2))
-  const systemWith = (ctx: string) =>
-    composeChatSystem({ typeNouns: body.typeNouns, customInstructions: body.customInstructions, context: ctx })
-  const system = systemWith(beyond ? `${context}\n\n${beyond}` : context)
+  // one cap between them. An older client sends it all as `context`. A Bearer
+  // caller (the iPhone) sends none: it is built here from their own rows, and
+  // only once an answerer is known to exist, so a turn with nothing connected
+  // costs no planner reads.
+  const preparePrompt = async (): Promise<Prompt | Response> => {
+    let given: Pick<ChatBody, 'context' | 'contextBeyond' | 'typeNouns'> = body
+    if (caller.via === 'bearer') {
+      try {
+        given = await buildServerChatContext(user.id, db, {
+          focusItemId:
+            typeof body.focusItemId === 'string' && UUID_RE.test(body.focusItemId) ? body.focusItemId : null,
+          message: messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content : '',
+          deviceTimeZone: typeof body.timeZone === 'string' ? body.timeZone.slice(0, 100) : undefined,
+        })
+      } catch {
+        // A database error can carry row data: nothing of it is logged or sent.
+        console.warn('[ai] chat context read failed')
+        return jsonChatError(503, USER_MESSAGES.upstream, 'server')
+      }
+    }
+    const context = clipText(given.context, MAX_CHAT_CONTEXT_CHARS)
+    const beyond = clipText(given.contextBeyond, Math.max(0, MAX_CHAT_CONTEXT_CHARS - context.length - 2))
+    const systemWith = (ctx: string) =>
+      composeChatSystem({ typeNouns: given.typeNouns, customInstructions: body.customInstructions, context: ctx })
+    return { context, systemWith, system: systemWith(beyond ? `${context}\n\n${beyond}` : context) }
+  }
 
   // ── OpenClaw gateway ───────────────────────────────────────────────────────
   // Proxied here rather than called from the browser: the gateway token is full
@@ -168,6 +224,9 @@ export async function POST(req: Request): Promise<Response> {
       return jsonChatError(503, USER_MESSAGES.upstream, 'server')
     }
     if (!config) return jsonChatError(409, ROUTE_ERROR_COPY.notConnectedGateway, 'not_connected')
+    const prompt = await preparePrompt()
+    if (prompt instanceof Response) return prompt
+    const { system } = prompt
 
     try {
       const stream = await streamGatewayChat({
@@ -207,6 +266,10 @@ export async function POST(req: Request): Promise<Response> {
     }
   }
 
+  const prompt = await preparePrompt()
+  if (prompt instanceof Response) return prompt
+  const { context, systemWith, system } = prompt
+
   const { row, creds, model } = conn
   const newest = messages.length - 1
   const turns =
@@ -240,7 +303,6 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   if (await supportsTools(creds.provider, model, creds, signal).catch(() => false)) {
-    const db = await createClient()
     const events = lookupLoop({
       adapter,
       creds,
@@ -306,8 +368,8 @@ export async function POST(req: Request): Promise<Response> {
   )
 }
 
-/** The planner as the signed-in user sees it: the session client, under RLS. */
-function sessionSource(userId: string, db: Awaited<ReturnType<typeof createClient>>): LookupSource {
+/** The planner as the caller sees it: their own client (cookie or Bearer), under RLS. */
+function sessionSource(userId: string, db: SupabaseClient): LookupSource {
   return {
     items: () => fetchItems(userId, undefined, db),
     projects: () => fetchProjects(userId, db),

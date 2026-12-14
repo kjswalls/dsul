@@ -1,4 +1,4 @@
-import { isSameOrigin, jsonError, jsonOk, readJson, requireSession } from '@/app/api/ai/_shared/guard'
+import { callerRefused, jsonError, jsonOk, readJson, requireCaller } from '@/app/api/ai/_shared/guard'
 import { convFailure, convThrew } from '@/app/api/ai/_shared/conversations'
 import { appendTurn, parseTurn } from '@/lib/ai-server/conversations'
 import { takeToken } from '@/lib/ai-server/rate-limit'
@@ -14,6 +14,10 @@ import { UUID_RE } from '@/lib/conversation-types'
  * server), once per turn, never per token; `/api/chat` stays stateless. Ids
  * are minted by the client, so a retry or a pagehide keepalive re-send lands
  * once (`inserted: 0`).
+ *
+ * Takes the browser's cookie session or the iPhone app's Bearer token
+ * (guard.ts requireCaller): 401 a refused one, 503 when Auth could not be
+ * asked about a token.
  *
  *   403  cross-site, or `ownerId` is not the session user: a save queued under
  *        one account must never land in another (an account switch in another
@@ -35,10 +39,11 @@ export const dynamic = 'force-dynamic'
 const MAX_BYTES = 200_000
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
-  const session = await requireSession()
-  if (!session) return jsonError(401, 'unauthorized')
-  if (!isSameOrigin(req)) return jsonError(403, 'forbidden')
-  const { user, db } = session
+  // A browser's cookie session or the iPhone app's Bearer token (guard.ts
+  // requireCaller); either way `db` runs as the caller, under RLS.
+  const caller = await requireCaller(req)
+  if (!caller.ok) return callerRefused(caller)
+  const { user, db } = caller
 
   const read = await readJson<unknown>(req, MAX_BYTES)
   if (!read.ok) return jsonError(read.status, read.error)

@@ -93,7 +93,11 @@ function contextSections(state: DsulContextState): { head: string[]; beyond: str
   let lines: string[] = []
 
   lines.push('## dsul Context')
-  lines.push(`Date: ${format(today, 'EEEE, MMMM d yyyy')}`)
+  // The day line from the same zoned day, so a server-built context (the
+  // iPhone's chat, built in a UTC runtime) names the user's day, not the
+  // runtime's. In a browser whose zone is the user's this is the old output.
+  const [y, m, d] = todayStr.split('-').map(Number)
+  lines.push(`Date: ${format(new Date(y, m - 1, d), 'EEEE, MMMM d yyyy')}`)
   lines.push('')
 
   if (state.focusItemId) {

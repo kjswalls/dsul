@@ -1,4 +1,4 @@
-import { isSameOrigin, jsonError, jsonOk, readJson, requireSession } from '@/app/api/ai/_shared/guard'
+import { callerRefused, isSameOrigin, jsonError, jsonOk, readJson, requireCaller, requireSession } from '@/app/api/ai/_shared/guard'
 import { convFailure, convThrew } from '@/app/api/ai/_shared/conversations'
 import {
   deleteConversation,
@@ -18,7 +18,8 @@ import { UUID_RE } from '@/lib/conversation-types'
  *
  * 404 `not_found` for a conversation that is not this user's or no longer
  * exists; the two are the same answer on purpose. PATCH and DELETE are
- * same-origin only. Every response is `no-store`.
+ * same-origin only. PATCH alone also takes the iPhone app's Bearer token
+ * (guard.ts requireCaller). Every response is `no-store`.
  */
 
 export const runtime = 'nodejs'
@@ -52,10 +53,12 @@ export async function GET(req: Request, { params }: Params): Promise<Response> {
 }
 
 export async function PATCH(req: Request, { params }: Params): Promise<Response> {
-  const session = await requireSession()
-  if (!session) return jsonError(401, 'unauthorized')
-  if (!isSameOrigin(req)) return jsonError(403, 'forbidden')
-  const { user, db } = session
+  // The one method here the iPhone app may call too (the tally after a card is
+  // accepted): its Bearer token or the browser's cookie session, guard.ts
+  // requireCaller. GET and DELETE stay cookie-only.
+  const caller = await requireCaller(req)
+  if (!caller.ok) return callerRefused(caller)
+  const { user, db } = caller
 
   const read = await readJson<unknown>(req, PATCH_MAX_BYTES)
   if (!read.ok) return jsonError(read.status, read.error)

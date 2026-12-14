@@ -629,7 +629,7 @@ function setUp() {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
   queries = [];
   rpc = vi.fn(async () => ({ data: BUNDLE, error: null }));
-  h.readPhoneChat.mockResolvedValue(true);
+  h.readPhoneChat.mockResolvedValue({ chat: true, target: 'model' });
   respondWith({
     user_settings: { data: SETTINGS_ROW, error: null },
     user_extensions: EXTENSIONS,
@@ -753,7 +753,7 @@ describe('the payload fixture shared with DsulCore', () => {
       'dismissNudges',
     ]);
     // Whether chat is available, and nothing else of the AI.
-    expect(generated.ai).toEqual({ chat: true });
+    expect(generated.ai).toEqual({ chat: true, target: 'model' });
     // The field intents the container route takes, per kind (O8a: a routine's
     // pause and a season's state; O8b the other fields; O9 rename, icon and
     // colour), then its delete (O10) and, last, `create` for a kind the create
@@ -1341,10 +1341,10 @@ describe('GET /api/app/planner', () => {
 
   describe('ai', () => {
     it('asks the AI reader for this user, and carries its answer alone', async () => {
-      h.readPhoneChat.mockResolvedValue(false);
+      h.readPhoneChat.mockResolvedValue({ chat: false, target: null, extra: 'never sent' });
       const body = await (await get()).json();
       expect(h.readPhoneChat).toHaveBeenCalledWith(USER);
-      expect(body.ai).toEqual({ chat: false });
+      expect(body.ai).toEqual({ chat: false, target: null });
     });
 
     it('is null when the reader cannot say, and the planner still loads', async () => {
