@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -160,6 +161,54 @@ describe('Search on the phone', () => {
       expect(useUIStore.getState().activeDialog).toEqual({ type: 'launcher' });
       expect(input().value).toBe('dent');
       expect(screen.getByText('Dentist checkup')).toBeInTheDocument();
+    });
+
+    it('keeps the results scrolled where they were across the planner being hidden behind the page', () => {
+      usePlannerStore.setState(projectItems(Array.from({ length: 6 }, (_, i) => row(`Dentist ${i}`))));
+      const frames: FrameRequestCallback[] = [];
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        frames.push(cb);
+        return frames.length;
+      });
+      const tree = (mode: 'visible' | 'hidden') => (
+        <Activity mode={mode}>
+          <OmniLauncher />
+        </Activity>
+      );
+      try {
+        const { rerender } = render(tree('visible'));
+        type('dent');
+        const list = screen.getByTestId('omnibar-panel');
+        list.scrollTop = 240;
+        act(() => {
+          fireEvent.click(screen.getByText('Dentist 5'));
+        });
+        expect(pushed).toEqual(['/item/id-Dentist%205']);
+
+        // The page is on top: PlannerKeeper hides the planner (display: none),
+        // which drops the list's offset.
+        rerender(tree('hidden'));
+        list.scrollTop = 0;
+
+        // Back. cmdk re-mounts too and scrolls its selected row "into view"
+        // from the top; the kept offset is put back before paint and again
+        // once that has settled.
+        rerender(tree('visible'));
+        expect(list.scrollTop).toBe(240);
+        list.scrollTop = 0;
+        act(() => frames.splice(0).forEach((cb) => cb(0)));
+        expect(list.scrollTop).toBe(240);
+        expect(input().value).toBe('dent');
+
+        // Used once: a later reveal with nothing opened starts where it is.
+        rerender(tree('hidden'));
+        list.scrollTop = 0;
+        rerender(tree('visible'));
+        act(() => frames.splice(0).forEach((cb) => cb(0)));
+        expect(list.scrollTop).toBe(0);
+      } finally {
+        raf.mockRestore();
+      }
     });
 
     it('closes as before when no page takes the open (desktop-sized window)', () => {
