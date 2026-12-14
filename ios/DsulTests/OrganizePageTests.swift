@@ -126,7 +126,8 @@ import Testing
         #expect(cell(DayRollup(date: today, done: 2)).everyDone)
         // Journal is never done, so no day in the sample was the routine done.
         let strip = try #require(try routinePage(snapshot(items: routineItems, routines: [morning])).strip)
-        #expect(!strip.cells.contains(where: \.everyDone))
+        let lit = strip.cells.filter { $0.everyDone }
+        #expect(lit.isEmpty)
         #expect(FourWeekStripView.spokenValue(strip) == "No day with every habit done yet")
     }
 
