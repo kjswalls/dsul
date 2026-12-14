@@ -35,8 +35,10 @@ import Testing
         let withChat = FirstRun.cards(chatAvailable: true)
         let without = FirstRun.cards(chatAvailable: false)
         #expect(withChat.map(\.title) == ["Get it out of your head.", "A place for the rest.", "Ask about your day."])
-        #expect(without.last?.title == "Bring your own AI.")
-        #expect(without.last?.offersSetUp == true)
+        // No model: two cards and no AI copy (the spec's quiet phone).
+        #expect(without.map(\.title) == ["Get it out of your head.", "A place for the rest."])
+        #expect(without.map(\.isLast) == [false, true])
+        #expect(without.allSatisfy { !$0.offersSetUp && !$0.body.contains("AI") })
         #expect(withChat.last?.offersSetUp == false)
         #expect(withChat.map(\.isLast) == [false, false, true])
         #expect(FirstRun.providers == ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter", "OpenClaw"])

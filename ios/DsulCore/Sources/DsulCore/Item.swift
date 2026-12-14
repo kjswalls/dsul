@@ -813,6 +813,10 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
     /// the phone reads nil as no (`chatAvailable`), since the gate fails
     /// closed. Nothing about the key or the provider ever arrives.
     public var aiChat: Bool?
+    /// Who answers chat (`ai.target`, R2-4): "model" or "openclaw", sent as
+    /// POST /api/chat's `target`. Nil (absent, null, anything else) is no
+    /// chat: three tabs.
+    public var aiTarget: ChatTarget?
     /// The user's own item types, named (`itemTypes`, from item_types): a
     /// custom item's label, title placeholder and delete words read them
     /// through `caps(_:labels:)`. Nil when the server couldn't read the table,
@@ -847,6 +851,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         containerWrites: ContainerWrites? = nil,
         settingsWrites: [String]? = nil,
         aiChat: Bool? = nil,
+        aiTarget: ChatTarget? = nil,
         itemTypes: [ItemTypeLabel]? = nil,
         snoozes: [PlanSnooze]? = nil,
         awayPeriods: [AwayPeriod]? = nil,
@@ -866,6 +871,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.containerWrites = containerWrites
         self.settingsWrites = settingsWrites
         self.aiChat = aiChat
+        self.aiTarget = aiTarget
         self.itemTypes = itemTypes
         self.snoozes = snoozes
         self.awayPeriods = awayPeriods
@@ -876,21 +882,24 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
     /// sent no list.
     public var trips: [AwayPeriod] { awayPeriods ?? [] }
 
-    /// Ask shows only on a yes: unknown is no.
-    public var chatAvailable: Bool { aiChat == true }
+    /// Ask shows only on a yes with someone to answer: unknown is no
+    /// (handoffs/iphone-chat.md: a null or absent target is no chat).
+    public var chatAvailable: Bool { aiChat == true && aiTarget != nil }
 
     enum CodingKeys: String, CodingKey {
         case v, userId, fetchedAt, settings, items, projects, routines, seasons, writes, itemTypes, snoozes
         case awayPeriods, goals, trashWrites, containerWrites, settingsWrites, ai
     }
 
-    /// `ai`: `{ chat: boolean }`, or null.
+    /// `ai`: `{ chat: boolean, target: "model" | "openclaw" | null }`, or null.
     private struct AIAnswer: Decodable {
         var chat: Bool?
-        enum CodingKeys: String, CodingKey { case chat }
+        var target: ChatTarget?
+        enum CodingKeys: String, CodingKey { case chat, target }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.chat = try? c.decodeIfPresent(Bool.self, forKey: .chat)
+            self.target = try? c.decodeIfPresent(ChatTarget.self, forKey: .target)
         }
     }
 
@@ -917,7 +926,9 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.trashWrites = c.lenientStrings(.trashWrites)
         self.containerWrites = try? c.decodeIfPresent(ContainerWrites.self, forKey: .containerWrites)
         self.settingsWrites = c.lenientStrings(.settingsWrites)
-        self.aiChat = (try? c.decodeIfPresent(AIAnswer.self, forKey: .ai))?.chat
+        let ai = try? c.decodeIfPresent(AIAnswer.self, forKey: .ai)
+        self.aiChat = ai?.chat
+        self.aiTarget = ai?.target
         self.itemTypes = c.lossyArrayIfPresent(ItemTypeLabel.self, .itemTypes)
         self.snoozes = c.lossyArrayIfPresent(PlanSnooze.self, .snoozes)
         self.awayPeriods = c.lossyArrayIfPresent(AwayPeriod.self, .awayPeriods)

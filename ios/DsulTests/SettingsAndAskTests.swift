@@ -49,13 +49,20 @@ import Testing
         await planner.refresh()
         #expect(!planner.chatAvailable)
 
+        // (R2-4) A yes with no one to answer is still no.
         await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: "{\"chat\":true}")))
         await planner.refresh()
+        #expect(!planner.chatAvailable)
+
+        await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: "{\"chat\":true,\"target\":\"openclaw\"}")))
+        await planner.refresh()
         #expect(planner.chatAvailable)
+        #expect(planner.aiTarget == .openclaw)
 
         await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: "null")))
         await planner.refresh()
         #expect(!planner.chatAvailable)
+        #expect(planner.aiTarget == nil)
     }
 
     @Test func theSampleShowsAsk() {

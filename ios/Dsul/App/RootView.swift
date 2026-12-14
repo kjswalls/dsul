@@ -52,8 +52,8 @@ struct RootView: View {
     @State private var captureText = ""
     @State private var searchText = ""
     @State private var askText = ""
-    /// The last question asked on Ask (it can't be sent from the phone yet).
-    @State private var asked: String? = nil
+    /// (R2-4) Ask's thread: kept across tab switches, new for a new planner.
+    @State private var ask = AskThread()
     /// The Settings page, over everything but the planner's sheets.
     @State private var settingsOpen = false
     @FocusState private var fieldFocused: Bool
@@ -189,7 +189,23 @@ struct RootView: View {
         }
         // Chat went away (a model disconnected on the web): Ask goes with it.
         .onChange(of: planner.chatAvailable) { _, available in
-            if !available && tab == .ask { tab = .today }
+            if !available {
+                ask.stop()
+                if tab == .ask { tab = .today }
+            }
+        }
+        // (R2-4) Another account, or the sample: a thread of its own.
+        .onChange(of: ObjectIdentifier(planner)) { _, _ in
+            ask.stop()
+            ask = AskThread()
+        }
+        // (R2-4) An item page's "Ask about this": Ask, about that item.
+        .onChange(of: planner.askRequest) { _, request in
+            guard let request else { return }
+            planner.askRequest = nil
+            guard planner.chatAvailable, let item = planner.item(request) else { return }
+            ask.focus(on: item.id, title: item.title)
+            tab = .ask
         }
         // A page another tab asked Organize to show: Organize shows it, over
         // its list.
@@ -284,7 +300,7 @@ struct RootView: View {
     private func content(_ page: AppTab) -> some View {
         switch page {
         case .today: TodayView(path: $todayPath)
-        case .ask: AskView(asked: asked)
+        case .ask: AskView(thread: ask)
         case .organize: OrganizeView(path: $organizePath, resetSignal: organizeReset)
         case .search: SearchView(path: $searchPath, query: searchText, onAdded: { searchText = "" })
         }
@@ -378,7 +394,9 @@ struct RootView: View {
             if let fieldMode {
                 ShellField(mode: fieldMode, text: fieldText(fieldMode),
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
-                           onSubmit: { submit(fieldMode) })
+                           onSubmit: { submit(fieldMode) },
+                           streaming: fieldMode == .ask && ask.isStreaming,
+                           onStop: { ask.stop() })
                     // A pull up on Today's field opens the drawer; typing
                     // goes on under it.
                     .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { value in
@@ -427,12 +445,11 @@ struct RootView: View {
         case .search:
             fieldFocused = false
         case .ask:
-            // Nothing is sent from the phone yet: Ask shows the question and
-            // copies it for the web (AskView).
+            // (R2-4) Sent to POST /api/chat; the reply streams onto Ask's
+            // thread. One at a time: while one is coming the key is Stop.
             let trimmed = askText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
-            asked = trimmed
-            UIPasteboard.general.string = trimmed
+            guard !trimmed.isEmpty, !ask.isStreaming else { return }
+            ask.send(trimmed, planner: planner)
             askText = ""
             fieldFocused = false
         }

@@ -211,6 +211,15 @@ final class SamplePlanner {
     /// too). The sample shows Ask, as it shows every other tab: it is a
     /// walk-through, and nothing on it reaches a model.
     private(set) var chatAvailable: Bool
+    /// (R2-4) Who answers chat (`ai.target`), sent as POST /api/chat's
+    /// `target`. Nil exactly when chat is off.
+    private(set) var aiTarget: ChatTarget? = nil
+    /// (R2-4) The client Ask sends with: the same token source and origin as
+    /// the planner's writes. Nil for the sample.
+    @ObservationIgnored private(set) var chatAPI: APIClient? = nil
+    /// (R2-4) An item page's "Ask about this": RootView takes it to Ask, in
+    /// a conversation about that item, and clears it.
+    var askRequest: UUID? = nil
     /// Why the last Settings switch didn't stick, shown on the Settings page
     /// (its own line: the page covers Today's banner). Nil once one lands.
     var settingsError: String? = nil
@@ -277,6 +286,7 @@ final class SamplePlanner {
         // signed-in account follows its own switch.
         settings = PlannerSettings(goalsEnabled: true)
         chatAvailable = true
+        aiTarget = .model
         hasLoaded = true
         userId = nil
         self.now = now
@@ -301,6 +311,7 @@ final class SamplePlanner {
         hasLoaded = false
         self.userId = userId
         self.now = now
+        chatAPI = api
         sync = PlannerSync(planner: self, api: api, userId: userId, isDragging: isDragging, now: now,
                            backgroundTime: backgroundTime)
     }
@@ -1809,6 +1820,7 @@ final class SamplePlanner {
         containerWrites = payload.containerWrites
         settingsWrites = payload.settingsWrites
         chatAvailable = payload.chatAvailable
+        aiTarget = payload.chatAvailable ? payload.aiTarget : nil
         typeLabels = Dictionary((payload.itemTypes ?? []).map { ($0.name, $0) },
                                 uniquingKeysWith: { first, _ in first })
         itemTypes = payload.itemTypes

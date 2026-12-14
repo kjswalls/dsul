@@ -296,8 +296,17 @@ struct ItemDetail: View {
             .accessibilityLabel("Done")
         } else {
             let menu = ItemSheetModel.pageMenu(verbs, footPicksDay: planner.footPicksDay(item, ctx))
-            if !menu.isEmpty {
+            if !menu.isEmpty || planner.chatAvailable {
                 Menu {
+                    // (R2-4) Ask about this item: Ask's tab, in a
+                    // conversation about it (`focusItemId`). Only while
+                    // something answers chat.
+                    if planner.chatAvailable {
+                        Button("Ask about this", systemImage: "sparkles") {
+                            planner.askRequest = item.id
+                        }
+                        if !menu.isEmpty { Divider() }
+                    }
                     ForEach(menu, id: \.self) { verb in
                         if verb == .delete, menu.first != SheetVerb.delete {
                             Divider()
