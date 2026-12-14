@@ -47,6 +47,7 @@
     "repeat",
     "project",
     "collect",
+    "goal",
     "snooze",
     "unschedule",
     "letGo"
