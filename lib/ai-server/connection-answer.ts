@@ -1,5 +1,6 @@
 import { resolveAICapabilities } from '@/lib/ai-registry'
 import type { AIConnectionResponse } from '@/lib/ai-types'
+import type { AppAI } from '@/lib/app-api'
 import {
   AiDbError,
   isReadable,
@@ -15,7 +16,7 @@ import { loadEncryptionKey } from './secret-box'
  * The client's AI gate answer for one account: what is connected, whether
  * OpenClaw is, and whether the account said "No AI, thanks". GET
  * /api/ai/connection answers it to a browser; the iPhone's planner payload
- * reduces it to one yes or no (`phoneChatFrom`).
+ * reduces it to a yes or no and who answers (`phoneAIFrom`).
  *
  * The key never leaves here: an unreadable key (another deploy's encryption
  * key, say) shows as failing from memory, and the row is NEVER written: it may
@@ -38,32 +39,40 @@ export async function readConnectionAnswer(userId: string): Promise<AIConnection
 }
 
 /**
- * Does anything answer chat for this account? The one gate
+ * Who answers chat for this account, if anyone: the one gate
  * (lib/ai-registry.ts `resolveAICapabilities`), asked with the device choice
  * that lets either answer ('model', which falls back to a paired gateway),
- * since the phone has no choice of its own. "No AI, thanks" answers no. A
+ * since the phone has no choice of its own. "No AI, thanks" answers no one. A
  * browser's own OpenClaw pairing is that browser's, never the phone's.
+ * `target` is what the phone sends as /api/chat's `target`.
  */
-export function phoneChatFrom(answer: AIConnectionResponse): boolean {
-  return resolveAICapabilities({
+export function phoneAIFrom(answer: AIConnectionResponse): AppAI {
+  const caps = resolveAICapabilities({
     phase: 'ready',
     available: answer.available,
     model: answer.model,
     openclaw: answer.openclaw,
     choice: 'model',
     aiHidden: answer.aiHidden,
-  }).canChat
+  })
+  const target = caps.target === 'model' || caps.target === 'openclaw' ? caps.target : null
+  return { chat: caps.canChat && target !== null, target }
+}
+
+/** Does anything answer chat for this account? phoneAIFrom's yes or no. */
+export function phoneChatFrom(answer: AIConnectionResponse): boolean {
+  return phoneAIFrom(answer).chat
 }
 
 /**
- * The iPhone's AI answer for `/api/app/planner`: whether chat is available,
- * and nothing about the key or the provider. Null when it could not be read,
- * which the phone treats as no (the gate fails closed); a failed read never
- * fails the planner load.
+ * The iPhone's AI answer for `/api/app/planner`: whether chat is available
+ * and who answers, and nothing about the key, the provider or the model. Null
+ * when it could not be read, which the phone treats as no (the gate fails
+ * closed); a failed read never fails the planner load.
  */
-export async function readPhoneChat(userId: string): Promise<boolean | null> {
+export async function readPhoneChat(userId: string): Promise<AppAI | null> {
   try {
-    return phoneChatFrom(await readConnectionAnswer(userId))
+    return phoneAIFrom(await readConnectionAnswer(userId))
   } catch (err) {
     // A database error's details can carry the whole row: only the code.
     if (err instanceof AiDbError) console.warn('[app/planner] ai read', err.op, 'failed', err.code)

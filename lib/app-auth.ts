@@ -93,11 +93,15 @@ export function precheckToken(token: string, nowSeconds: number): { sub: string 
   return { sub };
 }
 
-/** The bearer token, or null when the header is anything but `Bearer <token>`. */
+/**
+ * The bearer token, or null when the header is anything but `Bearer <token>`.
+ * The scheme matches in any case (RFC 9110 §11.1: auth schemes are
+ * case-insensitive), so `bearer <token>` from an HTTP library is not a 401.
+ */
 function bearerToken(req: Request): string | null {
   const header = req.headers.get('authorization');
   if (!header) return null;
-  const match = /^Bearer ([^\s]+)$/.exec(header);
+  const match = /^Bearer ([^\s]+)$/i.exec(header);
   return match ? match[1] : null;
 }
 
@@ -169,7 +173,21 @@ export function dbErrorResponse(err: unknown, where: string): Response {
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code)
       : undefined;
-  if (code === 'PGRST301' || code === 'PGRST303') return unauthorized();
+  if (isRejectedTokenCode(code)) return unauthorized();
   console.error(`[${where}] database call failed:`, code ?? '', err instanceof Error ? err.message : err);
   return NextResponse.json({ error: 'failed' }, { status: 500 });
+}
+
+/**
+ * PGRST301 (a JWT PostgREST rejects) or PGRST303 (one that expired between
+ * the Auth check and the statement): the caller's token, not the database,
+ * failed. A Bearer route answers it 401 so the phone refreshes once.
+ */
+export function isRejectedTokenCode(code: unknown): boolean {
+  return code === 'PGRST301' || code === 'PGRST303';
+}
+
+/** isRejectedTokenCode on a thrown or returned error's `code`. */
+export function isRejectedTokenError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && isRejectedTokenCode((err as { code?: unknown }).code);
 }

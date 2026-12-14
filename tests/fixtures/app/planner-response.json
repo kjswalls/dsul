@@ -107,7 +107,8 @@
     "dismissNudges"
   ],
   "ai": {
-    "chat": true
+    "chat": true,
+    "target": "model"
   },
   "items": [
     {
