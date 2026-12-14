@@ -36,7 +36,7 @@ describes the line, read this instead.
   the week views for now, and not in the Do stuff desk's day column.
 - **Caption** in GroupSection's canvas-heading voice: "From earlier", a muted
   tabular count, a ChevronDown that collapses. Hovering (or focusing) the caption
-  shows two text buttons, "Keep all" and "Send all to sidebar". With more than
+  shows two text buttons, "Keep all" and "Send all to Braindump". With more than
   five ghosts (`GHOST_PILE_THRESHOLD`) the fold starts collapsed and those two
   stay on screen. "Starts" is decided by the count at first sight, so a pile
   shrinking to five never springs the fold open under the pointer.
@@ -74,15 +74,15 @@ describes the line, read this instead.
   | Keep for today | Plus | `moveTaskToDate(id, today)` | `Move task to` |
   | Move to tomorrow | Redo2 | `moveTaskToDate(id, tomorrow)` | `Move task to` |
   | Reschedule | RescheduleControl | `moveTaskToDate(id, picked)` | `Move task to` |
-  | Send to sidebar | ArrowLeftToLine | `unscheduleTask(id)` | `Unschedule task:` |
+  | Send to Braindump | ArrowLeftToLine | `unscheduleTask(id)` | `Unschedule task:` |
   | Let it go | X ("Kept in history") | `letGoItems([id])` | `Let go:` |
   | Keep all | caption | `moveTasksToDate(ids, today)` | `Move all tasks` |
-  | Send all to sidebar | caption | `unscheduleTasks(ids)` | `Unschedule task:` |
+  | Send all to Braindump | caption | `unscheduleTasks(ids)` | `Unschedule task:` |
 
   **Right-click** (pointer only, as every row's) opens the item menu,
   `ItemContextMenu` drawn on the ghost's own day, with the fold's verbs first
   under the title (its `lead` rows: Keep for today, Move to tomorrow, Send to
-  sidebar, Let it go) and the menu's Move to next day and Move to braindump left
+  Braindump, Let it go) and the menu's Move to next day and Move to braindump left
   out (`omit`), since they say the same in other words. Mark done, Reschedule,
   Copy and Delete are the menu's own. Opening the menu counts as acting in the
   fold, so clearing the last ghost from it shows the sorted line.
@@ -91,8 +91,8 @@ describes the line, read this instead.
   go by the type's `allowedStatuses`), so a control never no-ops. Keep all is
   the bulk carry, which keeps each item's bucket and drops its stale clock time
   (its contract); one gesture, one undo.
-- **Copy.** "From earlier", "Keep all", "Send all to sidebar", "Keep for today",
-  "Move to tomorrow", "Reschedule", "Send to sidebar", "Let it go", and after the
+- **Copy.** "From earlier", "Keep all", "Send all to Braindump", "Keep for today",
+  "Move to tomorrow", "Reschedule", "Send to Braindump", "Let it go", and after the
   last ghost "All sorted, you got this" with one small lime dot (`bg-primary`,
   never faded) for a few seconds (`GHOST_DONE_MS`), then nothing. Only when a
   verb in the fold emptied it: a pile emptied by the auto-age sweep, a catch-up
@@ -234,18 +234,18 @@ the same once-a-day shape.
   opens `GhostSheet` (through the planner's one sheet slot, `PlannerSheet.ghost`):
   the title, "Planned for Thu, Oct 15", then Keep for today (the ink primary),
   Move to tomorrow (with today's tomorrow beside it), Reschedule (DayPickSheet
-  over the sheet, "Move to …"), Send to sidebar and Let it go ("Kept in
+  over the sheet, "Move to …"), Send to Braindump and Let it go ("Kept in
   history"), each only where it lands, the drawer's order. VoiceOver hears each
   row as one element ("Call the bank, from Tuesday") with the verbs as named
   actions.
 - **Caption.** "From earlier", the muted count and a chevron; Keep all and Send
-  all to sidebar always on screen (touch has no hover). Over five ghosts the
+  all to Braindump always on screen (touch has no hover). Over five ghosts the
   fold starts collapsed, decided at first sight, as on the web.
 - **Writes.** Every verb is a write the phone already made, asked through the
   same gates the web's fold asks on the ghost's own day (DsulCore
   `ghostVerbAllowed`, checked against ghost-rows.json) plus `canWrite`: Keep,
   Move to tomorrow and Reschedule are `move` (`moveTaskToDate`), Send to
-  sidebar is `unschedule`'s write (`unscheduleTask`). Send to sidebar asks
+  Braindump is `unschedule`'s write (`unscheduleTask`). Send to Braindump asks
   `canSendToBraindump` alone, as the web's fold does, not Move to Braindump's
   "not already a braindump row" (`isTaskScheduled`): a dated row with no
   `isScheduled` and no bucket ghosts too, and the verb clears its date, so the

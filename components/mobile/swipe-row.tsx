@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils';
 import { rowSwipeActive } from '@/lib/row-swipe';
 import { usePeekHold } from '@/hooks/use-peek-hold';
 import { usePeekStore, usePickDayStore } from '@/lib/peek-store';
-import { runSwipe, phoneVerbContext, swipeSidesFor } from '@/lib/phone-moves';
-import { firstMoveIntent, swipeState, SWIPE_WORDS, type FirstMove, type SwipeAction } from '@/lib/mobile-gestures';
+import { moveWords, runPhoneMove, phoneVerbContext, swipeSidesFor } from '@/lib/phone-moves';
+import { firstMoveIntent, swipeState, type FirstMove, type SwipeAction } from '@/lib/mobile-gestures';
 import type { Item } from '@/lib/planner-types';
 
 const ICONS: Record<SwipeAction, typeof Inbox> = {
@@ -64,7 +64,10 @@ export function SwipeRow({ item, dateStr, children }: SwipeRowProps) {
   const settling = useRef(false);
 
   // Asked at render for the words and the resistance; re-gated at the write.
-  const sides = useMemo(() => swipeSidesFor(item, phoneVerbContext(item, dateStr)), [item, dateStr]);
+  const { sides, words } = useMemo(() => {
+    const ctx = phoneVerbContext(item, dateStr);
+    return { sides: swipeSidesFor(item, ctx), words: moveWords(item, ctx) };
+  }, [item, dateStr]);
 
   const peek = usePeekHold(
     useCallback(() => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr }), [item.id, dateStr])
@@ -123,7 +126,8 @@ export function SwipeRow({ item, dateStr, children }: SwipeRowProps) {
     setLeaving(action);
     setDx(state.dx > 0 ? w : -w);
     setTimeout(() => {
-      runSwipe(action, item.id, dateStr);
+      // The write and its Undo line above bar D (lib/phone-move-toast.ts).
+      runPhoneMove(action, item.id, dateStr);
       settling.current = false;
       setLeaving(null);
       // Still here (a refused write, or a row that stays, like a skip that
@@ -188,7 +192,7 @@ export function SwipeRow({ item, dateStr, children }: SwipeRowProps) {
             )}
           >
             <Icon className="size-3.5" strokeWidth={2} />
-            {SWIPE_WORDS[shownAction]}
+            {words[shownAction]}
           </span>
         </div>
       )}

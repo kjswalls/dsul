@@ -9,7 +9,7 @@ import { formatDuration } from '@/components/primitives/pills';
 import { usePeekStore, usePickDayStore, type PeekTarget } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { ITEM_VERBS, isDoneOn } from '@/lib/item-verbs';
-import { canBraindump, canPickDay, canTomorrow, moveToTomorrow, phoneVerbContext } from '@/lib/phone-moves';
+import { canBraindump, canPickDay, canTomorrow, moveWords, phoneVerbContext, runPhoneMove } from '@/lib/phone-moves';
 import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { openEditFor } from '@/lib/ui-store';
 import { openContainer } from '@/lib/open-container';
@@ -225,28 +225,22 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
 
   // Re-read at click time: the peek may have been open a while.
   const fresh = (): Item | undefined => usePlannerStore.getState().items.find((i) => i.id === target.id);
+  const words = moveWords(item, ctx);
   const rows: MenuRow[] = [{ id: 'open', label: 'Open', icon: <SquareArrowOutUpRight className={ICON} />, run: open }];
   if (canTomorrow(item, ctx)) {
     rows.push({
       id: 'tomorrow',
-      label: 'Tomorrow',
+      label: words.tomorrow,
       icon: <ArrowRight className={ICON} />,
-      run: () => {
-        const it = fresh();
-        if (it) moveToTomorrow(it, phoneVerbContext(it, target.dateStr));
-      },
+      // Re-gated in the write, which leaves the Undo line above bar D.
+      run: () => runPhoneMove('tomorrow', target.id, target.dateStr),
     });
   } else if (ITEM_VERBS.skip.eligible(item, ctx)) {
     rows.push({
       id: 'skip',
-      label: 'Skip today',
+      label: words.skip,
       icon: <Ban className={ICON} />,
-      run: () => {
-        const it = fresh();
-        if (!it) return;
-        const c = phoneVerbContext(it, target.dateStr);
-        if (ITEM_VERBS.skip.eligible(it, c)) ITEM_VERBS.skip.run(it, c);
-      },
+      run: () => runPhoneMove('skip', target.id, target.dateStr),
     });
   }
   if (canBraindump(item, ctx)) {
@@ -254,12 +248,7 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
       id: 'braindump',
       label: 'Back to Braindump',
       icon: <Inbox className={ICON} />,
-      run: () => {
-        const it = fresh();
-        if (!it) return;
-        const c = phoneVerbContext(it, target.dateStr);
-        if (canBraindump(it, c)) ITEM_VERBS.braindump.run(it, c);
-      },
+      run: () => runPhoneMove('braindump', target.id, target.dateStr),
     });
   }
   if (canPickDay(item, ctx)) {

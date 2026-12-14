@@ -4,8 +4,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } f
 import { Calendar } from '@/components/ui/calendar';
 import { usePickDayStore } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
-import { ITEM_VERBS } from '@/lib/item-verbs';
-import { phoneVerbContext } from '@/lib/phone-moves';
+import { phoneVerbContext, pickPhoneDay } from '@/lib/phone-moves';
 import { addDaysStr, weekStartOf } from '@/lib/container-schedule';
 import { weekStartIndex } from '@/lib/phone-today';
 
@@ -37,11 +36,8 @@ export function PickDaySheet() {
   const startDate = item && item.type !== 'habit' ? (item as { startDate?: string }).startDate : undefined;
 
   const pick = (day: string) => {
-    const it = usePlannerStore.getState().items.find((i) => i.id === itemId);
-    if (it) {
-      const c = phoneVerbContext(it, rowDateStr);
-      if (ITEM_VERBS.reschedule.eligible(it, c)) ITEM_VERBS.reschedule.run(it, c, day);
-    }
+    // Re-gated at the pick, and leaves the Undo line above bar D.
+    if (itemId) pickPhoneDay(itemId, rowDateStr, day);
     close();
   };
 

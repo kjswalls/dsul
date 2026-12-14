@@ -78,6 +78,11 @@ import { cn } from '@/lib/utils';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { BlockAsk, hasOpenQuestion } from '@/components/ai/needs-you/block-ask';
 import type { AgentItem } from '@/lib/ask-home';
+import { usePeekHold } from '@/hooks/use-peek-hold';
+import { usePeekStore } from '@/lib/peek-store';
+import { useToday } from '@/lib/collections';
+import { useTodayDone } from '@/hooks/use-today-done';
+import { PhoneDayDoneHead } from '@/components/mobile/phone-day-done';
 
 /** Block heights that hold the question's line, and then its choices too. */
 const BLOCK_ASK_H = 76;
@@ -841,6 +846,13 @@ export function ScheduleBlock({
   // transforming this shadowed block every pointermove. Post-drop click guard
   // keeps a drop from opening the edit dialog.
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: item.id });
+  // The phone's peek (mobile overhaul R2-1): a still long-hold on a block
+  // opens the same preview and menu as a row's (Tomorrow, Back to Braindump,
+  // Pick a day, Delete), acting on this block's day. A block takes no sideways
+  // swipe: on the grid a sideways finger is a scroll or a drag. A hold that
+  // moves is still the drag (lib/dnd/hold-touch-sensor.ts). Off the phone the
+  // hook hands back no handlers, so the desktop's block is unchanged.
+  const peek = usePeekHold(() => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr }), isMobile);
   const wasDraggedRef = useRef(false);
   useEffect(() => {
     if (isDragging) {
@@ -1170,6 +1182,14 @@ export function ScheduleBlock({
           data-settle-plate=""
           {...attributes}
           {...listeners}
+          // The touch sensor listens on touchstart too: both get it.
+          onTouchStart={(e) => {
+            listeners?.onTouchStart?.(e);
+            peek.onTouchStart?.(e);
+          }}
+          onTouchMove={peek.onTouchMove}
+          onTouchEnd={peek.onTouchEnd}
+          onTouchCancel={peek.onTouchCancel}
           // The pane is the block's only stable handle: the wrapper is
           // pointer-events-none and the title is inside a content box that changes
           // shape with the pane's width. `receded` rides it because that is the
@@ -1645,12 +1665,217 @@ export function DaySchedule({
     />
   );
 
+  // Today cleared, on the phone (lib/day-done.ts): never on the desktop or in
+  // the Desk's column. A drag opens the fold for its drop targets. Today in
+  // the account's timezone, as useTodayDone counts it.
+  const { todayStr: accountToday } = useToday();
+  const phoneDone = useTodayDone(isMobile && !hideAnytime && dayStr === accountToday);
+  const [doneOpen, setDoneOpen] = useState(false);
+
+  const schedule = (
+    <>
+      {/* ANYTIME — untimed items; drop here to keep something time-free.
+          On desktop it is always there, even empty, because its last row is
+          where you add one (the phone keeps its own capture bar). */}
+      {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere))) && (
+        <div
+          ref={anytimeRootRef}
+          data-dnd-id="unscheduled:anytime"
+          data-dnd-over={isOverAnytime ? 'true' : 'false'}
+          // mb-8 rather than padding, so the drop ring hugs the rows and not
+          // the gap. It overrides the parent's space-y-4 bottom margin (a
+          // zero-specificity :where rule), so the list sits 32px above the
+          // timeline instead of 16px.
+          className={cn('mb-8 rounded-card transition-colors', isOverAnytime && 'drop-armed')}
+        >
+          {/* The grid below cannot take headings — a row's y position IS its
+              time, so a section either breaks the axis or floats free of it.
+              This strip is an ordinary row list and can; the grid gets the
+              same partition expressed on x, as lanes.
+
+              The strip's own "Anytime" heading gives way to the group headings
+              rather than sitting above them. Nesting them read as a stutter at
+              best and as a literal "Anytime › Anytime" when grouping by time
+              bucket, and the strip is already identified by its position and
+              its drop target. */}
+          {grouped ? (
+            <>
+              {anytimeGroups.map((g) => (
+                <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
+                  {g.rows.map((row) => (
+                    <TaskRow key={row.item.id} row={row} />
+                  ))}
+                </GroupSection>
+              ))}
+              {addHere && anytimeAdd}
+            </>
+          ) : (
+            <GroupSection label="Anytime" variant="canvas">
+              {/* groupRows returns [] for an empty strip, which renders while dragging. */}
+              {/* A routine with two or more steps here folds into one row
+                  (lib/routine-fold.ts); its timed steps stay on the grid. */}
+              {anytimeFlat.kept.map((e) =>
+                e.kind === 'row' ? (
+                  <TaskRow key={e.row.item.id} row={e.row} />
+                ) : (
+                  <RoutineFold
+                    key={`routine:${e.routine.id}`}
+                    routine={e.routine}
+                    rows={e.rows}
+                    dateStr={completionDateStr}
+                  />
+                )
+              )}
+              {anytimeShown === 0 && dragging && (
+                <div className="py-2 text-center text-xs text-muted-foreground/50">
+                  Drop here to keep it time-free
+                </div>
+              )}
+              {addHere && !dragging && anytimeAdd}
+            </GroupSection>
+          )}
+        </div>
+      )}
+
+      {/* Skipped today, untimed and timed alike: one line of chips under
+          Anytime (components/planner/skipped-shelf.tsx). */}
+      <SkippedShelf
+        rows={shelf}
+        paused={hideAnytime ? undefined : day.paused}
+        dateStr={dayStr}
+        date={selectedDate}
+        className="-mt-4 mb-8"
+      />
+
+      {/* The partition's only caption. Above the grid rather than inside it,
+          because it names the x axis — and sticky, so it survives a scroll
+          down a long day. */}
+      <LaneCapRow plan={lanePlan} fieldLeft={DAY_FIELD_LEFT} />
+
+      {/* Hour grid with absolutely positioned blocks */}
+      {/* A settle frame (lib/settle.ts): when the landing changes the length
+          of the Anytime strip above, the hours and blocks glide with it. */}
+      <div ref={anchorRef} data-settle-key="grid" data-settle-role="frame" className="relative">
+        <div>
+          {hours.map((hour, i) => (
+            <HourSlot
+              key={hour}
+              hour={hour}
+              isActive={dragging}
+              label={formatHourLabel(hour, timeFormatStr)}
+              isFirst={i === 0}
+              hourPx={hourPx}
+              eclipsed={eclipsedHour === hour}
+            />
+          ))}
+        </div>
+
+        {/* The live time takes its place in the gutter's own column — same
+            left edge, same face and size as every hour label, so it reads as
+            one of them rather than as a chip floating over the grid. Lime and
+            medium weight mark it as the living one; it is centred on the rule
+            where the hour labels are top-aligned, which is the other half of
+            why the label it lands on steps aside. */}
+        {nowY !== null && (
+          <span
+            // A settle frame, the week gutter's `gutter-now`: it glides with
+            // the now-marker's diamond rather than snapping beside it.
+            data-settle-key="gutter-now"
+            data-settle-role="frame"
+            className={cn(
+              'pointer-events-none absolute left-0 z-[6] -translate-y-1/2 font-num text-2xs font-medium text-success-text',
+              DAY_GUTTER_INSET
+            )}
+            style={{ top: nowY }}
+          >
+            {formatClock(nowMinShown!, timeFormatStr)}
+          </span>
+        )}
+
+        {/* The events layer: lane on the left, panes to the right of it. Top
+            is flush with the grid — the old 4px nudge now lives inside the
+            block (PANE_OFFSET) so the rail and bead can still sit on the true
+            hour line while the pane clears its neighbour. */}
+        <div ref={fieldRef} className="absolute bottom-0 right-0 top-0" style={{ left: DAY_FIELD_LEFT }}>
+          {/* Under everything else in the field, so it hears only empty grid. */}
+          <SlotLayer
+            date={selectedDate}
+            dateStr={dayStr}
+            gridStartHour={gridStartHour}
+            gridEndHour={gridEndHour}
+            hourPx={hourPx}
+            lanePlan={lanePlan}
+            formatTime={(min, meridiem) => formatClock(min, timeFormatStr, meridiem)}
+            disabled={dragging || resizing}
+          />
+          {/* One rail per lane. The hour rules deliberately do NOT break at a
+              lane boundary — the grammar is "y is shared, x is categorical",
+              and ruling each lane separately would draw a table, which claims
+              the cells are independent of each other. The rail is what says
+              where a lane begins. */}
+          {(lanePlan.mode === 'lanes' ? lanePlan.lanes : [{ key: 'field', leftPct: 0 }]).map((lane) => (
+            <span
+              key={lane.key}
+              aria-hidden
+              className="pointer-events-none absolute bottom-0 top-0 w-px bg-[var(--sched-rail)]"
+              style={{ left: `calc(${lane.leftPct}% + 5px)` }}
+            />
+          ))}
+          {timed.map((entry) => (
+            <ScheduleBlock
+              key={entry.item.id}
+              entry={entry}
+              gridStartMin={gridStartHour * 60}
+              hourPx={hourPx}
+              layout={overlap.get(entry.item.id)}
+              fieldWidth={fieldWidth}
+              receded={isReceded(lanePlan, focusedKey, entry.item.id)}
+            />
+          ))}
+          {gridBlocks.map((b) => {
+            const L = overlap.get(gridBlockId(b));
+            return (
+              <ScheduleProjectBlock
+                key={gridBlockId(b)}
+                block={b}
+                date={selectedDate}
+                top={((b.startMin - gridStartHour * 60) / 60) * hourPx + PANE_OFFSET}
+                height={Math.max((b.duration / 60) * hourPx - PANE_TRIM, PANE_MIN_H)}
+                left={L?.left}
+                right={L?.right}
+                activeId={activeId}
+              />
+            );
+          })}
+          {isToday && nowMin !== null && !dragging && !resizing && (
+            <DoStuffSlot
+              blocks={walkBlocks}
+              nowMin={nowMin}
+              gridStartHour={gridStartHour}
+              gridEndHour={gridEndHour}
+              hourPx={hourPx}
+            />
+          )}
+          {nowY !== null && (
+            <NowMarker
+              top={nowY}
+              lanes={lanePlan.mode === 'lanes' ? lanePlan.lanes.map((l) => l.leftPct) : undefined}
+            />
+          )}
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <ScrollArea ref={scrollRootRef} className="h-full flex-1">
       <div
         key={selectedDate.toDateString()}
         className={cn(
           'canvas-container space-y-4 py-6 pb-20',
+          // A stacking context of its own, so the day-done glow (-z-10) sits
+          // behind every row above it (leftovers, bands, the home-screen hint).
+          phoneDone !== null && 'relative isolate',
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
@@ -1660,196 +1885,28 @@ export function DaySchedule({
         {!hideAnytime && <PlannerBands dateStr={dayStr} />}
         {/* Left from earlier days, on today only (components/planner/ghost-fold.tsx). */}
         {!hideAnytime && <GhostFold dateStr={dayStr} />}
-        {/* ANYTIME — untimed items; drop here to keep something time-free.
-            On desktop it is always there, even empty, because its last row is
-            where you add one (the phone keeps its own capture bar). */}
-        {(dragging || (!hideAnytime && (anytimeShown > 0 || addHere))) && (
-          <div
-            ref={anytimeRootRef}
-            data-dnd-id="unscheduled:anytime"
-            data-dnd-over={isOverAnytime ? 'true' : 'false'}
-            // mb-8 rather than padding, so the drop ring hugs the rows and not
-            // the gap. It overrides the parent's space-y-4 bottom margin (a
-            // zero-specificity :where rule), so the list sits 32px above the
-            // timeline instead of 16px.
-            className={cn('mb-8 rounded-card transition-colors', isOverAnytime && 'drop-armed')}
-          >
-            {/* The grid below cannot take headings — a row's y position IS its
-                time, so a section either breaks the axis or floats free of it.
-                This strip is an ordinary row list and can; the grid gets the
-                same partition expressed on x, as lanes.
-
-                The strip's own "Anytime" heading gives way to the group headings
-                rather than sitting above them. Nesting them read as a stutter at
-                best and as a literal "Anytime › Anytime" when grouping by time
-                bucket, and the strip is already identified by its position and
-                its drop target. */}
-            {grouped ? (
-              <>
-                {anytimeGroups.map((g) => (
-                  <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                    {g.rows.map((row) => (
-                      <TaskRow key={row.item.id} row={row} />
-                    ))}
-                  </GroupSection>
-                ))}
-                {addHere && anytimeAdd}
-              </>
-            ) : (
-              <GroupSection label="Anytime" variant="canvas">
-                {/* groupRows returns [] for an empty strip, which renders while dragging. */}
-                {/* A routine with two or more steps here folds into one row
-                    (lib/routine-fold.ts); its timed steps stay on the grid. */}
-                {anytimeFlat.kept.map((e) =>
-                  e.kind === 'row' ? (
-                    <TaskRow key={e.row.item.id} row={e.row} />
-                  ) : (
-                    <RoutineFold
-                      key={`routine:${e.routine.id}`}
-                      routine={e.routine}
-                      rows={e.rows}
-                      dateStr={completionDateStr}
-                    />
-                  )
-                )}
-                {anytimeShown === 0 && dragging && (
-                  <div className="py-2 text-center text-xs text-muted-foreground/50">
-                    Drop here to keep it time-free
-                  </div>
-                )}
-                {addHere && !dragging && anytimeAdd}
-              </GroupSection>
+        {/* Today cleared, on the phone: "That's the day." with the Anytime
+            strip and the hour grid folded under it, as Day × List folds its
+            rows (components/mobile/phone-day-done.tsx). On the phone the
+            schedule always sits in this one box, hidden while folded, never
+            unmounted: the grid measures itself through refs taken once, and a
+            drag (which opens it) must not remount the block it carries. */}
+        {isMobile ? (
+          <>
+            {phoneDone !== null && (
+              <PhoneDayDoneHead count={phoneDone} open={doneOpen} onToggle={() => setDoneOpen((o) => !o)} />
             )}
-          </div>
-        )}
-
-        {/* Skipped today, untimed and timed alike: one line of chips under
-            Anytime (components/planner/skipped-shelf.tsx). */}
-        <SkippedShelf
-          rows={shelf}
-          paused={hideAnytime ? undefined : day.paused}
-          dateStr={dayStr}
-          date={selectedDate}
-          className="-mt-4 mb-8"
-        />
-
-        {/* The partition's only caption. Above the grid rather than inside it,
-            because it names the x axis — and sticky, so it survives a scroll
-            down a long day. */}
-        <LaneCapRow plan={lanePlan} fieldLeft={DAY_FIELD_LEFT} />
-
-        {/* Hour grid with absolutely positioned blocks */}
-        {/* A settle frame (lib/settle.ts): when the landing changes the length
-            of the Anytime strip above, the hours and blocks glide with it. */}
-        <div ref={anchorRef} data-settle-key="grid" data-settle-role="frame" className="relative">
-          <div>
-            {hours.map((hour, i) => (
-              <HourSlot
-                key={hour}
-                hour={hour}
-                isActive={dragging}
-                label={formatHourLabel(hour, timeFormatStr)}
-                isFirst={i === 0}
-                hourPx={hourPx}
-                eclipsed={eclipsedHour === hour}
-              />
-            ))}
-          </div>
-
-          {/* The live time takes its place in the gutter's own column — same
-              left edge, same face and size as every hour label, so it reads as
-              one of them rather than as a chip floating over the grid. Lime and
-              medium weight mark it as the living one; it is centred on the rule
-              where the hour labels are top-aligned, which is the other half of
-              why the label it lands on steps aside. */}
-          {nowY !== null && (
-            <span
-              // A settle frame, the week gutter's `gutter-now`: it glides with
-              // the now-marker's diamond rather than snapping beside it.
-              data-settle-key="gutter-now"
-              data-settle-role="frame"
-              className={cn(
-                'pointer-events-none absolute left-0 z-[6] -translate-y-1/2 font-num text-2xs font-medium text-success-text',
-                DAY_GUTTER_INSET
-              )}
-              style={{ top: nowY }}
+            <div
+              data-testid="phone-schedule-body"
+              hidden={phoneDone !== null && !doneOpen && !dragging}
+              className="relative z-[1] space-y-4"
             >
-              {formatClock(nowMinShown!, timeFormatStr)}
-            </span>
-          )}
-
-          {/* The events layer: lane on the left, panes to the right of it. Top
-              is flush with the grid — the old 4px nudge now lives inside the
-              block (PANE_OFFSET) so the rail and bead can still sit on the true
-              hour line while the pane clears its neighbour. */}
-          <div ref={fieldRef} className="absolute bottom-0 right-0 top-0" style={{ left: DAY_FIELD_LEFT }}>
-            {/* Under everything else in the field, so it hears only empty grid. */}
-            <SlotLayer
-              date={selectedDate}
-              dateStr={dayStr}
-              gridStartHour={gridStartHour}
-              gridEndHour={gridEndHour}
-              hourPx={hourPx}
-              lanePlan={lanePlan}
-              formatTime={(min, meridiem) => formatClock(min, timeFormatStr, meridiem)}
-              disabled={dragging || resizing}
-            />
-            {/* One rail per lane. The hour rules deliberately do NOT break at a
-                lane boundary — the grammar is "y is shared, x is categorical",
-                and ruling each lane separately would draw a table, which claims
-                the cells are independent of each other. The rail is what says
-                where a lane begins. */}
-            {(lanePlan.mode === 'lanes' ? lanePlan.lanes : [{ key: 'field', leftPct: 0 }]).map((lane) => (
-              <span
-                key={lane.key}
-                aria-hidden
-                className="pointer-events-none absolute bottom-0 top-0 w-px bg-[var(--sched-rail)]"
-                style={{ left: `calc(${lane.leftPct}% + 5px)` }}
-              />
-            ))}
-            {timed.map((entry) => (
-              <ScheduleBlock
-                key={entry.item.id}
-                entry={entry}
-                gridStartMin={gridStartHour * 60}
-                hourPx={hourPx}
-                layout={overlap.get(entry.item.id)}
-                fieldWidth={fieldWidth}
-                receded={isReceded(lanePlan, focusedKey, entry.item.id)}
-              />
-            ))}
-            {gridBlocks.map((b) => {
-              const L = overlap.get(gridBlockId(b));
-              return (
-                <ScheduleProjectBlock
-                  key={gridBlockId(b)}
-                  block={b}
-                  date={selectedDate}
-                  top={((b.startMin - gridStartHour * 60) / 60) * hourPx + PANE_OFFSET}
-                  height={Math.max((b.duration / 60) * hourPx - PANE_TRIM, PANE_MIN_H)}
-                  left={L?.left}
-                  right={L?.right}
-                  activeId={activeId}
-                />
-              );
-            })}
-            {isToday && nowMin !== null && !dragging && !resizing && (
-              <DoStuffSlot
-                blocks={walkBlocks}
-                nowMin={nowMin}
-                gridStartHour={gridStartHour}
-                gridEndHour={gridEndHour}
-                hourPx={hourPx}
-              />
-            )}
-            {nowY !== null && (
-              <NowMarker
-                top={nowY}
-                lanes={lanePlan.mode === 'lanes' ? lanePlan.lanes.map((l) => l.leftPct) : undefined}
-              />
-            )}
-          </div>
-        </div>
+              {schedule}
+            </div>
+          </>
+        ) : (
+          schedule
+        )}
       </div>
     </ScrollArea>
   );

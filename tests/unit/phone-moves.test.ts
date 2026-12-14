@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { phoneVerbContext, runSwipe, swipeSidesFor } from '@/lib/phone-moves';
+import { moveWords, phoneVerbContext, pickPhoneDay, runPhoneMove, swipeSidesFor, tomorrowTarget } from '@/lib/phone-moves';
 import { usePlannerStore } from '@/lib/planner-store';
 import type { Item } from '@/lib/planner-types';
 
@@ -51,22 +51,72 @@ describe('swipeSidesFor', () => {
   });
 });
 
-describe('runSwipe', () => {
+describe('runPhoneMove', () => {
   it('writes through the verbs: Tomorrow onto the next day, Braindump unschedules', () => {
     const moveTaskToDate = vi.fn();
     const unscheduleTask = vi.fn();
     const t = task({ isScheduled: true, startDate: TODAY, timeBucket: 'anytime' });
     usePlannerStore.setState({ items: [t], moveTaskToDate, unscheduleTask } as never);
-    runSwipe('tomorrow', 't1', TODAY);
+    runPhoneMove('tomorrow', 't1', TODAY);
     expect(moveTaskToDate).toHaveBeenCalledWith('t1', '2026-09-27');
-    runSwipe('braindump', 't1', TODAY);
+    runPhoneMove('braindump', 't1', TODAY);
     expect(unscheduleTask).toHaveBeenCalledWith('t1');
   });
 
   it('schedules a braindump row onto tomorrow', () => {
     const moveTaskToDate = vi.fn();
     usePlannerStore.setState({ items: [task()], moveTaskToDate } as never);
-    runSwipe('tomorrow', 't1', null);
+    runPhoneMove('tomorrow', 't1', null);
     expect(moveTaskToDate).toHaveBeenCalledWith('t1', '2026-09-27');
+  });
+});
+
+describe('runPhoneMove re-gates', () => {
+  it('does not unschedule a braindump row, and skips a habit only where it may', () => {
+    const unscheduleTask = vi.fn();
+    const setItemSkipped = vi.fn();
+    usePlannerStore.setState({ items: [task(), habit()], unscheduleTask, setItemSkipped } as never);
+    runPhoneMove('braindump', 't1', null);
+    expect(unscheduleTask).not.toHaveBeenCalled();
+    runPhoneMove('skip', 'h1', TODAY);
+    expect(setItemSkipped).toHaveBeenCalledWith('h1', true, expect.any(Date));
+  });
+});
+
+describe('pickPhoneDay', () => {
+  it('reschedules through the verb', () => {
+    const moveTaskToDate = vi.fn();
+    const t = task({ isScheduled: true, startDate: TODAY, timeBucket: 'anytime' });
+    usePlannerStore.setState({ items: [t], moveTaskToDate } as never);
+    pickPhoneDay('t1', TODAY, '2026-10-02');
+    expect(moveTaskToDate).toHaveBeenCalledWith('t1', '2026-10-02');
+  });
+});
+
+describe('tomorrowTarget and moveWords', () => {
+  it("today's row: Tomorrow, and Skip today for a habit", () => {
+    const t = task({ isScheduled: true, startDate: TODAY, timeBucket: 'anytime' });
+    const ctx = phoneVerbContext(t, TODAY);
+    expect(tomorrowTarget(t, ctx)).toBe('2026-09-27');
+    expect(moveWords(t, ctx).tomorrow).toBe('Tomorrow');
+    const h = habit();
+    expect(moveWords(h, phoneVerbContext(h, TODAY)).skip).toBe('Skip today');
+  });
+
+  it('a Week List row two days out carries to its next day, and says so', () => {
+    const day = '2026-09-28';
+    const t = task({ isScheduled: true, startDate: day, timeBucket: 'anytime' });
+    const ctx = phoneVerbContext(t, day);
+    expect(tomorrowTarget(t, ctx)).toBe('2026-09-29');
+    expect(moveWords(t, ctx).tomorrow).toBe('Next day');
+    const h = habit();
+    expect(moveWords(h, phoneVerbContext(h, day)).skip).toBe('Skip');
+  });
+
+  it('a braindump row goes to tomorrow', () => {
+    const t = task();
+    const ctx = phoneVerbContext(t, null);
+    expect(tomorrowTarget(t, ctx)).toBe('2026-09-27');
+    expect(moveWords(t, ctx).tomorrow).toBe('Tomorrow');
   });
 });

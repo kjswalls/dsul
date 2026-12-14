@@ -16,10 +16,11 @@
  */
 import { addDaysStr } from './container-schedule';
 import { milestoneItemIds } from './goals';
-import { ITEM_VERBS, drawnState, type VerbContext } from './item-verbs';
+import { ITEM_VERBS, drawnState, nextDayOf, type VerbContext } from './item-verbs';
+import { phoneMoveLabel, sayPhoneMove } from './phone-move-toast';
 import { usePlannerStore } from './planner-store';
 import { toDateStr } from './recurrence';
-import type { SwipeAction, SwipeSides } from './mobile-gestures';
+import { SWIPE_WORDS, type SwipeAction, type SwipeSides } from './mobile-gestures';
 import type { Item } from './planner-types';
 
 /** The verb context for a row drawn on `dateStr` (null: a braindump row, read at today). */
@@ -77,19 +78,76 @@ export function moveToTomorrow(item: Item, ctx: VerbContext): void {
 }
 
 /**
- * Run a committed swipe on the item, re-read from the store and re-gated
- * (item-verbs: the row may have been painted from a snapshot). `pick` is not
- * a write: the caller opens the Pick a day sheet.
+ * Where Tomorrow lands for this item: the day after the row's own day (never
+ * before today) for a dated item, tomorrow for an undated one. Null when it
+ * can't go.
  */
-export function runSwipe(action: Exclude<SwipeAction, 'pick'>, itemId: string, dateStr: string | null): void {
+export function tomorrowTarget(item: Item, ctx: VerbContext): string | null {
+  const verb = tomorrowVerb(item, ctx);
+  if (verb === 'nextDay') return nextDayOf(item, ctx);
+  if (verb === 'reschedule') return addDaysStr(ctx.todayStr, 1);
+  return null;
+}
+
+/**
+ * The words a row's swipe and its peek menu use for this item. Tomorrow and
+ * Skip today say so only when they are: a Week List row two days out carries
+ * to its next day, and a habit's row on Thursday skips Thursday.
+ */
+export function moveWords(item: Item, ctx: VerbContext): Readonly<Record<SwipeAction, string>> {
+  const target = tomorrowTarget(item, ctx);
+  const tomorrow =
+    !target || target === addDaysStr(ctx.todayStr, 1) ? SWIPE_WORDS.tomorrow : target === ctx.todayStr ? 'Today' : 'Next day';
+  const skip = ctx.dateStr === ctx.todayStr ? SWIPE_WORDS.skip : 'Skip';
+  return { ...SWIPE_WORDS, tomorrow, skip };
+}
+
+/** Where the item stands now: its day, or null in the braindump. */
+function dayOf(itemId: string): string | null {
+  const it = usePlannerStore.getState().items.find((i) => i.id === itemId);
+  if (!it || it.type === 'habit') return null;
+  return (it as { startDate?: string }).startDate ?? null;
+}
+
+/**
+ * Run a phone move on the item, re-read from the store and re-gated
+ * (item-verbs: the row may have been painted from a snapshot), and leave the
+ * Undo line above bar D (lib/phone-move-toast.ts). Swipes and the peek menu
+ * both come through here. `pick` is not a write: the caller opens the Pick a
+ * day sheet, which writes through pickPhoneDay.
+ */
+export function runPhoneMove(action: Exclude<SwipeAction, 'pick'>, itemId: string, dateStr: string | null): void {
   const item = usePlannerStore.getState().items.find((i) => i.id === itemId);
   if (!item) return;
   const ctx = phoneVerbContext(item, dateStr);
   if (action === 'braindump') {
-    if (canBraindump(item, ctx)) ITEM_VERBS.braindump.run(item, ctx);
+    if (!canBraindump(item, ctx)) return;
+    sayPhoneMove(
+      () => ITEM_VERBS.braindump.run(item, ctx),
+      () => phoneMoveLabel('braindump', null, ctx.todayStr)
+    );
   } else if (action === 'tomorrow') {
-    moveToTomorrow(item, ctx);
+    if (!canTomorrow(item, ctx)) return;
+    sayPhoneMove(
+      () => moveToTomorrow(item, ctx),
+      () => phoneMoveLabel('moved', dayOf(itemId), ctx.todayStr)
+    );
   } else if (ITEM_VERBS.skip.eligible(item, ctx)) {
-    ITEM_VERBS.skip.run(item, ctx);
+    sayPhoneMove(
+      () => ITEM_VERBS.skip.run(item, ctx),
+      () => phoneMoveLabel('skipped', ctx.dateStr, ctx.todayStr)
+    );
   }
+}
+
+/** Pick a day's write (components/mobile/pick-day-sheet.tsx), with its Undo line. */
+export function pickPhoneDay(itemId: string, dateStr: string | null, day: string): void {
+  const item = usePlannerStore.getState().items.find((i) => i.id === itemId);
+  if (!item) return;
+  const ctx = phoneVerbContext(item, dateStr);
+  if (!ITEM_VERBS.reschedule.eligible(item, ctx)) return;
+  sayPhoneMove(
+    () => ITEM_VERBS.reschedule.run(item, ctx, day),
+    () => phoneMoveLabel('moved', dayOf(itemId) ?? day, ctx.todayStr)
+  );
 }

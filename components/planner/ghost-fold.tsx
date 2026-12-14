@@ -362,7 +362,7 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
           )}
           {sendable.length > 0 && (
             <button type="button" data-testid="ghost-send-all" className={BULK_VERB} onClick={sendAll}>
-              Send all to sidebar
+              Send all to Braindump
             </button>
           )}
         </span>
@@ -472,7 +472,7 @@ function GhostRow({
 
   // Right-click: the menu every row has, drawn on the ghost's own day, with the
   // fold's verbs first in the fold's words. Its Move to next day and Move to
-  // braindump would say the same as Keep for today and Send to sidebar in
+  // braindump would say the same as Keep for today and Send to Braindump in
   // other words, so they are left out (GHOST_MENU_OMIT).
   const lead = (
     <>
@@ -487,7 +487,7 @@ function GhostRow({
         />
       )}
       {sidebarOk && (
-        <ItemMenuRow icon={<ToBraindump className="size-3.5" />} label="Send to sidebar" testId="ghost-menu-sidebar" onSelect={onSidebar} />
+        <ItemMenuRow icon={<ToBraindump className="size-3.5" />} label="Send to Braindump" testId="ghost-menu-sidebar" onSelect={onSidebar} />
       )}
       {letGoOk && (
         <ItemMenuRow icon={<X className="size-3.5" />} label="Let it go" detail="Kept in history" testId="ghost-menu-let-go" onSelect={onLetGo} />
@@ -566,7 +566,7 @@ function GhostRow({
                   />
                 )}
                 {sidebarOk && (
-                  <RowControl icon={ToBraindump} label="Send to sidebar" testId="ghost-sidebar" onClick={onSidebar} />
+                  <RowControl icon={ToBraindump} label="Send to Braindump" testId="ghost-sidebar" onClick={onSidebar} />
                 )}
                 {letGoOk && (
                   <RowControl icon={X} label="Let it go" detail="Kept in history" testId="ghost-let-go" onClick={onLetGo} />
@@ -731,7 +731,7 @@ function GhostSheet({
                   data-testid="ghost-sheet-sidebar"
                   onClick={run(onSidebar)}
                 >
-                  <ArrowLeftToLine className="mr-2 h-4 w-4" /> Send to sidebar
+                  <ArrowLeftToLine className="mr-2 h-4 w-4" /> Send to Braindump
                 </Button>
               )}
               {canLetGo(t) && (

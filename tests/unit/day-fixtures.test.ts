@@ -2340,7 +2340,7 @@ function buildGhostRows(): GhostRowsFixture {
     daysOverdue: Object.fromEntries(items.map((t) => [t.id, daysOverdue(t as Task, today)])),
   });
   // ghost-fold.tsx's own composition: canKeep and Reschedule ask canReschedule,
-  // Move to tomorrow canMoveToNextDay, Send to sidebar canSendToBraindump, all
+  // Move to tomorrow canMoveToNextDay, Send to Braindump canSendToBraindump, all
   // on the ghost's own day, and Let it go letGoItems' filter.
   const ghostVerbs = (item: Item, milestones: ReadonlySet<string>) => {
     const t = item as Task;
@@ -2367,7 +2367,7 @@ function buildGhostRows(): GhostRowsFixture {
     ['let go already', task(38, 'Gone', { startDate: '2026-10-13', status: 'cancelled' }), []],
     ['a habit', habit(39, 'Meds'), []],
     // Dated, but neither scheduled nor in a part of day: the braindump lists it
-    // and it ghosts, so Send to sidebar is offered and clears the date
+    // and it ghosts, so Send to Braindump is offered and clears the date
     // (Move to Braindump's own "already a braindump row" check is not asked).
     ['dated, not scheduled', task(40, 'Loose end', { startDate: '2026-10-13', isScheduled: false }), []],
   ];

@@ -13,7 +13,7 @@
  * subtasks, anything not pending (completed, cancelled), anything dated today
  * or later, and anything set aside today (`inactiveIds`). On top of it, goal
  * milestones never ghost: a milestone's date is its TARGET, not a plan that
- * slipped, and the fold's sweeping verbs (Keep all, Send all to sidebar) would
+ * slipped, and the fold's sweeping verbs (Keep all, Send all to Braindump) would
  * walk or erase it (lib/goals.ts milestoneItemIds, long-term-goals.md).
  */
 

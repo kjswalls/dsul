@@ -11,7 +11,7 @@ import { useLookStore } from '@/lib/look-store';
  * Braindump points at the braindump, Move to today points away from it.
  */
 export interface BraindumpArrows {
-  /** Move to Braindump / Send to sidebar. */
+  /** Move to Braindump / Send to Braindump. */
   toBraindump: LucideIcon;
   /** Move to today, from a braindump row. */
   toDay: LucideIcon;
