@@ -26,6 +26,8 @@ import {
   addSeasonRoutine,
   fetchRoutineMemberPlaces,
   findLiveProjectByName,
+  addContainerMember,
+  createItem,
   goalFromRow,
   itemDbType,
   listDeleted,
@@ -54,10 +56,13 @@ import {
 import { resolvePauseWrite } from './active';
 import { resolveGoalStateWrite } from './goals';
 import { ACCENT_RAMP } from './accent-colors';
-import { OUTER_LIMITS, cleanNotes } from './item-edit';
+import { NEW_TITLE_LIMIT, OUTER_LIMITS, cleanNotes } from './item-edit';
+import { newItemPayload } from './new-item-shape';
+import { ruleFor } from './repeat-days';
+import { foldBucket } from './routine-fold';
 import { toDateStr } from './recurrence';
 import { moveMemberAfter } from './organize';
-import type { Goal, Item, Project, Routine, Season } from './planner-types';
+import type { Goal, HabitItem, Item, Project, Routine, Season } from './planner-types';
 
 /**
  * The iPhone app's container routes (memory/plans/ios-app.md, the Organize
@@ -397,6 +402,19 @@ const MoveMemberIntent = z.object({ action: z.literal('moveMember'), itemId: Id,
 // A season's routines (O13): one routine put in (`hold: true`) or taken out,
 // one season_routines row (holdRoutine).
 const HoldRoutineIntent = z.object({ action: z.literal('holdRoutine'), routineId: Id, hold: z.boolean() }).strict();
+// A new habit in a routine (mobile overhaul R2-2): the routine page's add
+// row, as the web's (components/planner/routine-habits.tsx `addNew`). The id
+// is the phone's own, so a retry is the same row. `days` are the day letters
+// picked while typing (0 = Sun … 6 = Sat, ascending, each once); absent is
+// daily, as the web's row is until a letter is turned off.
+const AddHabitIntent = z
+  .object({
+    action: z.literal('addHabit'),
+    itemId: Id,
+    title: z.string().trim().min(1).max(NEW_TITLE_LIMIT),
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+  })
+  .strict();
 
 /**
  * A routine's field intents, one strict member each, kept apart from the
@@ -424,6 +442,7 @@ const RoutineWriteActions = z.discriminatedUnion('action', [
   IconIntent,
   ColorIntent,
   MoveMemberIntent,
+  AddHabitIntent,
   DeleteIntent,
 ]);
 
@@ -496,6 +515,14 @@ export const RoutineWriteSchema = RoutineWriteActions.superRefine((body, ctx) =>
   // lowercased (Id's transform), so no spelling of one id gets past.
   if (body.action === 'moveMember' && body.afterId === body.itemId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['afterId'], message: 'must not be itemId' });
+  }
+  // A new habit's days, ascending and each once, as the item route's `repeat`
+  // takes them: anything else names no rule the phone could have drawn.
+  if (body.action === 'addHabit' && body.days) {
+    const days = body.days;
+    if (days.some((d, i) => i > 0 && d <= days[i - 1])) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['days'], message: 'ascending, each day once' });
+    }
   }
 });
 export const SeasonWriteSchema = SeasonWriteActions.superRefine((body, ctx) => {
@@ -598,8 +625,10 @@ type DeleteWrite = z.infer<typeof DeleteIntent>;
 type MoveMemberWrite = z.infer<typeof MoveMemberIntent>;
 /** A season's routine hold (O13): a membership write, no field (holdRoutine). */
 type HoldRoutineWrite = z.infer<typeof HoldRoutineIntent>;
-/** A kind's field intents: everything it takes but the delete and the two membership writes. */
-type FieldWrite<W> = Exclude<W, DeleteWrite | MoveMemberWrite | HoldRoutineWrite>;
+/** A routine's new habit (R2-2): an item and its membership row, no field (addRoutineHabit). */
+type AddHabitWrite = z.infer<typeof AddHabitIntent>;
+/** A kind's field intents: everything it takes but the delete, the two membership writes and a new habit. */
+type FieldWrite<W> = Exclude<W, DeleteWrite | MoveMemberWrite | HoldRoutineWrite | AddHabitWrite>;
 /** A kind's intents that read the live row first: all but the delete, which reads the bin too. */
 type LiveWrite<W> = Exclude<W, DeleteWrite>;
 
@@ -879,6 +908,7 @@ async function runContainerWrite(client: Client, userId: string, id: string, wri
     case 'routine': {
       if (write.intent.action === 'moveMember') return await moveMember(client, userId, id, write.intent);
       const container = routineFromRow(data as RoutineRow, []);
+      if (write.intent.action === 'addHabit') return await addRoutineHabit(client, userId, container, write.intent);
       const intent = write.intent;
       const timeZone = intent.action === 'pause' ? await pauseZone(client, userId, intent.timeZone) : NO_ZONE;
       const result = containerIntentPatch({ kind: 'routine', container, intent }, { now, timeZone });
@@ -942,6 +972,98 @@ async function moveMember(client: Client, userId: string, routineId: string, int
   if (!ids.includes(intent.itemId)) return refused('member_gone', 409);
   if (intent.afterId !== null && !ids.includes(intent.afterId)) return refused('anchor_gone', 409);
   await setRoutineMemberOrder(userId, routineId, stored, moveMemberAfter(ids, intent.itemId, intent.afterId), client);
+  return ok();
+}
+
+/**
+ * The habit a routine's add row makes (R2-2), decided once. Pure: the route
+ * inserts it, and the phone's port (DsulCore RoutineHabit.swift, pinned by
+ * tests/fixtures/organize/container-writes.json `habits`) makes the same one
+ * optimistically. It is the web's row exactly (routine-habits.tsx `addNew`,
+ * then planner-store.ts `addHabit`): lib/new-item-shape.ts newItemPayload for
+ * a routine's items, in the routine's fold bucket (lib/routine-fold.ts
+ * foldBucket: its usual time's part of day, else Anytime), daily unless
+ * `days` names fewer than seven (lib/repeat-days.ts ruleFor: Weekdays and
+ * Weekends by name, any other pick `custom`); pending, a streak of 0, no
+ * completions, no project, and last among the habits (`order`).
+ */
+export function routineHabitRecord(
+  routine: Pick<Routine, 'usualTime'>,
+  intent: { itemId: string; title: string; days?: number[] },
+  order: number,
+): HabitItem {
+  const when =
+    !intent.days || intent.days.length === 7
+      ? ({ kind: 'repeat', frequency: 'daily' } as const)
+      : ({ kind: 'repeat', ...ruleFor(intent.days) } as const);
+  // Habits are date-blind, so newItemPayload reads no day for them.
+  const payload = newItemPayload({ container: 'routine', role: 'items' }, intent.title, when, foldBucket(routine), '');
+  return {
+    ...(payload.data as Partial<HabitItem>),
+    id: intent.itemId,
+    type: 'habit',
+    title: intent.title,
+    status: 'pending',
+    streak: 0,
+    completedDates: [],
+    skippedDates: [],
+    dailyCounts: {},
+    currentDayCount: 0,
+    order,
+  } as HabitItem;
+}
+
+/**
+ * `addHabit` (R2-2): a new habit in a routine, as the web's add row makes one
+ * (planner-store.ts addHabit with `routineIds`, then persistNewItem): the
+ * item (createItem, `notify: false` as every phone write), then its one
+ * routine_items row, last in the routine's order (addContainerMember). The
+ * routine was read live already (404 otherwise).
+ *
+ *   - The order is one past the user's highest live habit's, as the store's
+ *     `nextOrder(habits)`.
+ *   - A retry whose first answer was lost hits the item's primary key
+ *     (23505): the user's live habit under that id is the first attempt, so
+ *     only the membership is made (already there is fine, 200). Anything else
+ *     under the id is 409 `conflict`, said no further, as a capture's.
+ *   - A 23503 on the membership (the routine purged between the read and the
+ *     insert) is 409 `container_gone`, and the habit stays, as an item the
+ *     web would have made before its own membership write failed.
+ *
+ * Nothing is written but those two rows and the item's `item_events` create,
+ * which createItem writes as the web's does. No webhook.
+ */
+async function addRoutineHabit(client: Client, userId: string, routine: Routine, intent: AddHabitWrite): Promise<Response> {
+  const { data: last, error } = await client
+    .from('items')
+    .select('order')
+    .eq('user_id', userId)
+    .eq('type', 'habit')
+    .is('deleted_at', null)
+    .order('order', { ascending: false, nullsFirst: false })
+    .limit(1);
+  if (error) throw error;
+  const top = (last as { order: number | null }[] | null)?.[0]?.order;
+  const habit = routineHabitRecord(routine, intent, typeof top === 'number' ? top + 1 : 0);
+  try {
+    await createItem(userId, habit, client, { notify: false });
+  } catch (err) {
+    if (errorCode(err) !== '23505') throw err;
+    const { data: row, error: readError } = await client
+      .from('items')
+      .select('id, type, deleted_at')
+      .eq('id', intent.itemId)
+      .maybeSingle();
+    if (readError) throw readError;
+    const found = row as { type?: string; deleted_at?: string | null } | null;
+    if (!found || found.type !== 'habit' || found.deleted_at != null) return refused('conflict', 409);
+  }
+  try {
+    await addContainerMember(userId, 'routine', routine.id, intent.itemId, client);
+  } catch (err) {
+    if (errorCode(err) === '23503') return refused('container_gone', 409);
+    throw err;
+  }
   return ok();
 }
 

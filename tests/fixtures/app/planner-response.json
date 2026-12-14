@@ -64,6 +64,7 @@
       "icon",
       "color",
       "moveMember",
+      "addHabit",
       "delete",
       "create"
     ],

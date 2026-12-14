@@ -25,6 +25,8 @@ import {
   timeElapsed,
   timeElapsedLabel,
   windDownMembers,
+  daysToCopy,
+  goalTimeLine,
 } from '@/lib/goals';
 import {
   addDaysStr,
@@ -61,6 +63,7 @@ import {
   ORGANIZE_KINDS,
   containerCreateRecord,
   containerIntentPatch,
+  routineHabitRecord,
   type ContainerCreateTarget,
   type ContainerIntentTarget,
   type OrganizeKind,
@@ -987,7 +990,42 @@ function buildGoalPage(items: Item[], itemsById: Map<string, Item>) {
     return { name: item.title, item, expected: lastDoneOn(item) ?? null };
   });
 
+  // The path's time line (R2-2, components/planner/goal-path.tsx
+  // GoalTimeLine): the fill, today's hairline, "on pace" and the days left.
+  const lineAsks: { name: string; goal: Goal; achieved: number; total: number; today?: string }[] = [
+    { name: 'nothing to draw: no milestones, no target', goal: goal('g-l', 'L'), achieved: 0, total: 0 },
+    { name: 'no milestones, a target: the fill is the time gone', goal: goal('g-l', 'L', { startsOn: '2026-10-01', targetOn: '2026-11-01' }), achieved: 0, total: 0 },
+    { name: 'no milestones, a target and no start', goal: goal('g-l', 'L', { targetOn: '2026-11-04' }), achieved: 0, total: 0 },
+    { name: 'ahead of the time: on pace', goal: goal('g-l', 'L', { startsOn: '2026-10-01', targetOn: '2026-12-31' }), achieved: 2, total: 4 },
+    { name: 'behind the time: nothing said', goal: goal('g-l', 'L', { startsOn: '2026-09-01', targetOn: '2026-11-01' }), achieved: 1, total: 4 },
+    { name: 'none reached is never on pace', goal: goal('g-l', 'L', { startsOn: TODAY, targetOn: '2026-12-31' }), achieved: 0, total: 3 },
+    { name: 'one milestone, no window', goal: goal('g-l', 'L'), achieved: 1, total: 1 },
+    { name: 'the target is today: the hairline at the end', goal: goal('g-l', 'L', { startsOn: '2026-10-01', targetOn: TODAY }), achieved: 1, total: 3 },
+    { name: 'past the target: a count', goal: goal('g-l', 'L', { startsOn: '2026-09-01', targetOn: '2026-10-20' }), achieved: 3, total: 3 },
+    { name: 'one day left', goal: goal('g-l', 'L', { startsOn: '2026-10-01', targetOn: '2026-10-24' }), achieved: 1, total: 2 },
+    { name: 'an ended goal keeps its line', goal: goal('g-l', 'L', { state: 'achieved', startsOn: '2026-10-01', targetOn: '2026-12-01' }), achieved: 2, total: 2 },
+    { name: 'an ended goal with no milestones draws nothing', goal: goal('g-l', 'L', { state: 'achieved', targetOn: '2026-12-01' }), achieved: 0, total: 0 },
+    { name: 'thirds round', goal: goal('g-l', 'L', { startsOn: '2026-10-01', targetOn: '2026-11-01' }), achieved: 1, total: 3 },
+    { name: 'a legacy ISO target', goal: goal('g-l', 'L', { startsOn: '2026-10-01T00:00:00Z', targetOn: '2026-11-04T00:00:00Z' }), achieved: 1, total: 2 },
+  ];
+  const goalTimeLineCases = lineAsks.map((c) => ({
+    ...c,
+    today: c.today ?? TODAY,
+    expected: goalTimeLine(c.goal, c.achieved, c.total, c.today ?? TODAY),
+  }));
+  const daysToCopyCases = [
+    ['2026-11-22', TODAY],
+    ['2026-10-24', TODAY],
+    [TODAY, TODAY],
+    ['2026-10-22', TODAY],
+    ['2026-10-01', TODAY],
+    ['2027-03-01T00:00:00Z', TODAY],
+    ['2026-03-30', '2026-03-28'],
+  ].map(([end, today]) => ({ name: `${end} from ${today}`, end, today, expected: daysToCopy(end, today) }));
+
   return {
+    goalTimeLine: goalTimeLineCases,
+    daysToCopy: daysToCopyCases,
     nextMilestone: nextMilestoneCases,
     milestoneState: milestoneStateCases,
     milestoneTimeline: milestoneTimelineCases,
@@ -2955,7 +2993,45 @@ function buildContainerWrites() {
     return { name: c.name, kind: 'season' as const, before: { routineIds: c.routineIds }, routineLive: c.routineLive, body, expected };
   });
 
-  return { cases, invalid, deletes, creates, createInvalid, moves, holds };
+  // R2-2: POST /api/app/containers/routine/:id {action:'addHabit'}, the
+  // routine page's add row. The habit the route inserts
+  // (routineHabitRecord), at `order`, for a routine with `usualTime`; the
+  // phone makes the same one optimistically. `habitInvalid` are bodies the
+  // route refuses (400), which the phone never builds.
+  const habitAsks: { name: string; usualTime?: string; body: Record<string, unknown>; order: number }[] = [
+    { name: 'daily, no usual time: Anytime', body: { action: 'addHabit', itemId: CW_NEW(40), title: 'Glass of water' }, order: 0 },
+    { name: 'a morning routine: Morning', usualTime: '07:30', body: { action: 'addHabit', itemId: CW_NEW(41), title: 'Stretch' }, order: 3 },
+    { name: 'noon is the afternoon', usualTime: '12:00', body: { action: 'addHabit', itemId: CW_NEW(42), title: 'Walk' }, order: 7 },
+    { name: 'an evening routine: Evening', usualTime: '21:30', body: { action: 'addHabit', itemId: CW_NEW(43), title: 'Floss' }, order: 1 },
+    { name: 'all seven days is daily', body: { action: 'addHabit', itemId: CW_NEW(44), title: 'Read', days: [0, 1, 2, 3, 4, 5, 6] }, order: 2 },
+    { name: 'weekdays by name', body: { action: 'addHabit', itemId: CW_NEW(45), title: 'Plan the day', days: [1, 2, 3, 4, 5] }, order: 2 },
+    { name: 'weekends by name', body: { action: 'addHabit', itemId: CW_NEW(46), title: 'Long walk', days: [0, 6] }, order: 2 },
+    { name: 'any other pick is custom', body: { action: 'addHabit', itemId: CW_NEW(47), title: 'Gym', days: [1, 3, 5] }, order: 2 },
+    { name: 'one day', body: { action: 'addHabit', itemId: CW_NEW(48), title: 'Review', days: [0] }, order: 2 },
+    { name: 'a title is trimmed and an id read lowercase', body: { action: 'addHabit', itemId: CW_NEW(49).toUpperCase(), title: '  Journal  ' }, order: 4 },
+  ];
+  const habits = habitAsks.map((c) => {
+    const parsed = CONTAINER_WRITE_SCHEMAS.routine.safeParse(c.body);
+    if (!parsed.success || parsed.data.action !== 'addHabit') throw new Error(`${c.name}: the route would refuse this body`);
+    const made = routineHabitRecord({ usualTime: c.usualTime }, parsed.data, c.order);
+    return { name: c.name, usualTime: c.usualTime ?? null, body: c.body, order: c.order, expected: made };
+  });
+  const habitInvalidBodies: { name: string; body: Record<string, unknown> }[] = [
+    { name: 'a blank title', body: { action: 'addHabit', itemId: CW_NEW(50), title: '   ' } },
+    { name: 'no id', body: { action: 'addHabit', title: 'Stretch' } },
+    { name: 'an id that is not a uuid', body: { action: 'addHabit', itemId: 'h-1', title: 'Stretch' } },
+    { name: 'no days at all', body: { action: 'addHabit', itemId: CW_NEW(50), title: 'Stretch', days: [] } },
+    { name: 'a day out of the week', body: { action: 'addHabit', itemId: CW_NEW(50), title: 'Stretch', days: [7] } },
+    { name: 'days out of order', body: { action: 'addHabit', itemId: CW_NEW(50), title: 'Stretch', days: [3, 1] } },
+    { name: 'a day twice', body: { action: 'addHabit', itemId: CW_NEW(50), title: 'Stretch', days: [1, 1] } },
+    { name: 'a key the route does not name', body: { action: 'addHabit', itemId: CW_NEW(50), title: 'Stretch', bucket: 'morning' } },
+  ];
+  const habitInvalid = habitInvalidBodies.map((c) => {
+    if (CONTAINER_WRITE_SCHEMAS.routine.safeParse(c.body).success) throw new Error(`${c.name}: the route would take this body`);
+    return { ...c, kind: 'routine' as const, expected: { status: 400, error: 'invalid' } };
+  });
+
+  return { cases, invalid, deletes, creates, createInvalid, moves, holds, habits, habitInvalid };
 }
 
 /** A new container's id, as the phone mints one: a lowercase uuid. */

@@ -272,12 +272,13 @@ enum PlannerJSON {
 
     /// What POST /api/app/containers/:kind/:id takes (lib/app-containers.ts
     /// `CONTAINER_WRITES`: O8a's states, O8b's fields, O9's rename, icon and
-    /// colour, O10's delete, O12's `moveMember` and O13's `holdRoutine`), and
+    /// colour, O10's delete, O12's `moveMember`, O13's `holdRoutine` and
+    /// R2-2's `addHabit`), and
     /// O11's `create`, POST /api/app/containers/:kind, as
     /// planner-response.json carries it.
     static let allContainerWrites =
         "{\"routine\":[\"pause\",\"usualTime\",\"notes\",\"rename\",\"icon\",\"color\",\"moveMember\","
-        + "\"delete\",\"create\"],"
+        + "\"addHabit\",\"delete\",\"create\"],"
         + "\"season\":[\"state\",\"dates\",\"notes\",\"rename\",\"icon\",\"color\",\"holdRoutine\","
         + "\"delete\",\"create\"],"
         + "\"goal\":[\"state\",\"window\",\"why\",\"rename\",\"icon\",\"color\",\"delete\",\"create\"],"
@@ -3093,6 +3094,58 @@ final class DragFlag {
         // Nothing went to an item's route: a move is the container's write.
         #expect(requests.filter { $0.route.hasPrefix("POST /api/app/items") }.isEmpty)
         #expect(planner.banner == nil)
+    }
+
+    /// (R2-2) A new habit from the routine page: in the planner and last in
+    /// the routine at once, a daily habit in the routine's part of the day,
+    /// and the body the route takes sent to the routine's own route; days
+    /// fewer than seven go as picked.
+    @Test func aNewHabitLandsInTheRoutineAndIsSent() async throws {
+        let server = FakeServer()
+        await server.on(plannerRoute, .status(200, stepsPayload()))
+        await server.on(routineRoute, .status(200, ok))
+        let planner = await loaded(server)
+        #expect(planner.canWrite(kind: .routine, action: .addHabit))
+
+        let floss = try #require(planner.addHabit(PlannerJSON.morning, title: "  Floss  "))
+        let gym = try #require(planner.addHabit(PlannerJSON.morning, title: "Gym", days: [5, 1, 3]))
+        #expect(planner.addHabit(PlannerJSON.morning, title: "   ") == nil)
+        #expect(planner.addHabit("no-such-routine", title: "Read") == nil)
+        #expect(routine(planner)?.itemIds.suffix(2) == [floss, gym])
+        let made = try #require(planner.items.first { $0.id == floss })
+        #expect(made.type == "habit")
+        #expect(made.title == "Floss")
+        #expect(made.repeatFrequency == "daily")
+        #expect(made.status == "pending")
+        #expect(planner.items.first { $0.id == gym }?.repeatDays == [1, 3, 5])
+        await drain(planner)
+
+        let requests = await server.requests
+        let bodies = requests.filter { $0.route == routineRoute }.compactMap { bodyJSON($0) }
+        #expect(bodies.count == 2)
+        #expect(bodies[0]["action"] as? String == "addHabit")
+        #expect(bodies[0]["itemId"] as? String == lowerID(floss))
+        #expect(bodies[0]["title"] as? String == "Floss")
+        #expect(bodies[0].count == 3)
+        #expect(bodies[1]["days"] as? [Int] == [1, 3, 5])
+        #expect(requests.filter { $0.route.hasPrefix("POST /api/app/items") }.isEmpty)
+        #expect(planner.banner == nil)
+    }
+
+    /// (R2-2) A new habit that never landed goes, item and membership both,
+    /// once the refetch fails too.
+    @Test func aFailedNewHabitIsTakenBack() async throws {
+        let server = FakeServer()
+        await server.on(plannerRoute, .status(200, stepsPayload()), .offline)
+        await server.on(routineRoute, .offline)
+        let planner = await loaded(server)
+
+        let floss = try #require(planner.addHabit(PlannerJSON.morning, title: "Floss"))
+        #expect(routine(planner)?.itemIds.last == floss)
+        await drain(planner)
+
+        #expect(!planner.items.contains { $0.id == floss })
+        #expect(routine(planner)?.itemIds == [PlannerJSON.water, PlannerJSON.stretch, PlannerJSON.groceries])
     }
 
     /// (O12) A move that never landed: the step back in the place it held

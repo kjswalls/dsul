@@ -2,9 +2,11 @@ import DsulCore
 import SwiftUI
 
 /// A goal's page (O3, design §6.3 and §2 Q12 to Q14): the ring, the why
-/// above every number, the countdown, the Status and window chips, an ended
-/// goal's note, the time elapsed, then the wind-down list of an ended goal's
-/// recurring members, the milestones' timeline, the check-ins and the
+/// above every number, the Status and window chips, the on-pace bar with
+/// today's mark and the days left (R2-2, `GoalTimeLineView`, which carries
+/// the countdown and the time elapsed), an ended goal's note, then the
+/// wind-down list of an ended goal's recurring members, the milestones'
+/// timeline, the check-ins with this week's columns (R2-2) and the
 /// supporting work grouped by type. What shows is
 /// `ContainerPageModel.goalPage`; while Goals is off, the web's sentence.
 ///
@@ -53,13 +55,6 @@ private struct GoalPageRows: View {
                         ContainerNotesSheet(edit: edit)
                     }
             }
-            if let countdown = page.countdown {
-                Text(countdown)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .pageTopRow()
-            }
             PageChipsView(chips: page.chips, status: page.statusMenu, onStatus: { pick($0) },
                           onEdit: { edit($0) })
                 .pageTopRow()
@@ -68,12 +63,15 @@ private struct GoalPageRows: View {
                         RangeSheet(edit: edit)
                     }
                 }
-            if let ended = page.endedNote {
-                PageQuietText(text: ended)
+            // (R2-2, mock #d-r18) The on-pace bar under the chips, with
+            // today's mark, the count and the days left: it carries what the
+            // countdown and the elapsed line said.
+            if let line = page.timeLine {
+                GoalTimeLineView(line: line)
                     .pageTopRow()
             }
-            if let elapsed = page.elapsed {
-                PageQuietText(text: elapsed)
+            if let ended = page.endedNote {
+                PageQuietText(text: ended)
                     .pageTopRow()
             }
         }
@@ -105,14 +103,21 @@ private struct GoalPageRows: View {
         }
 
         Section {
+            // (R2-2, goal-path.tsx) The check-ins with their week's columns,
+            // as a routine's habits have, today's in its well.
+            if let week = page.checkinWeek {
+                WeekLettersRow(table: week)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(page.checkins) { row in
-                MemberRowView(row: row)
+                MemberRowView(row: row, week: page.checkinWeek?.marks[row.item.id],
+                              todayColumn: page.checkinWeek?.todayIndex)
             }
             if let empty = page.checkinsEmpty {
                 PageQuietText(text: empty)
             }
         } header: {
-            PageSectionHeader(title: ContainerPageModel.checkinsTitle)
+            PageSectionHeader(title: ContainerPageModel.checkinsTitle, trailing: page.checkinsToday)
         }
 
         Section {
@@ -152,6 +157,61 @@ private struct GoalPageRows: View {
         case .usualTime, .status, .runs, .items, .timeBlock:
             break
         }
+    }
+}
+
+/// (Mobile overhaul R2-2, mock #d-r18) A goal's time line, ported from
+/// components/planner/goal-path.tsx `GoalTimeLine` (what it says is DsulCore
+/// `goalTimeLine`): a 5pt track, the milestones reached as its lime fill,
+/// today's place in the goal's window as a hairline on the same track (two
+/// readings, never blended), then the count ("1 of 4 milestones · on pace")
+/// and the days left ("80 days left") under it. The fill is its own shape at
+/// full strength, never under an opacity. To VoiceOver it is one element: the
+/// count, then the days left.
+struct GoalTimeLineView: View {
+    let line: GoalTimeLine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { geo in
+                let width = geo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(.tertiarySystemFill))
+                    Capsule().fill(Color.accentColor)
+                        .frame(width: width * CGFloat(line.fillPercent) / 100)
+                    if let marker = line.markerPercent {
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(Color.secondary)
+                            .frame(width: 2, height: 13)
+                            .offset(x: markerX(marker, width: width))
+                    }
+                }
+                .frame(height: 5)
+                .frame(maxHeight: .infinity)
+                .animation(.snappy, value: line.fillPercent)
+            }
+            .frame(height: 13)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(line.label)
+                Spacer(minLength: 8)
+                if let left = line.left {
+                    Text(left)
+                        .monospacedDigit()
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text([line.label, line.left].compactMap { $0 }.joined(separator: ", ")))
+    }
+
+    /// The hairline's left edge: at its percent, drawn inside the track at
+    /// its end (`markerAtEnd`), as the web's translateX(-100%).
+    private func markerX(_ percent: Int, width: CGFloat) -> CGFloat {
+        let x = width * CGFloat(percent) / 100
+        return line.markerAtEnd ? x - 2 : min(x, width - 2)
     }
 }
 

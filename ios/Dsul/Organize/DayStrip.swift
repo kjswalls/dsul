@@ -108,3 +108,67 @@ private struct DayStripCell: View {
         }
     }
 }
+
+/// (Mobile overhaul R2-2, mock #d-r18) A routine's "Last 4 weeks": 28 small
+/// squares in one row at the page's foot, oldest on the left and today on the
+/// right, 3pt apart with 2pt corners, as the mock draws them. Two looks only,
+/// the mock's: a day with something done is a full-strength lime square
+/// (today too, once anything on it is done), and every other day the neutral
+/// wash, never a faded lime and never "missed". Today, with nothing done yet,
+/// is the wash at a lighter strength, as the mock's last square is. The
+/// cells' marks are the strip's own (`DayStrip`, ContainerPageModel.swift);
+/// this only draws them.
+///
+/// To VoiceOver the strip is one element, "Last 4 weeks", whose value counts
+/// the days something was done ("Something done on 13 days"): 28 stops would
+/// be a long walk for one line of colour.
+struct FourWeekStripView: View {
+    let strip: DayStrip
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(strip.cells) { cell in
+                FourWeekCell(mark: cell.mark)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(ContainerPageModel.routineStripTitle))
+        .accessibilityValue(Text(spokenValue))
+    }
+
+    private var spokenValue: String {
+        let done = strip.cells.filter { FourWeekCell.isLit($0.mark) }.count
+        if done == 0 { return "Nothing recorded yet" }
+        return "Something done on \(done) \(done == 1 ? "day" : "days")"
+    }
+}
+
+/// One square of the four weeks.
+private struct FourWeekCell: View {
+    let mark: DayStrip.Cell.Mark
+
+    private let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
+
+    /// Lime: a past day with something done, or today once something is.
+    static func isLit(_ mark: DayStrip.Cell.Mark) -> Bool {
+        switch mark {
+        case .done: return true
+        case .today(let done, _): return done > 0
+        case .nothingRecorded, .skipped, .nothingOn: return false
+        }
+    }
+
+    var body: some View {
+        if Self.isLit(mark) {
+            // Its own fill at full strength, never under an opacity.
+            shape.fill(Color.accentColor)
+        } else if case .today = mark {
+            shape.fill(Color(.quaternarySystemFill))
+        } else {
+            shape.fill(Color(.tertiarySystemFill))
+        }
+    }
+}

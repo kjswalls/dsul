@@ -171,6 +171,9 @@ public enum ContainerAction: String, Sendable, Hashable, CaseIterable {
     /// A routine put in a season or taken out (O13): the season page's "Add a
     /// routine…" and Take out. A `MembershipIntent`.
     case holdRoutine
+    /// A new habit in a routine (mobile overhaul R2-2): the routine page's
+    /// add row. Its own body (`RoutineHabitBody`), never a `ContainerIntent`.
+    case addHabit
     /// Any container, to the Trash (O10): ⋯ → Delete….
     case delete
     /// A new container of the kind (O11): the + menu's row. Not an intent and
@@ -184,7 +187,7 @@ public enum ContainerAction: String, Sendable, Hashable, CaseIterable {
     /// `create` is every kind the create route takes.
     public var kinds: [OrganizeKind] {
         switch self {
-        case .pause, .usualTime, .moveMember: return [.routine]
+        case .pause, .usualTime, .moveMember, .addHabit: return [.routine]
         case .state: return [.season, .goal]
         case .dates, .holdRoutine: return [.season]
         case .window, .why: return [.goal]

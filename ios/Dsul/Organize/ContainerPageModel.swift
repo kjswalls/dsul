@@ -409,6 +409,12 @@ struct GoalPage: OrganizePageModel {
     let windDown: WindDown?
     /// "40% of the way to Mar 15", only with both dates and a milestone.
     let elapsed: String?
+    /// (R2-2) The path's time line: the on-pace bar with today's mark, the
+    /// count under it and the days left (DsulCore `goalTimeLine`, ported from
+    /// components/planner/goal-path.tsx). Nil with no milestones and no
+    /// countdown. On the page it stands for the countdown and the elapsed
+    /// line, which it carries.
+    var timeLine: GoalTimeLine? = nil
     /// Milestones' header: `progressLabel` ("1/3", "2/2 so far", "No
     /// milestones yet").
     let progress: String
@@ -418,6 +424,12 @@ struct GoalPage: OrganizePageModel {
     /// "No checkpoints yet. …" with none.
     let milestonesEmpty: String?
     let checkins: [MemberRow]
+    /// (R2-2) This week's columns for the check-ins, as a routine's habits
+    /// have (goal-path.tsx `useWeekDotsFor`); nil with no check-in.
+    var checkinWeek: WeekTable? = nil
+    /// (R2-2) The check-ins' heading count, the web's: "1 of 2 today"; nil
+    /// with none on today.
+    var checkinsToday: String? = nil
     /// "No check-in yet. …" with none.
     let checkinsEmpty: String?
     let groups: [MemberGroup]
@@ -444,8 +456,14 @@ struct ProjectPage: OrganizePageModel {
 }
 
 enum ContainerPageModel {
-    /// The strip's length: 14 days ending today.
+    /// The strip's length: 14 days ending today (a season's and a project's).
     static let stripDays = 14
+    /// (Mobile overhaul R2-2, mock #d-r18) A routine's strip is four weeks,
+    /// 28 days ending today, one row of squares at the page's foot: the mock's
+    /// "Last 4 weeks", not the desktop Activity fold's fortnight
+    /// (lib/container-activity.ts `ACTIVITY_DAYS`), because the phone page
+    /// has room for a month and a routine is read by the week.
+    static let routineStripDays = 28
     /// The project page's words for a project with no time block. The web
     /// has none (its chip offers "Add a time block"); the phone's are its own.
     static let noTimeBlock = "No time block"
@@ -464,6 +482,13 @@ enum ContainerPageModel {
     static let checkinsTitle = "Check-ins"
     static let supportingTitle = "Supporting work"
     static let stripTitle = "Last 14 days"
+    /// (R2-2) A routine's strip's heading, the mock's.
+    static let routineStripTitle = "Last 4 weeks"
+    /// (R2-2) The routine page's add row, the web rail's words
+    /// (components/planner/routine-habits.tsx).
+    static let addHabitPlaceholder = "Add habit…"
+    /// (R2-2) The add row's day letters, as one group.
+    static let repeatsOnLabel = "Repeats on"
     /// The strip's legend: "Done · Nothing recorded", then "Today".
     static let legendDone = "Done"
     static let legendNothingRecorded = "Nothing recorded"
@@ -545,11 +570,12 @@ enum ContainerPageModel {
         return letters[day.weekday]
     }
 
-    /// The strip's schedule: `memberIds` over the 14 days ending today.
+    /// The strip's schedule: `memberIds` over the `days` (14 unless said)
+    /// ending today.
     static func stripSchedule(_ memberIds: [UUID], _ s: OrganizeSnapshot, source: ScheduleSource? = nil,
-                              block: Project? = nil) -> ContainerSchedule {
+                              block: Project? = nil, days: Int = stripDays) -> ContainerSchedule {
         return deriveContainerSchedule(memberIds: memberIds, source: source ?? s.scheduleSource,
-                                       from: s.today.adding(days: -(stripDays - 1)), days: stripDays,
+                                       from: s.today.adding(days: -(days - 1)), days: days,
                                        today: s.today, block: block)
     }
 
@@ -688,7 +714,7 @@ enum ContainerPageModel {
         var week: WeekTable? = nil
         var pageHeader = header(.routine, name: routine.name, glyph: routine.icon, color: routine.color)
         if !members.isEmpty {
-            let schedule = stripSchedule(routine.itemIds, s, source: source)
+            let schedule = stripSchedule(routine.itemIds, s, source: source, days: routineStripDays)
             let on = onToday(schedule, today: today)
             let run = todayInOrder(schedule, order: routine.itemIds, today: today)
             var listed = Set<UUID>()
@@ -931,6 +957,11 @@ enum ContainerPageModel {
                       meta: [OrganizeCopy.checkinMeta(cadence: cadenceLabel(item), lastDone: lastDoneOn(item))],
                       hidden: hiddenNote(item, s))
         }
+        // (R2-2) goal-path.tsx's heading count: of the check-ins on today,
+        // how many are through (done or skipped), "1 of 2 today".
+        let dueToday = checkins.filter { on[$0.item.id] != nil }
+        let throughToday = dueToday.filter { on[$0.item.id] != .due }.count
+        let checkinsToday = dueToday.isEmpty ? nil : "\(throughToday) of \(dueToday.count) today"
         let groups = goalMemberGroups(goal.memberIds, itemsById: byId).map { group in
             MemberGroup(typeName: group.typeName, title: typeLabelPlural(group.typeName, labels: s.typeLabels),
                         rows: unique(group.items).map { item in
@@ -954,11 +985,14 @@ enum ContainerPageModel {
             // `GoalProgressTrack` draws nothing at zero milestones, its
             // elapsed line included.
             elapsed: progress.total > 0 ? timeElapsedLabel(goal, today: today) : nil,
+            timeLine: goalTimeLine(goal, achieved: progress.achieved, total: progress.total, today: today),
             progress: progressLabel(goal, progress),
             progressSpoken: OrganizeModel.spokenProgress(goal, progress),
             milestones: milestones,
             milestonesEmpty: milestones.isEmpty ? OrganizeCopy.noMilestonesYet : nil,
             checkins: checkins,
+            checkinWeek: checkins.isEmpty ? nil : weekTable(checkins.map(\.item.id), s, source: s.scheduleSource),
+            checkinsToday: checkinsToday,
             checkinsEmpty: checkins.isEmpty ? OrganizeCopy.noCheckinYet : nil,
             groups: groups,
             supportingEmpty: groups.isEmpty ? OrganizeCopy.noSupportingWork : nil

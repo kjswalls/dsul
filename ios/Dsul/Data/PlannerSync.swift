@@ -224,6 +224,14 @@ final class PlannerSync {
         /// `MembershipIntent.holdRoutine`), to the season's own route. It
         /// changes the season's `routineIds` and nothing else.
         case holdRoutine(seasonId: String, routineId: String, hold: Bool)
+        /// (Mobile overhaul R2-2) A new habit in a routine, from its page's
+        /// add row: the item, made by the phone with `body.itemId`, and its
+        /// one membership row, last in the routine (DsulCore
+        /// `RoutineHabitBody`, lib/app-containers.ts `addHabit`), to the
+        /// routine's own route. Its Before is the item absent and the
+        /// membership out, so a failure takes both back, as a failed capture
+        /// takes its item.
+        case addHabit(routineId: String, body: RoutineHabitBody)
 
         /// (O12, O13) What a membership write asks, and of which container's
         /// route; nil for every other write.
@@ -234,7 +242,7 @@ final class PlannerSync {
             case .holdRoutine(let seasonId, let routineId, let hold):
                 return (ContainerRef(kind: .season, id: seasonId), .holdRoutine(routineId: routineId, hold: hold))
             case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .addSubtask, .resetStreak,
-                 .unschedule, .letGo, .collect, .snooze, .container, .createContainer:
+                 .unschedule, .letGo, .collect, .snooze, .container, .createContainer, .addHabit:
                 return nil
             }
         }
@@ -262,6 +270,8 @@ final class PlannerSync {
                 return [.member(.routine, containerId: routineId, item: item)]
             case .holdRoutine(let seasonId, let routineId, _):
                 return [.hold(seasonId: seasonId, routineId: routineId)]
+            case .addHabit(let routineId, let body):
+                return [.item(body.itemId), .member(.routine, containerId: routineId, item: body.itemId)]
             case .snooze:
                 return []
             case .complete(let id, _, _, _), .schedule(let id, _, _), .capture(let id, _), .skip(let id, _, _),
@@ -293,6 +303,9 @@ final class PlannerSync {
             case .holdRoutine(let seasonId, let routineId, _):
                 return [.container(ContainerRef(kind: .season, id: seasonId)),
                         .container(ContainerRef(kind: .routine, id: routineId))]
+            case .addHabit(let routineId, _):
+                // 404 for a routine the user doesn't hold live.
+                return [.container(ContainerRef(kind: .routine, id: routineId))]
             case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .resetStreak, .unschedule,
                  .letGo, .snooze, .container, .createContainer:
                 return []
@@ -692,6 +705,10 @@ final class PlannerSync {
             // No 404 exception: a 404 is a kind with no route, and nothing
             // was made.
             try await api.createContainer(body)
+        case .addHabit(let routineId, let body):
+            // No 404 exception: a routine the user doesn't hold live makes
+            // nothing, and the habit is taken back with its membership.
+            try await api.addRoutineHabit(ContainerRef(kind: .routine, id: routineId), body: body)
         case .moveMember, .holdRoutine:
             // No 404 exception either: a container the user doesn't hold
             // live refuses the whole write (a routine's 404, a season's 404,
@@ -1125,6 +1142,10 @@ final class PlannerSync {
                 // `member_gone` otherwise), right after the step it named.
                 member = true
                 anchor = after.map { StepAnchor.after($0) } ?? .first
+            case .addHabit:
+                // (R2-2) A 200 says the habit is in the routine, last.
+                member = true
+                anchor = nil
             case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .addSubtask, .resetStreak,
                  .unschedule, .letGo, .snooze, .container, .createContainer, .holdRoutine:
                 // No other write names a membership.
@@ -1319,7 +1340,7 @@ final class PlannerSync {
             return lettingGo(item)
         case .delete:
             return nil
-        case .capture, .addSubtask:
+        case .capture, .addSubtask, .addHabit:
             // It made the item, so there is nothing to play: a rebase already
             // starts from what it made (`created`).
             return item

@@ -4,20 +4,20 @@ import { useMemo, useRef } from 'react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useToday, formatShort } from '@/lib/collections';
 import {
-  goalCountdown,
+  daysToCopy,
   goalProgress,
+  goalTimeLine,
   isAchieved,
   milestoneItemIds,
   milestoneTimeline,
   newMemberTaskShape,
-  timeElapsed,
   type MilestoneRow,
 } from '@/lib/goals';
 import { isCheckinEligible, isCollectible, isMilestoneEligible } from '@/lib/item-registry';
 import { isCancelled, isDoneOn } from '@/lib/verb-gates';
 import { cn } from '@/lib/utils';
 import { animateItemCheck } from '@/components/primitives/item-check';
-import { InlineAddRow, daysToCopy } from '@/components/primitives/organizer-chips';
+import { InlineAddRow } from '@/components/primitives/organizer-chips';
 import { useWeekDotsFor, TodayGlyph } from '@/components/planner/schedule/schedule-views';
 import { ItemMemberList, MEMBER_ROW_TRAILING_PAD_ROOMY } from '@/components/planner/organize/member-list';
 import { useMemberActions } from '@/components/planner/organize/member-row-actions';
@@ -308,12 +308,8 @@ export function GoalTimeLine({
   todayStr: string;
   testId: string;
 }) {
-  const elapsed = timeElapsed(goal, todayStr);
-  const countdown = goalCountdown(goal, todayStr);
-  if (total === 0 && !countdown) return null;
-  const fraction = total > 0 ? achieved / total : (elapsed ?? 0);
-  const onPace = total > 0 && elapsed !== null && achieved / total >= elapsed && achieved > 0;
-  const left = goal.targetOn ? daysToCopy(goal.targetOn, todayStr) : null;
+  const line = goalTimeLine(goal, achieved, total, todayStr);
+  if (!line) return null;
   return (
     <div data-testid={testId} className="flex flex-col gap-1.5">
       {/* Its own element for the lime, never a parent's opacity (the accent rule). */}
@@ -321,28 +317,20 @@ export function GoalTimeLine({
         <div
           data-testid={`${testId}-fill`}
           className="bg-primary h-full rounded-full transition-[width] duration-300"
-          style={{ width: `${Math.round(fraction * 100)}%` }}
+          style={{ width: `${line.fillPercent}%` }}
         />
-        {elapsed !== null && total > 0 && (
+        {line.markerPercent !== null && (
           <span
             aria-hidden
             data-testid={`${testId}-marker`}
             className="bg-foreground/70 absolute -top-[3px] h-2.5 w-[1.5px] rounded-full"
-            style={{ left: `${Math.round(elapsed * 100)}%`, transform: elapsed >= 0.99 ? 'translateX(-100%)' : undefined }}
+            style={{ left: `${line.markerPercent}%`, transform: line.markerAtEnd ? 'translateX(-100%)' : undefined }}
           />
         )}
       </div>
       <div className="text-muted-foreground flex justify-between gap-3 text-2xs">
-        <span>
-          {total > 0
-            ? `${achieved} of ${total} ${total === 1 ? 'milestone' : 'milestones'}${onPace ? ' · on pace' : ''}`
-            : 'No milestones yet'}
-        </span>
-        {left && (
-          <span className="tabular-nums">
-            {left === 'today' ? 'Target is today' : left.endsWith('past') ? left : `${left} left`}
-          </span>
-        )}
+        <span>{line.label}</span>
+        {line.left && <span className="tabular-nums">{line.left}</span>}
       </div>
     </div>
   );
