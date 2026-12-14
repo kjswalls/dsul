@@ -19,12 +19,14 @@ import SwiftUI
 enum GhostCopy {
     static let caption = "From earlier"
     static let keepAll = "Keep all"
-    static let sendAll = "Send all to sidebar"
+    /// The phone's word (mobile overhaul round 2): the iPhone has no
+    /// sidebar, so the place is named, as phone web names it.
+    static let sendAll = "Send all to Braindump"
     static let done = "Mark done"
     static let keep = "Keep for today"
     static let tomorrow = "Move to tomorrow"
     static let reschedule = "Reschedule"
-    static let sidebar = "Send to sidebar"
+    static let sidebar = "Send to Braindump"
     static let letGo = "Let it go"
     static let keptInHistory = "Kept in history"
     static let cancel = "Cancel"
@@ -187,7 +189,7 @@ struct GhostFold: View {
     // MARK: Parts
 
     /// "From earlier", a muted count and a chevron that folds the rows, then
-    /// Keep all and Send all to sidebar, always on screen on touch.
+    /// Keep all and Send all to Braindump, always on screen on touch.
     private func caption(_ ghosts: [SampleItem]) -> some View {
         let open = isOpen(ghosts.count)
         let keepable = ghosts.contains { planner.ghostOffers(.keep, $0) }
@@ -472,7 +474,7 @@ struct GhostSwipe: ViewModifier {
 /// A leftover's five verbs, from a tap on its row: the title, "Planned for
 /// Thu, Oct 15", then Keep for today (the ink primary), Move to tomorrow
 /// (today's tomorrow beside it), Reschedule (a day picker over the sheet),
-/// Send to sidebar and Let it go ("Kept in history"), each only where it
+/// Send to Braindump and Let it go ("Kept in history"), each only where it
 /// lands, then Cancel. The web's phone drawer, as a sheet. It closes on a
 /// verb, and by itself if the item stops being a leftover (settled elsewhere).
 struct GhostSheet: View {

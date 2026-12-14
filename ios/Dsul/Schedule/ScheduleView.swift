@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The Schedule layout: the Anytime band above the hours and the grid, which
 /// takes a braindump row dragged up from the drawer (RootView's, above bar D's
-/// field) onto an hour. See memory/plans/ios-app.md.
+/// field) onto an hour. Today, once done, "That's the day." sits over the
+/// hours (mobile overhaul R2-1). See memory/plans/ios-app.md.
 ///
 /// The day is laid out here, once per change (`daySchedule(on:fieldWidth:)`),
 /// and handed down as a value. This body never reads the drag: only the
@@ -27,7 +28,18 @@ struct ScheduleView: View {
     var body: some View {
         let drawerOpen = planner.drawer == .open
         let day = planner.daySchedule(on: planner.selectedDay, fieldWidth: fieldWidth)
+        // (R2-1) Today's day done (lib/day-done.ts), as Day List shows it.
+        let dayDone = planner.isOnToday ? planner.dayDone : nil
         VStack(spacing: 0) {
+            // The day done over the hours: "That's the day." and the count,
+            // over the relay field's glow. The blocks stay on the grid, where
+            // each already shows done; nothing folds on a timeline.
+            if let dayDone {
+                DayDoneHeader(done: dayDone.done, tomorrow: dayDone.tomorrow)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+            }
             // Leftovers on Today, above Anytime as on the web. Three rows,
             // then they scroll, so the hours keep their room; the caption
             // alone while the braindump drawer is open, as the band shows its
@@ -56,6 +68,7 @@ struct ScheduleView: View {
                     }
                 }
         }
+        .modifier(DayDoneBackground(on: dayDone != nil))
         .background {
             AutoscrollSwitch(drag: drag, autoscroller: autoscroller)
         }

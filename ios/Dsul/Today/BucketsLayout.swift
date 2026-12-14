@@ -98,7 +98,9 @@ extension PlannerFormat {
 /// rows pages). A braindump row dragged up from the drawer lands in the part
 /// whose page it is dropped on, under the glowing lime line, and held over a
 /// part's stop on the track it jumps to that part. Signed in, a pull
-/// refreshes each page.
+/// refreshes each page. Today, once done (lib/day-done.ts), each page says
+/// "That's the day." over the relay field's glow and folds its rows under
+/// "Done · N", one fold for every page (mobile overhaul R2-1).
 struct BucketsLayout: View {
     @Environment(SamplePlanner.self) private var planner
     var nowMin: Int
@@ -111,9 +113,14 @@ struct BucketsLayout: View {
     @AppStorage("today.buckets.all") private var prefersAll = false
     @Environment(ScheduleDrag.self) private var drag
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// (R2-1) The day done's fold is open, one state for every page.
+    @State private var showsDoneRows = false
 
     var body: some View {
         let buckets = planner.buckets()
+        // (R2-1) Today's day done (lib/day-done.ts), on All and every part's
+        // page, as Day List shows it.
+        let dayDone = planner.isOnToday ? planner.dayDone : nil
         let nowPart: DayBucket? = planner.isOnToday ? DayBucket(currentBucket(minute: nowMin)) : nil
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
@@ -125,12 +132,14 @@ struct BucketsLayout: View {
                                 switch item {
                                 case .all:
                                     DayLinePage(buckets: buckets, nowMin: nowMin, nowPart: nowPart,
-                                                showsFold: openedOn == .all) { bucket in
+                                                showsFold: openedOn == .all, dayDone: dayDone,
+                                                showsDoneRows: $showsDoneRows) { bucket in
                                         pick(.part(bucket))
                                     }
                                 case .part(let bucket):
                                     PartPage(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
-                                             nowPart: nowPart, showsFold: openedOn == item) { next in
+                                             nowPart: nowPart, showsFold: openedOn == item, dayDone: dayDone,
+                                             showsDoneRows: $showsDoneRows) { next in
                                         if let next { pick(.part(next)) } else { openTomorrow() }
                                     }
                                 }
@@ -244,6 +253,9 @@ private struct PartPage: View {
     var nowPart: DayBucket?
     /// Leftovers on Today sit at the top of the page Buckets opened on.
     var showsFold: Bool
+    /// (R2-1) Today's day done, nil while anything is open.
+    var dayDone: (done: Int, tomorrow: Int)?
+    @Binding var showsDoneRows: Bool
     /// The Next card's tap: the next part, or nil for tomorrow.
     var onNext: (DayBucket?) -> Void
 
@@ -262,26 +274,64 @@ private struct PartPage: View {
                     GhostFold(host: .card)
                         .padding(.bottom, 10)
                 }
-                PartHeading(bucket: bucket, count: PlannerFormat.partCount(
-                    done: items.filter { planner.isDone($0) }.count, total: items.count))
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    if slot == index {
+                if let dayDone {
+                    DayDoneTop(dayDone: dayDone, showsDoneRows: $showsDoneRows)
+                }
+                // The day done folds the part away, its Next card too, as
+                // the web's phone Buckets folds the part's body.
+                if dayDone == nil || showsDoneRows {
+                    PartHeading(bucket: bucket, count: PlannerFormat.partCount(
+                        done: items.filter { planner.isDone($0) }.count, total: items.count))
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if slot == index {
+                            NowTick(nowMin: nowMin)
+                        }
+                        PartRow(item: item, nowMin: nowMin)
+                    }
+                    if slot == items.count && !items.isEmpty {
                         NowTick(nowMin: nowMin)
                     }
-                    PartRow(item: item, nowMin: nowMin)
+                    NextCard(bucket: bucket, onTap: { onNext(bucket.nextInDay) })
+                        .padding(.top, 14)
                 }
-                if slot == items.count && !items.isEmpty {
-                    NowTick(nowMin: nowMin)
-                }
-                NextCard(bucket: bucket, onTap: { onNext(bucket.nextInDay) })
-                    .padding(.top, 14)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .modifier(DayDoneBackground(on: dayDone != nil))
         .modifier(LiveRefresh(planner: planner))
         // A braindump row dragged up from the drawer lands in this part.
         .modifier(PartDropTarget(bucket: bucket))
+    }
+}
+
+/// (R2-1) The day done at the top of a Buckets page: "That's the day.", the
+/// count and tomorrow's, then the fold over the page's rows.
+private struct DayDoneTop: View {
+    var dayDone: (done: Int, tomorrow: Int)
+    @Binding var showsDoneRows: Bool
+
+    var body: some View {
+        DayDoneHeader(done: dayDone.done, tomorrow: dayDone.tomorrow)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        DayDoneFoldButton(done: dayDone.done, open: $showsDoneRows)
+            .frame(minHeight: ShellMetrics.snugRowHeight)
+            .padding(.bottom, 6)
+    }
+}
+
+/// (R2-1) The day done's glow behind a page, from the screen's top, as
+/// Day List draws it.
+struct DayDoneBackground: ViewModifier {
+    var on: Bool
+
+    func body(content: Content) -> some View {
+        content.background(alignment: .top) {
+            if on {
+                DayDoneGlow()
+            }
+        }
     }
 }
 
@@ -466,6 +516,9 @@ private struct DayLinePage: View {
     var nowMin: Int
     var nowPart: DayBucket?
     var showsFold: Bool
+    /// (R2-1) Today's day done, nil while anything is open.
+    var dayDone: (done: Int, tomorrow: Int)?
+    @Binding var showsDoneRows: Bool
     var openPart: (DayBucket) -> Void
 
     @Environment(SamplePlanner.self) private var planner
@@ -487,7 +540,11 @@ private struct DayLinePage: View {
                     EmptyLine()
                         .padding(.vertical, 8)
                 }
-                ForEach(Array(bucketOrder.enumerated()), id: \.element) { index, bucket in
+                if let dayDone {
+                    DayDoneTop(dayDone: dayDone, showsDoneRows: $showsDoneRows)
+                }
+                ForEach(Array((dayDone == nil || showsDoneRows ? bucketOrder : []).enumerated()),
+                        id: \.element) { index, bucket in
                     DayLinePart(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
                                 isFirst: index == 0,
                                 partPast: nowIndex.map { index < $0 } ?? false,
@@ -498,6 +555,7 @@ private struct DayLinePage: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .modifier(DayDoneBackground(on: dayDone != nil))
         .modifier(LiveRefresh(planner: planner))
         // A braindump row dropped on All keeps its own part of the day.
         .modifier(PartDropTarget(bucket: nil))

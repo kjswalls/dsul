@@ -145,6 +145,12 @@ final class SamplePlanner {
     /// (Mobile overhaul phase 3) A peek's Delete, waiting on its confirm,
     /// which RootView asks (the phone has no undo).
     var deleteAsk: DeleteAsk? = nil
+    /// (Mobile overhaul R2-1) The Undo toast after a sorting swipe, above bar
+    /// D's field: one at a time, a new move replaces it (`runMove`).
+    var moveUndo: MoveUndoToast? = nil
+    /// (R2-1) The Pick a day sheet up now was opened by a swipe, so the move
+    /// it makes offers Undo as the swipe's own would.
+    var pickDayFromSwipe = false
     /// (Mobile overhaul phase 3) A page another tab asked Organize to show (a
     /// routine fold's peek ▸ Open): RootView switches to Organize, which
     /// pushes it and clears this.

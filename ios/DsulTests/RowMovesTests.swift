@@ -85,6 +85,75 @@ import Testing
         #expect(planner.item(roadmap.id)?.startDate == "2026-10-01")
     }
 
+    // MARK: Undo (mobile overhaul R2-1)
+
+    @Test func aSwipeToBraindumpOffersUndoAndUndoPutsTheRowBack() throws {
+        let planner = makePlanner()
+        let before = try named(planner, "Draft Q4 roadmap")
+        planner.runMove(.braindump, on: before.id, day: planner.today, undoable: true)
+        let toast = try #require(planner.moveUndo)
+        #expect(toast.line == "Back in Braindump")
+        planner.undoMove(toast)
+        #expect(planner.moveUndo == nil)
+        let back = try #require(planner.item(before.id))
+        #expect(back.startDate == before.startDate)
+        #expect(back.startTime == before.startTime)
+        #expect(planner.dayItems.contains { $0.id == before.id })
+    }
+
+    @Test func aSwipeToTomorrowOffersUndoAndUndoMovesItBack() throws {
+        let planner = makePlanner()
+        let before = try named(planner, "Draft Q4 roadmap")
+        planner.runMove(.nextDay, on: before.id, day: planner.today, undoable: true)
+        let toast = try #require(planner.moveUndo)
+        #expect(toast.line == "Moved to Tomorrow")
+        planner.undoMove(toast)
+        #expect(planner.item(before.id)?.startDate == "2026-10-01")
+    }
+
+    @Test func aSkipOffersUndoAndUndoUnskips() throws {
+        let planner = makePlanner()
+        let journal = try named(planner, "Journal")
+        planner.runMove(.skip, on: journal.id, day: planner.today, undoable: true)
+        #expect(planner.isSkipped(try named(planner, "Journal"), on: planner.today))
+        let toast = try #require(planner.moveUndo)
+        #expect(toast.line == "Skipped today")
+        planner.undoMove(toast)
+        #expect(!planner.isSkipped(try named(planner, "Journal"), on: planner.today))
+    }
+
+    @Test func aNewMoveReplacesTheToastAndAPeekOffersNone() throws {
+        let planner = makePlanner()
+        let roadmap = try named(planner, "Draft Q4 roadmap")
+        let journal = try named(planner, "Journal")
+        planner.runMove(.nextDay, on: roadmap.id, day: planner.today, undoable: true)
+        let first = try #require(planner.moveUndo)
+        planner.runMove(.skip, on: journal.id, day: planner.today, undoable: true)
+        let second = try #require(planner.moveUndo)
+        #expect(second.id != first.id)
+        #expect(second.itemId == journal.id)
+        // A stale toast's timer leaves the newer one up.
+        planner.dismissMoveUndo(first.id)
+        #expect(planner.moveUndo?.id == second.id)
+
+        let fresh = makePlanner()
+        let other = try named(fresh, "Draft Q4 roadmap")
+        fresh.runMove(.nextDay, on: other.id, day: fresh.today)
+        #expect(fresh.moveUndo == nil)
+    }
+
+    @Test func aPickedDayFromASwipeOffersUndo() throws {
+        let planner = makePlanner()
+        let roadmap = try named(planner, "Draft Q4 roadmap")
+        planner.runMove(.pickDay, on: roadmap.id, day: planner.today, undoable: true)
+        planner.pickDay(roadmap.id, to: DayString("2026-10-06")!)
+        let toast = try #require(planner.moveUndo)
+        #expect(toast.line.hasPrefix("Moved to "))
+        #expect(toast.line != "Moved to Tomorrow")
+        planner.undoMove(toast)
+        #expect(planner.item(roadmap.id)?.startDate == "2026-10-01")
+    }
+
     // MARK: The peek
 
     @Test func aOneOffsPeekListsTheMovesInTheSpecsOrder() throws {
