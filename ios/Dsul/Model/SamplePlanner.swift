@@ -1031,6 +1031,34 @@ final class SamplePlanner {
         }
     }
 
+    /// (Mobile overhaul R2-2) A new habit in a routine, from its page's add
+    /// row: the web's (components/planner/routine-habits.tsx `addNew`), daily
+    /// unless `days` (the day letters picked while typing, 0 = Sun) name
+    /// fewer than seven, in the routine's part of the day, last among the
+    /// habits and last in the routine (DsulCore `routineHabitItem`, the
+    /// route's own `routineHabitRecord`). At once; the id is made here and
+    /// goes with the write, so a retry is the same row. Behind the page's gate
+    /// (`canWrite(kind:action:)`); a blank title, or a routine the planner
+    /// doesn't hold, changes nothing and sends nothing. Returns the habit's
+    /// id.
+    @discardableResult
+    func addHabit(_ routineId: String, title: String, days: [Int]? = nil) -> UUID? {
+        guard canWrite(kind: .routine, action: .addHabit),
+              let r = routines.firstIndex(where: { $0.id == routineId }),
+              let clean = cleanTitle(title, limit: EditLimits.newTitle)
+        else { return nil }
+        let id = UUID()
+        guard let body = RoutineHabitBody(itemId: id, title: clean, days: days) else { return nil }
+        let created = routineHabitItem(id: id, title: clean, usualTime: routines[r].usualTime, days: body.days,
+                                       order: nextHabitOrder(items))
+        items.append(created)
+        routines[r].itemIds.append(id)
+        sync?.enqueue(.addHabit(routineId: routineId, body: body),
+                      before: [.item(id): .absent(created: created),
+                               .member(.routine, containerId: routineId, item: id): .member(index: nil)])
+        return id
+    }
+
     /// (O13) Puts one season's hold of one routine back as PlannerSync's
     /// rebase found the server holds it: the routine in the season's
     /// `routineIds` at `index` (clamped; last when nil), or out. A season the

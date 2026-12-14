@@ -374,3 +374,89 @@ public func lastDoneOn(_ item: Item) -> String? {
     }
     return latest
 }
+
+/* ── the path's time line (mobile overhaul R2-2) ────────────────────────── */
+
+/// lib/goals.ts `daysToCopy`: the days from `today` to `end` in the goal
+/// chips' words, "30 days", "1 day", "today" or "3 days past". Days only, each
+/// read at UTC midnight as the web's `Date.parse` does, so a zone never moves
+/// the count. A day the web could not read (it would print "NaN days past")
+/// is nil here.
+public func daysToCopy(_ end: String, today: String) -> String? {
+    guard let e = jsDayNumber(String(end.prefix(10))), let t = jsDayNumber(String(today.prefix(10))) else { return nil }
+    let d = e - t
+    func count(_ k: Int) -> String { return "\(k) \(k == 1 ? "day" : "days")" }
+    if d > 0 { return count(d) }
+    if d == 0 { return "today" }
+    return "\(count(-d)) past"
+}
+
+/// lib/goals.ts `GoalTimeLineModel`: what a goal's time line draws.
+public struct GoalTimeLine: Sendable, Hashable {
+    /// The fill's width, a whole percent: the milestones reached, or with
+    /// none the time gone.
+    public var fillPercent: Int
+    /// Today's hairline, a whole percent of the window; nil with no window
+    /// or no milestone.
+    public var markerPercent: Int?
+    /// The hairline sits at the track's end (elapsed at least 0.99), so it is
+    /// drawn inside it.
+    public var markerAtEnd: Bool
+    /// Milestones at least as far along as the time, with one reached.
+    public var onPace: Bool
+    /// "1 of 4 milestones · on pace", "1 of 1 milestone", "No milestones yet".
+    public var label: String
+    /// "80 days left", "Target is today", "3 days past"; nil with no target.
+    public var left: String?
+
+    public init(fillPercent: Int, markerPercent: Int?, markerAtEnd: Bool, onPace: Bool, label: String, left: String?) {
+        self.fillPercent = fillPercent
+        self.markerPercent = markerPercent
+        self.markerAtEnd = markerAtEnd
+        self.onPace = onPace
+        self.label = label
+        self.left = left
+    }
+}
+
+/// lib/goals.ts `goalTimeLine` (drawn by components/planner/goal-path.tsx
+/// `GoalTimeLine`): the milestones reached as the fill, today's place in the
+/// goal's window as a hairline on the same track (two readings, never
+/// blended), the count under it and the days left at its end. "on pace" only
+/// when the milestones are at least as far along as the time and one is
+/// reached; nothing is said when they are not. Nil (nothing drawn) with no
+/// milestones and no countdown. Percents round half up, as `Math.round` does
+/// a non-negative number.
+public func goalTimeLine(_ goal: Goal, achieved: Int, total: Int, today: DayString) -> GoalTimeLine? {
+    let elapsed = timeElapsed(goal, today: today)
+    let countdown = goalCountdown(goal, today: today)
+    if total == 0 && countdown == nil { return nil }
+    let fraction = total > 0 ? Double(achieved) / Double(total) : (elapsed ?? 0)
+    let onPace = total > 0 && elapsed != nil && Double(achieved) / Double(total) >= elapsed! && achieved > 0
+    func percent(_ x: Double) -> Int { return Int((x * 100).rounded(.toNearestOrAwayFromZero)) }
+    var left: String? = nil
+    if let target = goal.targetOn, !target.isEmpty, let words = daysToCopy(target, today: today.description) {
+        if words == "today" {
+            left = "Target is today"
+        } else if words.hasSuffix("past") {
+            left = words
+        } else {
+            left = "\(words) left"
+        }
+    }
+    let label: String
+    if total > 0 {
+        label = "\(achieved) of \(total) \(total == 1 ? "milestone" : "milestones")" + (onPace ? " · on pace" : "")
+    } else {
+        label = "No milestones yet"
+    }
+    let marked = elapsed != nil && total > 0
+    return GoalTimeLine(
+        fillPercent: percent(fraction),
+        markerPercent: marked ? percent(elapsed!) : nil,
+        markerAtEnd: marked && elapsed! >= 0.99,
+        onPace: onPace,
+        label: label,
+        left: left
+    )
+}

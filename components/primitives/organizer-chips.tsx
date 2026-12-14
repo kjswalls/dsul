@@ -9,6 +9,7 @@ import { ColorSwatchGrid } from '@/components/primitives/color-swatch-picker';
 import { ACCENT_NAMES, ACCENT_RAMP } from '@/lib/accent-colors';
 import { formatShort, parseDay, useToday } from '@/lib/collections';
 import { cn } from '@/lib/utils';
+import { daysToCopy } from '@/lib/goals';
 import { useEscapeRung } from '@/components/planner/organize/escape-ladder';
 import { QUICK_ADD_INPUT, QuickAddBox, QuickAddEnter, QuickAddRow } from '@/components/primitives/quick-add-row';
 import { isBulkPaste, splitBulkLinesWithMeta } from '@/lib/bulk-add';
@@ -32,16 +33,8 @@ function dayCopy(dateStr: string, today: string): string {
   return dateStr === today ? 'Today' : formatShort(dateStr);
 }
 
-/** "80 days", "1 day", "today", "3 days past": a deadline from today, never an alarm. */
-export function daysToCopy(end: string, today: string): string {
-  const d = Math.round(
-    (Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today.slice(0, 10)}T00:00:00Z`)) / 86_400_000
-  );
-  const n = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
-  if (d > 0) return n(d);
-  if (d === 0) return 'today';
-  return `${n(-d)} past`;
-}
+/** The days to `end` in words ("30 days", "today", "3 days past"): lib/goals.ts owns it. */
+export { daysToCopy };
 
 /**
  * Plain-text form of a range: "Sep 20 → Mar 1", "From Sep 20", "Until Mar 1".

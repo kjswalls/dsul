@@ -5,7 +5,13 @@ import SwiftUI
 /// and Status chips with the paused or held note under them, the seasons that
 /// hold it, today's members in its own order with their ticks and the web's
 /// empty and finished lines, the members on other days with their cadence,
-/// and the last 14 days. What shows is `ContainerPageModel.routinePage`.
+/// and the last four weeks (R2-2, `FourWeekStripView`). What shows is
+/// `ContainerPageModel.routinePage`.
+///
+/// From the mobile overhaul's R2-2, "Add habit…" under the habits makes a new
+/// daily habit in the routine, with the day letters shown while it is in use
+/// (`NewHabitRow`, the web's add row), beside "Add from your items…", which
+/// links one that exists.
 ///
 /// From O8a the Status chip is a menu where the server takes the write:
 /// Pause, or Resume, and Pause until…, which opens the item sheet's day
@@ -159,6 +165,9 @@ private struct RoutinePageRows: View {
                             }
                         }
                     }
+                    if addsHabits {
+                        NewHabitRow(routineId: routineId, weekStart: planner.settings.weekStartDay)
+                    }
                 } header: {
                     PageSectionHeader(title: ContainerPageModel.habitsTitle, trailing: today.summary)
                 } footer: {
@@ -177,10 +186,15 @@ private struct RoutinePageRows: View {
         // pick into an empty routine takes the sentence away and leaves the
         // row where it was, so the picker it presents stays up. An empty
         // routine has no strip, so the sentence still ends its page.
-        if page.empty != nil || page.steps?.add != nil {
+        if page.empty != nil || page.steps?.add != nil || (page.today == nil && addsHabits && !editing) {
             Section {
                 if let empty = page.empty {
                     PageQuietText(text: empty)
+                }
+                // (R2-2) An empty routine has no habits table to sit under,
+                // so its add row is here, after the sentence.
+                if page.today == nil && addsHabits && !editing {
+                    NewHabitRow(routineId: routineId, weekStart: planner.settings.weekStartDay)
                 }
                 if page.steps?.add != nil {
                     PageAddRow(title: ContainerEditModel.addStepWord) { picking = page.steps?.add }
@@ -193,11 +207,17 @@ private struct RoutinePageRows: View {
 
         if let strip = page.strip {
             Section {
-                DayStripView(strip: strip)
+                FourWeekStripView(strip: strip)
             } header: {
-                PageSectionHeader(title: ContainerPageModel.stripTitle)
+                PageSectionHeader(title: ContainerPageModel.routineStripTitle)
             }
         }
+    }
+
+    /// (R2-2) The add row shows where the server takes `addHabit` and
+    /// Organize is on.
+    private var addsHabits: Bool {
+        planner.canWrite(kind: .routine, action: .addHabit)
     }
 
     /// (Phase 4) A habit's row in the table: Today's row and this week's
@@ -426,5 +446,113 @@ private struct NotOnTodayRow: View {
         .accessibilityLabel(Text("\(ContainerPageModel.notOnTodayTitle), \(count)"))
         .accessibilityValue(Text(open ? "Shown" : "Folded"))
         .accessibilityHint(Text(open ? "Folds them" : "Shows them"))
+    }
+}
+
+/// (Mobile overhaul R2-2) "Add habit…": a new habit in this routine, the
+/// web's add row (components/planner/routine-habits.tsx `addNew` and
+/// `NewHabitDays`). Daily unless the day letters, shown only while the row is
+/// in use, say otherwise; the pick goes back to every day after each add, so
+/// it never lingers into the next one. Return adds it and keeps the keyboard
+/// up for the next. The habit lands at once, last in the routine, in the
+/// routine's part of the day (`SamplePlanner.addHabit`).
+///
+/// A letter on is a soft plate with a hairline, a letter off is faint, and the
+/// last letter on stays on; neither is lime, which here would say done. Once
+/// the pick is not daily its words follow the letters ("Mon Wed Fri"). To
+/// VoiceOver each letter is a toggle named by its day ("Mondays").
+private struct NewHabitRow: View {
+    let routineId: String
+    let weekStart: WeekStartDay
+
+    @Environment(SamplePlanner.self) private var planner
+    @State private var text = ""
+    @State private var days = allWeekDays
+    @FocusState private var focused: Bool
+    @ScaledMetric(relativeTo: .body) private var box: CGFloat = 22
+
+    /// The letters show while the row is in use.
+    private var inUse: Bool { focused || !text.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Image(systemName: "plus")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: box, height: box)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color(.separator), lineWidth: 1)
+                    }
+                    .accessibilityHidden(true)
+                TextField(ContainerPageModel.addHabitPlaceholder, text: $text)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(add)
+            }
+            if inUse {
+                HStack(spacing: 8) {
+                    HStack(spacing: 3) {
+                        ForEach(weekdayOrder(weekStart), id: \.self) { day in
+                            letter(day)
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text(ContainerPageModel.repeatsOnLabel))
+                    if days.count < 7 {
+                        Text(daysLabel(days, order: weekdayOrder(weekStart)))
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, box + 12)
+                .transition(.opacity)
+            }
+        }
+        .padding(.vertical, 4)
+        .animation(.snappy, value: inUse)
+    }
+
+    private func letter(_ day: Int) -> some View {
+        let on = days.contains(day)
+        return Button {
+            days = togglingDay(days, day)
+        } label: {
+            Text(dayLetters[day])
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(on ? Color.primary : Color(.tertiaryLabel))
+                .frame(width: 24, height: 26)
+                .background {
+                    if on {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(Color(.separator), lineWidth: 0.5)
+                            }
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityLabel(Text(dayPluralNames[day]))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityHint(Text(on ? "Turns it off" : "Turns it on"))
+    }
+
+    /// Return: the habit in, the row cleared for the next, the days back to
+    /// every day.
+    private func add() {
+        let picked = days
+        withAnimation(.snappy) {
+            _ = planner.addHabit(routineId, title: text, days: picked.count == 7 ? nil : picked)
+        }
+        text = ""
+        days = allWeekDays
+        focused = true
     }
 }

@@ -202,6 +202,16 @@ private struct HoldExpected: Decodable, Sendable {
     let routineIds: [String]
 }
 
+/// (R2-2) A routine's new habit: the body, the routine's usual time, the
+/// order the route gives it, and the habit it inserts.
+private struct HabitCase: Decodable, Sendable {
+    let name: String
+    let usualTime: String?
+    let body: JSONValue
+    let order: Int
+    let expected: Item
+}
+
 private struct ContainerWritesFixture: Decodable, Sendable {
     let cases: [WriteCase]
     let invalid: [InvalidCase]
@@ -211,10 +221,23 @@ private struct ContainerWritesFixture: Decodable, Sendable {
     let createInvalid: [InvalidCase]
     let moves: [MoveCase]
     let holds: [HoldCase]
+    let habits: [HabitCase]
+    /// Shaped as `invalid`: each answered 400 `invalid`.
+    let habitInvalid: [InvalidCase]
 }
 
 private func load() throws -> ContainerWritesFixture {
     return try loadOrganizeFixture(ContainerWritesFixture.self, "container-writes.json")
+}
+
+/// (R2-2) An `addHabit` body's days, or nil with none.
+private func habitDays(_ body: JSONValue) -> [Int]? {
+    guard case .array(let list)? = field(body, "days") else { return nil }
+    var days: [Int] = []
+    for value in list {
+        if case .number(let n) = value { days.append(Int(n)) }
+    }
+    return days
 }
 
 /// `body` as the JSON it encodes to.
@@ -534,7 +557,7 @@ private func buildableMemberships(from bodies: [JSONValue]) -> [MembershipIntent
         // `cases` are the field intents; the delete and the create have their
         // own sections, each on every kind, and so do a move and a hold (O12,
         // O13), each on its one kind.
-        let ownSections: Set<ContainerAction> = [.delete, .create, .moveMember, .holdRoutine]
+        let ownSections: Set<ContainerAction> = [.delete, .create, .moveMember, .holdRoutine, .addHabit]
         for action in ContainerAction.allCases where !ownSections.contains(action) {
             for kind in action.kinds {
                 #expect(intents.contains { $0.0 == kind && $0.1.action == action }, "\(action) on \(kind)")
@@ -958,7 +981,7 @@ private let oct23 = DayString("2026-10-23")!
             ContainerAction.allCases.filter { $0.kinds.contains(kind) }.map(\.rawValue)
         }
         #expect(list(.routine) == [
-            "pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "delete", "create",
+            "pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "addHabit", "delete", "create",
         ])
         #expect(list(.season) == [
             "state", "dates", "notes", "rename", "icon", "color", "holdRoutine", "delete", "create",
@@ -1744,5 +1767,104 @@ private func item(_ id: UUID, project: String?, projectId: String?) -> Item {
         #expect(refiling(items[0], by: .rename(""), on: ref) == items[0])
         #expect(refiling(items[0], by: rename, on: ContainerRef(kind: .season, id: "p-home")) == items[0])
         #expect(refiling(items[2], by: rename, on: ref) == items[2])
+    }
+    /// (R2-2) The habit a routine's add row makes is the route's, field for
+    /// field, and the body the phone sends for it is the case's.
+    @Test func aNewHabitIsTheRoutesHabit() throws {
+        let f = try load()
+        #expect(f.habits.contains { $0.expected.repeatFrequency == "custom" })
+        #expect(f.habits.contains { $0.expected.repeatFrequency == "weekdays" })
+        #expect(Set(f.habits.compactMap(\.expected.timeBucket)) == ["anytime", "morning", "afternoon", "evening"])
+        #expect(ContainerAction.addHabit.kinds == [.routine])
+        for c in f.habits {
+            guard case .string(let rawId)? = field(c.body, "itemId"), let id = UUID(uuidString: rawId),
+                  case .string(let rawTitle)? = field(c.body, "title")
+            else { Issue.record("\(c.name): no id or title"); continue }
+            let days = habitDays(c.body)
+            let title = jsTrim(rawTitle)
+            let made = routineHabitItem(id: id, title: title, usualTime: c.usualTime, days: days, order: c.order)
+            let e = c.expected
+            #expect(made.id == e.id, "\(c.name): id")
+            #expect(made.type == e.type, "\(c.name): type")
+            #expect(made.title == e.title, "\(c.name): title")
+            #expect(made.status == e.status, "\(c.name): status")
+            #expect(made.timeBucket == e.timeBucket, "\(c.name): bucket")
+            #expect(made.repeatFrequency == e.repeatFrequency, "\(c.name): frequency")
+            #expect(made.repeatDays == e.repeatDays, "\(c.name): days")
+            #expect(made.order == e.order, "\(c.name): order")
+            #expect(made.streak == e.streak, "\(c.name): streak")
+            #expect(made.currentDayCount == e.currentDayCount, "\(c.name): count")
+            #expect(made.completedDates.isEmpty && made.skippedDates.isEmpty && made.dailyCounts.isEmpty)
+            #expect(made.project == nil && made.startDate == nil && made.parentItemId == nil)
+
+            let body = try #require(RoutineHabitBody(itemId: id, title: title, days: days), "\(c.name): a body")
+            let data = try JSONEncoder().encode(body)
+            let sent = try JSONDecoder().decode(JSONValue.self, from: data)
+            #expect(field(sent, "action") == .string("addHabit"))
+            #expect(field(sent, "itemId") == .string(id.uuidString.lowercased()), "\(c.name): id lowercase")
+            #expect(field(sent, "title") == .string(title))
+            // All seven is the daily default, sent as no key; fewer go as picked.
+            if let days, days.count < 7 {
+                #expect(field(sent, "days") == .array(days.sorted().map { .number(Double($0)) }), "\(c.name)")
+            } else {
+                #expect(field(sent, "days") == nil, "\(c.name): no days")
+            }
+        }
+    }
+
+    /// (R2-2) No body the route refuses is one the phone builds.
+    @Test func aNewHabitTheRouteRefusesIsNeverBuilt() throws {
+        let f = try load()
+        #expect(!f.habitInvalid.isEmpty)
+        for c in f.habitInvalid {
+            #expect(c.expected.status == 400, "\(c.name)")
+            guard case .string(let rawId)? = field(c.body, "itemId"), let id = UUID(uuidString: rawId),
+                  case .string(let title)? = field(c.body, "title")
+            else { continue }
+            let days = habitDays(c.body)
+            guard let body = RoutineHabitBody(itemId: id, title: title, days: days) else { continue }
+            let sent = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(body))
+            #expect(sent != c.body, "\(c.name): the phone would send what the route refuses")
+        }
+        #expect(RoutineHabitBody(itemId: UUID(), title: "  ", days: nil) == nil)
+        #expect(RoutineHabitBody(itemId: UUID(), title: "Floss", days: []) == nil)
+        #expect(RoutineHabitBody(itemId: UUID(), title: "Floss", days: [7]) == nil)
+        #expect(RoutineHabitBody(itemId: UUID(), title: "Floss", days: [2, 2]) == nil)
+        #expect(RoutineHabitBody(itemId: UUID(), title: "Floss", days: [5, 1])?.days == [1, 5])
+    }
+
+    /// lib/routine-fold.ts `foldBucket` on the usual times a routine can hold.
+    @Test func aRoutinesFoldBucket() {
+        #expect(routineFoldBucket(nil) == "anytime")
+        #expect(routineFoldBucket("") == "anytime")
+        #expect(routineFoldBucket("06:15") == "morning")
+        #expect(routineFoldBucket("11:59") == "morning")
+        #expect(routineFoldBucket("12:00") == "afternoon")
+        #expect(routineFoldBucket("16:59") == "afternoon")
+        #expect(routineFoldBucket("17:00") == "evening")
+        #expect(routineFoldBucket("23:30") == "evening")
+        #expect(routineFoldBucket("x9:00") == "anytime")
+    }
+
+    @Test func aNewHabitsOrderFollowsTheLastHabit() {
+        let a = Item(id: UUID(), type: "habit", title: "A", order: 4)
+        let b = Item(id: UUID(), type: "habit", title: "B", order: nil)
+        let t = Item(id: UUID(), type: "task", title: "T", order: 30)
+        #expect(nextHabitOrder([]) == 0)
+        #expect(nextHabitOrder([t]) == 0)
+        #expect(nextHabitOrder([a, b, t]) == 5)
+    }
+    /// lib/repeat-days.ts `daysLabel` and the add row's letter tap.
+    @Test func theAddRowsDayLetters() {
+        #expect(daysLabel(allWeekDays) == "Daily")
+        #expect(daysLabel([5, 1, 2, 3, 4]) == "Weekdays")
+        #expect(daysLabel([6, 0]) == "Weekends")
+        #expect(daysLabel([4]) == "Thu only")
+        #expect(daysLabel([5, 1, 3]) == "Mon Wed Fri")
+        #expect(daysLabel([0, 1], order: weekdayOrder(.monday)) == "Mon Sun")
+        #expect(togglingDay(allWeekDays, 0) == [1, 2, 3, 4, 5, 6])
+        #expect(togglingDay([1, 3], 5) == [1, 3, 5])
+        #expect(togglingDay([2], 2) == [2])
+        #expect(dayLetters.count == 7 && dayPluralNames[1] == "Mondays")
     }
 }

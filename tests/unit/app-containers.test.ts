@@ -159,6 +159,7 @@ function database() {
   const build = (table: string, op: Statement['op'], payload?: Row, columns?: string) => {
     const filters: Filter[] = [];
     const orders: Order[] = [];
+    let limit: number | null = null;
     // RLS: the caller's rows, and nothing else, whatever the statement asks.
     const match = (row: Row) =>
       row.user_id === USER &&
@@ -206,12 +207,14 @@ function database() {
         for (const row of hit) Object.assign(row, payload);
         return { data: null, error: null };
       }
-      return { data: ordered(hit, orders).map(project), error: null };
+      const rows = ordered(hit, orders).map(project);
+      return { data: limit === null ? rows : rows.slice(0, limit), error: null };
     };
     const chain: Record<string, unknown> = {
       eq: (col: string, val: unknown) => (filters.push(['eq', col, val]), chain),
       is: (col: string, val: unknown) => (filters.push(['is', col, val]), chain),
       order: (col: string, opts: Order[1] = {}) => (orders.push([col, opts]), chain),
+      limit: (n: number) => ((limit = n), chain),
       maybeSingle: () => run().then((r) => ({ data: (r.data as Row[] | null)?.[0] ?? null, error: r.error })),
       then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => run().then(resolve, reject),
     };
@@ -1265,7 +1268,7 @@ describe('who it answers to', () => {
 describe('what the payload says the phone may send', () => {
   it('lists each kind’s intents, read off its union', () => {
     expect(CONTAINER_WRITES).toEqual({
-      routine: ['pause', 'usualTime', 'notes', 'rename', 'icon', 'color', 'moveMember', 'delete', 'create'],
+      routine: ['pause', 'usualTime', 'notes', 'rename', 'icon', 'color', 'moveMember', 'addHabit', 'delete', 'create'],
       season: ['state', 'dates', 'notes', 'rename', 'icon', 'color', 'holdRoutine', 'delete', 'create'],
       goal: ['state', 'window', 'why', 'rename', 'icon', 'color', 'delete', 'create'],
       project: ['notes', 'rename', 'icon', 'color', 'delete', 'create'],
@@ -1788,6 +1791,98 @@ describe("a season's routines (O13)", () => {
     const res = await hold(SEASON(2), ROUTINE(1), true);
     expect(res.status).toBe(500);
     expect(tables.season_routines).toEqual([holdRow(SEASON(1), ROUTINE(2))]);
+  });
+});
+
+const NEW_HABIT = id('66666666', 1);
+const addHabit = (body: Record<string, unknown>, routineId = ROUTINE(1)) =>
+  write('routine', routineId, { action: 'addHabit', itemId: NEW_HABIT, title: 'Floss', ...body });
+
+describe("a routine's new habit (R2-2)", () => {
+  // Morning: four steps at places 5 to 8; the user has no habit yet.
+
+  it('makes a daily habit in Anytime and puts it last in the routine, through the caller’s client', async () => {
+    const res = await addHabit({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    const made = row('items', NEW_HABIT);
+    expect(made).toMatchObject({
+      user_id: USER,
+      type: 'habit',
+      title: 'Floss',
+      status: 'pending',
+      time_bucket: 'anytime',
+      repeat_frequency: 'daily',
+      streak: 0,
+      order: 0,
+    });
+    expect(steps()).toEqual([ITEM(11), ITEM(12), ITEM(13), ITEM(14), NEW_HABIT]);
+    expect(place(NEW_HABIT)).toBe(9);
+    expect(h.notifyPlugins).not.toHaveBeenCalled();
+    expect(h.createServiceClient).not.toHaveBeenCalled();
+  });
+
+  it('takes the routine’s part of the day from its usual time, and the days picked', async () => {
+    tables.routines = tables.routines.map((r) => (r.id === ROUTINE(1) ? { ...r, usual_time: '18:30' } : r));
+    expect((await addHabit({ days: [1, 3, 5] })).status).toBe(200);
+    expect(row('items', NEW_HABIT)).toMatchObject({
+      time_bucket: 'evening',
+      repeat_frequency: 'custom',
+      repeat_days: [1, 3, 5],
+    });
+  });
+
+  it('lands after the user’s last live habit, whatever a trashed one held', async () => {
+    tables.items.push(itemRow(81, 'Water', { type: 'habit', order: 4 }));
+    tables.items.push(itemRow(82, 'Gone', { type: 'habit', order: 9, deleted_at: STAMP }));
+    tables.items.push(itemRow(83, 'Task', { type: 'task', order: 20 }));
+    expect((await addHabit({})).status).toBe(200);
+    expect(row('items', NEW_HABIT).order).toBe(5);
+  });
+
+  it('a retry whose first answer was lost makes nothing twice', async () => {
+    expect((await addHabit({})).status).toBe(200);
+    const res = await addHabit({});
+    expect(res.status).toBe(200);
+    expect(tables.items.filter((r) => r.id === NEW_HABIT)).toHaveLength(1);
+    expect(steps().filter((s) => s === NEW_HABIT)).toHaveLength(1);
+  });
+
+  it('a retry that finds the habit made but not yet in the routine puts it in', async () => {
+    expect((await addHabit({})).status).toBe(200);
+    tables.routine_items = tables.routine_items.filter((r) => r.item_id !== NEW_HABIT);
+    expect((await addHabit({})).status).toBe(200);
+    expect(steps().at(-1)).toBe(NEW_HABIT);
+  });
+
+  it('an id that is another row is 409 conflict, and nothing joins the routine', async () => {
+    tables.items.push(itemRow(84, 'A task', { id: NEW_HABIT }));
+    const res = await addHabit({});
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'conflict' });
+    expect(steps()).toEqual([ITEM(11), ITEM(12), ITEM(13), ITEM(14)]);
+  });
+
+  it('a routine that is not the caller’s live one is 404, and nothing is made', async () => {
+    for (const routineId of [ROUTINE(5), ROUTINE(6), ROUTINE(99)]) {
+      statements = [];
+      const res = await addHabit({}, routineId);
+      expect(res.status).toBe(404);
+      expect(inserts()).toEqual([]);
+    }
+    expect(tables.items.some((r) => r.id === NEW_HABIT)).toBe(false);
+  });
+
+  it('only a routine takes it', async () => {
+    for (const [kind, rowId] of [
+      ['season', SEASON(1)],
+      ['goal', GOAL(1)],
+      ['project', PROJECT(1)],
+    ] as const) {
+      const res = await write(kind, rowId, { action: 'addHabit', itemId: NEW_HABIT, title: 'Floss' });
+      expect(res.status).toBe(400);
+    }
+    expect(statements).toEqual([]);
   });
 });
 
@@ -2347,6 +2442,8 @@ describe('the route answers every case in container-writes.json', () => {
       body: { action: 'moveMember'; itemId: string; afterId: string | null };
       expected: { status: number; error: string | null; itemIds: string[] };
     }[];
+    habits: { name: string; usualTime: string | null; body: Record<string, unknown>; order: number; expected: Record<string, unknown> }[];
+    habitInvalid: Refused[];
     holds: {
       name: string;
       kind: 'season';
@@ -2544,5 +2641,44 @@ describe('the route answers every case in container-writes.json', () => {
     if (c.expected.error) expect(statements.filter((st) => st.table === 'season_routines')).toEqual([]);
     const held = tables.season_routines.filter((r) => r.season_id === SEASON(1)).map((r) => r.routine_id as string);
     expect(held.sort()).toEqual(c.expected.routineIds);
+  });
+  // R2-2: Morning, with the case's usual time, takes a new habit. The user's
+  // highest live habit is at `order - 1`, so the habit lands at `order`; the
+  // row reads back as the habit the phone made, and joins Morning last.
+  it.each(fixture.habits.map((c) => [c.name, c] as const))('a new habit, %s', async (_name, c) => {
+    tables.routines = tables.routines.map((r) => (r.id === ROUTINE(1) ? { ...r, usual_time: c.usualTime } : r));
+    if (c.order > 0) tables.items.push(itemRow(80, 'Earlier habit', { type: 'habit', order: c.order - 1 }));
+    const res = await write('routine', ROUTINE(1), c.body);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    const e = c.expected;
+    const stored = row('items', e.id as string);
+    expect({
+      type: stored.type,
+      title: stored.title,
+      status: stored.status,
+      time_bucket: stored.time_bucket,
+      repeat_frequency: stored.repeat_frequency,
+      repeat_days: stored.repeat_days ?? null,
+      streak: stored.streak,
+      order: stored.order,
+    }).toEqual({
+      type: e.type,
+      title: e.title,
+      status: e.status,
+      time_bucket: e.timeBucket,
+      repeat_frequency: e.repeatFrequency,
+      repeat_days: e.repeatDays ?? null,
+      streak: e.streak,
+      order: e.order,
+    });
+    expect(steps().at(-1)).toBe(c.expected.id);
+  });
+
+  it.each(fixture.habitInvalid.map((c) => [c.name, c] as const))('a new habit with %s: 400, nothing read', async (_name, c) => {
+    const res = await write(c.kind, ROUTINE(1), c.body);
+    expect(res.status).toBe(c.expected.status);
+    expect((await res.json()).error).toBe(c.expected.error);
+    expect(statements).toEqual([]);
   });
 });

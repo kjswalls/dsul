@@ -89,9 +89,11 @@ import Testing
     @Test func aPastDayIsNeverAShare() throws {
         let page = try routinePage(snapshot(items: routineItems, routines: [morning]))
         let strip = try #require(page.strip)
-        #expect(strip.cells.count == 14)
-        #expect(strip.firstLabel == "Sep 18")
-        #expect(strip.cells.first?.date.description == day(-13))
+        // (R2-2) A routine's strip is four weeks, the mock's "Last 4 weeks".
+        #expect(strip.cells.count == ContainerPageModel.routineStripDays)
+        #expect(strip.cells.count == 28)
+        #expect(strip.firstLabel == "Sep 4")
+        #expect(strip.cells.first?.date.description == day(-27))
         #expect(strip.cells.last?.date == today)
         let byDay = Dictionary(uniqueKeysWithValues: strip.cells.map { ($0.date.description, $0) })
         // One of three done is a full lime cell, as two of three is.
@@ -107,6 +109,26 @@ import Testing
         // Only today fills by share: Meds of Meds, Stretch and Journal.
         #expect(byDay[day(0)]?.mark == .today(done: 1, of: 3))
         #expect(byDay[day(0)]?.spokenLabel == "Today, 1 of 3 done")
+    }
+
+    /// (R2-2) The four weeks light a day only when the routine was done:
+    /// every occurrence settled, at least one done (the web's
+    /// lib/routine-weeks.ts rule, PR 801).
+    @Test func theFourWeeksLightOnlyADayEveryHabitWasDone() throws {
+        let past = today.adding(days: -4)
+        func cell(_ r: DayRollup) -> DayStrip.Cell { ContainerPageModel.stripCell(r, today: today) }
+        #expect(cell(DayRollup(date: past, done: 2)).everyDone)
+        #expect(cell(DayRollup(date: past, done: 1, skipped: 1)).everyDone)
+        #expect(!cell(DayRollup(date: past, done: 1, open: 1)).everyDone)
+        #expect(!cell(DayRollup(date: past, skipped: 2)).everyDone)
+        #expect(!cell(DayRollup(date: past)).everyDone)
+        #expect(!cell(DayRollup(date: today, done: 1, due: 1)).everyDone)
+        #expect(cell(DayRollup(date: today, done: 2)).everyDone)
+        // Journal is never done, so no day in the sample was the routine done.
+        let strip = try #require(try routinePage(snapshot(items: routineItems, routines: [morning])).strip)
+        let lit = strip.cells.filter { $0.everyDone }
+        #expect(lit.isEmpty)
+        #expect(FourWeekStripView.spokenValue(strip) == "No day with every habit done yet")
     }
 
     @Test func aMemberAddedTodayMovesNoPastCell() throws {
@@ -430,7 +452,7 @@ import Testing
         // Every write the phone sends, under each kind the route takes it on,
         // in the server's own order (lib/app-containers.ts CONTAINER_WRITES).
         #expect(OrganizeModel.everyContainerWrite == ContainerWrites(
-            routine: ["pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "delete", "create"],
+            routine: ["pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "addHabit", "delete", "create"],
             season: ["state", "dates", "notes", "rename", "icon", "color", "holdRoutine", "delete", "create"],
             goal: ["state", "window", "why", "rename", "icon", "color", "delete", "create"],
             project: ["notes", "rename", "icon", "color", "delete", "create"]))
@@ -527,6 +549,39 @@ import Testing
         #expect(page.elapsed == "15% of the way to Mar 15")
         #expect(page.endedNote == nil)
         #expect(page.windDown == nil)
+    }
+
+    /// (R2-2) The on-pace bar: a third reached against 15% of the window
+    /// gone is on pace, today's mark at 15%, 165 days left.
+    @Test func aGoalsTimeLine() throws {
+        let page = try goalPage(snapshot(items: goalItems, seasons: [winter], goals: [half], typeLabels: bookLabels))
+        let line = try #require(page.timeLine)
+        #expect(line.fillPercent == 33)
+        #expect(line.markerPercent == 15)
+        #expect(!line.markerAtEnd)
+        #expect(line.onPace)
+        #expect(line.label == "1 of 3 milestones \u{00B7} on pace")
+        #expect(line.left == "165 days left")
+        // No milestone and no target: nothing to draw.
+        var bare = half
+        bare.milestoneIds = []
+        bare.targetOn = nil
+        #expect(try goalPage(snapshot(items: goalItems, goals: [bare])).timeLine == nil)
+    }
+
+    /// (R2-2) The check-ins carry this week's columns, as a routine's habits
+    /// do: Sunday Sep 27 done, today (Thursday) in the well, and no count
+    /// with none on today.
+    @Test func checkinsHaveTheirWeek() throws {
+        let page = try goalPage(snapshot(items: goalItems, seasons: [winter], goals: [half], typeLabels: bookLabels))
+        let week = try #require(page.checkinWeek)
+        #expect(week.days.first?.description == "2026-09-27")
+        #expect(week.todayIndex == 4)
+        #expect(week.marks[uid(14)] == [.done, nil, nil, nil, nil, nil, nil])
+        #expect(page.checkinsToday == nil)
+        var none = half
+        none.checkinIds = []
+        #expect(try goalPage(snapshot(items: goalItems, goals: [none])).checkinWeek == nil)
     }
 
     @Test func theTimelineSaysWhereEachCheckpointStands() throws {
@@ -1602,6 +1657,8 @@ import Testing
                   ContainerPageModel.itemsTitle, ContainerPageModel.milestonesTitle,
                   ContainerPageModel.checkinsTitle, ContainerPageModel.supportingTitle,
                   ContainerPageModel.stripTitle, ContainerPageModel.legendDone,
+                  ContainerPageModel.routineStripTitle, ContainerPageModel.addHabitPlaceholder,
+                  ContainerPageModel.repeatsOnLabel,
                   ContainerPageModel.legendNothingRecorded, ContainerPageModel.legendToday,
                   ContainerPageModel.noTimeBlock, ContainerPageModel.openHint,
                   ContainerPageModel.tickName(done: true), ContainerPageModel.tickName(done: false),

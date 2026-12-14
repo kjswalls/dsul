@@ -308,6 +308,69 @@ export function goalCountdown(goal: Goal, todayStr: string): string | null {
 }
 
 /**
+ * The days between `today` and `end` in the goal chips' words: "30 days",
+ * "1 day", "today", "3 days past". Days only (each read at UTC midnight), so a
+ * zone never moves the count. Moved here from components/primitives/
+ * organizer-chips.tsx (which re-exports it) so the time line below, and the
+ * iPhone's port of it, read one rule.
+ */
+export function daysToCopy(end: string, today: string): string {
+  const d = Math.round(
+    (Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today.slice(0, 10)}T00:00:00Z`)) / 86_400_000
+  );
+  const n = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
+  if (d > 0) return n(d);
+  if (d === 0) return 'today';
+  return `${n(-d)} past`;
+}
+
+/** What a goal's time line draws (components/planner/goal-path.tsx GoalTimeLine). */
+export interface GoalTimeLineModel {
+  /** The fill's width, a whole percent: the milestones reached, or with none the time gone. */
+  fillPercent: number;
+  /** Today's hairline, a whole percent of the window; null with no window or no milestone. */
+  markerPercent: number | null;
+  /** The hairline sits at the track's end (elapsed ≥ 0.99), so it is drawn inside it. */
+  markerAtEnd: boolean;
+  /** Milestones at least as far along as the time, with one reached. */
+  onPace: boolean;
+  /** "1 of 4 milestones · on pace", "1 of 1 milestone", "No milestones yet". */
+  label: string;
+  /** "80 days left", "Target is today", "3 days past"; null with no target. */
+  left: string | null;
+}
+
+/**
+ * A goal's time line, decided once (the path's top, Kirby's pick A,
+ * 2026-12-11): the milestones reached as the fill, today's place in the goal's
+ * window as a hairline on the same track (two readings, never blended), the
+ * count under it and the days left at its end. "on pace" only when the
+ * milestones are at least as far along as the time and one is reached;
+ * nothing is said when they are not. Null (nothing drawn) with no milestones
+ * and no countdown. Pure, so GoalTimeLine and the iPhone's goal page
+ * (DsulCore Goals.swift `goalTimeLine`, pinned by goals.json) agree.
+ */
+export function goalTimeLine(goal: Goal, achieved: number, total: number, todayStr: string): GoalTimeLineModel | null {
+  const elapsed = timeElapsed(goal, todayStr);
+  const countdown = goalCountdown(goal, todayStr);
+  if (total === 0 && !countdown) return null;
+  const fraction = total > 0 ? achieved / total : (elapsed ?? 0);
+  const onPace = total > 0 && elapsed !== null && achieved / total >= elapsed && achieved > 0;
+  const left = goal.targetOn ? daysToCopy(goal.targetOn, todayStr) : null;
+  return {
+    fillPercent: Math.round(fraction * 100),
+    markerPercent: elapsed !== null && total > 0 ? Math.round(elapsed * 100) : null,
+    markerAtEnd: elapsed !== null && total > 0 && elapsed >= 0.99,
+    onPace,
+    label:
+      total > 0
+        ? `${achieved} of ${total} ${total === 1 ? 'milestone' : 'milestones'}${onPace ? ' · on pace' : ''}`
+        : 'No milestones yet',
+    left: left === null ? null : left === 'today' ? 'Target is today' : left.endsWith('past') ? left : `${left} left`,
+  };
+}
+
+/**
  * The next checkpoint to aim at: the earliest un-achieved milestone.
  *
  * Dated ones first, in date order, because a date is a commitment and an

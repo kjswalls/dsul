@@ -115,6 +115,31 @@ private struct LastDoneCase: Decodable, Sendable {
     let expected: String?
 }
 
+private struct TimeLineJSON: Decodable, Sendable {
+    let fillPercent: Int
+    let markerPercent: Int?
+    let markerAtEnd: Bool
+    let onPace: Bool
+    let label: String
+    let left: String?
+}
+
+private struct TimeLineCase: Decodable, Sendable {
+    let name: String
+    let goal: Goal
+    let achieved: Int
+    let total: Int
+    let today: String
+    let expected: TimeLineJSON?
+}
+
+private struct DaysToCopyCase: Decodable, Sendable {
+    let name: String
+    let end: String
+    let today: String
+    let expected: String
+}
+
 private struct GoalsFixture: Decodable, Sendable {
     let world: GoalsWorld
     let goalProgress: [ProgressCase]
@@ -129,6 +154,8 @@ private struct GoalsFixture: Decodable, Sendable {
     let windDownMembers: [WindDownCase]
     let goalMemberGroups: [GroupsCase]
     let lastDoneOn: [LastDoneCase]
+    let goalTimeLine: [TimeLineCase]
+    let daysToCopy: [DaysToCopyCase]
 }
 
 private func ids(_ items: [Item]) -> [String] {
@@ -243,6 +270,37 @@ private func load() throws -> GoalsFixture {
             #expect(timeElapsed(c.goal, today: today) == c.expected.fraction, "\(c.name): fraction")
             #expect(timeElapsedLabel(c.goal, today: today) == c.expected.label, "\(c.name): label")
         }
+    }
+
+    /// (R2-2) The path's time line: the fill, today's hairline, "on pace" and
+    /// the days left, as components/planner/goal-path.tsx draws them.
+    @Test func goalTimeLineMatchesTheWeb() throws {
+        let cases = try load().goalTimeLine
+        #expect(cases.contains { $0.expected == nil })
+        #expect(cases.contains { $0.expected?.onPace == true })
+        #expect(cases.contains { $0.expected?.markerAtEnd == true })
+        for c in cases {
+            let today = try #require(DayString(c.today), "\(c.name): today")
+            let got = goalTimeLine(c.goal, achieved: c.achieved, total: c.total, today: today)
+            guard let e = c.expected else {
+                #expect(got == nil, "\(c.name): nothing to draw")
+                continue
+            }
+            let line = try #require(got, "\(c.name): a line")
+            #expect(line.fillPercent == e.fillPercent, "\(c.name): fill")
+            #expect(line.markerPercent == e.markerPercent, "\(c.name): marker")
+            #expect(line.markerAtEnd == e.markerAtEnd, "\(c.name): at end")
+            #expect(line.onPace == e.onPace, "\(c.name): on pace")
+            #expect(line.label == e.label, "\(c.name): label")
+            #expect(line.left == e.left, "\(c.name): left")
+        }
+    }
+
+    @Test func daysToCopyMatchesTheWeb() throws {
+        for c in try load().daysToCopy {
+            #expect(daysToCopy(c.end, today: c.today) == c.expected, "\(c.name)")
+        }
+        #expect(daysToCopy("soon", today: "2026-10-23") == nil)
     }
 
     @Test func goalCountdownMatchesTheWeb() throws {

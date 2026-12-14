@@ -748,6 +748,368 @@
       ]
     }
   ],
+  "goalTimeLine": [
+    {
+      "name": "nothing to draw: no milestones, no target",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": []
+      },
+      "achieved": 0,
+      "total": 0,
+      "today": "2026-10-23",
+      "expected": null
+    },
+    {
+      "name": "no milestones, a target: the fill is the time gone",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01",
+        "targetOn": "2026-11-01"
+      },
+      "achieved": 0,
+      "total": 0,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 71,
+        "markerPercent": null,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "No milestones yet",
+        "left": "9 days left"
+      }
+    },
+    {
+      "name": "no milestones, a target and no start",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "targetOn": "2026-11-04"
+      },
+      "achieved": 0,
+      "total": 0,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 0,
+        "markerPercent": null,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "No milestones yet",
+        "left": "12 days left"
+      }
+    },
+    {
+      "name": "ahead of the time: on pace",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01",
+        "targetOn": "2026-12-31"
+      },
+      "achieved": 2,
+      "total": 4,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 50,
+        "markerPercent": 24,
+        "markerAtEnd": false,
+        "onPace": true,
+        "label": "2 of 4 milestones · on pace",
+        "left": "69 days left"
+      }
+    },
+    {
+      "name": "behind the time: nothing said",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-09-01",
+        "targetOn": "2026-11-01"
+      },
+      "achieved": 1,
+      "total": 4,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 25,
+        "markerPercent": 85,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "1 of 4 milestones",
+        "left": "9 days left"
+      }
+    },
+    {
+      "name": "none reached is never on pace",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-23",
+        "targetOn": "2026-12-31"
+      },
+      "achieved": 0,
+      "total": 3,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 0,
+        "markerPercent": 0,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "0 of 3 milestones",
+        "left": "69 days left"
+      }
+    },
+    {
+      "name": "one milestone, no window",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": []
+      },
+      "achieved": 1,
+      "total": 1,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 100,
+        "markerPercent": null,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "1 of 1 milestone",
+        "left": null
+      }
+    },
+    {
+      "name": "the target is today: the hairline at the end",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01",
+        "targetOn": "2026-10-23"
+      },
+      "achieved": 1,
+      "total": 3,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 33,
+        "markerPercent": 100,
+        "markerAtEnd": true,
+        "onPace": false,
+        "label": "1 of 3 milestones",
+        "left": "Target is today"
+      }
+    },
+    {
+      "name": "past the target: a count",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-09-01",
+        "targetOn": "2026-10-20"
+      },
+      "achieved": 3,
+      "total": 3,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 100,
+        "markerPercent": 100,
+        "markerAtEnd": true,
+        "onPace": true,
+        "label": "3 of 3 milestones · on pace",
+        "left": "3 days past"
+      }
+    },
+    {
+      "name": "one day left",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01",
+        "targetOn": "2026-10-24"
+      },
+      "achieved": 1,
+      "total": 2,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 50,
+        "markerPercent": 96,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "1 of 2 milestones",
+        "left": "1 day left"
+      }
+    },
+    {
+      "name": "an ended goal keeps its line",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "achieved",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01",
+        "targetOn": "2026-12-01"
+      },
+      "achieved": 2,
+      "total": 2,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 100,
+        "markerPercent": 36,
+        "markerAtEnd": false,
+        "onPace": true,
+        "label": "2 of 2 milestones · on pace",
+        "left": "39 days left"
+      }
+    },
+    {
+      "name": "an ended goal with no milestones draws nothing",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "achieved",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "targetOn": "2026-12-01"
+      },
+      "achieved": 0,
+      "total": 0,
+      "today": "2026-10-23",
+      "expected": null
+    },
+    {
+      "name": "thirds round",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01",
+        "targetOn": "2026-11-01"
+      },
+      "achieved": 1,
+      "total": 3,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 33,
+        "markerPercent": 71,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "1 of 3 milestones",
+        "left": "9 days left"
+      }
+    },
+    {
+      "name": "a legacy ISO target",
+      "goal": {
+        "id": "g-l",
+        "name": "L",
+        "state": "active",
+        "memberIds": [],
+        "milestoneIds": [],
+        "checkinIds": [],
+        "startsOn": "2026-10-01T00:00:00Z",
+        "targetOn": "2026-11-04T00:00:00Z"
+      },
+      "achieved": 1,
+      "total": 2,
+      "today": "2026-10-23",
+      "expected": {
+        "fillPercent": 50,
+        "markerPercent": 65,
+        "markerAtEnd": false,
+        "onPace": false,
+        "label": "1 of 2 milestones",
+        "left": "12 days left"
+      }
+    }
+  ],
+  "daysToCopy": [
+    {
+      "name": "2026-11-22 from 2026-10-23",
+      "end": "2026-11-22",
+      "today": "2026-10-23",
+      "expected": "30 days"
+    },
+    {
+      "name": "2026-10-24 from 2026-10-23",
+      "end": "2026-10-24",
+      "today": "2026-10-23",
+      "expected": "1 day"
+    },
+    {
+      "name": "2026-10-23 from 2026-10-23",
+      "end": "2026-10-23",
+      "today": "2026-10-23",
+      "expected": "today"
+    },
+    {
+      "name": "2026-10-22 from 2026-10-23",
+      "end": "2026-10-22",
+      "today": "2026-10-23",
+      "expected": "1 day past"
+    },
+    {
+      "name": "2026-10-01 from 2026-10-23",
+      "end": "2026-10-01",
+      "today": "2026-10-23",
+      "expected": "22 days past"
+    },
+    {
+      "name": "2027-03-01T00:00:00Z from 2026-10-23",
+      "end": "2027-03-01T00:00:00Z",
+      "today": "2026-10-23",
+      "expected": "129 days"
+    },
+    {
+      "name": "2026-03-30 from 2026-03-28",
+      "end": "2026-03-30",
+      "today": "2026-03-28",
+      "expected": "2 days"
+    }
+  ],
   "nextMilestone": [
     {
       "name": "a late next, then one ahead, after one reached",

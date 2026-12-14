@@ -258,6 +258,16 @@ final class APIClient {
         _ = try await send("POST", ContainerRoutes.write(ref), body: try Self.encode(body))
     }
 
+    /// POST /api/app/containers/routine/:id (mobile overhaul R2-2,
+    /// lib/app-containers.ts `addHabit`): a new habit in the routine, as
+    /// DsulCore's `RoutineHabitBody` sends it (the phone's own id, the title
+    /// as cleaned, the days when fewer than seven). A retry is the same row.
+    /// A refusal throws `rejected` with the route's code (`conflict`,
+    /// `container_gone`), which PlannerSync words.
+    func addRoutineHabit(_ ref: ContainerRef, body: RoutineHabitBody) async throws {
+        _ = try await send("POST", ContainerRoutes.write(ref), body: try Self.encode(body))
+    }
+
     /// POST /api/app/containers/:kind (O11, lib/app-containers.ts
     /// `postContainerCreate`): a new routine, season, goal or project, as
     /// DsulCore's `ContainerCreateBody` sends it (the phone's own id, the name
