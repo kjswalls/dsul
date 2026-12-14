@@ -498,7 +498,8 @@ describe('an item in the rail, with AI', () => {
     openRow();
     const title = screen.getByDisplayValue('Book the dentist');
     title.focus();
-    expect(within(dialog()).getByTestId('item-dialog-submit')).toBeInTheDocument();
+    expect(within(dialog()).queryByTestId('rail-back')).toBeNull();
+    expect(within(dialog()).getByTestId('item-dialog-close')).toBeInTheDocument();
 
     act(() => seed(CONNECTED_MODEL));
     expect(within(dialog()).getByTestId('rail-back')).toBeInTheDocument();
@@ -506,7 +507,8 @@ describe('an item in the rail, with AI', () => {
     expect(document.activeElement).toBe(title);
 
     act(() => seed(NOTHING_CONNECTED));
-    expect(within(dialog()).getByTestId('item-dialog-submit')).toBeInTheDocument();
+    expect(within(dialog()).queryByTestId('rail-back')).toBeNull();
+    expect(within(dialog()).queryByTestId('item-dialog-submit')).toBeNull();
     expect(document.activeElement).toBe(title);
   });
 });
@@ -1960,18 +1962,25 @@ describe('the Ask button', () => {
 describe('with no AI', () => {
   beforeEach(() => seed(NOTHING_CONNECTED));
 
-  it("is today's item panel: Done, no rail header, no box", () => {
+  it('wears the rail header with only ✕: no Back, no Done, no box', () => {
     renderShell();
     expect(column()).toHaveClass('w-0');
     expect(askView()).toBeNull();
 
     openRow();
-    expect(within(dialog()).getByTestId('item-dialog-submit')).toBeInTheDocument();
+    // The same pinned header as with AI (Kirby, 2026-12-13), so it never swaps
+    // from Done to ✕ while the AI status loads. Nothing is beneath, so no ‹.
+    expect(dialog().querySelector('[data-rail-header]')).not.toBeNull();
+    expect(dialog().querySelector('[data-rail-body]')).not.toBeNull();
     expect(within(dialog()).queryByTestId('rail-back')).toBeNull();
-    expect(within(dialog()).queryByTestId('item-dialog-close')).toBeNull();
-    expect(dialog().querySelector('[data-rail-header], [data-rail-body], [data-ask-composer]')).toBeNull();
-    // The flat panel's own recipe, untouched.
-    expect(dialog()).toHaveClass('overflow-y-auto', 'px-5', 'pt-[42px]', 'pb-5');
+    expect(within(dialog()).queryByTestId('item-dialog-submit')).toBeNull();
+    expect(dialog().querySelector('[data-ask-composer]')).toBeNull();
+
+    // ✕ closes the item and leaves the stored Ask choice alone.
+    const before = useSidebarStore.getState().askOpen;
+    fireEvent.click(within(dialog()).getByTestId('item-dialog-close'));
+    expect(itemOpen()).toBe(false);
+    expect(useSidebarStore.getState().askOpen).toBe(before);
   });
 
   it('keeps Ctrl+J from the browser and does nothing with it, when nothing is offered', () => {
@@ -2015,9 +2024,9 @@ describe('the setup column', () => {
     expect(setup()).toBeInTheDocument();
     expect(setup()).not.toBeVisible();
     expect(setup()).toHaveAttribute('inert');
-    // The plain panel: no "‹ Ask" (there is no Ask to go back to), Done kept.
+    // No "‹ Ask" (there is no Ask to go back to), only ✕.
     expect(within(dialog()).queryByTestId('rail-back')).toBeNull();
-    expect(within(dialog()).getByTestId('item-dialog-submit')).toBeInTheDocument();
+    expect(within(dialog()).getByTestId('item-dialog-close')).toBeInTheDocument();
     expect(dialog().querySelector('[data-ask-composer]')).toBeNull();
     act(() => useUIStore.getState().closeDialog());
     expect(setup()).toBeVisible();

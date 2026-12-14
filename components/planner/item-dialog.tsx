@@ -346,15 +346,19 @@ interface ItemDialogProps {
    */
   flat?: boolean;
   /**
-   * Docked-panel only, and only while something answers: the item is in the
-   * right rail, over Ask. The rail's header is pinned above the item ("‹ Ask
-   * … ✕", the back label naming the Ask view beneath), the body scrolls under
-   * it, and Done goes: Back and ✕ are the exits, each flushing first. Back
-   * calls `onBack` once the item has closed (the shell summons Ask, so "‹ Ask"
-   * leads to Ask at every width); ✕ calls `onCloseRail` (the rail closes too).
-   * Absent, the panel is exactly the one there is with no AI, Done included.
+   * Docked-panel only: the item is in the right rail. The rail's header is
+   * pinned above the item ("‹ Ask … ✕", the back label naming the view
+   * beneath), the body scrolls under it, and Done goes: Back and ✕ are the
+   * exits, each flushing first. Back calls `onBack` once the item has closed
+   * (the shell summons Ask, so "‹ Ask" leads to Ask at every width); ✕ calls
+   * `onCloseRail` (the rail closes too). With nothing beneath to go back to
+   * (no AI, no container, no mod) `backLabel` is absent and the row has no ‹,
+   * only ✕: two controls that both just close would be one too many. The
+   * desktop shell always passes it, with or without AI, so the header does not
+   * swap while the AI status loads (Kirby, 2026-12-13). Absent altogether, the
+   * panel keeps its old standalone row with Done; no host uses that now.
    */
-  railChrome?: { backLabel: string; onBack?: () => void; onCloseRail: () => void };
+  railChrome?: { backLabel?: string; onBack?: () => void; onCloseRail: () => void };
   /**
    * Where the item's conversation shows (components/ai/item-conversation.tsx):
    * 'pinned' in the desktop rail, its box pinned at the panel's foot;
@@ -4019,14 +4023,18 @@ function ItemDialogInner({
               it stays put while the item scrolls under it. */}
           {railChrome && presentation === 'panel' && (
             <RailHeader
-              back={{
-                label: railChrome.backLabel,
-                onBack: () => {
-                  flushNow();
-                  onOpenChange(false);
-                  railChrome.onBack?.();
-                },
-              }}
+              back={
+                railChrome.backLabel
+                  ? {
+                      label: railChrome.backLabel,
+                      onBack: () => {
+                        flushNow();
+                        onOpenChange(false);
+                        railChrome.onBack?.();
+                      },
+                    }
+                  : undefined
+              }
               // No crumb title: the item's name is the heading right under
               // this row, and folded, the strip names it (the panel tidy,
               // round 3). So the back control reads "‹ Ask" on its own.

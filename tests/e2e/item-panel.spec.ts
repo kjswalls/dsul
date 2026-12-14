@@ -141,8 +141,8 @@ test.describe('Item panel', () => {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(panel).toBeVisible();
 
-      // Clearing drops the close-X; "Done" flushes pending writes and closes.
-      await panel.getByTestId('item-dialog-submit').click();
+      // The rail header's ✕ flushes pending writes and closes (no Done, with or without AI).
+      await panel.getByTestId('item-dialog-close').click();
       await expect(page.getByTestId('item-dialog')).toHaveCount(0);
     } finally {
       await cleanupTestData(page, accessToken, [taskId]);
@@ -242,7 +242,7 @@ test.describe('Item panel', () => {
       const panel = await openPanelFor(page, taskId, taskTitle);
       await expect(itemCard(page, taskId)).toHaveAttribute('data-selected', 'true');
 
-      await panel.getByTestId('item-dialog-submit').click();
+      await panel.getByTestId('item-dialog-close').click();
       await expect(page.getByTestId('item-dialog')).toHaveCount(0);
       await expect(itemCard(page, taskId)).toHaveAttribute('data-selected', 'false');
     } finally {
