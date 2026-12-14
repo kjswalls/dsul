@@ -5,6 +5,7 @@ vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
 vi.mock('@/lib/nudges/service', () => ({
   loadDismissedNudges: vi.fn(async () => []),
   saveDismissedNudges: vi.fn(async () => {}),
+  appendDismissedNudges: vi.fn(async () => null),
   resetDismissedNudges: vi.fn(async () => {}),
 }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => true }));
@@ -16,7 +17,7 @@ import { useTourStateStore } from '@/lib/tour-state';
 import { usePhoneHintSlot, PHONE_HINT_SWIPE } from '@/lib/phone-hints';
 import { NUDGE_PHONE_HOMESCREEN, VISITS_KEY, VISIT_COUNTED_KEY } from '@/lib/phone-web';
 import { toDateStr } from '@/lib/recurrence';
-import { saveDismissedNudges } from '@/lib/nudges/service';
+import { appendDismissedNudges } from '@/lib/nudges/service';
 
 /**
  * The home-screen hint as Today mounts it (phase 7): the gate's inputs come
@@ -50,7 +51,7 @@ describe('HomeScreenHint', () => {
     expect(screen.getByTestId('home-screen-hint-steps').textContent).toBe('Share, then Add to Home Screen.');
     act(() => fireEvent.click(screen.getByTestId('home-screen-hint-close')));
     expect(screen.queryByTestId('home-screen-hint')).toBeNull();
-    expect(saveDismissedNudges).toHaveBeenCalledWith('u1', [NUDGE_PHONE_HOMESCREEN]);
+    expect(appendDismissedNudges).toHaveBeenCalledWith('u1', [NUDGE_PHONE_HOMESCREEN], [NUDGE_PHONE_HOMESCREEN]);
   });
 
   it('not on the second visit, nor a reload of it', () => {

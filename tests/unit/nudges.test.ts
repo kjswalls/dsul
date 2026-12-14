@@ -6,16 +6,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/lib/nudges/service', () => ({
   loadDismissedNudges: vi.fn(async () => []),
   saveDismissedNudges: vi.fn(async () => {}),
+  appendDismissedNudges: vi.fn(async () => null),
   resetDismissedNudges: vi.fn(async () => {}),
 }));
 
-import { loadDismissedNudges, saveDismissedNudges } from '@/lib/nudges/service';
+import { appendDismissedNudges, loadDismissedNudges, saveDismissedNudges } from '@/lib/nudges/service';
 import { useNudgeStore } from '@/lib/nudge-store';
 import { NUDGES, NUDGE_RITUALS_INTRO, NUDGE_STREAKS_ON, nudgeDef, ritualsNudgeReady } from '@/lib/nudges/registry';
 import { streakNudgeEnabled } from '@/lib/nudges/streak-gate';
 
 const mockLoad = vi.mocked(loadDismissedNudges);
 const mockSave = vi.mocked(saveDismissedNudges);
+const mockAppend = vi.mocked(appendDismissedNudges);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -61,17 +63,41 @@ describe('nudge store', () => {
     expect(mockLoad).toHaveBeenCalledTimes(1);
   });
 
-  it('dismiss appends, persists the whole set, and never duplicates', async () => {
+  it('dismiss appends the one id (with the whole set as the fallback), and never duplicates', async () => {
     mockLoad.mockResolvedValueOnce([]);
     await useNudgeStore.getState().hydrate('user-1');
 
     useNudgeStore.getState().dismiss('user-1', 'streaks-on');
     expect(useNudgeStore.getState().dismissed).toEqual(['streaks-on']);
-    expect(mockSave).toHaveBeenCalledWith('user-1', ['streaks-on']);
+    expect(mockAppend).toHaveBeenCalledWith('user-1', ['streaks-on'], ['streaks-on']);
+    // Never the replacing write from a dismissal.
+    expect(mockSave).not.toHaveBeenCalled();
 
     useNudgeStore.getState().dismiss('user-1', 'streaks-on');
     expect(useNudgeStore.getState().dismissed).toEqual(['streaks-on']);
-    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(mockAppend).toHaveBeenCalledTimes(1);
+  });
+
+  it("folds in another device's dismissals from the stored set the append answers", async () => {
+    mockLoad.mockResolvedValueOnce(['a']);
+    await useNudgeStore.getState().hydrate('user-1');
+    mockAppend.mockResolvedValueOnce(['a', 'phone.hint.tick', 'b']);
+
+    useNudgeStore.getState().dismiss('user-1', 'b');
+    await vi.waitFor(() => expect(useNudgeStore.getState().dismissed).toEqual(['a', 'b', 'phone.hint.tick']));
+  });
+
+  it('drops the answer once the store belongs to someone else', async () => {
+    mockLoad.mockResolvedValueOnce([]);
+    await useNudgeStore.getState().hydrate('user-1');
+    let answer!: (ids: string[] | null) => void;
+    mockAppend.mockReturnValueOnce(new Promise((r) => (answer = r)));
+
+    useNudgeStore.getState().dismiss('user-1', 'b');
+    useNudgeStore.getState().reset();
+    answer(['b', 'other']);
+    await Promise.resolve();
+    expect(useNudgeStore.getState().dismissed).toEqual([]);
   });
 
   it('reset clears the set and the owner stamp', async () => {

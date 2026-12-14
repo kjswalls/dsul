@@ -440,14 +440,17 @@ export const openBulkAdd = (
  * Ask tab is showing is pushed over Ask. Anywhere else on the phone the item
  * opens as its page, /item/<id> (lib/phone-pages.ts, mobile overhaul phase 4);
  * the desktop fills the slot as it always has.
+ *
+ * True when the item opened as its phone page (a route change), which the
+ * phone's Search page reads to stay open beneath it.
  */
-export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType) => {
+export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType): boolean => {
   const runtime = item as { type?: string };
   const stamped =
     runtime.type === 'custom'
       ? ({ ...item } as unknown as Item)
       : ({ ...item, type: itemType } as Item);
-  openStampedEdit(stamped);
+  return openStampedEdit(stamped);
 };
 
 /**
@@ -460,15 +463,16 @@ export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType) => 
  * PhoneItemView), which would be a cached one. The slot defers the open
  * instead, and promotion comes back here with the fresh row.
  */
-export function openStampedEdit(item: Item): void {
+export function openStampedEdit(item: Item): boolean {
   if (editItemInterceptor) {
-    if (!isPlannerPreviewing() && editItemInterceptor(item)) return;
+    if (!isPlannerPreviewing() && editItemInterceptor(item)) return false;
   } else if (openPhonePage(`/item/${encodeURIComponent(item.id)}`)) {
     // The phone opens the item as its page (lib/phone-pages.ts), which reads
     // the settled row itself, so the preview needs no deferral here.
-    return;
+    return true;
   }
   useUIStore.getState().openDialog({ type: 'edit-item', item });
+  return false;
 }
 
 /**

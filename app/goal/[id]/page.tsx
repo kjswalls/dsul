@@ -19,7 +19,7 @@ import { useGoalsEnabled } from '@/lib/extension-gates';
 import { GOALS_OFF, goalEndedNote } from '@/lib/organize-copy';
 import { accentColorForName } from '@/lib/accent-colors';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneOrDesktopFrame } from '@/components/mobile/phone-page';
 import { PhoneContainerPage } from '@/components/mobile/phone-container-page';
 
 /**
@@ -59,7 +59,8 @@ export default function GoalPage() {
   const goalsOn = useGoalsEnabled();
   // The phone opens the goal in its own frame (mobile overhaul phase 4).
   const isMobile = useIsMobile();
-  const framed = (node: ReactNode) => (isMobile ? <PhonePage>{node}</PhonePage> : node);
+  // Before hydration both frames are drawn and the width picks (PhoneOrDesktopFrame).
+  const framed = (node: ReactNode) => <PhoneOrDesktopFrame>{node}</PhoneOrDesktopFrame>;
 
   // Only once SETTLED: during the look-only preview (reached by client
   // navigation from `/`) `goals` is cached, and every field here writes.

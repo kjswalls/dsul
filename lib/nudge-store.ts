@@ -1,7 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import { loadDismissedNudges, saveDismissedNudges } from '@/lib/nudges/service';
+import { appendDismissedNudges, loadDismissedNudges } from '@/lib/nudges/service';
 
 /**
  * Per-user dismissed-forever set for one-time nudges — its own concern, one
@@ -90,7 +90,14 @@ export const useNudgeStore = create<NudgeStore>((set, get) => ({
     if (get().dismissed.includes(id)) return;
     const next = [...get().dismissed, id];
     set({ dismissed: next });
-    void saveDismissedNudges(userId, next);
+    // An append, not a replace (migration 093), so a dismissal another device
+    // made since this one loaded is kept, and folded in here from the answer.
+    void appendDismissedNudges(userId, [id], next).then((stored) => {
+      if (!stored || get().hydratedUserId !== userId) return;
+      const mine = get().dismissed;
+      const extra = stored.filter((s) => !mine.includes(s));
+      if (extra.length > 0) set({ dismissed: [...mine, ...extra] });
+    });
   },
 
   reset: () => {

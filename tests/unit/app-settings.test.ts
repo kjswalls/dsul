@@ -35,6 +35,10 @@ let selectResults: Result[];
 let updateResults: Result[];
 let reads = 0;
 let updates = 0;
+/** What the append RPC (migration 093) answers; missing unless a test says so. */
+let rpcResult: Result & { status?: number };
+const rpc = vi.fn(async (...args: [string, unknown]) => (void args, rpcResult));
+const RPC_MISSING = { data: null, status: 404, error: { code: 'PGRST202', message: 'Could not find the function' } };
 
 /** A query's answer, by the call that started it. */
 function answer(q: Query): Result {
@@ -94,9 +98,11 @@ beforeEach(() => {
   updateResults = [{ data: [{ user_id: USER }], error: null }];
   reads = 0;
   updates = 0;
+  rpcResult = RPC_MISSING;
   h.createClient.mockImplementation(() => ({
     auth: { getUser: vi.fn(async () => ({ data: { user: { id: USER } }, error: null })) },
     from,
+    rpc,
   }));
 });
 
@@ -125,6 +131,41 @@ describe('POST /api/app/settings', () => {
     expect(queries.map((q) => [q.table, q.calls])).toEqual([
       ['user_settings', [['upsert', [{ user_id: USER, onboarding_completed: true }, { onConflict: 'user_id' }]]]],
     ]);
+  });
+
+  it('appends hints in one statement through the RPC when 093 is applied', async () => {
+    rpcResult = { data: ['streaks-on', 'phone.hint.tick'], error: null, status: 200 };
+    const res = await post({ dismissNudges: ['phone.hint.tick'] });
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('append_dismissed_nudges', { ids: ['phone.hint.tick'] });
+    // No read, no compare-and-swap.
+    expect(queries).toEqual([]);
+  });
+
+  it('writes the other columns beside an RPC append', async () => {
+    rpcResult = { data: ['phone.hint.drawer'], error: null, status: 200 };
+    const res = await post({ dismissNudges: ['phone.hint.drawer'], onboardingCompleted: true });
+    expect(res.status).toBe(200);
+    expect(queries.map((q) => [q.table, q.calls])).toEqual([
+      ['user_settings', [['upsert', [{ user_id: USER, onboarding_completed: true }, { onConflict: 'user_id' }]]]],
+    ]);
+  });
+
+  it('answers an error, writing nothing else, when the RPC exists and fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    rpcResult = { data: null, status: 500, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+    const res = await post({ dismissNudges: ['phone.hint.tick'], onboardingCompleted: true });
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(queries).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it('falls back to the compare-and-swap below while the RPC is missing (PGRST202)', async () => {
+    selectResults = [{ data: { dismissed_nudges: [] }, error: null }];
+    const res = await post({ dismissNudges: ['phone.hint.tick'] });
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(queries.map((q) => q.calls[0][0])).toEqual(['select', 'update']);
   });
 
   it('appends hints to the stored set, keeping the web’s own dismissals and never repeating one', async () => {

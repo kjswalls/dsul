@@ -6,6 +6,8 @@ import { ChevronLeft } from 'lucide-react';
 
 import { hasPageBehind } from '@/lib/phone-pages';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { cn } from '@/lib/utils';
 
 /**
@@ -77,6 +79,35 @@ export function PhonePage({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * A detail page's message (Loading…, not found, extension off) in the frame
+ * its width calls for: the phone's PhonePage, or the desktop's bare `main`.
+ *
+ * The detail pages are prerendered shells (lib/detail-routes.mjs) with no
+ * server read, so the HTML a hard load paints first cannot know the width,
+ * and useIsMobile answers "desktop" until hydration is done: a phone used to
+ * paint the desktop "Loading…" until then. So until the client has hydrated,
+ * both frames are drawn and a media query picks one (`md` is 768px, the same
+ * line as useIsMobile): `contents` keeps the desktop's copy box-free, so its
+ * first paint is the bare `main` exactly as before. After hydration only the
+ * frame the width calls for renders.
+ */
+export function PhoneOrDesktopFrame({ children, testId }: { children: ReactNode; testId?: string }) {
+  const isMobile = useIsMobile();
+  const hydrated = useHydrated();
+  if (hydrated) return isMobile ? <PhonePage testId={testId}>{children}</PhonePage> : <>{children}</>;
+  return (
+    <>
+      <div className="contents md:hidden" data-frame-until-hydrated="phone">
+        <PhonePage testId={testId}>{children}</PhonePage>
+      </div>
+      <div className="hidden md:contents" data-frame-until-hydrated="desktop">
+        {children}
+      </div>
+    </>
   );
 }
 

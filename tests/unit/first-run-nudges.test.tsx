@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
 vi.mock('@/lib/nudges/service', () => ({
   loadDismissedNudges: vi.fn(async () => []),
   saveDismissedNudges: vi.fn(async () => {}),
+  appendDismissedNudges: vi.fn(async () => null),
   resetDismissedNudges: vi.fn(async () => {}),
 }));
 vi.mock('next/navigation', () => ({
@@ -40,7 +41,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useExtensionsStore } from '@/lib/extensions-store';
 import { useNudgeStore } from '@/lib/nudge-store';
 import { useMorningStore } from '@/lib/morning-store';
-import { saveDismissedNudges } from '@/lib/nudges/service';
+import { appendDismissedNudges } from '@/lib/nudges/service';
 import { EXT_STREAKS } from '@/lib/extension-registry';
 import { disableExtensions, enableExtensions } from './support/extensions';
 import { railModeNow, useRailStore } from '@/lib/rail-store';
@@ -71,7 +72,7 @@ beforeEach(() => {
   enableExtensions(EXT_STREAKS);
   sonner.toast.mockClear();
   sonner.dismiss.mockClear();
-  vi.mocked(saveDismissedNudges).mockClear();
+  vi.mocked(appendDismissedNudges).mockClear();
 });
 
 afterEach(() => {
@@ -167,7 +168,7 @@ describe('the first-run toasts in the shell', () => {
     expect(sonner.dismiss).toHaveBeenCalledWith('streaks-on');
     expect(sonner.dismiss).toHaveBeenCalledWith('rituals-intro');
     expect(useNudgeStore.getState().dismissed).toEqual([]);
-    expect(saveDismissedNudges).not.toHaveBeenCalled();
+    expect(appendDismissedNudges).not.toHaveBeenCalled();
   });
 
   it("takes one account's toast down when the account changes, recording nothing", () => {
@@ -177,7 +178,7 @@ describe('the first-run toasts in the shell', () => {
     // A bare switch: the next account's planner arrives empty.
     act(() => usePlannerStore.setState({ userId: 'user-2', habits: [] }));
     expect(sonner.dismiss).toHaveBeenCalledWith('streaks-on');
-    expect(saveDismissedNudges).not.toHaveBeenCalled();
+    expect(appendDismissedNudges).not.toHaveBeenCalled();
   });
 
   it('lets the rituals intro go first for an account with no habit', () => {

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase';
+import { APPEND_NUDGES_RPC, isMissingAppendRpc } from '@/lib/nudges/append-rpc';
 
 /**
  * The per-user set of one-time nudges already dismissed — or `null` when it
@@ -43,8 +44,9 @@ export async function loadDismissedNudges(userId: string): Promise<string[] | nu
 
 /**
  * Persist the whole set. The column is a jsonb array and the upsert REPLACES it,
- * so the caller passes the full next set (the store appends before calling),
- * never a delta.
+ * so the caller passes the full next set, never a delta. A dismissal goes
+ * through appendDismissedNudges below, which only falls back to this while the
+ * append RPC is missing; the reset is the one deliberate replace.
  */
 export async function saveDismissedNudges(userId: string, ids: string[]): Promise<void> {
   try {
@@ -58,6 +60,58 @@ export async function saveDismissedNudges(userId: string, ids: string[]): Promis
     // (nudge-store), so a throw must not become an unhandled rejection.
     console.error('[nudges] saveDismissedNudges threw:', err);
   }
+}
+
+export { isMissingAppendRpc };
+
+/**
+ * Page-lifetime latch: once the RPC is known to be missing, later dismissals
+ * in this tab go straight to the whole-set write instead of paying a doomed
+ * round trip first (lib/db.ts plannerRpcAvailable's pattern). A tab that
+ * loaded before 093 was applied stays on the fallback until it reloads.
+ */
+let appendRpcAvailable = true;
+
+/** For tests. */
+export function __resetAppendRpcForTests(): void {
+  appendRpcAvailable = true;
+}
+
+/**
+ * Add `ids` to the user's dismissed set without replacing it: the
+ * append_dismissed_nudges RPC (migration 093) joins them to what is stored in
+ * one statement, so a dismissal made on another device meanwhile (a second
+ * browser, the iPhone's POST /api/app/settings) is kept. Answers the set as
+ * stored, which the caller may fold in, or null when it has nothing to add.
+ *
+ * While the RPC is missing (093 not applied), it falls back to the old
+ * whole-set upsert of `wholeSet`, the caller's full local copy. Never throws:
+ * the store calls it fire-and-forget, and a failed save is logged, as before.
+ */
+export async function appendDismissedNudges(
+  userId: string,
+  ids: string[],
+  wholeSet: string[]
+): Promise<string[] | null> {
+  if (appendRpcAvailable) {
+    try {
+      const supabase = createClient();
+      const { data, error, status } = await supabase.rpc(APPEND_NUDGES_RPC, { ids });
+      if (!error) {
+        return Array.isArray(data) ? data.filter((id): id is string => typeof id === 'string') : null;
+      }
+      if (!isMissingAppendRpc({ code: error.code, status })) {
+        console.error('[nudges] appendDismissedNudges failed:', error.message);
+        return null;
+      }
+      appendRpcAvailable = false;
+    } catch (err) {
+      console.error('[nudges] appendDismissedNudges threw:', err);
+      return null;
+    }
+  }
+  await saveDismissedNudges(userId, wholeSet);
+  return null;
 }
 
 /**

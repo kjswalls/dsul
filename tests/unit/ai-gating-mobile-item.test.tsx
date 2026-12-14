@@ -52,6 +52,10 @@ vi.mock('@/lib/nudges/service', () => ({
   saveDismissedNudges: vi.fn(async (_user: string, ids: string[]) => {
     nudgeSaves.calls.push(ids);
   }),
+  appendDismissedNudges: vi.fn(async (_user: string, _ids: string[], wholeSet: string[]) => {
+    nudgeSaves.calls.push(wholeSet);
+    return null;
+  }),
 }));
 vi.mock('@/lib/supabase', () => ({
   createClient: vi.fn(() => ({
