@@ -228,6 +228,10 @@ struct DayStrip: Hashable, Sendable {
         /// "Oct 12, 2 done", "Oct 12, nothing recorded", "Oct 12, skipped",
         /// "Oct 12, nothing on", "Today, 2 of 3 done".
         let spokenLabel: String
+        /// (R2-2) Every occurrence that day settled and at least one done:
+        /// the routine was done. The routine page's four weeks light only
+        /// these (the web's lib/routine-weeks.ts rule, mobile overhaul PR 801).
+        var everyDone: Bool = false
 
         var id: DayString { date }
     }
@@ -642,6 +646,12 @@ enum ContainerPageModel {
     /// every earlier day it would have fallen on) never turns a recorded day
     /// into a wash, and a day never reads as a share.
     static func stripCell(_ day: DayRollup, today: DayString) -> DayStrip.Cell {
+        var cell = stripMark(day, today: today)
+        cell.everyDone = day.done > 0 && day.due == 0 && day.open == 0
+        return cell
+    }
+
+    private static func stripMark(_ day: DayRollup, today: DayString) -> DayStrip.Cell {
         if day.date == today {
             let of = day.done + day.due
             let words: String

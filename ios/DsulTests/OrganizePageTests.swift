@@ -111,6 +111,25 @@ import Testing
         #expect(byDay[day(0)]?.spokenLabel == "Today, 1 of 3 done")
     }
 
+    /// (R2-2) The four weeks light a day only when the routine was done:
+    /// every occurrence settled, at least one done (the web's
+    /// lib/routine-weeks.ts rule, PR 801).
+    @Test func theFourWeeksLightOnlyADayEveryHabitWasDone() throws {
+        let past = today.adding(days: -4)
+        func cell(_ r: DayRollup) -> DayStrip.Cell { ContainerPageModel.stripCell(r, today: today) }
+        #expect(cell(DayRollup(date: past, done: 2)).everyDone)
+        #expect(cell(DayRollup(date: past, done: 1, skipped: 1)).everyDone)
+        #expect(!cell(DayRollup(date: past, done: 1, open: 1)).everyDone)
+        #expect(!cell(DayRollup(date: past, skipped: 2)).everyDone)
+        #expect(!cell(DayRollup(date: past)).everyDone)
+        #expect(!cell(DayRollup(date: today, done: 1, due: 1)).everyDone)
+        #expect(cell(DayRollup(date: today, done: 2)).everyDone)
+        // Journal is never done, so no day in the sample was the routine done.
+        let strip = try #require(try routinePage(snapshot(items: routineItems, routines: [morning])).strip)
+        #expect(!strip.cells.contains(where: \.everyDone))
+        #expect(FourWeekStripView.spokenValue(strip) == "No day with every habit done yet")
+    }
+
     @Test func aMemberAddedTodayMovesNoPastCell() throws {
         let before = try #require(try routinePage(snapshot(items: routineItems, routines: [morning])).strip)
         var routine = morning
