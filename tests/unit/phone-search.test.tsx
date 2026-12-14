@@ -43,6 +43,7 @@ import { useUIStore } from '@/lib/ui-store';
 import { toDateStr } from '@/lib/recurrence';
 import type { Item } from '@/lib/planner-types';
 import { seedAI, NOTHING_CONNECTED } from './helpers/ai-fixtures';
+import { __resetPhonePagesForTests, registerPhoneNavigator } from '@/lib/phone-pages';
 
 beforeAll(() => {
   if (!('PointerEvent' in globalThis)) {
@@ -133,5 +134,43 @@ describe('Search on the phone', () => {
     type('?what now');
     expect(screen.queryByText(/Set up AI/)).toBeNull();
     expect(screen.getByTestId('omnibar-no-match')).toBeInTheDocument();
+  });
+
+  describe('a result opened as a page', () => {
+    const pushed: string[] = [];
+    let unregister: () => void = () => {};
+    beforeEach(() => {
+      pushed.length = 0;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 402 });
+      unregister = registerPhoneNavigator((href) => pushed.push(href));
+    });
+    afterEach(() => {
+      unregister();
+      __resetPhonePagesForTests();
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    });
+
+    it('stays open beneath the item page, query and results kept, so Back lands on Search', () => {
+      render(<OmniLauncher />);
+      type('dent');
+      act(() => {
+        fireEvent.click(screen.getByText('Dentist checkup'));
+      });
+      expect(pushed).toEqual(['/item/id-Dentist%20checkup']);
+      expect(useUIStore.getState().activeDialog).toEqual({ type: 'launcher' });
+      expect(input().value).toBe('dent');
+      expect(screen.getByText('Dentist checkup')).toBeInTheDocument();
+    });
+
+    it('closes as before when no page takes the open (desktop-sized window)', () => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+      render(<OmniLauncher />);
+      type('dent');
+      act(() => {
+        fireEvent.click(screen.getByText('Dentist checkup'));
+      });
+      expect(pushed).toEqual([]);
+      expect(useUIStore.getState().activeDialog?.type).toBe('edit-item');
+    });
   });
 });

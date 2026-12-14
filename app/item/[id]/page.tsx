@@ -16,7 +16,7 @@ import { selectPlannerSettled } from '@/lib/planner-ready';
 import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneOrDesktopFrame } from '@/components/mobile/phone-page';
 import { PhoneItemPage } from '@/components/mobile/phone-item-page';
 
 /**
@@ -104,7 +104,7 @@ export default function ItemPage() {
         </div>
       </main>
     );
-    return isMobile ? <PhonePage testId="phone-item-page-missing">{message}</PhonePage> : message;
+    return <PhoneOrDesktopFrame testId="phone-item-page-missing">{message}</PhoneOrDesktopFrame>;
   }
 
   if (isMobile) return <PhoneItemPage item={item} />;

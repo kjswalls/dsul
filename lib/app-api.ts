@@ -80,6 +80,7 @@ import type { WeekStartDay } from './container-schedule';
 import type { TimeFormat } from './reminders/copy';
 import type { Goal, Item, Project, Routine, Season, Task, TaskItem } from './planner-types';
 import type { AwayPeriod } from './away';
+import { APPEND_NUDGES_RPC, isMissingAppendRpc } from './nudges/append-rpc';
 
 /**
  * The iPhone app's API: /api/app/planner, /api/app/items, /api/app/items/:id.
@@ -863,7 +864,8 @@ export const SettingsWriteSchema = z
  * One or more of SETTINGS_WRITES, written to the user's own user_settings
  * row through RLS (an upsert, so an account the web never seeded gets its
  * row). `dismissNudges` appends to the stored set, so the web's own
- * dismissals stay, as a compare-and-swap (appendDismissedNudges) so two racing
+ * dismissals stay: through the append RPC (migration 093) where it exists,
+ * else as a compare-and-swap (appendDismissedNudges), so two racing
  * dismissals both land; a failed read writes nothing, and a set that keeps
  * moving answers 409.
  * Answers `{ ok: true }`; the phone reads the planner again for the stored
@@ -884,13 +886,34 @@ export async function postSettings(req: Request): Promise<Response> {
     if (body[key] !== undefined) row[SETTINGS_COLUMN[key]] = body[key];
   }
   try {
-    if (body.dismissNudges) return await appendDismissedNudges(client, userId, row, body.dismissNudges);
+    if (body.dismissNudges) {
+      // The append RPC (migration 093) adds the ids in one statement; while it
+      // is missing, the compare-and-swap below does the same job in steps.
+      if (!(await appendNudgesInSql(client, body.dismissNudges))) {
+        return await appendDismissedNudges(client, userId, row, body.dismissNudges);
+      }
+      if (Object.keys(row).length === 1) return ok();
+    }
     const { error } = await client.from('user_settings').upsert(row, { onConflict: 'user_id' });
     if (error) throw error;
     return ok();
   } catch (err) {
     return dbErrorResponse(err, 'app/settings');
   }
+}
+
+/**
+ * `ids` added to the caller's dismissed set by append_dismissed_nudges
+ * (migration 093): one statement, through RLS as the user, de-duplicated, so
+ * it cannot lose a race with the web or another phone. False when the
+ * function is not on this database yet (the caller falls back to the
+ * compare-and-swap); any other failure throws, to the route's error answer.
+ */
+async function appendNudgesInSql(client: Client, ids: readonly string[]): Promise<boolean> {
+  const { error, status } = await client.rpc(APPEND_NUDGES_RPC, { ids: [...ids] });
+  if (!error) return true;
+  if (isMissingAppendRpc({ code: error.code, status })) return false;
+  throw error;
 }
 
 /** How many times a dismissal re-reads after another write moved the set under it. */
@@ -906,8 +929,8 @@ const NUDGE_APPEND_TRIES = 4;
  * account with no row yet gets one by an insert that yields to a row made
  * meanwhile (and goes round again). A failed read writes nothing. Still not
  * proof against the web's own saveDismissedNudges, which writes its whole
- * in-memory set unconditionally (lib/nudges/service.ts); an RPC appending in
- * SQL would be, and needs a migration this build doesn't take.
+ * in-memory set unconditionally (lib/nudges/service.ts) when 093 is missing
+ * too. The fallback for appendNudgesInSql above, until 093 is applied.
  */
 async function appendDismissedNudges(
   client: Client,

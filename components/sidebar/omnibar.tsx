@@ -22,6 +22,7 @@ import { useAwayStore } from '@/lib/away-store';
 import { captureTask } from '@/lib/held-captures';
 import { selectPlannerSettled } from '@/lib/planner-ready';
 import { useUIStore, openEditFor, openAddDialog, openBulkAdd } from '@/lib/ui-store';
+import { openPhonePage } from '@/lib/phone-pages';
 import { isBulkPaste } from '@/lib/bulk-add';
 import { isParagraphPaste, splitterFor } from '@/lib/braindump-split';
 import { askFromCommandBar, openConversation, openSetup } from '@/lib/open-chat';
@@ -743,6 +744,15 @@ export function Omnibar({
     if (ui.activeDialog?.type === 'launcher') ui.closeDialog();
   };
 
+  /**
+   * The phone's Search page opens a result as a page (lib/phone-pages.ts) and
+   * stays open beneath it, query and results as they were: the planner is
+   * kept alive behind the page (PlannerKeeper's hidden Activity), so Back to
+   * `/` shows Search again instead of the tab under it. True when it took the
+   * open; anywhere else the launcher closes as it always has.
+   */
+  const openFromSearchPage = (href: string): boolean => (isPage ? openPhonePage(href) : false);
+
   const runCommand = (command: DsulCommand, arg?: string) => {
     if (!isAvailable(command, ctx)) return;
 
@@ -1362,6 +1372,7 @@ export function Omnibar({
                           className="group"
                           data-goal-id={goal.id}
                           onSelect={() => {
+                            if (openFromSearchPage(`/goal/${goal.id}`)) return;
                             closeAndClear();
                             closeLauncher();
                             router.push(`/goal/${goal.id}`);
@@ -1394,6 +1405,7 @@ export function Omnibar({
                           data-container-kind={hit.kind}
                           className="group"
                           onSelect={() => {
+                            if (openFromSearchPage(`/${hit.kind}/${hit.id}`)) return;
                             closeAndClear();
                             closeLauncher();
                             router.push(`/${hit.kind}/${hit.id}`);
@@ -1446,7 +1458,10 @@ export function Omnibar({
                             data-item-type={group.type}
                             data-paused={paused || undefined}
                             onSelect={() => {
-                              openEditFor(item, item.type === 'habit' ? 'habit' : 'task');
+                              const asPage = openEditFor(item, item.type === 'habit' ? 'habit' : 'task');
+                              // The phone's Search page stays open beneath the
+                              // item's page, so Back finds it as it was.
+                              if (isPage && asPage) return;
                               closeAndClear();
                               // A no-op once the item has replaced the launcher
                               // slot; over the look-only preview the open is

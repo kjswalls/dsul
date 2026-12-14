@@ -36,7 +36,7 @@ import { SeasonPath } from '@/components/planner/season-path';
 import { formatCueTime } from '@/lib/reminders/copy';
 import type { Item, Season, Project, Routine } from '@/lib/planner-types';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { PhonePage } from '@/components/mobile/phone-page';
+import { PhoneOrDesktopFrame } from '@/components/mobile/phone-page';
 import { PhoneContainerPage } from '@/components/mobile/phone-container-page';
 
 /**
@@ -83,10 +83,10 @@ const ROW_LINK =
   'hover:bg-accent/60 -mx-2 flex h-9 items-center gap-2.5 rounded-md px-2 text-sm transition-colors';
 
 function Shell({ children }: { children: ReactNode }) {
-  const isMobile = useIsMobile();
   const main = <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">{children}</main>;
-  // The phone keeps its frame (and its back key) around the message too.
-  return isMobile ? <PhonePage>{main}</PhonePage> : main;
+  // The phone keeps its frame (and its back key) around the message too, from
+  // the prerendered first paint on (PhoneOrDesktopFrame).
+  return <PhoneOrDesktopFrame>{main}</PhoneOrDesktopFrame>;
 }
 
 export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undefined }) {
