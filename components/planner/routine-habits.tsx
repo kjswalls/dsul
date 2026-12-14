@@ -301,7 +301,7 @@ function NewHabitDays({
   const daily = days.length === 7;
   return (
     <span data-testid={testId} className="flex items-center gap-2">
-      <span role="group" aria-label="Repeats on" className="flex items-center gap-[3px]">
+      <span role="group" aria-label="Repeats on" data-new-habit-days className="flex items-center gap-[3px]">
         {order.map((d) => {
           const on = days.includes(d);
           return (
@@ -330,7 +330,14 @@ function NewHabitDays({
         })}
       </span>
       {!daily && (
-        <span data-testid={`${testId}-label`} className="text-muted-foreground whitespace-nowrap text-2xs">
+        // data-new-habit-days-label: hidden on the phone's routine page, where the
+        // row is too narrow for both the field and "Mon Tue Wed Thu Fri Sat"
+        // (globals.css); the lit letters already say which days.
+        <span
+          data-testid={`${testId}-label`}
+          data-new-habit-days-label
+          className="text-muted-foreground whitespace-nowrap text-2xs"
+        >
           {daysLabel(days, order)}
         </span>
       )}

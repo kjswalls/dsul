@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { PHONE_MORE_KEY, PhonePage } from '@/components/mobile/phone-page';
+import { RoutineWeeksStrip } from '@/components/mobile/routine-weeks-strip';
 import {
   ContainerViewBody,
   GOAL_STATE_VERBS,
@@ -43,7 +44,8 @@ const SECTION: Record<ContainerKind, string> = {
  * chip leads (tap for colour), then ContainerViewBody: the head (title with
  * its fill box, notes, chips) and the members (RoutineHabits' week table,
  * ProjectTasks, GoalPath, SeasonPath), each row opening its item as the next
- * page. The ⋯ key carries what the rail's ⋯ does: pause or resume a routine, a
+ * page. A routine adds the phone's own "Last 4 weeks" strip under its habits
+ * (RoutineWeeksStrip, mock #d-r18 P1); the desktop panel has none. The ⋯ key carries what the rail's ⋯ does: pause or resume a routine, a
  * goal's or season's state, and Open in Organize.
  *
  * Its caller has already waited for the planner and found the container, and
@@ -136,6 +138,7 @@ export function PhoneContainerPage({ kind, id }: { kind: ContainerKind; id: stri
             todayStr={todayStr}
             milestoneIds={milestoneIds}
             onOpenItem={openItemHere}
+            routineFoot={routine ? <RoutineWeeksStrip routine={routine} /> : undefined}
           />
         )}
       </div>
