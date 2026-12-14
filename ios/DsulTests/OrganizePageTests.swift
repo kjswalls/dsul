@@ -432,7 +432,7 @@ import Testing
         // Every write the phone sends, under each kind the route takes it on,
         // in the server's own order (lib/app-containers.ts CONTAINER_WRITES).
         #expect(OrganizeModel.everyContainerWrite == ContainerWrites(
-            routine: ["pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "delete", "create"],
+            routine: ["pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "addHabit", "delete", "create"],
             season: ["state", "dates", "notes", "rename", "icon", "color", "holdRoutine", "delete", "create"],
             goal: ["state", "window", "why", "rename", "icon", "color", "delete", "create"],
             project: ["notes", "rename", "icon", "color", "delete", "create"]))

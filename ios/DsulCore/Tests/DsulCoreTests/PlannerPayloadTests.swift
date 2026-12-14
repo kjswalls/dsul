@@ -81,9 +81,10 @@ private struct RawItems: Decodable, Sendable {
         // time, Runs, a goal's Status and window, notes and a why; O9's
         // rename, icon and colour on every kind; O10's delete and O11's
         // create (the + menu, its own route) on every kind, last; O12's
-        // routine step move and O13's season routine hold, before the delete.
+        // routine step move and O13's season routine hold, before the delete;
+        // R2-2's new habit on a routine, after its step move.
         #expect(p.containerWrites == ContainerWrites(
-            routine: ["pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "delete", "create"],
+            routine: ["pause", "usualTime", "notes", "rename", "icon", "color", "moveMember", "addHabit", "delete", "create"],
             season: ["state", "dates", "notes", "rename", "icon", "color", "holdRoutine", "delete", "create"],
             goal: ["state", "window", "why", "rename", "icon", "color", "delete", "create"],
             project: ["notes", "rename", "icon", "color", "delete", "create"]
