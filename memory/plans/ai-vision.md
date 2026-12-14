@@ -20,7 +20,11 @@ context itself from the user's own rows (`lib/ai-server/planner-context.ts`) and
 body's `context`. The saved-conversation contract is unchanged: the phone is a client that
 saves each finished turn, as the browser does. Every other `/api/ai/**` route stays
 cookie-only. The wire contract for the phone is in the R2-4 design note
-(`handoffs/iphone-chat.md` in the project files).
+(`handoffs/iphone-chat.md` in the project files). Two server rules came with it, for both callers:
+`/api/chat` refuses an account whose `user_settings.ai_hidden` is set ("No AI, thanks", read
+through the caller's own client) with `409 not_connected`, and takes a per-user `chat` bucket
+(120 turns an hour, `takeToken`). An Auth outage on the conversation routes answers
+`503 auth_unavailable`, never the bare `unavailable` that means migration 057 is missing.
 
 **Status (2026-10-02): step 2a, "Move and save", BUILT.** Chat lives in the right rail as
 **Ask**: a home (greeting, today's load, what needs you, AI activity), with items, History

@@ -16,8 +16,10 @@ import { UUID_RE } from '@/lib/conversation-types'
  * once (`inserted: 0`).
  *
  * Takes the browser's cookie session or the iPhone app's Bearer token
- * (guard.ts requireCaller): 401 a refused one, 503 when Auth could not be
- * asked about a token.
+ * (guard.ts requireCaller): 401 a refused one (or one PostgREST rejects as
+ * expired mid-request), 503 `auth_unavailable` with Retry-After when Auth
+ * could not be asked about a token: a blip to retry, never the missing
+ * migration's `unavailable`.
  *
  *   403  cross-site, or `ownerId` is not the session user: a save queued under
  *        one account must never land in another (an account switch in another
@@ -61,8 +63,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   try {
     const saved = await appendTurn(db, user.id, id, { create: turn.create, messages: turn.messages })
-    return saved.ok ? jsonOk(saved.value) : convFailure(saved)
+    return saved.ok ? jsonOk(saved.value) : convFailure(saved, caller.via)
   } catch (err) {
-    return convThrew('append', err)
+    return convThrew('append', err, caller.via)
   }
 }

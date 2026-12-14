@@ -147,6 +147,11 @@ export type ApiErrorCode =
   | 'unauthorized'
   | 'forbidden'
   | 'unavailable'
+  /**
+   * The conversation routes' Auth blip for a Bearer caller (503, Retry-After):
+   * retry later. Never `unavailable`, which there means migration 057 is missing.
+   */
+  | 'auth_unavailable'
   | 'invalid'
   | 'too_large'
   | 'unsupported_media'

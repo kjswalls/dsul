@@ -24,6 +24,7 @@ import {
   type ModelProviderId,
   type OpenClawView,
 } from '@/lib/ai-types';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { deregisterAllPlugins } from '@/lib/openclaw-registry';
 import { clearAgentKey, createServiceClient } from '@/lib/supabase-service';
 import { listAgentKeys, revokeAgentKey } from '@/lib/agent-keys';
@@ -558,9 +559,13 @@ export async function unpairOpenClaw(userId: string): Promise<void> {
  * the column is not there yet: an unknown answer, which the gate reads as
  * "invite nobody" (lib/ai-registry.ts). No row yet is a new account that has
  * said nothing: false. Other errors THROW.
+ *
+ * `db`, when given, is the caller's own client (cookie session or Bearer
+ * token): user_settings is owner-readable under RLS, so /api/chat asks as the
+ * caller rather than as the service role.
  */
-export async function readAIHidden(userId: string): Promise<boolean | null> {
-  const { data, error } = await service('hidden')
+export async function readAIHidden(userId: string, db?: SupabaseClient): Promise<boolean | null> {
+  const { data, error } = await (db ?? service('hidden'))
     .from('user_settings')
     .select('ai_hidden')
     .eq('user_id', userId)

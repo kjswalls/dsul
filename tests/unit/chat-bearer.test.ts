@@ -32,6 +32,9 @@ const h = vi.hoisted(() => ({
   /** What Auth answers about a Bearer token. */
   getUser: vi.fn(),
   bearerClients: [] as unknown[],
+  /** What a read of user_settings answers ("No AI, thanks"), and which client asked. */
+  settings: { data: null, error: null } as { data: unknown; error: unknown },
+  settingsReads: [] as string[],
 }));
 
 /** A client that answers nothing; `kind` says which path built it. */
@@ -41,7 +44,17 @@ const fakeDb = vi.hoisted(() => (kind: string) => {
     chain[m] = () => chain;
   }
   chain.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(ok);
-  return { kind, from: () => chain, rpc: () => Promise.resolve({ data: null, error: null }) };
+  const settings: Record<string, unknown> = {};
+  for (const m of ['select', 'eq']) settings[m] = () => settings;
+  settings.maybeSingle = () => {
+    h.settingsReads.push(kind);
+    return Promise.resolve(h.settings);
+  };
+  return {
+    kind,
+    from: (table: string) => (table === 'user_settings' ? settings : chain),
+    rpc: () => Promise.resolve({ data: null, error: null }),
+  };
 });
 
 // The Bearer path's client (lib/app-auth.ts builds it with supabase-js).
@@ -123,6 +136,12 @@ vi.mock('@/lib/app-http', () => ({
   }),
 }));
 
+/** The planner builder, wrapped so a test can see which item it was told to focus. */
+vi.mock('@/lib/ai-context', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ai-context')>();
+  return { ...actual, buildDsulContextParts: vi.fn(actual.buildDsulContextParts) };
+});
+
 vi.mock('@/lib/ai-server/conversations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai-server/conversations')>()),
   appendTurn: vi.fn(),
@@ -136,6 +155,9 @@ import { POST as saveTurn } from '@/app/api/ai/conversations/[id]/turns/route';
 import { DELETE as deleteConv, GET as getConv, PATCH as patchConv } from '@/app/api/ai/conversations/[id]/route';
 import { openModelConnection } from '@/lib/ai-server/connections';
 import { appendTurn, deleteConversation, getThread, patchConversation } from '@/lib/ai-server/conversations';
+import { convFailure } from '@/app/api/ai/_shared/conversations';
+import { __resetRateLimits, takeToken } from '@/lib/ai-server/rate-limit';
+import { buildDsulContextParts } from '@/lib/ai-context';
 
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const now = () => Math.floor(Date.now() / 1000);
@@ -220,6 +242,9 @@ beforeEach(() => {
   h.cookieUser = null;
   h.cookieClients = [];
   h.bearerClients = [];
+  h.settings = { data: null, error: null };
+  h.settingsReads = [];
+  __resetRateLimits();
   h.getUser.mockResolvedValue({ data: { user: { id: USER } }, error: null });
   reads.clients = [];
   toolsOn.value = false;
@@ -287,6 +312,30 @@ describe('POST /api/chat with a Bearer token', () => {
     const body = await res.json();
     expect(body.code).toBe('server');
     expect(JSON.stringify(body)).not.toContain('secret row');
+  });
+
+  it.each(['PGRST301', 'PGRST303'])('a token PostgREST rejects (%s) during the context build is a 401, not a 503', async (code) => {
+    const { fetchItems } = await import('@/lib/db');
+    vi.mocked(fetchItems).mockRejectedValueOnce(Object.assign(new Error('JWT expired'), { code }));
+    const res = await postChat(hi, bearer());
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('takes the Bearer user and client when a valid cookie session rides along', async () => {
+    h.cookieUser = { id: OTHER };
+    await (await postChat(hi, { ...bearer(), cookie: 'sb-ref-auth-token=x' })).text();
+    expect(openModelConnection).toHaveBeenCalledWith(USER);
+    expect(h.cookieClients).toEqual([]);
+    expect(reads.clients.every(isBearer)).toBe(true);
+  });
+
+  it.each([
+    ['a non-uuid', 'not-a-uuid'],
+    ['an item that is not one of theirs', OTHER],
+  ])('ignores %s as focusItemId', async (_, focusItemId) => {
+    await (await postChat({ ...hi, focusItemId }, bearer())).text();
+    expect(vi.mocked(buildDsulContextParts).mock.calls[0][0].focusItemId).toBeUndefined();
   });
 
   it('a change arrives as a card frame; the lookups read through the token\'s client', async () => {
@@ -365,6 +414,71 @@ describe('POST /api/chat with a Bearer token', () => {
   });
 });
 
+describe('POST /api/chat: "No AI, thanks" and the hourly bucket hold for both callers', () => {
+  it('refuses a Bearer caller whose account said No AI, read through the token\'s client', async () => {
+    h.settings = { data: { ai_hidden: true }, error: null };
+    const res = await postChat(hi, bearer());
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'not_connected' });
+    expect(h.settingsReads).toEqual(['bearer']);
+    expect(openModelConnection).not.toHaveBeenCalled();
+    expect(reads.clients).toEqual([]);
+  });
+
+  it('refuses a cookie caller whose account said No AI, through the cookie client, on either answerer', async () => {
+    h.cookieUser = { id: USER };
+    h.settings = { data: { ai_hidden: true }, error: null };
+    const res = await postChat(hi);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'not_connected' });
+    const gw = await postChat({ ...hi, target: 'openclaw', conversationId: CONV });
+    expect(gw.status).toBe(409);
+    expect(await gw.json()).toMatchObject({ code: 'not_connected' });
+    expect(h.settingsReads).toEqual(['cookie', 'cookie']);
+    expect(openModelConnection).not.toHaveBeenCalled();
+  });
+
+  it('chats when the account has not hidden AI, or the column is missing (060 not applied)', async () => {
+    h.settings = { data: { ai_hidden: false }, error: null };
+    expect((await postChat(hi, bearer())).status).toBe(200);
+    h.settings = { data: null, error: { code: '42703' } };
+    expect((await postChat(hi, bearer())).status).toBe(200);
+  });
+
+  it('a hidden read the token fails is a 401 on the Bearer path; another failure is a 503', async () => {
+    h.settings = { data: null, error: { code: 'PGRST303' } };
+    expect((await postChat(hi, bearer())).status).toBe(401);
+    h.settings = { data: null, error: { code: '57014' } };
+    const res = await postChat(hi, bearer());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'server' });
+  });
+
+  it('refuses the 121st turn in an hour with 429 rate_limit, on the Bearer path', async () => {
+    for (let i = 0; i < 119; i++) takeToken(USER, 'chat');
+    expect((await postChat(hi, bearer())).status).toBe(200);
+    const res = await postChat(hi, bearer());
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBeTruthy();
+    expect(await res.json()).toMatchObject({ code: 'rate_limit' });
+    expect(openModelConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a browser\'s turns in the same bucket', async () => {
+    h.cookieUser = { id: USER };
+    for (let i = 0; i < 120; i++) takeToken(USER, 'chat');
+    const res = await postChat(hi);
+    expect(res.status).toBe(429);
+    expect(openModelConnection).not.toHaveBeenCalled();
+  });
+
+  it('spends no token on a malformed body', async () => {
+    for (let i = 0; i < 119; i++) takeToken(USER, 'chat');
+    expect((await postChat({ messages: [] }, bearer())).status).toBe(400);
+    expect((await postChat(hi, bearer())).status).toBe(200);
+  });
+});
+
 describe('POST /api/chat with the cookie session (unchanged)', () => {
   it('answers a signed-in browser, with the body\'s context and the cookie client', async () => {
     h.cookieUser = { id: USER };
@@ -424,12 +538,49 @@ describe('POST /api/ai/conversations/<id>/turns with a Bearer token', () => {
     expect(appendTurn).not.toHaveBeenCalled();
   });
 
-  it('answers 503 unavailable with Retry-After when Auth cannot be asked', async () => {
+  it('answers 503 auth_unavailable with Retry-After when Auth cannot be asked, never the missing-schema body', async () => {
     h.getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError('down', 502) });
     const res = await postTurn(turnBody(), bearer());
     expect(res.status).toBe(503);
     expect(res.headers.get('retry-after')).toBe('5');
-    expect(await res.json()).toEqual({ error: 'unavailable' });
+    const body = await res.json();
+    expect(body).toEqual({ error: 'auth_unavailable' });
+    // `unavailable` is migration 057 missing, which a client latches as
+    // "saving off for the session": a blip must never read as that.
+    const missing = await convFailure({ reason: 'missing_schema' }).json();
+    expect(missing).toEqual({ error: 'unavailable' });
+    expect(body).not.toEqual(missing);
+    expect(appendTurn).not.toHaveBeenCalled();
+  });
+
+  it.each(['PGRST301', 'PGRST303'])('answers a token PostgREST rejects (%s) with 401, so the phone refreshes', async (code) => {
+    vi.mocked(appendTurn).mockResolvedValue({ ok: false, reason: 'db', code });
+    const res = await postTurn(turnBody(), bearer());
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'unauthorized' });
+  });
+
+  it('answers a thrown rejected token with 401 too', async () => {
+    vi.mocked(appendTurn).mockRejectedValue(Object.assign(new Error('JWT expired'), { code: 'PGRST303' }));
+    expect((await postTurn(turnBody(), bearer())).status).toBe(401);
+  });
+
+  it('keeps any other database failure a 500, and the cookie path\'s PGRST303 a 500', async () => {
+    vi.mocked(appendTurn).mockResolvedValue({ ok: false, reason: 'db', code: '57014' });
+    expect((await postTurn(turnBody(), bearer())).status).toBe(500);
+    h.cookieUser = { id: USER };
+    vi.mocked(appendTurn).mockResolvedValue({ ok: false, reason: 'db', code: 'PGRST303' });
+    expect((await postTurn(turnBody())).status).toBe(500);
+  });
+
+  it('takes the Bearer user and client when a valid cookie session rides along', async () => {
+    h.cookieUser = { id: OTHER };
+    const res = await postTurn(turnBody(), { ...bearer(), cookie: 'sb-ref-auth-token=x' });
+    expect(res.status).toBe(200);
+    const [db, uid] = vi.mocked(appendTurn).mock.calls[0];
+    expect(isBearer(db)).toBe(true);
+    expect(uid).toBe(USER);
+    expect(h.cookieClients).toEqual([]);
   });
 
   it('keeps the cookie path: a browser saves with its own client', async () => {
@@ -452,6 +603,28 @@ describe('/api/ai/conversations/<id>: PATCH takes a Bearer token; GET and DELETE
   it('refuses a bad token', async () => {
     expect((await patch({ addChanges: { added: 1 } }, bearer(token({ exp: now() - 1 })))).status).toBe(401);
     expect(patchConversation).not.toHaveBeenCalled();
+  });
+
+  it('takes a rename and a star from a Bearer caller, through the token\'s client', async () => {
+    expect((await patch({ title: 'Groceries', starred: true }, bearer())).status).toBe(200);
+    const [db, , , p] = vi.mocked(patchConversation).mock.calls[0];
+    expect(isBearer(db)).toBe(true);
+    expect(p).toEqual({ title: 'Groceries', starred: true });
+  });
+
+  it('answers an Auth blip with 503 auth_unavailable, never the missing-schema body', async () => {
+    h.getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError('down', 503) });
+    const res = await patch({ addChanges: { added: 1 } }, bearer());
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('5');
+    expect(await res.json()).toEqual({ error: 'auth_unavailable' });
+  });
+
+  it('answers a token PostgREST rejects with 401', async () => {
+    vi.mocked(patchConversation).mockResolvedValue({ ok: false, reason: 'db', code: 'PGRST301' });
+    expect((await patch({ addChanges: { added: 1 } }, bearer())).status).toBe(401);
+    vi.mocked(patchConversation).mockRejectedValue(Object.assign(new Error('x'), { code: 'PGRST303' }));
+    expect((await patch({ addChanges: { added: 1 } }, bearer())).status).toBe(401);
   });
 
   it('GET and DELETE ignore a Bearer token', async () => {

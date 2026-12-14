@@ -113,8 +113,20 @@ describe('authenticateAppRequest', () => {
   });
 
   it.each([
+    ['bearer', (jwt: string) => `bearer ${jwt}`],
+    ['BEARER', (jwt: string) => `BEARER ${jwt}`],
+    ['BeArEr', (jwt: string) => `BeArEr ${jwt}`],
+  ])('takes the scheme in any case (%s): RFC 9110 schemes are case-insensitive', async (_, header) => {
+    const jwt = token();
+    const auth = await authenticateAppRequest(request({ authorization: header(jwt) }));
+    expect(auth).toEqual({ userId: USER, client: fakeClient });
+    // The client still sends the canonical scheme.
+    expect(h.createClient.mock.calls[0][2]).toMatchObject({ global: { headers: { Authorization: `Bearer ${jwt}` } } });
+    expect(h.getUser).toHaveBeenCalledExactlyOnceWith(jwt);
+  });
+
+  it.each([
     ['no header', {}],
-    ['a lowercase scheme', { authorization: `bearer ${token()}` }],
     ['Basic', { authorization: `Basic ${token()}` }],
     ['a bare token', { authorization: token() }],
     ['a dsul_ agent key', { authorization: `Bearer dsul_${'ab'.repeat(32)}` }],

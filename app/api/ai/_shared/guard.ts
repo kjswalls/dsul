@@ -69,20 +69,20 @@ export async function requireSessionUser(): Promise<{ id: string } | null> {
  * header cross-site without a CORS preflight these routes never answer.
  *
  * Refusals, for the route to word in its own shape:
- *   unauthorized  401: no session, or a refused token (the phone refreshes once)
- *   unavailable   503: Auth could not be asked about a token (never a 401,
- *                 which would send every phone into a refresh storm)
- *   forbidden     403: cross-site
+ *   unauthorized      401: no session, or a refused token (the phone refreshes once)
+ *   auth_unavailable  503: Auth could not be asked about a token (never a 401,
+ *                     which would send every phone into a refresh storm)
+ *   forbidden         403: cross-site
  */
 export type Caller = { ok: true; user: { id: string }; db: SupabaseClient; via: 'cookie' | 'bearer' };
-export type CallerRefusal = { ok: false; refused: 'unauthorized' | 'unavailable' | 'forbidden' };
+export type CallerRefusal = { ok: false; refused: 'unauthorized' | 'auth_unavailable' | 'forbidden' };
 
 export async function requireCaller(req: Request): Promise<Caller | CallerRefusal> {
   let caller: Caller;
   if (req.headers.has('authorization')) {
     const auth = await authenticateAppRequest(req);
     if (auth instanceof Response) {
-      return { ok: false, refused: auth.status === 503 ? 'unavailable' : 'unauthorized' };
+      return { ok: false, refused: auth.status === 503 ? 'auth_unavailable' : 'unauthorized' };
     }
     caller = { ok: true, user: { id: auth.userId }, db: auth.client, via: 'bearer' };
   } else {
@@ -94,12 +94,19 @@ export async function requireCaller(req: Request): Promise<Caller | CallerRefusa
   return caller;
 }
 
-/** A refusal as `{ error }` (the conversation routes' shape); 503 carries Retry-After, as /api/app/*. */
+/**
+ * A refusal as `{ error }` (the conversation routes' shape); 503 carries
+ * Retry-After, as /api/app/*.
+ *
+ * The Auth blip's word is `auth_unavailable`, NEVER the bare `unavailable`:
+ * that is convFailure's missing_schema answer (migration 057 absent), which
+ * a client reads as "turn saving off for the session". A blip is retried.
+ */
 export function callerRefused(r: CallerRefusal): NextResponse {
   switch (r.refused) {
-    case 'unavailable':
+    case 'auth_unavailable':
       return NextResponse.json(
-        { error: 'unavailable' },
+        { error: 'auth_unavailable' satisfies ApiErrorCode },
         { status: 503, headers: { ...NO_STORE, 'Retry-After': '5' } }
       );
     case 'forbidden':
