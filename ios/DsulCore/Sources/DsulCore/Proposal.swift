@@ -943,6 +943,10 @@ private func planOperation(_ operation: ProposalOperation, _ world: ProposalWorl
 /// needs no day; another type's only with one, as a task's), priority, notes,
 /// times a day and project as follow-up intents.
 private func planNewItem(_ op: ProposalCreateOp, _ world: ProposalWorld) -> Plan {
+    // POST /api/app/items with an itemType shipped with the server's "goal" write
+    // (R3). A server whose writes list lacks it would file the row as a plain task,
+    // so the row waits for the computer there. An unknown list (sample data) applies.
+    if let writes = world.writes, !writes.contains("goal") { return .computer }
     let isHabit = op.itemType == "habit"
     var repeats: ItemCreateBody.Repeat? = nil
     if let f = op.repeatFrequency, f != "none" {

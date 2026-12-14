@@ -151,6 +151,12 @@ import Testing
             steps: [.project(id: "p1", name: "Work")])))
         #expect(rows[2].apply == .item(Self.dentist, [.goal(goalId: "g1", member: true, role: "milestone")]))
         #expect(rows[3].apply == .newContainer(kind: "goal", name: "Swim", steps: [], members: [Self.walk]))
+        // A server from before these writes (no "goal" in its list) keeps them for the computer.
+        var older = world
+        older.writes = ["edit", "complete", "collect"]
+        let held = proposalRows(draft(ops)!, older)
+        #expect(held.map(\.canApply) == [false, false, false, false, false])
+        #expect(held[0].hold == .computerOnly && held[2].hold == .computerOnly && held[3].hold == .computerOnly)
     }
 
     @Test func theNewWritesEncodeAsTheServerTakesThem() throws {

@@ -196,7 +196,11 @@ func undoItemSteps(_ steps: [ProposalItemStep], before: Item, memberships: Set<S
                 out.append(.schedule(date: date, startTime: time))
             } else {
                 out.append(.move(date))
-                if touchedTime { out.append(.time(bucket: bucket, startTime: .clear)) }
+                // Unscheduling clears the bucket too, so a bucketed item gets it back
+                // even when the card never touched its time.
+                if touchedTime || nonEmpty(before.timeBucket) != nil {
+                    out.append(.time(bucket: bucket, startTime: .clear))
+                }
             }
         } else {
             out.append(.unschedule)
