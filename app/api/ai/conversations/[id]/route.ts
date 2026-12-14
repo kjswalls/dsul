@@ -1,4 +1,4 @@
-import { callerRefused, isSameOrigin, jsonError, jsonOk, readJson, requireCaller, requireSession } from '@/app/api/ai/_shared/guard'
+import { callerRefused, jsonError, jsonOk, readJson, requireCaller } from '@/app/api/ai/_shared/guard'
 import { convFailure, convThrew } from '@/app/api/ai/_shared/conversations'
 import {
   deleteConversation,
@@ -17,12 +17,13 @@ import { UUID_RE } from '@/lib/conversation-types'
  *   DELETE  { ok: true }: gone at once, messages and all (no trash)
  *
  * 404 `not_found` for a conversation that is not this user's or no longer
- * exists; the two are the same answer on purpose. PATCH and DELETE are
- * same-origin only. PATCH alone also takes the iPhone app's Bearer token
- * (guard.ts requireCaller), and takes from it everything it takes from a
- * browser: a rename (`title`), a star (`starred`) or a tally (`addChanges`),
- * each only on the caller's own conversations, under RLS through the token's
- * client. Every response is `no-store`.
+ * exists; the two are the same answer on purpose. Every method takes the
+ * browser's cookie session or the iPhone app's Bearer token (guard.ts
+ * requireCaller: a header present means the token and never a cookie; the
+ * same-origin check on both paths), and takes from either the same things:
+ * a read, a rename (`title`), a star (`starred`), a tally (`addChanges`) or
+ * a delete, each only on the caller's own conversations, under RLS through
+ * the caller's client. Every response is `no-store`.
  */
 
 export const runtime = 'nodejs'
@@ -33,9 +34,9 @@ const PATCH_MAX_BYTES = 4_096
 type Params = { params: Promise<{ id: string }> }
 
 export async function GET(req: Request, { params }: Params): Promise<Response> {
-  const session = await requireSession()
-  if (!session) return jsonError(401, 'unauthorized')
-  const { user, db } = session
+  const caller = await requireCaller(req)
+  if (!caller.ok) return callerRefused(caller)
+  const { user, db, via } = caller
 
   const { id } = await params
   if (!UUID_RE.test(id)) return jsonError(400, 'invalid')
@@ -49,18 +50,16 @@ export async function GET(req: Request, { params }: Params): Promise<Response> {
 
   try {
     const thread = await getThread(db, user.id, id, { before })
-    return thread.ok ? jsonOk(thread.value) : convFailure(thread)
+    return thread.ok ? jsonOk(thread.value) : convFailure(thread, via)
   } catch (err) {
-    return convThrew('thread', err)
+    return convThrew('thread', err, via)
   }
 }
 
 export async function PATCH(req: Request, { params }: Params): Promise<Response> {
-  // The one method here the iPhone app may call too: its Bearer token or the
-  // browser's cookie session, guard.ts requireCaller. Either caller may send
-  // any patch parsePatch accepts (title, starred, or addChanges, the tally the
-  // phone sends after a card is accepted), on their own rows only: `db` runs as
-  // the caller, under RLS. GET and DELETE stay cookie-only.
+  // Either caller may send any patch parsePatch accepts (title, starred, or
+  // addChanges, the tally the phone sends after a card is accepted), on their
+  // own rows only: `db` runs as the caller, under RLS.
   const caller = await requireCaller(req)
   if (!caller.ok) return callerRefused(caller)
   const { user, db } = caller
@@ -82,10 +81,9 @@ export async function PATCH(req: Request, { params }: Params): Promise<Response>
 }
 
 export async function DELETE(req: Request, { params }: Params): Promise<Response> {
-  const session = await requireSession()
-  if (!session) return jsonError(401, 'unauthorized')
-  if (!isSameOrigin(req)) return jsonError(403, 'forbidden')
-  const { user, db } = session
+  const caller = await requireCaller(req)
+  if (!caller.ok) return callerRefused(caller)
+  const { user, db, via } = caller
 
   const { id } = await params
   if (!UUID_RE.test(id)) return jsonError(400, 'invalid')
@@ -93,8 +91,8 @@ export async function DELETE(req: Request, { params }: Params): Promise<Response
 
   try {
     const done = await deleteConversation(db, user.id, id)
-    return done.ok ? jsonOk({ ok: true }) : convFailure(done)
+    return done.ok ? jsonOk({ ok: true }) : convFailure(done, via)
   } catch (err) {
-    return convThrew('delete', err)
+    return convThrew('delete', err, via)
   }
 }

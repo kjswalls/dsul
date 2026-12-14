@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * POST /api/app/items — capture from the iPhone into the braindump.
@@ -280,5 +280,226 @@ describe('POST /api/app/items: recipes', () => {
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await capture({ id: ITEM, title: 'Buy stamps' })).status).toBe(201);
+  });
+});
+
+/**
+ * A typed capture (R3): an AI card's `create` row on the phone, made as the
+ * web's card apply makes it (planner-store.ts applyProposal), with the type,
+ * repeat and day decided by the registry.
+ */
+describe('POST /api/app/items with a type', () => {
+  let ownedTypes: string[];
+  let zone: string | null;
+  let topHabitOrder: number | null;
+
+  beforeEach(() => {
+    ownedTypes = ['book'];
+    zone = 'Pacific/Auckland';
+    topHabitOrder = 7;
+    const base = respond;
+    respond = (q) => {
+      if (q.table === 'item_types') {
+        const name = called(q, 'eq').find(([col]) => col === 'name')?.[1] as string;
+        return { data: ownedTypes.includes(name) ? [{ name }] : [], error: null };
+      }
+      if (q.table === 'user_settings') return { data: zone ? { timezone: zone } : null, error: null };
+      // nextHabitOrder: the highest live habit's order.
+      if (q.table === 'items' && called(q, 'select')[0]?.[0] === 'order') {
+        return { data: topHabitOrder === null ? [] : [{ order: topHabitOrder }], error: null };
+      }
+      return base(q);
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // 2026-12-14 22:30 UTC is already the 15th (a Tuesday) in Auckland.
+    vi.setSystemTime(new Date('2026-12-14T22:30:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a habit with no repeat is the web’s new habit: daily, Anytime, no day, last among habits', async () => {
+    const res = await capture({ id: ITEM, title: 'Stretch', itemType: 'habit' });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ ok: true, id: ITEM });
+    const [row] = inserts('items');
+    expect(row).toMatchObject({
+      id: ITEM,
+      type: 'habit',
+      title: 'Stretch',
+      status: 'pending',
+      repeat_frequency: 'daily',
+      repeat_days: null,
+      repeat_month_day: null,
+      time_bucket: 'anytime',
+      streak: 0,
+      completed_dates: [],
+      skipped_dates: [],
+      daily_counts: {},
+      order: 8,
+      project: null,
+    });
+    // Habits are date-blind: the row carries no start_date column at all.
+    expect(row.start_date ?? null).toBeNull();
+    expect(h.afterItemWrite.mock.calls).toEqual([[{ kind: 'item.created', userId: USER, itemId: ITEM, type: 'habit' }]]);
+  });
+
+  it('the first habit is order 0', async () => {
+    topHabitOrder = null;
+    await capture({ id: ITEM, title: 'Stretch', itemType: 'habit' });
+    expect(inserts('items')[0].order).toBe(0);
+  });
+
+  it('a habit takes its repeat', async () => {
+    await capture({ id: ITEM, title: 'Swim', itemType: 'habit', repeat: { frequency: 'custom', days: [1, 3, 5] } });
+    expect(inserts('items')[0]).toMatchObject({ repeat_frequency: 'custom', repeat_days: [1, 3, 5], repeat_month_day: null });
+  });
+
+  it('drops a day sent for a habit, as a card’s create drops it (date-blind)', async () => {
+    const res = await capture({ id: ITEM, title: 'Stretch', itemType: 'habit', startDate: '2026-12-20' });
+    expect(res.status).toBe(201);
+    expect(inserts('items')[0].start_date ?? null).toBeNull();
+  });
+
+  it('refuses a habit that never repeats with frequency_not_allowed', async () => {
+    const res = await capture({ id: ITEM, title: 'Stretch', itemType: 'habit', repeat: { frequency: 'none' } });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'frequency_not_allowed' });
+    expect(inserts('items')).toEqual([]);
+  });
+
+  it('a task with a day lands on it, Anytime and scheduled', async () => {
+    await capture({ id: ITEM, title: 'Dentist', startDate: '2026-12-21' });
+    expect(inserts('items')[0]).toMatchObject({
+      type: 'task',
+      start_date: '2026-12-21',
+      time_bucket: 'anytime',
+      is_scheduled: true,
+      order: 5,
+    });
+  });
+
+  it('a repeating task with no day starts on its first repeat day from today in the account’s zone', async () => {
+    // Today is Tue 15 Dec in Auckland; the first Saturday from it is the 19th.
+    await capture({ id: ITEM, title: 'Clean', itemType: 'task', repeat: { frequency: 'custom', days: [6] } });
+    expect(inserts('items')[0]).toMatchObject({
+      start_date: '2026-12-19',
+      repeat_frequency: 'custom',
+      repeat_days: [6],
+      time_bucket: 'anytime',
+      is_scheduled: true,
+    });
+  });
+
+  it('a daily task with no day starts today in the account’s zone, not the server’s', async () => {
+    await capture({ id: ITEM, title: 'Water plants', repeat: { frequency: 'daily' } });
+    expect(inserts('items')[0].start_date).toBe('2026-12-15');
+  });
+
+  it('falls back to UTC when the account has no zone', async () => {
+    zone = null;
+    await capture({ id: ITEM, title: 'Water plants', repeat: { frequency: 'daily' } });
+    expect(inserts('items')[0].start_date).toBe('2026-12-14');
+  });
+
+  it('a monthly task keeps its day of the month', async () => {
+    await capture({ id: ITEM, title: 'Rent', repeat: { frequency: 'monthly', monthDay: 1 }, startDate: '2027-01-01' });
+    expect(inserts('items')[0]).toMatchObject({ repeat_frequency: 'monthly', repeat_month_day: 1, start_date: '2027-01-01' });
+  });
+
+  it('a task with repeat none is an undated braindump task', async () => {
+    await capture({ id: ITEM, title: 'Buy stamps', repeat: { frequency: 'none' } });
+    expect(inserts('items')[0]).toMatchObject({ start_date: null, time_bucket: null, is_scheduled: false, repeat_frequency: null });
+  });
+
+  it('a custom type the caller owns is stored under its bare slug, order 0', async () => {
+    const res = await capture({ id: ITEM, title: 'Dune', itemType: 'book', startDate: '2026-12-20' });
+    expect(res.status).toBe(201);
+    expect(inserts('items')[0]).toMatchObject({ type: 'book', start_date: '2026-12-20', time_bucket: 'anytime', order: 0 });
+    // Asked of the caller's own types, under their client.
+    const typeRead = queries.find((q) => q.table === 'item_types')!;
+    expect(typeRead.calls).toEqual(expect.arrayContaining([['eq', ['user_id', USER]], ['eq', ['name', 'book']]]));
+    expect(h.afterItemWrite.mock.calls[0][0]).toMatchObject({ type: 'book', date: '2026-12-20' });
+  });
+
+  it('an undated custom-type item lands in the braindump', async () => {
+    await capture({ id: ITEM, title: 'Dune', itemType: 'book' });
+    expect(inserts('items')[0]).toMatchObject({ type: 'book', start_date: null, time_bucket: null, is_scheduled: false });
+  });
+
+  it.each([
+    ['a slug the caller has no type for', 'movie'],
+    ['another user’s slug, invisible under RLS', 'secret'],
+    ['the envelope word itself', 'custom'],
+  ])('refuses %s with unknown_type, writing nothing', async (_, itemType) => {
+    const res = await capture({ id: ITEM, title: 'Dune', itemType });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'unknown_type' });
+    expect(inserts('items')).toEqual([]);
+  });
+
+  it('500s a type read that fails, writing nothing', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const base = respond;
+    respond = (q) => (q.table === 'item_types' ? { data: null, error: { code: 'XX000', message: 'down' } } : base(q));
+    const res = await capture({ id: ITEM, title: 'Dune', itemType: 'book' });
+    expect(res.status).toBe(500);
+    expect(inserts('items')).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it.each([
+    ['days beside daily', { frequency: 'daily', days: [1] }],
+    ['custom with no days', { frequency: 'custom' }],
+    ['days out of order', { frequency: 'custom', days: [3, 1] }],
+    ['a day twice', { frequency: 'custom', days: [1, 1] }],
+    ['monthly with no day', { frequency: 'monthly' }],
+    ['a month day beside weekly', { frequency: 'weekdays', monthDay: 3 }],
+    ['a month day of 32', { frequency: 'monthly', monthDay: 32 }],
+    ['an unknown frequency', { frequency: 'hourly' }],
+    ['an unknown key', { frequency: 'daily', every: 2 }],
+  ])('400s a repeat with %s, as the repeat intent does', async (_, repeat) => {
+    const res = await capture({ id: ITEM, title: 'Swim', itemType: 'habit', repeat });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('invalid');
+    expect(inserts('items')).toEqual([]);
+  });
+
+  it.each([
+    ['a start date that is no day', { startDate: '2026-02-30' }],
+    ['a start date with a time', { startDate: '2026-12-20T10:00' }],
+    ['a type that is not a string', { itemType: 3 }],
+    ['a blank type', { itemType: '  ' }],
+  ])('400s %s', async (_, extra) => {
+    const res = await capture({ id: ITEM, title: 'Swim', ...extra });
+    expect(res.status).toBe(400);
+    expect(inserts('items')).toEqual([]);
+  });
+
+  describe('a retry', () => {
+    const duplicate = { data: null, error: { code: '23505', message: 'duplicate key' } };
+
+    it('of a habit that landed answers 200 and raises nothing', async () => {
+      insertResult = duplicate;
+      existing = { id: ITEM, type: 'habit', deleted_at: null };
+      const res = await capture({ id: ITEM, title: 'Stretch', itemType: 'habit' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, id: ITEM });
+      expect(h.afterItemWrite).not.toHaveBeenCalled();
+    });
+
+    it('of a custom item that landed answers 200', async () => {
+      insertResult = duplicate;
+      existing = { id: ITEM, type: 'book', deleted_at: null };
+      expect((await capture({ id: ITEM, title: 'Dune', itemType: 'book' })).status).toBe(200);
+    });
+
+    it('against a row of another type is a 409', async () => {
+      insertResult = duplicate;
+      existing = { id: ITEM, type: 'task', deleted_at: null };
+      const res = await capture({ id: ITEM, title: 'Stretch', itemType: 'habit' });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'conflict' });
+    });
   });
 });

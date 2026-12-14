@@ -1,4 +1,4 @@
-import { isSameOrigin, jsonError, jsonOk, readJson, requireSession } from '@/app/api/ai/_shared/guard'
+import { callerRefused, jsonError, jsonOk, readJson, requireCaller } from '@/app/api/ai/_shared/guard'
 import { convFailure, convThrew } from '@/app/api/ai/_shared/conversations'
 import { parseSearch, searchConversations } from '@/lib/ai-server/conversations'
 import { takeToken } from '@/lib/ai-server/rate-limit'
@@ -10,6 +10,8 @@ import type { SearchResponse } from '@/lib/conversation-types'
  *
  * A POST, not a GET, so what the user searched for stays out of URLs and
  * request logs. Same-origin only, like every other state-changing AI route.
+ * Takes the browser's cookie session or the iPhone app's Bearer token
+ * (guard.ts requireCaller), and searches only the caller's own rows (RLS).
  */
 
 export const runtime = 'nodejs'
@@ -18,10 +20,9 @@ export const dynamic = 'force-dynamic'
 const MAX_BYTES = 1_024
 
 export async function POST(req: Request): Promise<Response> {
-  const session = await requireSession()
-  if (!session) return jsonError(401, 'unauthorized')
-  if (!isSameOrigin(req)) return jsonError(403, 'forbidden')
-  const { user, db } = session
+  const caller = await requireCaller(req)
+  if (!caller.ok) return callerRefused(caller)
+  const { user, db, via } = caller
 
   const read = await readJson<unknown>(req, MAX_BYTES)
   if (!read.ok) return jsonError(read.status, read.error)
@@ -31,10 +32,10 @@ export async function POST(req: Request): Promise<Response> {
 
   try {
     const hits = await searchConversations(db, user.id, q)
-    if (!hits.ok) return convFailure(hits)
+    if (!hits.ok) return convFailure(hits, via)
     const body: SearchResponse = { results: hits.value }
     return jsonOk(body)
   } catch (err) {
-    return convThrew('search', err)
+    return convThrew('search', err, via)
   }
 }

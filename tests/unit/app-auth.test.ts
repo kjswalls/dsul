@@ -295,6 +295,7 @@ describe('every /api/app route is behind it', () => {
       'POST /api/app/items/:id collect',
       itemWrite({ action: 'collect', kind: 'routine', containerId: ROUTINE, member: true }),
     ],
+    ['POST /api/app/items/:id goal', itemWrite({ action: 'goal', goalId: ROUTINE, member: true })],
     ['POST /api/app/items/:id snooze', itemWrite({ action: 'snooze', date: '2026-10-02' })],
     ['POST /api/app/items/:id unschedule', itemWrite({ action: 'unschedule' })],
     ['POST /api/app/items/:id letGo', itemWrite({ action: 'letGo' })],
