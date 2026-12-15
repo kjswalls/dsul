@@ -2948,6 +2948,209 @@ describe('collect', () => {
   });
 });
 
+/**
+ * `goal` (R3): an AI card's goal membership row on the phone. One goal_items
+ * row upserted (role, place) or deleted, never the goal's lists and never the
+ * item's own fields; the role granted only as the goal pane grants it
+ * (lib/item-registry.ts isMilestoneEligible / isCheckinEligible).
+ */
+describe('goal', () => {
+  const GOAL = '7d1f3b5a-9c2e-4d6f-8a0b-1c3e5f7a9b2d';
+  const OTHER_ITEM = '8e2a4c6e-0b1d-4f3a-9c5e-7a9b1d3f5c7e';
+  const reads = (table: string) => queries.filter((q) => q.table === table);
+  let goalResult: Result;
+  let heldResult: Result;
+  let upsertResult: Result;
+
+  beforeEach(() => {
+    row = ONE_OFF;
+    goalResult = { data: { id: GOAL }, error: null };
+    heldResult = { data: [], error: null };
+    upsertResult = { data: null, error: null };
+    const base = respond;
+    respond = (q) => {
+      if (q.table === 'goals') return goalResult;
+      if (q.table === 'goal_items') {
+        if (called(q, 'upsert').length > 0) return upsertResult;
+        if (op(q) === 'delete') return { data: null, error: null };
+        return heldResult;
+      }
+      return base(q);
+    };
+  });
+  const upserts = () =>
+    reads('goal_items')
+      .filter((q) => called(q, 'upsert').length > 0)
+      .map((q) => called(q, 'upsert')[0]);
+
+  it('adds a plain member: reads the goal live as the user, upserts one row, and writes nothing else', async () => {
+    const res = await write({ action: 'goal', goalId: GOAL, member: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    await settle();
+    expect(reads('goals')[0].calls).toEqual([
+      ['select', ['id']],
+      ['eq', ['id', GOAL]],
+      ['eq', ['user_id', USER]],
+      ['is', ['deleted_at', null]],
+      ['maybeSingle', []],
+    ]);
+    expect(upserts()).toEqual([
+      [{ goal_id: GOAL, item_id: ITEM, user_id: USER, role: 'member', sort_order: null }, { onConflict: 'goal_id,item_id' }],
+    ]);
+    expect(writes('items', 'update')).toEqual([]);
+    expect(writes('item_events', 'insert')).toEqual([]);
+    expect(h.notifyPlugins).not.toHaveBeenCalled();
+  });
+
+  it('reads an uppercase goal id as the lowercase goal', async () => {
+    expect((await write({ action: 'goal', goalId: GOAL.toUpperCase(), member: true })).status).toBe(200);
+    expect(reads('goals')[0].calls).toContainEqual(['eq', ['id', GOAL]]);
+  });
+
+  it('makes a one-off a milestone, last among the goal’s milestones, and never touches its date', async () => {
+    heldResult = {
+      data: [
+        { item_id: OTHER_ITEM, role: 'milestone', sort_order: 2 },
+        { item_id: PARENT, role: 'member', sort_order: null },
+      ],
+      error: null,
+    };
+    expect((await write({ action: 'goal', goalId: GOAL, member: true, role: 'milestone' })).status).toBe(200);
+    expect(upserts()[0][0]).toEqual({ goal_id: GOAL, item_id: ITEM, user_id: USER, role: 'milestone', sort_order: 3 });
+    // A milestone's startDate is its target date: no item write at all.
+    expect(writes('items', 'update')).toEqual([]);
+  });
+
+  it('a goal’s first milestone is place 0', async () => {
+    expect((await write({ action: 'goal', goalId: GOAL, member: true, role: 'milestone' })).status).toBe(200);
+    expect(upserts()[0][0]).toMatchObject({ role: 'milestone', sort_order: 0 });
+  });
+
+  it('re-roles a member to a milestone in place (one upsert on the PK)', async () => {
+    heldResult = { data: [{ item_id: ITEM, role: 'member', sort_order: null }], error: null };
+    expect((await write({ action: 'goal', goalId: GOAL, member: true, role: 'milestone' })).status).toBe(200);
+    expect(upserts()).toHaveLength(1);
+    expect(upserts()[0][0]).toMatchObject({ role: 'milestone', sort_order: 0 });
+  });
+
+  it('re-roles a milestone to a member with its place cleared', async () => {
+    heldResult = { data: [{ item_id: ITEM, role: 'milestone', sort_order: 0 }], error: null };
+    expect((await write({ action: 'goal', goalId: GOAL, member: true })).status).toBe(200);
+    expect(upserts()[0][0]).toMatchObject({ role: 'member', sort_order: null });
+  });
+
+  it('makes a repeating item a check-in, habits included', async () => {
+    row = RECURRING_TASK;
+    expect((await write({ action: 'goal', goalId: GOAL, member: true, role: 'checkin' })).status).toBe(200);
+    expect(upserts()[0][0]).toMatchObject({ role: 'checkin', sort_order: null });
+
+    queries = [];
+    row = HABIT;
+    expect((await write({ action: 'goal', goalId: GOAL, member: true, role: 'checkin' })).status).toBe(200);
+    expect(upserts()[0][0]).toMatchObject({ role: 'checkin' });
+  });
+
+  it('treats a habit with no stored frequency as daily, so a check-in (roleShape)', async () => {
+    row = { ...HABIT, repeat_frequency: null };
+    expect((await write({ action: 'goal', goalId: GOAL, member: true, role: 'checkin' })).status).toBe(200);
+  });
+
+  it.each([
+    ['a repeating task as a milestone', () => RECURRING_TASK, 'milestone'],
+    ['a habit as a milestone', () => HABIT, 'milestone'],
+    ['a one-off as a check-in', () => ONE_OFF, 'checkin'],
+  ])('refuses %s with role_not_allowed, writing nothing', async (_, pick, role) => {
+    row = pick();
+    const res = await write({ action: 'goal', goalId: GOAL, member: true, role });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'role_not_allowed' });
+    expect(upserts()).toEqual([]);
+  });
+
+  it('answers 200 with nothing written when it already holds that role (a retry keeps its place)', async () => {
+    heldResult = { data: [{ item_id: ITEM, role: 'milestone', sort_order: 5 }], error: null };
+    const res = await write({ action: 'goal', goalId: GOAL, member: true, role: 'milestone' });
+    expect(res.status).toBe(200);
+    expect(upserts()).toEqual([]);
+  });
+
+  it('takes it out with one delete of that row', async () => {
+    const res = await write({ action: 'goal', goalId: GOAL, member: false });
+    expect(res.status).toBe(200);
+    const gi = reads('goal_items');
+    expect(gi).toHaveLength(1);
+    expect(gi[0].calls).toEqual([
+      ['delete', []],
+      ['eq', ['goal_id', GOAL]],
+      ['eq', ['item_id', ITEM]],
+      ['eq', ['user_id', USER]],
+    ]);
+    expect(writes('items', 'update')).toEqual([]);
+  });
+
+  it('404s a goal missing, in the Trash or another user’s, and writes nothing', async () => {
+    goalResult = { data: null, error: null };
+    for (const body of [
+      { action: 'goal', goalId: GOAL, member: true },
+      { action: 'goal', goalId: GOAL, member: false },
+    ]) {
+      const res = await write(body);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'not_found' });
+    }
+    expect(reads('goal_items')).toEqual([]);
+  });
+
+  it('404s a goal purged between the read and the upsert (23503)', async () => {
+    upsertResult = { data: null, error: { code: '23503', message: 'violates foreign key constraint' } };
+    const res = await write({ action: 'goal', goalId: GOAL, member: true });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'not_found' });
+  });
+
+  it('404s another user’s item before reading any goal', async () => {
+    row = null;
+    expect((await write({ action: 'goal', goalId: GOAL, member: true })).status).toBe(404);
+    expect(queries.map((q) => q.table)).toEqual(['items']);
+  });
+
+  it('refuses a subtask with not_collectible', async () => {
+    row = { ...ONE_OFF, parent_item_id: PARENT };
+    const res = await write({ action: 'goal', goalId: GOAL, member: true });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'not_collectible' });
+    expect(reads('goals')).toEqual([]);
+  });
+
+  it('500s a failed goal read without the database’s words', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    goalResult = { data: null, error: { code: 'XX000', message: 'secret internals' } };
+    const res = await write({ action: 'goal', goalId: GOAL, member: true });
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain('secret');
+    spy.mockRestore();
+  });
+
+  it.each([
+    ['a role with member: false', { goalId: GOAL, member: false, role: 'milestone' }],
+    ['an unknown role', { goalId: GOAL, member: true, role: 'owner' }],
+    ['a goal id that is not a uuid', { goalId: 'abc', member: true }],
+    ['no member', { goalId: GOAL }],
+    ['an extra key', { goalId: GOAL, member: true, sortOrder: 1 }],
+  ])('400s %s, before any read', async (_, extra) => {
+    const res = await write({ action: 'goal', ...extra });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('invalid');
+    expect(queries).toEqual([]);
+  });
+
+  it('is not an agent action', async () => {
+    const { AGENT_ITEM_ACTIONS } = await import('@/lib/app-api');
+    expect(AGENT_ITEM_ACTIONS as readonly string[]).not.toContain('goal');
+  });
+});
+
 describe('letGo', () => {
   /** An overdue one-off: what the leftovers on Today offer Let it go on. */
   const LEFTOVER = { ...ONE_OFF, start_date: '2026-09-28' };

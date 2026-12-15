@@ -18,8 +18,10 @@ an `Authorization` header means Bearer only, never a cookie fallback, and either
 route's client runs as the user under RLS. For a Bearer caller `/api/chat` builds the planner
 context itself from the user's own rows (`lib/ai-server/planner-context.ts`) and ignores a
 body's `context`. The saved-conversation contract is unchanged: the phone is a client that
-saves each finished turn, as the browser does. Every other `/api/ai/**` route stays
-cookie-only. The wire contract for the phone is in the R2-4 design note
+saves each finished turn, as the browser does. Since R3 (2026-12-14) History takes the same
+guard too: `GET /api/ai/conversations` (list, `?itemId`), `GET` and `DELETE
+/api/ai/conversations/<id>`, and `POST /api/ai/conversations/search`, each reading or deleting
+only the caller's own rows under RLS. Every other `/api/ai/**` route stays cookie-only. The wire contract for the phone is in the R2-4 design note
 (`handoffs/iphone-chat.md` in the project files). Two server rules came with it, for both callers:
 `/api/chat` refuses an account whose `user_settings.ai_hidden` is set ("No AI, thanks", read
 through the caller's own client) with `409 not_connected`, and takes a per-user `chat` bucket

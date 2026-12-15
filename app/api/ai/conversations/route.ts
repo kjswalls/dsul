@@ -1,4 +1,4 @@
-import { jsonError, jsonOk, requireSession } from '@/app/api/ai/_shared/guard'
+import { callerRefused, jsonError, jsonOk, requireCaller } from '@/app/api/ai/_shared/guard'
 import { convFailure, convThrew } from '@/app/api/ai/_shared/conversations'
 import {
   conversationForItem,
@@ -18,8 +18,10 @@ import { CHAT_LIMITS, UUID_RE, type ItemConversationResponse } from '@/lib/conve
  *   ?itemId=<uuid>
  *       { conversations: [summary] | [] }: that item's one conversation.
  *
- * Reads only, through the session's own client: RLS is the tenant guard, and
- * no service role is involved. Every response is `no-store`; every failure is
+ * Reads only, through the caller's own client: RLS is the tenant guard, and
+ * no service role is involved. The caller is the browser's cookie session or
+ * the iPhone app's Bearer token (guard.ts requireCaller: a header present
+ * means the token and never a cookie; same-origin on both paths). Every response is `no-store`; every failure is
  * an `ApiErrorCode` (503 `unavailable` while migration 057 is missing).
  */
 
@@ -50,9 +52,9 @@ function parseQuery(params: URLSearchParams): Query | null {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const session = await requireSession()
-  if (!session) return jsonError(401, 'unauthorized')
-  const { user, db } = session
+  const caller = await requireCaller(req)
+  if (!caller.ok) return callerRefused(caller)
+  const { user, db, via } = caller
 
   const query = parseQuery(new URL(req.url).searchParams)
   if (!query) return jsonError(400, 'invalid')
@@ -61,13 +63,13 @@ export async function GET(req: Request): Promise<Response> {
   try {
     if (query.kind === 'item') {
       const found = await conversationForItem(db, user.id, query.itemId)
-      if (!found.ok) return convFailure(found)
+      if (!found.ok) return convFailure(found, via)
       const body: ItemConversationResponse = { conversations: found.value ? [found.value] : [] }
       return jsonOk(body)
     }
     const page = await listConversations(db, user.id, { limit: query.limit, cursor: query.cursor })
-    return page.ok ? jsonOk(page.value) : convFailure(page)
+    return page.ok ? jsonOk(page.value) : convFailure(page, via)
   } catch (err) {
-    return convThrew(query.kind === 'item' ? 'item' : 'list', err)
+    return convThrew(query.kind === 'item' ? 'item' : 'list', err, via)
   }
 }

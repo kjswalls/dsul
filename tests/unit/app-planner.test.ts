@@ -735,6 +735,7 @@ describe('the payload fixture shared with DsulCore', () => {
       'repeat',
       'project',
       'collect',
+      'goal',
       'snooze',
       'unschedule',
       'letGo',

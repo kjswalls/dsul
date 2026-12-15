@@ -16,7 +16,7 @@ import { AuthRetryableFetchError, AuthSessionMissingError } from '@supabase/supa
  *     never a 401; an Authorization header never falls back to a cookie;
  *   - the planner context for a Bearer caller is the server's, never the body's;
  *   - another user's conversation is refused;
- *   - the cookie path is unchanged, and cookie-only methods stay cookie-only.
+ *   - the cookie path is unchanged. (History's routes: history-bearer.test.ts.)
  */
 
 const USER = '6f1c2a9e-3b4d-4e5f-8a6b-7c8d9e0f1a2b';
@@ -146,15 +146,13 @@ vi.mock('@/lib/ai-server/conversations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai-server/conversations')>()),
   appendTurn: vi.fn(),
   patchConversation: vi.fn(),
-  getThread: vi.fn(),
-  deleteConversation: vi.fn(),
 }));
 
 import { POST as chat } from '@/app/api/chat/route';
 import { POST as saveTurn } from '@/app/api/ai/conversations/[id]/turns/route';
-import { DELETE as deleteConv, GET as getConv, PATCH as patchConv } from '@/app/api/ai/conversations/[id]/route';
+import { PATCH as patchConv } from '@/app/api/ai/conversations/[id]/route';
 import { openModelConnection } from '@/lib/ai-server/connections';
-import { appendTurn, deleteConversation, getThread, patchConversation } from '@/lib/ai-server/conversations';
+import { appendTurn, patchConversation } from '@/lib/ai-server/conversations';
 import { convFailure } from '@/app/api/ai/_shared/conversations';
 import { __resetRateLimits, takeToken } from '@/lib/ai-server/rate-limit';
 import { buildDsulContextParts } from '@/lib/ai-context';
@@ -591,7 +589,7 @@ describe('POST /api/ai/conversations/<id>/turns with a Bearer token', () => {
   });
 });
 
-describe('/api/ai/conversations/<id>: PATCH takes a Bearer token; GET and DELETE stay cookie-only', () => {
+describe('/api/ai/conversations/<id>: PATCH takes a Bearer token', () => {
   it('records a tally through the token\'s client', async () => {
     const res = await patch({ addChanges: { added: 1 } }, bearer());
     expect(res.status).toBe(200);
@@ -625,18 +623,5 @@ describe('/api/ai/conversations/<id>: PATCH takes a Bearer token; GET and DELETE
     expect((await patch({ addChanges: { added: 1 } }, bearer())).status).toBe(401);
     vi.mocked(patchConversation).mockRejectedValue(Object.assign(new Error('x'), { code: 'PGRST303' }));
     expect((await patch({ addChanges: { added: 1 } }, bearer())).status).toBe(401);
-  });
-
-  it('GET and DELETE ignore a Bearer token', async () => {
-    const get = await getConv(new Request(`https://do.dsul.app/api/ai/conversations/${CONV}`, { headers: bearer() }), params());
-    const del = await deleteConv(
-      new Request(`https://do.dsul.app/api/ai/conversations/${CONV}`, { method: 'DELETE', headers: bearer() }),
-      params()
-    );
-    expect(get.status).toBe(401);
-    expect(del.status).toBe(401);
-    expect(getThread).not.toHaveBeenCalled();
-    expect(deleteConversation).not.toHaveBeenCalled();
-    expect(h.getUser).not.toHaveBeenCalled();
   });
 });
