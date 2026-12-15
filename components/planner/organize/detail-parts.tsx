@@ -425,7 +425,7 @@ export function OpenAsPageLink({ href, testId }: { href: string; testId: string 
       href={href}
       data-testid={testId}
       onNavigate={() => useUIStore.getState().closeDialog()}
-      className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-[11px] transition-colors"
+      className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-(length:--text-xs) transition-colors"
     >
       <Maximize2 className="size-3" aria-hidden />
       Open as page
@@ -462,7 +462,7 @@ export function DetailHead({
       <div className="flex min-h-7 items-center gap-2">
         <span
           data-testid={`${testPrefix}-whisper`}
-          className="text-muted-foreground inline-flex min-w-0 flex-1 items-center gap-1.5 text-[11px]"
+          className="text-muted-foreground inline-flex min-w-0 flex-1 items-center gap-1.5 text-(length:--text-xs)"
         >
           <span
             className="size-[9px] shrink-0 rounded-[3px]"

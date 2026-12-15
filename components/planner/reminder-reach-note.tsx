@@ -100,13 +100,13 @@ function ReachNote() {
 
   return (
     <div className="px-2 pt-1 pb-2" data-testid="reminder-reach-note" data-reach={reach}>
-      <p className="text-muted-foreground text-[10px]" role="status">
+      <p className="text-muted-foreground text-(length:--text-2xs)" role="status">
         {copy.text}
       </p>
       {showAction && (
         <button
           type="button"
-          className="text-foreground mt-1 text-[11px] font-medium underline underline-offset-2 disabled:opacity-60"
+          className="text-foreground mt-1 text-(length:--text-xs) font-medium underline underline-offset-2 disabled:opacity-60"
           onClick={() => void fix()}
           disabled={busy}
           data-testid="reminder-reach-fix"

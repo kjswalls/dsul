@@ -20,7 +20,7 @@ function AgentAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="bg-foreground text-background grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+      className="bg-foreground text-background grid size-6 shrink-0 place-items-center rounded-full text-(length:--text-xs) font-semibold"
     >
       {name === 'OpenClaw' ? 'OC' : (name.trim()[0] ?? '?').toUpperCase()}
     </span>
@@ -261,7 +261,7 @@ export function AgentRouteLine({ itemId, className }: { itemId: string; classNam
   const name = assigneeLabel(item.assignee);
   const flip = () => useAgentAnswers.getState().setToModel(itemId, !toModel);
   return (
-    <p data-testid="agent-route-line" className={cn('text-muted-foreground flex items-center gap-1.5 text-[11px]', className)}>
+    <p data-testid="agent-route-line" className={cn('text-muted-foreground flex items-center gap-1.5 text-(length:--text-xs)', className)}>
       <span className="truncate">{toModel ? 'Asking your model' : `To ${name}`}</span>
       <span aria-hidden>·</span>
       <button type="button" onClick={flip} className="text-foreground shrink-0 font-medium underline-offset-2 hover:underline">

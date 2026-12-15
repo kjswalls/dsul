@@ -157,7 +157,7 @@ function ZenButton() {
       </TooltipTrigger>
       <TooltipContent className="flex items-center gap-2">
         Enter zen
-        {hint && <kbd className="font-sans text-[11px] opacity-70">{hint}</kbd>}
+        {hint && <kbd className="font-sans text-(length:--text-xs) opacity-70">{hint}</kbd>}
       </TooltipContent>
     </Tooltip>
   );
@@ -305,7 +305,7 @@ export const HeaderCapsule = memo(function HeaderCapsule() {
             aria-label="Go to today"
             data-testid="header-today"
           >
-            <span aria-hidden="true" className="inline-block -scale-x-100 font-mono text-[11px] leading-none">
+            <span aria-hidden="true" className="inline-block -scale-x-100 font-mono text-(length:--text-xs) leading-none">
               ↵
             </span>
             <span data-narrow-sr="">Today</span>

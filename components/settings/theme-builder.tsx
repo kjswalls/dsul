@@ -444,7 +444,7 @@ export function ThemeBuilder({
 
       {GROUPS.map((group) => (
         <fieldset key={group.title} className="space-y-3">
-          <legend className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase">
+          <legend className="text-muted-foreground mb-1 text-(length:--text-2xs) font-medium tracking-wider uppercase">
             {group.title}
           </legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -465,7 +465,7 @@ export function ThemeBuilder({
       ))}
 
       <fieldset className="space-y-3">
-        <legend className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase">Shape</legend>
+        <legend className="text-muted-foreground mb-1 text-(length:--text-2xs) font-medium tracking-wider uppercase">Shape</legend>
         <Field label={`Corners: ${form.radius ?? THEME_BASES[form.base].tokens.radius ?? 16}px`}>
           <div className="flex items-center gap-2">
             <input
@@ -527,7 +527,7 @@ export function ThemeBuilder({
       </fieldset>
 
       <fieldset className="space-y-3">
-        <legend className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase">
+        <legend className="text-muted-foreground mb-1 text-(length:--text-2xs) font-medium tracking-wider uppercase">
           Background field
         </legend>
         {(['relayLight', 'relayLightQuiet', 'relayDark'] as const)

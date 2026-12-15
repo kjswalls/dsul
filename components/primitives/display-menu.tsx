@@ -152,7 +152,7 @@ export type { DisplaySurface };
 const ROW = 'h-8 gap-2 rounded-[5px] px-2 text-xs';
 /** Same row, grown to hold a label plus its muted example line (`hint`). */
 const ROW_TALL = 'min-h-11 py-1.5 gap-2 rounded-[5px] px-2 text-xs';
-const CAP = 'px-2 pb-1 pt-2 text-[10px] font-medium uppercase tracking-[0.1em] text-muted-foreground';
+const CAP = 'px-2 pb-1 pt-2 text-(length:--text-2xs) font-medium uppercase tracking-[0.1em] text-muted-foreground';
 /** 240px. Today's popover is 208px, the narrowest menu in the app. */
 const PANEL = 'w-60 rounded-[10px] p-1 shadow-[var(--shadow-elev-md)]';
 
@@ -168,7 +168,7 @@ const PANEL = 'w-60 rounded-[10px] p-1 shadow-[var(--shadow-elev-md)]';
 const SHEET_ROW =
   'flex w-full min-h-11 items-center gap-3 rounded-[10px] px-3 text-left text-sm text-foreground';
 const SHEET_CAP =
-  'px-3 pb-1 pt-3 text-[10px] font-medium uppercase tracking-[0.1em] text-muted-foreground';
+  'px-3 pb-1 pt-3 text-(length:--text-2xs) font-medium uppercase tracking-[0.1em] text-muted-foreground';
 
 function Cap({ children }: { children: React.ReactNode }) {
   return <div className={CAP}>{children}</div>;
@@ -315,12 +315,12 @@ function ValueRow({ spec }: { spec: RowSpec }) {
       <span className="flex-1 min-w-0">
         <span className="block truncate">{spec.label}</span>
         {spec.hint && (
-          <span className="block truncate text-[10px] font-normal leading-tight text-muted-foreground">
+          <span className="block truncate text-(length:--text-2xs) font-normal leading-tight text-muted-foreground">
             {spec.hint}
           </span>
         )}
       </span>
-      {spec.rail && <span className="shrink-0 text-[11px] text-muted-foreground">{spec.rail}</span>}
+      {spec.rail && <span className="shrink-0 text-(length:--text-xs) text-muted-foreground">{spec.rail}</span>}
       <Tick on={spec.checked} />
     </DropdownMenuItem>
   );
@@ -334,7 +334,7 @@ function MenuEntries({ entries }: { entries: Entry[] }) {
         if (e.kind === 'cap') return <Cap key={e.key}>{e.label}</Cap>;
         if (e.kind === 'note') {
           return (
-            <div key={e.key} className="px-2 pb-1.5 pt-2 text-[11px] leading-snug text-muted-foreground">
+            <div key={e.key} className="px-2 pb-1.5 pt-2 text-(length:--text-xs) leading-snug text-muted-foreground">
               {e.text}
             </div>
           );

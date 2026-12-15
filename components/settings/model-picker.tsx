@@ -111,7 +111,7 @@ export function ModelPicker({
         )}
       </PropertyChip>
       {error && (
-        <p role="alert" className="text-destructive text-[11px]" data-testid="model-picker-error">
+        <p role="alert" className="text-destructive text-(length:--text-xs)" data-testid="model-picker-error">
           {error}
         </p>
       )}
@@ -191,7 +191,7 @@ function ModelPickerContent({
             onClick={() => setFreeOnly((v) => !v)}
             data-testid="model-picker-free-only"
             className={cn(
-              'rounded-[5px] px-2 py-0.5 text-[11px] font-medium transition-colors',
+              'rounded-[5px] px-2 py-0.5 text-(length:--text-xs) font-medium transition-colors',
               'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
               freeOnly
                 ? 'bg-secondary text-foreground'
@@ -213,7 +213,7 @@ function ModelPickerContent({
               <ModelRow key={m.id} option={m} selected={m.id === current} onPick={onPick} />
             ))}
             {more > 0 && (
-              <p className="text-muted-foreground px-2 py-2 text-[11px]">
+              <p className="text-muted-foreground px-2 py-2 text-(length:--text-xs)">
                 Keep typing to narrow {more} more
               </p>
             )}
@@ -262,12 +262,12 @@ function ModelRow({
     >
       <span className="text-foreground min-w-0 truncate">{option.label}</span>
       {option.label !== option.id && (
-        <span className="text-muted-foreground font-num min-w-0 truncate text-[10px]">
+        <span className="text-muted-foreground font-num min-w-0 truncate text-(length:--text-2xs)">
           {option.id}
         </span>
       )}
       {option.free && (
-        <span className="bg-secondary text-secondary-foreground ml-auto shrink-0 rounded-[4px] px-1 text-[10px] font-medium">
+        <span className="bg-secondary text-secondary-foreground ml-auto shrink-0 rounded-[4px] px-1 text-(length:--text-2xs) font-medium">
           Free
         </span>
       )}
@@ -298,7 +298,7 @@ function TypedModelForm({
       <label htmlFor="model-picker-typed-id" className="text-foreground text-xs font-medium">
         Model
       </label>
-      <p className="text-muted-foreground text-[11px]">
+      <p className="text-muted-foreground text-(length:--text-xs)">
         This service doesn’t list its models. Type the name it expects.
       </p>
       <div className="flex items-center gap-2">
@@ -315,7 +315,7 @@ function TypedModelForm({
         </Button>
       </div>
       {id !== '' && !valid && (
-        <p className="text-muted-foreground text-[11px]">Model names can’t contain spaces.</p>
+        <p className="text-muted-foreground text-(length:--text-xs)">Model names can’t contain spaces.</p>
       )}
     </form>
   );

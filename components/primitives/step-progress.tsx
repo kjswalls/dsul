@@ -67,7 +67,7 @@ export function StepProgress({
             ))}
           </span>
         ) : (
-          <span className="font-mono text-[11px] leading-none tabular-nums" aria-hidden>
+          <span className="font-mono text-(length:--text-xs) leading-none tabular-nums" aria-hidden>
             {key}
           </span>
         )}

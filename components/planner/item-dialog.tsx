@@ -1869,7 +1869,7 @@ function ItemDialogInner({
               </ChipOption>
               {config.containerRequired && (
                 <p
-                  className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] leading-snug"
+                  className="text-muted-foreground px-2 pt-1 pb-1.5 text-(length:--text-xs) leading-snug"
                   data-testid="item-dialog-container-required"
                 >
                   {config.labelPlural} always belong to a{' '}
@@ -2186,7 +2186,7 @@ function ItemDialogInner({
                         first unprompted encounter would otherwise be the
                         waiting tray, after it has already been missed. */}
                     {next && (
-                      <span className="text-muted-foreground truncate text-[11px]">
+                      <span className="text-muted-foreground truncate text-(length:--text-xs)">
                         next: {next.title}
                         {'startDate' in next && next.startDate
                           ? ` · ${formatShort(next.startDate)}`
@@ -2211,7 +2211,7 @@ function ItemDialogInner({
 
             {endedGoals.length > 0 && (
               <>
-                <div className="text-muted-foreground px-2 pt-2 pb-1 text-[10px] font-medium tracking-wide">
+                <div className="text-muted-foreground px-2 pt-2 pb-1 text-(length:--text-2xs) font-medium tracking-wide">
                   ENDED
                 </div>
                 {endedGoals.map((goal) => (
@@ -2562,7 +2562,7 @@ function ItemDialogInner({
                           </button>
                         ))}
                       </div>
-                      <p className="text-muted-foreground mt-1.5 text-[10px]">
+                      <p className="text-muted-foreground mt-1.5 text-(length:--text-2xs)">
                         {EDIT_COPY.monthlyNote}
                       </p>
                     </div>
@@ -2607,7 +2607,7 @@ function ItemDialogInner({
             {d.reminderTime && <ReminderReachNote />}
 
             {d.reminderTime && reminderNeedsDate && (
-              <p className="text-muted-foreground px-2 pt-1 pb-2 text-[10px]">
+              <p className="text-muted-foreground px-2 pt-1 pb-2 text-(length:--text-2xs)">
                 {EDIT_COPY.reminderNeedsDate}
               </p>
             )}
@@ -2628,7 +2628,7 @@ function ItemDialogInner({
                       a better cue than a clock, and this field is what the
                       notification actually says — so the hint has to appear
                       where the sentence is being written, not in a doc. */}
-                  <p className="text-muted-foreground mt-1.5 text-[10px]">
+                  <p className="text-muted-foreground mt-1.5 text-(length:--text-2xs)">
                     {EDIT_COPY.reminderAnchorHint}
                   </p>
                 </div>

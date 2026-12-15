@@ -512,7 +512,7 @@ export const AtlasCard = memo(function AtlasCard({
           <AtlasSeasonRoutines card={card} max={size === 'l' ? 6 : 3} />
         )}
         {card.kind === 'goal' && !expanded && collapsed[0] && card.milestones?.some((m) => m.id === collapsed[0].item.id) && (
-          <span className="text-[10px] uppercase tracking-[.04em] text-muted-foreground">
+          <span className="text-(length:--text-2xs) uppercase tracking-[.04em] text-muted-foreground">
             {size === 'l' ? ATLAS_COPY.milestonePath : ATLAS_COPY.nextMilestone}
           </span>
         )}

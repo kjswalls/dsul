@@ -27,7 +27,7 @@ export function ScopeChip({ scope, className }: { scope: 'account' | 'device'; c
       data-testid="scope-chip"
       data-scope={scope}
       className={cn(
-        'border-border text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-[5px] border px-1.5 py-px text-[11px] whitespace-nowrap',
+        'border-border text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-[5px] border px-1.5 py-px text-(length:--text-xs) whitespace-nowrap',
         className
       )}
     >

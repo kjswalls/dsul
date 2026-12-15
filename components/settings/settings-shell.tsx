@@ -99,7 +99,7 @@ const iconFor = (p: SettingsPane): React.ElementType => (p.id === 'beacon' ? AIP
 
 function CountChip({ n }: { n: number }) {
   return (
-    <span className="bg-secondary text-secondary-foreground font-num ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-[5px] px-1.5 text-[10px]">
+    <span className="bg-secondary text-secondary-foreground font-num ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-[5px] px-1.5 text-(length:--text-2xs)">
       {n}
     </span>
   );
@@ -626,7 +626,7 @@ export function SettingsShell({
               title="Include advanced settings in results"
               aria-label="Include advanced settings in results"
               className={cn(
-                'absolute top-1.5 right-1.5 flex h-6 items-center gap-1 rounded-sm px-1.5 text-[10px]',
+                'absolute top-1.5 right-1.5 flex h-6 items-center gap-1 rounded-sm px-1.5 text-(length:--text-2xs)',
                 'font-medium tracking-wide uppercase transition-colors',
                 'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
                 includeAdvanced
@@ -645,7 +645,7 @@ export function SettingsShell({
             aria-atomic="true"
             data-testid="settings-status"
             className={cn(
-              'text-muted-foreground font-num px-1 text-[11px]',
+              'text-muted-foreground font-num px-1 text-(length:--text-xs)',
               status ? 'mt-1.5 min-h-[13px]' : 'sr-only'
             )}
           >
@@ -926,7 +926,7 @@ export function SettingsShell({
                       aria-hidden
                     />
                     Advanced
-                    <span className="font-num text-[11px] opacity-80">{advanced.length}</span>
+                    <span className="font-num text-(length:--text-xs) opacity-80">{advanced.length}</span>
                   </button>
                   {/* A reveal, not a nav level: everything inside is a normal
                       row at normal depth. */}

@@ -311,7 +311,7 @@ export function ZenSurface() {
         <span className="zen-frost-b" />
       </div>
 
-      <header className="relative z-10 text-[11px] font-medium uppercase leading-[15px] tracking-[0.08em] text-muted-foreground">
+      <header className="relative z-10 text-(length:--text-xs) font-medium uppercase leading-[15px] tracking-[0.08em] text-muted-foreground">
         {new Intl.DateTimeFormat(undefined, {
           weekday: 'long',
           month: 'long',
@@ -417,7 +417,7 @@ export function ZenSurface() {
               )}
 
               {remaining !== null && (
-                <div className="text-right font-num text-[11px] text-muted-foreground">
+                <div className="text-right font-num text-(length:--text-xs) text-muted-foreground">
                   {formatRemaining(remaining)}
                 </div>
               )}

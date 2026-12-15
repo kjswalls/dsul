@@ -110,7 +110,7 @@ export function UserCard() {
           >
             <Avatar className="h-5 w-5">
               <AvatarImage src={avatarUrl ?? ''} alt={label} />
-              <AvatarFallback className="bg-muted text-[10px] font-medium text-muted-foreground">
+              <AvatarFallback className="bg-muted text-(length:--text-2xs) font-medium text-muted-foreground">
                 {email ? initials : <User className="h-3 w-3" />}
               </AvatarFallback>
             </Avatar>

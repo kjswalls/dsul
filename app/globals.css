@@ -513,34 +513,6 @@
   --font-mono: ui-monospace, 'Cascadia Mono', 'Cascadia Code', 'SF Mono', SFMono-Regular, Menlo, Consolas,
     'Liberation Mono', monospace;
 
-  /* Type ramp. Scaled by 12/13 (≈0.923) when item titles dropped from 13 to 12,
-     so the chrome around the content moved with it instead of the content
-     quietly shrinking away from a ramp that stayed put.
-
-     The step that forced this: section headings and bucket labels are text-xs.
-     At the old ramp that was 12px — the same size as a 12px item title, and at
-     font-medium it was HEAVIER than the title it labelled. The heading
-     out-shouted the content. At 11px the label sits below the title again.
-
-     Floor watch: text-2xs (row metadata — durations, streaks, times, all mono)
-     lands at 10px. That is the smallest type in the app and the first thing to
-     raise if the rail starts to strain. */
-  --text-2xs: 10px;
-  --text-2xs--line-height: 13px;
-  --text-xs: 11px;
-  --text-xs--line-height: 15px;
-  --text-sm: 12px;
-  --text-sm--line-height: 17px;
-  --text-base: 14px;
-  --text-base--line-height: 20px;
-  --text-lg: 16px;
-  --text-lg--line-height: 22px;
-  --text-xl: 18px;
-  --text-xl--line-height: 24px;
-  --text-2xl: 22px;
-  --text-2xl--line-height: 28px;
-  --text-3xl: 28px;
-  --text-3xl--line-height: 34px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -642,6 +614,45 @@
   --color-accent-6: var(--accent-6);
   --color-accent-7: var(--accent-7);
   --color-accent-8: var(--accent-8);
+}
+
+/* The type ramp, in a STATIC, non-inline @theme so text-xs and friends read
+   var(--text-xs) instead of baking the pixel in. That is what lets the phone
+   re-point the whole ramp at once (below, "The phone's type ramp"): a desktop
+   panel reused on a phone page (the item's page is the item panel) then grows
+   with the rows round it instead of keeping its 11px chips under 15px titles.
+   Static, because a size read only through var() (the phone ramp, the
+   text-(length:--text-xs) classes that set a size without a leading) must
+   exist even where no named utility uses it. The desktop values are unchanged. */
+@theme static {
+  /* Type ramp. Scaled by 12/13 (≈0.923) when item titles dropped from 13 to 12,
+     so the chrome around the content moved with it instead of the content
+     quietly shrinking away from a ramp that stayed put.
+
+     The step that forced this: section headings and bucket labels are text-xs.
+     At the old ramp that was 12px — the same size as a 12px item title, and at
+     font-medium it was HEAVIER than the title it labelled. The heading
+     out-shouted the content. At 11px the label sits below the title again.
+
+     Floor watch: text-2xs (row metadata — durations, streaks, times, all mono)
+     lands at 10px. That is the smallest type in the app and the first thing to
+     raise if the rail starts to strain. */
+  --text-2xs: 10px;
+  --text-2xs--line-height: 13px;
+  --text-xs: 11px;
+  --text-xs--line-height: 15px;
+  --text-sm: 12px;
+  --text-sm--line-height: 17px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 22px;
+  --text-xl: 18px;
+  --text-xl--line-height: 24px;
+  --text-2xl: 22px;
+  --text-2xl--line-height: 28px;
+  --text-3xl: 28px;
+  --text-3xl--line-height: 34px;
 }
 
 /* Shadow + motion tokens live in a non-inline @theme so utilities reference
@@ -1140,6 +1151,38 @@
   --bkt-tray-armed: color-mix(in oklab, var(--primary) 10%, var(--bkt-tray));
 }
 
+/* The phone's type ramp (Kirby, 2026-12-15: the Paused line and the item and
+   container pages did not follow Rows → Snug / Compact). Below md, where the
+   phone shell is the only shell, the whole ramp follows the Rows setting:
+   Snug is the phone's own, its text-sm the 15pt row title; Compact keeps the
+   desktop ramp, whose text-sm is the 12px title Compact rows already used.
+   Everything sized from the ramp moves with it: rows, fold heads, the
+   leftovers line, the day's Skipped and Paused chips, and every desktop panel
+   a phone page reuses. Stamped on <html> as data-phone-density by
+   components/mobile/phone-density-stamp.tsx (and by the boot script in
+   app/layout.tsx, so a Compact reader never sees Snug first). The phone's own
+   chrome (title, keys, field, bar) keeps its fixed sizes at both settings. */
+@media (width < 48rem) {
+  :root:not([data-phone-density='compact']) {
+    --text-2xs: 11px;
+    --text-2xs--line-height: 14px;
+    --text-xs: 13px;
+    --text-xs--line-height: 18px;
+    --text-sm: 15px;
+    --text-sm--line-height: 20px;
+    --text-base: 17px;
+    --text-base--line-height: 22px;
+    --text-lg: 19px;
+    --text-lg--line-height: 25px;
+    --text-xl: 21px;
+    --text-xl--line-height: 27px;
+    --text-2xl: 26px;
+    --text-2xl--line-height: 32px;
+    --text-3xl: 32px;
+    --text-3xl--line-height: 38px;
+  }
+}
+
 /* Compact rows on the phone (the layout capsule's menu → Rows → Compact;
    view-store's phoneDensity, stamped on the mobile shell as data-density).
    Rows come down to 30px, and a bucket's card flattens to a ruled section:
@@ -1148,7 +1191,10 @@
    the dock are the same at both densities. A bucket that is a drop target
    keeps its card, so a drag still shows where it will land. Phone web only;
    the desktop never sets the attribute. */
-.mobile-ground[data-density="compact"] [data-testid="item-card"] {
+.mobile-ground[data-density="compact"] {
+  --m-chip-h: 24px;
+}
+.mobile-ground[data-density="compact"] [data-testid="item-card"]:not([data-shelf-chip]) {
   padding-top: 3px;
   padding-bottom: 3px;
   min-height: 30px;
@@ -1193,8 +1239,11 @@
   --m-key-gutter: 18px;
   --m-content-top: calc(var(--m-keys-top) + 68px);
   --m-row: 40px;
-  --m-row-text: 15px;
-  --m-row-leading: 20px;
+  --m-chip-h: 28px;
+  /* The row title is the ramp's text-sm: 15/20 at Snug, 12/17 at Compact
+     (the phone's type ramp, above). */
+  --m-row-text: var(--text-sm);
+  --m-row-leading: var(--text-sm--line-height);
   --m-field-h: 50px;
   --m-field-radius: 16px;
   --m-field-pad: 7px;
@@ -1312,21 +1361,21 @@
 }
 
 /* The Skipped and Paused lines at the foot of the phone's day: compact chips,
-   28pt tall, 13pt words, the unskip / resume key a 28pt square at the end, and
+   28pt tall at Snug and 24 at Compact, their words the ramp's text-xs (13 / 11), the unskip / resume key a 28pt square at the end, and
    each line's label on the chips' midline. The desktop keeps its 22px chips. */
 .mobile-ground [data-shelf-chip] {
-  height: 28px;
-  min-height: 28px;
+  height: var(--m-chip-h);
+  min-height: var(--m-chip-h);
   border-radius: 8px;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
 }
 .mobile-ground [data-shelf-chip] > :first-child {
   padding-inline: 10px 8px;
   border-radius: 8px 0 0 8px;
 }
 .mobile-ground [data-shelf-chip] > :last-child {
-  width: 28px;
+  width: var(--m-chip-h);
   border-radius: 0 8px 8px 0;
 }
 .mobile-ground [data-shelf-chip] > :last-child svg {
@@ -1338,8 +1387,8 @@
 }
 .mobile-ground [data-shelf-cap] {
   width: 56px;
-  font-size: 12px;
-  line-height: 28px;
+  font-size: var(--text-xs);
+  line-height: var(--m-chip-h);
 }
 .mobile-ground [data-skip-shelf] {
   gap: 8px;

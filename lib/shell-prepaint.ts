@@ -33,3 +33,22 @@ export const SIDEBAR_PREPAINT =
   `w=Math.round(Math.min(Math.max(w,${min}),Math.max(${min},Math.min(${max},window.innerWidth-${minCanvas}))))}` +
   `document.documentElement.style.setProperty(${JSON.stringify(BOOT_SIDEBAR_VAR)},w+'px')` +
   '}catch(e){}})()';
+
+/**
+ * The phone's Rows setting (view-store's `phoneDensity`, persisted in
+ * `dsul-view`), stamped on <html> as `data-phone-density` before first paint,
+ * so the phone's type ramp (app/globals.css, "The phone's type ramp") starts
+ * at the reader's size. Only `compact` is stamped; anything else leaves the
+ * attribute off, which is Snug. After mount
+ * components/mobile/phone-density-stamp.tsx keeps it in step with the store.
+ * ES5 and self-contained, like the script above.
+ */
+export const VIEW_SETTINGS_KEY = 'dsul-view';
+export const PHONE_DENSITY_ATTR = 'data-phone-density';
+
+export const PHONE_DENSITY_PREPAINT =
+  '(function(){try{' +
+  `var s=JSON.parse(localStorage.getItem(${JSON.stringify(VIEW_SETTINGS_KEY)})||'null');` +
+  "if(s&&s.state&&s.state.phoneDensity==='compact')" +
+  `document.documentElement.setAttribute(${JSON.stringify(PHONE_DENSITY_ATTR)},'compact')` +
+  '}catch(e){}})()';

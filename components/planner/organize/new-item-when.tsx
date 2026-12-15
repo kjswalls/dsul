@@ -193,7 +193,7 @@ export function NewItemWhenChip({
                           aria-pressed={(when.days ?? []).includes(index)}
                           data-testid={`${testId}-day-${index}`}
                           className={cn(
-                            'h-7 flex-1 rounded-md text-[11px] font-medium',
+                            'h-7 flex-1 rounded-md text-(length:--text-xs) font-medium',
                             'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
                             (when.days ?? []).includes(index)
                               ? 'picked-key'
@@ -214,7 +214,7 @@ export function NewItemWhenChip({
                           onClick={() => onChange({ when: { ...when, monthDay: day } })}
                           aria-pressed={when.monthDay === day}
                           className={cn(
-                            'font-num h-6 rounded-sm text-[11px]',
+                            'font-num h-6 rounded-sm text-(length:--text-xs)',
                             'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
                             when.monthDay === day ? 'picked-key' : 'text-muted-foreground hover-wash'
                           )}
@@ -230,7 +230,7 @@ export function NewItemWhenChip({
           {placed && (
             <>
               <div className="bg-border my-1 h-px" />
-              <p className="text-muted-foreground px-2 pt-0.5 pb-1 text-[10px] font-semibold tracking-wider uppercase">
+              <p className="text-muted-foreground px-2 pt-0.5 pb-1 text-(length:--text-2xs) font-semibold tracking-wider uppercase">
                 Time of day
               </p>
               <div className="flex gap-1 px-1 pb-1" role="group" aria-label="Time of day">
@@ -242,7 +242,7 @@ export function NewItemWhenChip({
                     data-testid={`${testId}-bucket-${b}`}
                     onClick={() => onChange({ bucket: b })}
                     className={cn(
-                      'h-7 flex-1 rounded-md text-[11px] font-medium',
+                      'h-7 flex-1 rounded-md text-(length:--text-xs) font-medium',
                       'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
                       bucket === b ? 'bg-accent text-foreground' : 'text-muted-foreground hover-wash'
                     )}

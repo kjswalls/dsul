@@ -631,7 +631,7 @@ function ReplaceKeyForm({
           Cancel
         </Button>
       </div>
-      <p id={`${keyId}-help`} className="text-muted-foreground text-[11px]" data-testid="mcp-replace-help">
+      <p id={`${keyId}-help`} className="text-muted-foreground text-(length:--text-xs)" data-testid="mcp-replace-help">
         {/* Only a working key "keeps working": in the failing states the card
             above has just said the saved one stopped. */}
         {model.status === 'ok'

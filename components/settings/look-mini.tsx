@@ -356,7 +356,7 @@ function DayTabsStrip({ variant }: { variant: LayoutDef['slots']['tabs'] }) {
         : format(date, on ? 'EEE d MMM' : 'EEE d');
   const tab = 'flex h-[28px] min-w-0 items-center gap-2 rounded-t-[8px] px-3 whitespace-nowrap';
   return (
-    <div className="flex h-[34px] flex-shrink-0 items-end gap-0.5 pr-3 pl-3 font-mono text-[12px] font-medium">
+    <div className="flex h-[34px] flex-shrink-0 items-end gap-0.5 pr-3 pl-3 font-mono text-(length:--text-sm) font-medium">
       <span className={cn(tab, 'bg-canvas text-foreground')}>
         <span className="bg-success-text size-1.5 flex-none rounded-full" />
         braindump

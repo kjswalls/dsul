@@ -633,7 +633,7 @@ function ShelfBody({
       ref={rootRef}
       data-testid={`display-shelf-${surface}`}
       className={cn(
-        'flex items-start px-[15px] pb-[3px] pt-2 text-[11px] font-medium leading-[18px] text-secondary-foreground',
+        'flex items-start px-[15px] pb-[3px] pt-2 text-(length:--text-xs) font-medium leading-[18px] text-secondary-foreground',
         className
       )}
       style={floor === undefined ? undefined : { minWidth: floor }}

@@ -207,7 +207,7 @@ export function TimeList({
                 {formatClock(r, format)}
                 <span className="ml-auto flex items-center gap-1.5">
                   {r === typed && i === active && (
-                    <kbd className="text-muted-foreground border-border rounded border px-1 font-sans text-[10px] leading-4">
+                    <kbd className="text-muted-foreground border-border rounded border px-1 font-sans text-(length:--text-2xs) leading-4">
                       ↵
                     </kbd>
                   )}

@@ -193,7 +193,7 @@ export function XEffectSection({ item }: { item: Item }) {
     <div className="flex flex-col gap-2" data-testid="x-effect-section">
       <div className="flex items-baseline justify-between">
         <BandLabel>X effect</BandLabel>
-        <span className="text-muted-foreground/70 font-mono text-[10px]">
+        <span className="text-muted-foreground/70 font-mono text-(length:--text-2xs)">
           {CARD_DAYS} days, one X a day
         </span>
       </div>
@@ -218,7 +218,7 @@ export function XEffectSection({ item }: { item: Item }) {
         <div className="flex items-center gap-2">
           {filed.length > 0 && (
             <>
-              <span className="text-muted-foreground font-mono text-[10px]">Filed</span>
+              <span className="text-muted-foreground font-mono text-(length:--text-2xs)">Filed</span>
               {filed.slice(-PANEL_FILED).map((c) => (
                 <XCardThumb key={c.number} card={c} />
               ))}
@@ -227,7 +227,7 @@ export function XEffectSection({ item }: { item: Item }) {
           <button
             type="button"
             onClick={() => openConsole({ section: 'cards', focusId: item.id })}
-            className="text-muted-foreground hover:text-foreground ml-auto text-[11px] underline-offset-2 hover:underline"
+            className="text-muted-foreground hover:text-foreground ml-auto text-(length:--text-xs) underline-offset-2 hover:underline"
             data-testid="x-effect-all-cards"
           >
             All cards

@@ -140,7 +140,7 @@ export const SHEET_BUTTON =
 function SheetGroup({ title, testId, children }: { title: string; testId: string; children: React.ReactNode }) {
   return (
     <section data-testid={testId} className="flex flex-col">
-      <h3 className="mb-0.5 mt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+      <h3 className="mb-0.5 mt-1.5 text-(length:--text-xs) font-semibold uppercase tracking-[0.06em] text-muted-foreground">
         {title}
       </h3>
       <div className="-mx-[7px] flex flex-col">{children}</div>

@@ -67,7 +67,7 @@ export function AtlasShowMenu({
             <span
               data-testid="atlas-show-count"
               aria-hidden
-              className="min-w-4 rounded-full bg-accent px-1 text-center text-[11px] leading-4 tabular-nums text-foreground"
+              className="min-w-4 rounded-full bg-accent px-1 text-center text-(length:--text-xs) leading-4 tabular-nums text-foreground"
             >
               {hidden}
             </span>

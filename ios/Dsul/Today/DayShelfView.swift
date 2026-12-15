@@ -3,7 +3,8 @@ import SwiftUI
 
 /// (Calm Today) The day's foot, after the web's skipped-shelf.tsx: a hairline,
 /// then "Skipped" and its chips, then "Paused" and its chips, each line
-/// wrapping. A chip is compact (27pt, 13pt words): the title opens the item
+/// wrapping. A chip is compact (27pt, 13pt words at the default text size,
+/// both following the phone's Text Size): the title opens the item
 /// (or a paused routine's or season's page), a small key on its right unskips
 /// or resumes. The key is always shown, so the phone needs no hover. Neutral
 /// inks only: lime is never spent on a decision already made.
@@ -69,16 +70,20 @@ private struct ShelfChipView: View {
     var onKey: () -> Void
 
     @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 27
+    @ScaledMetric(relativeTo: .footnote) private var keyWidth: CGFloat = 26
 
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onOpen) {
                 HStack(spacing: 5) {
                     Image(systemName: mark)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
+                        .imageScale(.small)
                         .foregroundStyle(Color.secondary)
+                    // .footnote is 13pt at the default text size and follows
+                    // the phone's Text Size like the rows above it do.
                     Text(chip.title)
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(Color.primary.opacity(0.8))
                         .lineLimit(1)
                 }
@@ -97,9 +102,10 @@ private struct ShelfChipView: View {
                     .frame(width: 1 / 3, height: height * 0.55)
                 Button(action: onKey) {
                     Image(systemName: chip.keyWord == DayShelf.unskipWord ? "arrow.uturn.backward" : "play.fill")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.weight(.bold))
+                        .imageScale(.small)
                         .foregroundStyle(Color.secondary)
-                        .frame(width: 26, height: height)
+                        .frame(width: keyWidth, height: height)
                         .padding(.vertical, 8)
                         .padding(.horizontal, 4)
                         .contentShape(Rectangle())

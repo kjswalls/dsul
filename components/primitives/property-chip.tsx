@@ -288,7 +288,7 @@ export function ChipOption({
 /** Section label inside a picker — "Day of month", "Specific days". */
 export function ChipSectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="text-muted-foreground px-2 pt-2 pb-1 text-[10px] font-medium tracking-wider uppercase">
+    <p className="text-muted-foreground px-2 pt-2 pb-1 text-(length:--text-2xs) font-medium tracking-wider uppercase">
       {children}
     </p>
   );

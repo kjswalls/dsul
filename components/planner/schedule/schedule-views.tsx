@@ -656,16 +656,16 @@ export function UnscheduledTray({ items, testId = 'schedule-unscheduled' }: { it
   return (
     <div className="flex flex-col gap-1.5" data-testid={testId}>
       <ScheduleHeading label={`Unscheduled · ${items.length}`}>
-        <span className="text-muted-foreground text-[11px]">No date yet, still in the braindump</span>
+        <span className="text-muted-foreground text-(length:--text-xs)">No date yet, still in the braindump</span>
       </ScheduleHeading>
       <div className="flex flex-wrap gap-1">
         {items.slice(0, 12).map((i) => (
-          <span key={i.id} className="bg-muted text-foreground max-w-[180px] truncate rounded-[6px] px-2 py-0.5 text-[11px]">
+          <span key={i.id} className="bg-muted text-foreground max-w-[180px] truncate rounded-[6px] px-2 py-0.5 text-(length:--text-xs)">
             {i.title}
           </span>
         ))}
         {items.length > 12 && (
-          <span className="text-muted-foreground px-1 py-0.5 text-[11px]">+{items.length - 12} more</span>
+          <span className="text-muted-foreground px-1 py-0.5 text-(length:--text-xs)">+{items.length - 12} more</span>
         )}
       </div>
     </div>
@@ -734,7 +734,7 @@ export function RhythmGrid({
             <button type="button" aria-label="Earlier" onClick={() => setOffset((o) => o - 1)} className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded-[5px]">
               <ChevronLeft className="size-3.5" />
             </button>
-            <span className="text-muted-foreground font-num min-w-[92px] text-center text-[11px]">
+            <span className="text-muted-foreground font-num min-w-[92px] text-center text-(length:--text-xs)">
               {formatShort(from)} – {formatShort(last)}
             </span>
             <button type="button" aria-label="Later" onClick={() => setOffset((o) => o + 1)} className="text-muted-foreground hover:text-foreground hover:bg-accent grid size-6 place-items-center rounded-[5px]">
@@ -761,7 +761,7 @@ export function RhythmGrid({
           </div>
           {block && blockDays.size > 0 && (
             <div className="border-border/60 grid h-8 items-center border-t" style={{ gridTemplateColumns: cols }} data-testid={`${testId}-block`}>
-              <span className="text-muted-foreground truncate pr-2 text-[12px]">
+              <span className="text-muted-foreground truncate pr-2 text-(length:--text-sm)">
                 Block{block.startTime ? ` · ${block.startTime}` : ''}
               </span>
               {dates.map((d) => (
@@ -799,7 +799,7 @@ export function RhythmGrid({
           ))}
         </div>
       </div>
-      <p className="text-muted-foreground text-[11px]" data-testid={`${testId}-summary`}>
+      <p className="text-muted-foreground text-(length:--text-xs)" data-testid={`${testId}-summary`}>
         {doneCount} done{dueCount ? ` · ${dueCount} still to come` : ''}
         {quiet > 0 ? ` · ${quiet} more with nothing in this span` : ''}
       </p>
@@ -954,7 +954,7 @@ export function SeasonHeatmap({
           ))}
         </div>
       </div>
-      <p className="text-muted-foreground min-h-4 text-[11px]" data-testid={`${testId}-info`}>
+      <p className="text-muted-foreground min-h-4 text-(length:--text-xs)" data-testid={`${testId}-info`}>
         {hovered ? (
           <>
             <span className="font-num">{formatShort(hovered.date)}</span>:{' '}
@@ -1088,7 +1088,7 @@ export function GoalTimeline({
   if (milestones.length === 0 && lanes.length === 0) {
     return (
       <div className="flex flex-col gap-2" data-testid={testId}>
-        <p className="text-muted-foreground text-[11px]">
+        <p className="text-muted-foreground text-(length:--text-xs)">
           Nothing dated in the window yet. Link milestones, check-ins or supporting work to see it here.
         </p>
         <UnscheduledTray items={schedule.unscheduled} />
@@ -1154,7 +1154,7 @@ export function GoalTimeline({
         )}
       </div>
       {(lanes.length > MAX_LANES || rangeNote(range)) && (
-        <p className="text-muted-foreground text-[11px]">
+        <p className="text-muted-foreground text-(length:--text-xs)">
           {lanes.length > MAX_LANES && `${lanes.length - MAX_LANES} more not shown. `}
           {rangeNote(range)}
         </p>
@@ -1210,7 +1210,7 @@ export function GoalBars({
           );
         })}
       </div>
-      <p className="text-muted-foreground min-h-4 text-[11px]">
+      <p className="text-muted-foreground min-h-4 text-(length:--text-xs)">
         {h ? (
           <>
             Week of <span className="font-num">{formatShort(h.start)}</span>: {h.done} done

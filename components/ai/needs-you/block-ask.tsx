@@ -46,7 +46,7 @@ export function BlockAsk({ item, choices }: { item: AgentItem; choices: boolean 
   return (
     <div data-testid="block-ask" data-item-id={item.id} className="flex min-w-0 flex-col gap-1 pt-0.5">
       {held ? (
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-(length:--text-xs) text-muted-foreground">
           <span className="min-w-0 truncate">Answered “{held.text}”</span>
           <button
             type="button"
@@ -74,7 +74,7 @@ export function BlockAsk({ item, choices }: { item: AgentItem; choices: boolean 
               if (isMobile) openItemFromAsk(item);
               else openNeedsYou(item.id);
             }}
-            className="pointer-events-auto flex min-w-0 items-center gap-1 self-start rounded-sm text-left text-[11px] text-warning-text hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="pointer-events-auto flex min-w-0 items-center gap-1 self-start rounded-sm text-left text-(length:--text-xs) text-warning-text hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <span aria-hidden>◐</span>
             <span className="min-w-0 truncate">
@@ -96,7 +96,7 @@ export function BlockAsk({ item, choices }: { item: AgentItem; choices: boolean 
                     answer(item, option);
                   }}
                   className={cn(
-                    'pointer-events-auto inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background/70 px-1.5 py-px text-[11px] text-foreground transition-colors hover:bg-secondary'
+                    'pointer-events-auto inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background/70 px-1.5 py-px text-(length:--text-xs) text-foreground transition-colors hover:bg-secondary'
                   )}
                 >
                   <span aria-hidden className="text-2xs text-muted-foreground">

@@ -144,7 +144,7 @@ export function OverviewSection({
                   data-testid="overview-new"
                   data-section={section.id}
                   aria-label={`New ${section.label.replace(/s$/, '').toLowerCase()}`}
-                  className="text-success-text hover:bg-accent focus-visible:outline-ring -mt-2 mb-3 ml-10 flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-[11px] font-medium focus-visible:outline-1 focus-visible:outline-solid"
+                  className="text-success-text hover:bg-accent focus-visible:outline-ring -mt-2 mb-3 ml-10 flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-(length:--text-xs) font-medium focus-visible:outline-1 focus-visible:outline-solid"
                 >
                   <Plus className="size-3" />
                   New

@@ -2,7 +2,9 @@ import DsulCore
 import SwiftUI
 
 /// The item's notes, under its title: part 1's text (four lines and Show
-/// all), and, where they may be edited, a field in its place.
+/// all), and, where they may be edited, a field in its place. Set in
+/// `.subheadline`, the rows' own size, as the web's phone page sets them in
+/// its rows' text-sm (Kirby, 2026-12-15: one size across the day and a page).
 ///
 /// - **Editable** (the type has notes and the server takes `notes`): the
 ///   text is a button, and so is "Notes" in `.secondary` where there are
@@ -66,7 +68,7 @@ struct NotesEditor: View {
     private var field: some View {
         TextField("Notes", text: $draft, selection: $selection,
                   prompt: Text(ItemSheetModel.notesPlaceholder), axis: .vertical)
-            .font(.body)
+            .font(.subheadline)
             .focused(focus, equals: .notes)
             .tint(Color.primary)
             .onAppear {
@@ -88,7 +90,7 @@ struct NotesEditor: View {
     private var placeholder: some View {
         Button(action: onEdit) {
             Text(ItemSheetModel.notesPlaceholder)
-                .font(.body)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -156,7 +158,7 @@ struct NotesText: View {
     /// copies that measure whether it runs longer.
     private var notes: some View {
         Text(text)
-            .font(.body)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
             .lineLimit(expanded ? nil : 4)
@@ -164,7 +166,7 @@ struct NotesText: View {
             .background(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     Text(text)
-                        .font(.body)
+                        .font(.subheadline)
                         .lineLimit(4)
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -173,7 +175,7 @@ struct NotesText: View {
                             clippedHeight = height
                         }
                     Text(text)
-                        .font(.body)
+                        .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { proxy in
                             proxy.size.height

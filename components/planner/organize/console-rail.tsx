@@ -342,7 +342,7 @@ function RailEntry({ section, note }: { section: ConsoleSectionSpec; note: strin
             <span
               aria-hidden
               data-testid="console-rail-note"
-              className="text-muted-foreground font-num truncate text-[11px] font-normal leading-tight"
+              className="text-muted-foreground font-num truncate text-(length:--text-xs) font-normal leading-tight"
             >
               {note}
             </span>

@@ -202,7 +202,7 @@ export function KeysControl({
       <p
         role="status"
         aria-live="polite"
-        className="text-destructive max-w-[132px] text-right text-[10px] empty:hidden"
+        className="text-destructive max-w-[132px] text-right text-(length:--text-2xs) empty:hidden"
       >
         {conflict
           ? conflict.startsWith('macOS')

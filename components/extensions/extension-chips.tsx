@@ -13,7 +13,7 @@ export function ExtensionStatePill({ state }: { state: ExtensionState }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 text-(length:--text-2xs) font-medium',
         state.on ? 'bg-secondary text-foreground' : 'text-muted-foreground'
       )}
     >
@@ -46,13 +46,13 @@ export function ExtensionChips({
   return (
     <div className={cn('flex flex-wrap gap-1.5', className)}>
       {extension.needs?.map((need) => (
-        <span key={need} className="bg-secondary text-secondary-foreground rounded-[5px] px-1.5 py-0.5 text-[11px]">
+        <span key={need} className="bg-secondary text-secondary-foreground rounded-[5px] px-1.5 py-0.5 text-(length:--text-xs)">
           Needs {need}
         </span>
       ))}
       {cost && (
         <span
-          className="rounded-[5px] px-1.5 py-0.5 text-[11px]"
+          className="rounded-[5px] px-1.5 py-0.5 text-(length:--text-xs)"
           style={{ background: 'var(--coral-tint)', color: 'var(--coral-ink)' }}
           data-extension-cost={extension.costs}
         >
@@ -60,7 +60,7 @@ export function ExtensionChips({
         </span>
       )}
       {reason && (
-        <span className="bg-secondary text-secondary-foreground rounded-[5px] px-1.5 py-0.5 text-[11px] first-letter:uppercase">
+        <span className="bg-secondary text-secondary-foreground rounded-[5px] px-1.5 py-0.5 text-(length:--text-xs) first-letter:uppercase">
           {reason}
         </span>
       )}

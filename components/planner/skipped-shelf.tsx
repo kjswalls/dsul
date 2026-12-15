@@ -68,7 +68,7 @@ export function SkippedShelf({
     >
       {rows.length > 0 && (
         <div data-testid="skipped-shelf" data-shelf-line={`skipped:${dateStr}`} className="flex flex-wrap items-center gap-1.5">
-          <span data-shelf-label data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
+          <span data-shelf-label data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-(length:--text-xs)">
             Skipped
           </span>
           {rows.map((row) => (
@@ -78,7 +78,7 @@ export function SkippedShelf({
       )}
       {paused && pausedCount > 0 && (
         <div data-testid="paused-shelf" className="flex flex-wrap items-center gap-1.5">
-          <span data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
+          <span data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-(length:--text-xs)">
             Paused
           </span>
           {paused.routines.map((routine) => (
@@ -126,7 +126,7 @@ function PausedChip({
       data-shelf-chip=""
       {...attrs}
       className={cn(
-        'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-[11px]',
+        'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-(length:--text-xs)',
         selected ? 'bg-[var(--row-selected)]' : 'bg-secondary'
       )}
     >
@@ -233,7 +233,7 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
         data-shelf-chip=""
         data-selected={selected ? 'true' : 'false'}
         className={cn(
-          'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-[11px]',
+          'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-(length:--text-xs)',
           selected ? 'bg-[var(--row-selected)]' : 'bg-secondary'
         )}
       >

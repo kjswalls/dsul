@@ -85,7 +85,7 @@ export function ExtensionHeroFooter({ slug }: { slug: string }) {
     <section className="flex flex-col gap-4 px-1" data-extension-footer={slug} aria-label={`From the maker of ${extension.name}`}>
       <blockquote className="border-border border-l-2 pl-3">
         <p className="text-foreground font-serif text-[13.5px] leading-relaxed">{extension.makerNote}</p>
-        <footer className="text-muted-foreground mt-0.5 text-[11px]">From the maker</footer>
+        <footer className="text-muted-foreground mt-0.5 text-(length:--text-xs)">From the maker</footer>
       </blockquote>
 
       {(adoption || !fromBrowse) && (
@@ -97,7 +97,7 @@ export function ExtensionHeroFooter({ slug }: { slug: string }) {
             !adoption && 'md:hidden'
           )}
         >
-          {adoption && <span className="font-num text-[11px]">{adoption}</span>}
+          {adoption && <span className="font-num text-(length:--text-xs)">{adoption}</span>}
           {!fromBrowse && (
             // A desktop has Browse in the rail beside this; a phone does not.
             <SettingsLink
