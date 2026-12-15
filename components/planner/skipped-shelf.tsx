@@ -1,6 +1,6 @@
 'use client';
 
-import { CornerUpLeft, Moon, Play } from 'lucide-react';
+import { ChevronDown, ChevronRight, CornerUpLeft, Moon, Play } from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
 import type { RowItem } from '@/components/primitives/task-row';
@@ -15,6 +15,8 @@ import { ContainerContextMenu } from '@/components/planner/container-context-men
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
 import { formatDay, suppressionLabel } from '@/lib/active';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { useViewStore } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
 
 /**
@@ -44,6 +46,11 @@ import { cn } from '@/lib/utils';
  * A skip or an unskip walks between the row and its chip (lib/skip-travel.ts),
  * which finds the shelf by `data-skip-shelf` and a new line by
  * `data-shelf-line`, whose `data-shelf-label` fades in under the arriving chip.
+ *
+ * On the phone (Kirby's Folded line, 2026-12-15) both lines start folded into
+ * one quiet line, "2 skipped · 1 paused ›"; a tap unfolds them, and the
+ * device remembers it (view-store's `phoneShelfOpen`). Folded, a skip just
+ * counts up: there is no chip for the row to travel to.
  */
 export function SkippedShelf({
   rows,
@@ -60,13 +67,37 @@ export function SkippedShelf({
   className?: string;
 }) {
   const pausedCount = paused ? paused.items.length + paused.routines.length + paused.seasons.length : 0;
+  const phone = useIsMobile();
+  const phoneOpen = useViewStore((s) => s.phoneShelfOpen);
+  const setPhoneOpen = useViewStore((s) => s.setPhoneShelfOpen);
   if (rows.length === 0 && pausedCount === 0) return null;
+  const folded = phone && !phoneOpen;
+  const summary = [
+    rows.length > 0 ? `${rows.length} skipped` : null,
+    pausedCount > 0 ? `${pausedCount} paused` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const Chevron = folded ? ChevronRight : ChevronDown;
   return (
     <div
       data-skip-shelf={dateStr}
+      data-shelf-folded={folded ? 'true' : undefined}
       className={cn('border-border/70 flex flex-col gap-1.5 border-t px-2 pt-2.5', className)}
     >
-      {rows.length > 0 && (
+      {phone && (
+        <button
+          type="button"
+          data-testid="shelf-fold"
+          aria-expanded={!folded}
+          onClick={() => setPhoneOpen(folded)}
+          className="text-muted-foreground/80 -my-1 flex h-8 items-center gap-1 self-start text-(length:--text-xs)"
+        >
+          <span>{summary}</span>
+          <Chevron aria-hidden className="size-3.5" strokeWidth={1.75} />
+        </button>
+      )}
+      {!folded && rows.length > 0 && (
         <div data-testid="skipped-shelf" data-shelf-line={`skipped:${dateStr}`} className="flex flex-wrap items-center gap-1.5">
           <span data-shelf-label data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-(length:--text-xs)">
             Skipped
@@ -76,7 +107,7 @@ export function SkippedShelf({
           ))}
         </div>
       )}
-      {paused && pausedCount > 0 && (
+      {!folded && paused && pausedCount > 0 && (
         <div data-testid="paused-shelf" className="flex flex-wrap items-center gap-1.5">
           <span data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-(length:--text-xs)">
             Paused

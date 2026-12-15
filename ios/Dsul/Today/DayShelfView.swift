@@ -9,6 +9,9 @@ import SwiftUI
 /// or resumes. The key is always shown, so the phone needs no hover. Neutral
 /// inks only: lime is never spent on a decision already made.
 ///
+/// On the phone both lines start folded into one counted line (Kirby's
+/// Folded line, 2026-12-15); a tap opens them and the choice is kept.
+///
 /// To VoiceOver each chip is one element, "Call the bank, skipped", that opens
 /// it, with the key as a named action ("Unskip", "Resume").
 struct DayShelfView: View {
@@ -17,14 +20,40 @@ struct DayShelfView: View {
 
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Kirby's Folded line (2026-12-15, phone web's `phoneShelfOpen`): the
+    /// two lines start folded into "2 skipped · 1 paused ›", a tap opens
+    /// them, and the phone remembers which way they were left.
+    @AppStorage("dsul.shelfOpen") private var open = false
+
+    private var summary: String {
+        [shelf.skipped.isEmpty ? nil : "\(shelf.skipped.count) skipped",
+         shelf.paused.isEmpty ? nil : "\(shelf.paused.count) paused"]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
 
     var body: some View {
         if !shelf.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                if !shelf.skipped.isEmpty {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) { open.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(summary)
+                        Image(systemName: open ? "chevron.down" : "chevron.right")
+                            .imageScale(.small)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(Text(open ? "Open" : "Folded"))
+                if open && !shelf.skipped.isEmpty {
                     line(DayShelf.skippedLabel, chips: shelf.skipped, mark: "forward.end")
                 }
-                if !shelf.paused.isEmpty {
+                if open && !shelf.paused.isEmpty {
                     line(DayShelf.pausedLabel, chips: shelf.paused, mark: "moon")
                 }
             }

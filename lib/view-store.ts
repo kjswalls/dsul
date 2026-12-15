@@ -264,6 +264,12 @@ interface ViewStore {
    * someone who reads the whole day keeps reading it. Phone web only.
    */
   phoneAllParts: boolean;
+  /**
+   * Whether the phone's Skipped and Paused shelf is unfolded (Kirby's
+   * Folded line, 2026-12-15). Folded by default: one quiet line at the day's
+   * foot that a tap opens, and this device remembers which way it was left.
+   */
+  phoneShelfOpen: boolean;
   /** One-time adoption of legacy planner-store view prefs (see adoptLegacyViewPrefs). */
   adoptedLegacy: boolean;
 
@@ -307,6 +313,7 @@ interface ViewStore {
   setBucketStyle: (style: BucketStyle) => void;
   setPhoneDensity: (density: PhoneDensity) => void;
   setPhoneAllParts: (all: boolean) => void;
+  setPhoneShelfOpen: (open: boolean) => void;
   setZenOpen: (open: boolean) => void;
   toggleZen: () => void;
   toggleBucketCollapsed: (bucket: TimeBucket) => void;
@@ -386,6 +393,7 @@ const INERT_DEFAULTS = {
   collapsedBuckets: [],
   phoneDensity: 'comfortable',
   phoneAllParts: false,
+  phoneShelfOpen: false,
   zenOpen: false,
   zenMoving: false,
   plannerShows: PLANNER_SHOWS_DEFAULT,
@@ -485,6 +493,7 @@ export const useViewStore = create<ViewStore>()(
       setBucketStyle: (bucketStyle) => set({ bucketStyle }),
       setPhoneDensity: (phoneDensity) => set({ phoneDensity }),
       setPhoneAllParts: (phoneAllParts) => set({ phoneAllParts }),
+      setPhoneShelfOpen: (phoneShelfOpen) => set({ phoneShelfOpen }),
       setZenOpen: (zenOpen) => set((s) => zenSwitch(s, zenOpen)),
       toggleZen: () => set((s) => zenSwitch(s, !s.zenOpen)),
       toggleBucketCollapsed: (bucket) =>
@@ -598,6 +607,7 @@ export const useViewStore = create<ViewStore>()(
           // as the default rows.
           phoneDensity: p.phoneDensity === 'compact' ? 'compact' : 'comfortable',
           phoneAllParts: p.phoneAllParts === true,
+          phoneShelfOpen: p.phoneShelfOpen === true,
           // A reload lands on a surface, never mid-animation.
           zenMoving: false,
         };

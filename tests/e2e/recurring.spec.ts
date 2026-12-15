@@ -473,6 +473,9 @@ test.describe('Mobile @mobile', () => {
       await openRowActions(page, row);
       await page.getByTestId('sheet-skip-button').click();
 
+      // The phone folds the day's Skipped and Paused lines into one line
+      // ("1 skipped ›") until a tap opens them.
+      await page.getByTestId('shelf-fold').click();
       const skipped = itemCard(page, taskId);
       await expect(skipped).toHaveAttribute('data-row-variant', 'skipped');
       await expect(skipped.getByTestId('item-complete-button')).toHaveCount(0);

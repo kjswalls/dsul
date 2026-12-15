@@ -246,6 +246,8 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       'phoneDensity',
       // Whether the phone's Buckets opens on All: a boolean about the screen.
       'phoneAllParts',
+      // Whether the phone's Skipped and Paused shelf is unfolded: a boolean about the screen.
+      'phoneShelfOpen',
       // Inert on the same test every field above it passes: a boolean saying
       // which of two screens is showing, and nothing whatever about the person
       // looking at it. The sharper reason to spare it under 'disclosive' is
