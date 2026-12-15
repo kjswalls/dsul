@@ -41,6 +41,7 @@ import {
   applySkip,
   applyUnschedule,
   completedOn,
+  nextHabitOrder,
   nextTaskOrder,
   writeContextFor,
   withStepDays,
@@ -49,11 +50,13 @@ import {
   type WriteContext,
   type WriteRow,
 } from './item-intents';
-import { getItemTypeConfig, isCollectible } from './item-registry';
+import { getItemTypeConfig, isCheckinEligible, isCollectible, isMilestoneEligible } from './item-registry';
+import { firstRepeatDayFrom, toDateStr } from './recurrence';
 import {
   editPatch,
   editRefusal,
   editShapeFromRow,
+  repeatPatch,
   MAX_DURATION_MINUTES,
   NEW_TITLE_LIMIT,
   OUTER_LIMITS,
@@ -63,7 +66,7 @@ import {
   subtaskRefusal,
   TIMES_PER_DAY_MAX,
 } from './item-edit';
-import { demoteInvalidGoalRoles } from './goal-roles';
+import { demoteInvalidGoalRoles, roleShape } from './goal-roles';
 import { EXT_GOALS, EXT_ORGANIZE, EXT_STREAKS, resolveEnabled } from './extension-registry';
 import { capabilityShape, isPausableRow, resolveItemPause } from './item-pause';
 import { DEFAULT_APP_ICON, isAppIcon, type AppIcon } from './app-icons';
@@ -128,14 +131,70 @@ type Client = SupabaseClient;
  */
 export const SNOOZE_MAX_MINUTES = 240;
 
-/** POST /api/app/items. The id is the phone's own, so a retry is the same row. */
-export const CaptureSchema = z.object({
-  id: z
-    .string()
-    .regex(UUID, 'expected a uuid')
-    .transform((id) => id.toLowerCase()),
-  title: z.string().trim().min(1).max(NEW_TITLE_LIMIT),
-});
+/**
+ * How an item repeats, as the Repeat chip writes it: a frequency, with its
+ * days (Custom days only) or its day of the month (Monthly only). Shared by
+ * the `repeat` intent and a typed capture, with the one cross-field rule
+ * (repeatIssues).
+ */
+const REPEAT_FIELDS = {
+  frequency: RepeatFrequencySchema,
+  /** 0 = Sun … 6 = Sat. Custom days only; ascending, each day once (repeatIssues). */
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+  /** Monthly only. A short month takes its last day (lib/recurrence.ts). */
+  monthDay: z.number().int().min(1).max(31).optional(),
+};
+type RepeatBody = { frequency: z.infer<typeof RepeatFrequencySchema>; days?: number[]; monthDay?: number };
+
+/**
+ * The days belong to Custom days and the day to Monthly, as the chip shows
+ * them; beside another frequency the server would drop them while answering
+ * 200. Refused, never coerced: the dialog's keys sort as they toggle and never
+ * hold a day twice. The phone never builds such a body.
+ */
+function repeatIssues(body: RepeatBody, ctx: z.RefinementCtx, at: (string | number)[]): void {
+  const custom = body.frequency === 'custom';
+  if (custom !== (body.days !== undefined)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...at, 'days'], message: custom ? 'required' : 'only with custom' });
+  }
+  const days = body.days ?? [];
+  if (days.some((day, i) => i > 0 && day <= days[i - 1])) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...at, 'days'], message: 'ascending, each day once' });
+  }
+  const monthly = body.frequency === 'monthly';
+  if (monthly !== (body.monthDay !== undefined)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...at, 'monthDay'], message: monthly ? 'required' : 'only with monthly' });
+  }
+}
+
+/**
+ * POST /api/app/items. The id is the phone's own, so a retry is the same row.
+ * Not strict, as it never was: a key an older phone never sends is dropped.
+ * A card's other create fields (time, bucket, priority, notes, project) are
+ * NOT taken here: the phone sends each as its own item intent after the
+ * create, and a subtask goes through the parent's `addSubtask`
+ * (handoffs/iphone-chat.md, "Applying a card on the phone").
+ */
+export const CaptureSchema = z
+  .object({
+    id: z
+      .string()
+      .regex(UUID, 'expected a uuid')
+      .transform((id) => id.toLowerCase()),
+    title: z.string().trim().min(1).max(NEW_TITLE_LIMIT),
+    /**
+     * The stored type: 'task' (absent), 'habit', or a custom type's slug the
+     * caller owns in item_types (else 400 `unknown_type`). R3.
+     */
+    itemType: z.string().trim().min(1).max(100).optional(),
+    /** How it repeats, as the `repeat` intent takes it. Absent is the type's default. */
+    repeat: z.object(REPEAT_FIELDS).strict().optional(),
+    /** Its day. Only a date-anchored type keeps one (lib/item-registry.ts `dateAnchored`). */
+    startDate: DateStrSchema.optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.repeat) repeatIssues(body.repeat, ctx, ['repeat']);
+  });
 
 /**
  * POST /api/app/items/:id, one member per intent. Kept apart from the
@@ -235,16 +294,7 @@ const ItemWriteActions = z.discriminatedUnion('action', [
     })
     .strict(),
   // The Repeat chip (2e): a frequency, with its days or its day of the month.
-  z
-    .object({
-      action: z.literal('repeat'),
-      frequency: RepeatFrequencySchema,
-      /** 0 = Sun … 6 = Sat. Custom days only; ascending, each day once (the superRefine). */
-      days: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
-      /** Monthly only. A short month takes its last day (lib/recurrence.ts). */
-      monthDay: z.number().int().min(1).max(31).optional(),
-    })
-    .strict(),
+  z.object({ action: z.literal('repeat'), ...REPEAT_FIELDS }).strict(),
   // The project chip (2f): a project by id, or null for No project. The route reads its name.
   z
     .object({
@@ -266,6 +316,20 @@ const ItemWriteActions = z.discriminatedUnion('action', [
         .regex(UUID, 'expected a uuid')
         .transform((id) => id.toLowerCase()),
       member: z.boolean(),
+    })
+    .strict(),
+  // Goals (R3): join or leave one goal, or change the role held there: one
+  // goal_items row, never the goal's lists. `role` is with `member: true` only;
+  // absent is a plain member.
+  z
+    .object({
+      action: z.literal('goal'),
+      goalId: z
+        .string()
+        .regex(UUID, 'expected a uuid')
+        .transform((id) => id.toLowerCase()),
+      member: z.boolean(),
+      role: z.enum(['member', 'milestone', 'checkin']).optional(),
     })
     .strict(),
   // A notification's Snooze on the phone (reminders Phase 2): the web's
@@ -312,23 +376,11 @@ export const ItemWriteSchema = ItemWriteActions.superRefine((body, ctx) => {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['startTime'], message: 'only with a part of day' });
     }
   }
-  if (body.action === 'repeat') {
-    // The days belong to Custom days and the day to Monthly, as the chip shows them; beside
-    // another frequency the server would drop them while answering 200. The phone never
-    // builds such a body.
-    const custom = body.frequency === 'custom';
-    if (custom !== (body.days !== undefined)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['days'], message: custom ? 'required' : 'only with custom' });
-    }
-    // Refused, never coerced: the dialog's keys sort as they toggle and never hold a day twice.
-    const days = body.days ?? [];
-    if (days.some((day, i) => i > 0 && day <= days[i - 1])) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['days'], message: 'ascending, each day once' });
-    }
-    const monthly = body.frequency === 'monthly';
-    if (monthly !== (body.monthDay !== undefined)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['monthDay'], message: monthly ? 'required' : 'only with monthly' });
-    }
+  if (body.action === 'repeat') repeatIssues(body, ctx, []);
+  // A role belongs to a membership: an item taken out of a goal holds none there
+  // (lib/proposal.ts membershipRefusal says the same of a card's row).
+  if (body.action === 'goal' && !body.member && body.role !== undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['role'], message: 'only with member: true' });
   }
 });
 
@@ -983,15 +1035,23 @@ async function appendDismissedNudges(
 // ── POST /api/app/items (capture) ────────────────────────────────────────────
 
 /**
- * Capture to the braindump: the web's addTask with no bucket (planner-store.ts
- * addTask), so an unscheduled, undated pending task appended after every other
- * task-like row.
+ * Capture: by default to the braindump, the web's addTask with no bucket
+ * (planner-store.ts addTask), so an unscheduled, undated pending task appended
+ * after every other task-like row.
+ *
+ * With `itemType`, `repeat` or `startDate` (R3: an AI card's `create` row on
+ * the phone), the item the web's card apply makes for the same row
+ * (planner-store.ts applyProposal's create arm), decided by captureRecord.
+ * A custom type must be one of the caller's own (item_types, under RLS), or
+ * 400 `unknown_type`; a frequency the type does not take is 400
+ * `frequency_not_allowed`, the `repeat` intent's word.
  *
  * Idempotent by the phone's id. A retry after a lost response hits the primary
- * key (23505); if the row it collides with is this user's live task, the first
- * attempt landed and the retry answers 200. Anything else under that id is a
- * conflict, and is not described further: another user's row is invisible
- * under RLS, so "not yours" and "trashed" read alike, which is the point.
+ * key (23505); if the row it collides with is this user's live item of the
+ * same type, the first attempt landed and the retry answers 200. Anything else
+ * under that id is a conflict, and is not described further: another user's
+ * row is invisible under RLS, so "not yours" and "trashed" read alike, which
+ * is the point.
  */
 export async function postCapture(req: Request, opts: AppWriteOptions = {}): Promise<Response> {
   const auth = await authenticateAppRequest(req);
@@ -1000,36 +1060,129 @@ export async function postCapture(req: Request, opts: AppWriteOptions = {}): Pro
 
   const body = await parseBody(req, CaptureSchema);
   if (body instanceof Response) return body;
-  const { id, title } = body;
+  const { id } = body;
+  const dbType = body.itemType ?? 'task';
 
-  let order: number;
+  let item: Item;
   try {
-    order = await nextTaskOrder(client, userId);
+    if (dbType !== 'task' && dbType !== 'habit' && !(await ownsItemType(client, userId, dbType))) {
+      return refused('unknown_type', 400);
+    }
+    const config = getItemTypeConfig(dbType);
+    const frequency = body.repeat?.frequency ?? config.defaultFrequency;
+    if (!(config.allowedFrequencies as readonly string[]).includes(frequency)) {
+      return refused('frequency_not_allowed', 400);
+    }
+    // Today, only when a repeating anchored item needs a first day.
+    const needsToday = config.dateAnchored && frequency !== 'none' && !body.startDate;
+    const todayStr = needsToday ? toDateStr(new Date(), await pauseZone(client, userId, undefined)) : '';
+    // The store keeps two order sequences, its `tasks` and `habits`
+    // projections (addTask, addHabit); a type sorted by creation takes 0, as addItem.
+    const order = !config.orderable
+      ? 0
+      : dbType === 'habit'
+        ? await nextHabitOrder(client, userId)
+        : await nextTaskOrder(client, userId);
+    item = captureRecord(dbType, body, order, todayStr);
   } catch (err) {
     return dbErrorResponse(err, 'app/items');
   }
-
-  const item: TaskItem = {
-    type: 'task',
-    id,
-    title,
-    status: 'pending',
-    isScheduled: false,
-    order,
-  };
 
   try {
     await createItem(userId, item, client, { notify: false });
   } catch (err) {
-    if (errorCode(err) === '23505') return captureRetry(client, id);
+    if (errorCode(err) === '23505') return captureRetry(client, id, dbType);
     return dbErrorResponse(err, 'app/items');
   }
   // Only a capture that made the row: a retry that found it raises nothing.
-  committed(opts, { kind: 'item.created', userId, itemId: id, type: 'task' });
+  // A date-blind type is created with no date, as the web's addHabit emits it.
+  const date = 'startDate' in item ? item.startDate : undefined;
+  committed(opts, { kind: 'item.created', userId, itemId: id, type: dbType, ...(date ? { date } : {}) });
   return NextResponse.json({ ok: true, id }, { status: 201 });
 }
 
-async function captureRetry(client: Client, id: string): Promise<Response> {
+/** Is `slug` one of the caller's custom types? Under RLS; a failed read throws. */
+async function ownsItemType(client: Client, userId: string, slug: string): Promise<boolean> {
+  const { data, error } = await client
+    .from('item_types')
+    .select('name')
+    .eq('user_id', userId)
+    .eq('name', slug)
+    .limit(1);
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0;
+}
+
+/**
+ * The item a capture makes, decided once. Pure. Each rule is the web's, asked
+ * of the registry rather than of a type name:
+ *
+ *   - The repeat is the body's, else the type's default (a habit: daily), in
+ *     the Repeat chip's three keys (lib/item-edit.ts repeatPatch).
+ *   - Only a date-anchored type keeps a day (`dateAnchored`); a date sent for a
+ *     date-blind one (a habit) is dropped, as validateProposalOperations drops
+ *     it from a card's create ("a date on a date-blind type would be silently
+ *     ignored by the grid"). A repeating anchored item with no date starts on
+ *     its first repeat day from today (`todayStr`, the account's zone), as
+ *     lib/new-item-shape.ts newItemPayload anchors one, since an anchored
+ *     series with no start shows on no day.
+ *   - A dated row, or one that cannot live in the braindump
+ *     (`braindumpEligible`: a habit), gets the Anytime part of day, as the
+ *     card apply and the add dialog give it; otherwise none, so an undated
+ *     one-off lands in the braindump.
+ *   - The order is the caller's: the type's projection's next (`orderable`),
+ *     or 0 for a type sorted by creation.
+ */
+export function captureRecord(
+  dbType: string,
+  body: { id: string; title: string; repeat?: RepeatBody; startDate?: string },
+  order: number,
+  todayStr: string,
+): Item {
+  const config = getItemTypeConfig(dbType);
+  const frequency = body.repeat?.frequency ?? config.defaultFrequency;
+  const repeat = repeatPatch(dbType, frequency, body.repeat?.days ?? [], body.repeat?.monthDay ?? 1);
+  const startDate = !config.dateAnchored
+    ? undefined
+    : (body.startDate ?? (repeat.repeatFrequency ? firstRepeatDayFrom(repeat, todayStr) : undefined));
+  const timeBucket = startDate || !config.braindumpEligible ? ('anytime' as const) : undefined;
+  const common = {
+    id: body.id,
+    title: body.title,
+    status: 'pending' as const,
+    ...(timeBucket ? { timeBucket } : {}),
+    ...(repeat.repeatFrequency ? { repeatFrequency: repeat.repeatFrequency } : {}),
+    ...(repeat.repeatDays ? { repeatDays: repeat.repeatDays } : {}),
+    ...(repeat.repeatMonthDay ? { repeatMonthDay: repeat.repeatMonthDay } : {}),
+    order,
+  };
+  // The envelope (lib/db.ts itemDbType is its inverse): a habit's fresh
+  // streak and history, as addHabit builds it; a task-shaped row's day and
+  // scheduled flag, as addTask / addItem build them.
+  if (dbType === 'habit') {
+    return {
+      ...common,
+      type: 'habit',
+      streak: 0,
+      completedDates: [],
+      skippedDates: [],
+      dailyCounts: {},
+      currentDayCount: 0,
+    } as unknown as Item;
+  }
+  const taskShaped = {
+    ...common,
+    ...(startDate ? { startDate } : {}),
+    isScheduled: !!timeBucket,
+    completedDates: [],
+    skippedDates: [],
+  };
+  return (
+    dbType === 'task' ? { ...taskShaped, type: 'task' } : { ...taskShaped, type: 'custom', customType: dbType }
+  ) as unknown as Item;
+}
+
+async function captureRetry(client: Client, id: string, dbType: string): Promise<Response> {
   const { data, error } = await client
     .from('items')
     .select('id, type, deleted_at')
@@ -1037,7 +1190,7 @@ async function captureRetry(client: Client, id: string): Promise<Response> {
     .maybeSingle();
   if (error) return dbErrorResponse(error, 'app/items');
   const row = data as { type?: string; deleted_at?: string | null } | null;
-  if (row && row.type === 'task' && row.deleted_at == null) {
+  if (row && row.type === dbType && row.deleted_at == null) {
     return NextResponse.json({ ok: true, id }, { status: 200 });
   }
   return NextResponse.json({ error: 'conflict' }, { status: 409 });
@@ -1116,6 +1269,7 @@ function reportStake(userId: string, itemId: string, dateStr: string, completed:
  *                projectRefilePatch), leaving a project block it no longer belongs to
  *   collect      join or leave one routine or season: one membership row
  *                (addContainerMember / removeContainerMember)
+ *   goal         join or leave one goal, or change the role held there: one goal_items row
  *   snooze       a notification's Snooze (/api/reminders/act's snooze), held to its day
  *   unschedule   Move to Braindump (unscheduleTask), behind lib/row-moves.ts canSendToBraindump
  *                and a live goal's milestones (lib/item-intents.ts applyUnschedule)
@@ -1261,6 +1415,8 @@ async function dispatchItemWrite(ctx: WriteContext, body: ItemWrite, opts: AppWr
         return await resetStreak(ctx);
       case 'collect':
         return await collect(ctx, body);
+      case 'goal':
+        return await goalMembership(ctx, body);
       case 'snooze':
         return await snooze(ctx, body);
       case 'unschedule':
@@ -1729,6 +1885,91 @@ async function collect(ctx: WriteContext, body: IntentBody<'collect'>): Promise<
     // The join rows reference the container: one purged between the read and this write.
     if (errorCode(err) === '23503') return refused('container_gone', 409);
     throw err;
+  }
+  return ok();
+}
+
+/**
+ * `goal` (R3): join or leave one goal, or change the role the item holds there,
+ * as an AI card's `membership` row with `container: 'goal'` does on the web
+ * (lib/proposal.ts membershipRefusal, then the store's goal write). One
+ * goal_items row upserted or deleted, never the goal's lists, so a write from
+ * another device in between is kept (long-term-goals.md "Membership write
+ * semantics": one row per (goal, item), the PK, so one role per goal).
+ *
+ *   - The item must be collectible (`not_collectible`, as `collect`): a
+ *     subtask shows only in its parent's panel.
+ *   - The goal is read live, by id and user: none (another user's, in the
+ *     Trash, purged) is 404 `not_found`, and nothing is written.
+ *   - A role is granted only as the goal pane grants it (decision 3): a
+ *     milestone is a one-shot item of a type that takes one
+ *     (isMilestoneEligible), a check-in a repeating one (isCheckinEligible);
+ *     else 400 `role_not_allowed`. Asked of the stored row (roleShape), the
+ *     shape demoteInvalidGoalRoles asks later edits about.
+ *   - Already so (same role) is 200 with nothing written, so a retry keeps a
+ *     milestone's place. A new milestone, or a row re-roled to one, goes
+ *     last among the goal's milestones; every other role's sort_order is null.
+ *   - The item's own fields are never written: a milestone's startDate is
+ *     its target date, and only the user's own date edit moves it.
+ *   - `member: false` deletes the row; nothing to take out is 200.
+ *
+ * No webhook and no item_events row, as the browser's membership writes have none.
+ */
+async function goalMembership(ctx: WriteContext, body: IntentBody<'goal'>): Promise<Response> {
+  const { client, userId, id, row } = ctx;
+  if (!isCollectible(capabilityShape(row))) return refused('not_collectible', 400);
+  const { data: goal, error } = await client
+    .from('goals')
+    .select('id')
+    .eq('id', body.goalId)
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw error;
+  if (!goal) return notFound();
+
+  if (!body.member) {
+    const { error: deleteError } = await client
+      .from('goal_items')
+      .delete()
+      .eq('goal_id', body.goalId)
+      .eq('item_id', id)
+      .eq('user_id', userId);
+    if (deleteError) throw deleteError;
+    return ok();
+  }
+
+  const role = body.role ?? 'member';
+  const shape = roleShape(row);
+  if (role === 'milestone' && !isMilestoneEligible(shape)) return refused('role_not_allowed', 400);
+  if (role === 'checkin' && !isCheckinEligible(shape)) return refused('role_not_allowed', 400);
+
+  const { data: held, error: heldError } = await client
+    .from('goal_items')
+    .select('item_id, role, sort_order')
+    .eq('goal_id', body.goalId)
+    .eq('user_id', userId);
+  if (heldError) throw heldError;
+  const rows = (held ?? []) as { item_id: string; role: string; sort_order: number | null }[];
+  if (rows.some((r) => r.item_id === id && r.role === role)) return ok();
+
+  let sortOrder: number | null = null;
+  if (role === 'milestone') {
+    // Last: one past the highest place, as the goal pane's add row appends.
+    const others = rows.filter((r) => r.role === 'milestone' && r.item_id !== id);
+    const places = others.map((r) => r.sort_order).filter((n): n is number => typeof n === 'number');
+    sortOrder = places.length > 0 ? Math.max(...places) + 1 : others.length;
+  }
+  const { error: upsertError } = await client
+    .from('goal_items')
+    .upsert(
+      { goal_id: body.goalId, item_id: id, user_id: userId, role, sort_order: sortOrder },
+      { onConflict: 'goal_id,item_id' },
+    );
+  if (upsertError) {
+    // The join row references the goal: one purged between the read and this write.
+    if (errorCode(upsertError) === '23503') return notFound();
+    throw upsertError;
   }
   return ok();
 }

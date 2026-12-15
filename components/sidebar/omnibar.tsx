@@ -23,6 +23,7 @@ import { captureTask } from '@/lib/held-captures';
 import { selectPlannerSettled } from '@/lib/planner-ready';
 import { useUIStore, openEditFor, openAddDialog, openBulkAdd } from '@/lib/ui-store';
 import { openPhonePage } from '@/lib/phone-pages';
+import { useKeptScroll } from '@/hooks/use-kept-scroll';
 import { isBulkPaste } from '@/lib/bulk-add';
 import { isParagraphPaste, splitterFor } from '@/lib/braindump-split';
 import { askFromCommandBar, openConversation, openSetup } from '@/lib/open-chat';
@@ -285,6 +286,10 @@ export function Omnibar({
   const [isMac, setIsMac] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  // The results list, whose offset the phone's Search page keeps while a
+  // result's page is on top (hooks/use-kept-scroll.ts).
+  const listRef = useRef<HTMLDivElement>(null);
+  const { keep: keepListScroll, drop: dropListScroll } = useKeptScroll(listRef);
 
   /**
    * The capture relay's two halves (see `captureRelay`), and the switch that
@@ -751,7 +756,26 @@ export function Omnibar({
    * `/` shows Search again instead of the tab under it. True when it took the
    * open; anywhere else the launcher closes as it always has.
    */
-  const openFromSearchPage = (href: string): boolean => (isPage ? openPhonePage(href) : false);
+  const openFromSearchPage = (href: string, value: string): boolean => {
+    if (!isPage) return false;
+    // Noted before the push: the hidden list loses its offset (display: none).
+    keepRowScroll(value);
+    if (openPhonePage(href)) return true;
+    dropListScroll();
+    return false;
+  };
+
+  /**
+   * Notes the results list's offset and the row being opened (by its cmdk
+   * value), so Back to Search lands where it was with that row in view.
+   */
+  const keepRowScroll = (value: string): void => {
+    const row =
+      Array.from(listRef.current?.querySelectorAll('[cmdk-item]') ?? []).find(
+        (el) => el.getAttribute('data-value') === value,
+      ) ?? null;
+    keepListScroll(row);
+  };
 
   const runCommand = (command: DsulCommand, arg?: string) => {
     if (!isAvailable(command, ctx)) return;
@@ -1237,6 +1261,7 @@ export function Omnibar({
         {open && (
           <PanelShell isLauncher={isLauncher}>
             <CommandList
+              ref={listRef}
               data-testid="omnibar-panel"
               className={cn(
                 'overflow-y-auto p-1',
@@ -1372,7 +1397,7 @@ export function Omnibar({
                           className="group"
                           data-goal-id={goal.id}
                           onSelect={() => {
-                            if (openFromSearchPage(`/goal/${goal.id}`)) return;
+                            if (openFromSearchPage(`/goal/${goal.id}`, `goal-${goal.id}`)) return;
                             closeAndClear();
                             closeLauncher();
                             router.push(`/goal/${goal.id}`);
@@ -1405,7 +1430,7 @@ export function Omnibar({
                           data-container-kind={hit.kind}
                           className="group"
                           onSelect={() => {
-                            if (openFromSearchPage(`/${hit.kind}/${hit.id}`)) return;
+                            if (openFromSearchPage(`/${hit.kind}/${hit.id}`, `container-${hit.kind}-${hit.id}`)) return;
                             closeAndClear();
                             closeLauncher();
                             router.push(`/${hit.kind}/${hit.id}`);
@@ -1458,10 +1483,13 @@ export function Omnibar({
                             data-item-type={group.type}
                             data-paused={paused || undefined}
                             onSelect={() => {
+                              if (isPage) keepRowScroll(`${group.type}-${item.id}`);
                               const asPage = openEditFor(item, item.type === 'habit' ? 'habit' : 'task');
                               // The phone's Search page stays open beneath the
-                              // item's page, so Back finds it as it was.
+                              // item's page, so Back finds it as it was, scrolled
+                              // where it was.
                               if (isPage && asPage) return;
+                              dropListScroll();
                               closeAndClear();
                               // A no-op once the item has replaced the launcher
                               // slot; over the look-only preview the open is

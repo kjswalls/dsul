@@ -62,7 +62,7 @@ private struct RawItems: Decodable, Sendable {
         #expect(p.settings.timeFormat == .twentyFourHour)
         #expect(p.writes == [
             "complete", "schedule", "skip", "move", "pause", "title", "notes", "delete", "addSubtask", "resetStreak",
-            "priority", "timesPerDay", "reminder", "time", "repeat", "project", "collect", "snooze", "unschedule",
+            "priority", "timesPerDay", "reminder", "time", "repeat", "project", "collect", "goal", "snooze", "unschedule",
             "letGo",
         ])
         // Move to Braindump's body and Let it go's (ghost rows phase 3) name

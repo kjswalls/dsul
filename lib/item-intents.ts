@@ -500,3 +500,23 @@ export async function nextTaskOrder(client: Client, userId: string): Promise<num
   if (error) throw error;
   return count ?? 0;
 }
+
+/**
+ * The `order` the web's addHabit gives a new habit: one past the highest live
+ * habit's (planner-store.ts `nextOrder(habits)`), 0 for the first. A routine's
+ * add row (lib/app-containers.ts) and a typed capture (lib/app-api.ts) take it.
+ * Throws a failed read.
+ */
+export async function nextHabitOrder(client: Client, userId: string): Promise<number> {
+  const { data, error } = await client
+    .from('items')
+    .select('order')
+    .eq('user_id', userId)
+    .eq('type', 'habit')
+    .is('deleted_at', null)
+    .order('order', { ascending: false, nullsFirst: false })
+    .limit(1);
+  if (error) throw error;
+  const top = (data as { order: number | null }[] | null)?.[0]?.order;
+  return typeof top === 'number' ? top + 1 : 0;
+}

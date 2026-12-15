@@ -58,6 +58,7 @@ import { resolveGoalStateWrite } from './goals';
 import { ACCENT_RAMP } from './accent-colors';
 import { NEW_TITLE_LIMIT, OUTER_LIMITS, cleanNotes } from './item-edit';
 import { newItemPayload } from './new-item-shape';
+import { nextHabitOrder } from './item-intents';
 import { ruleFor } from './repeat-days';
 import { foldBucket } from './routine-fold';
 import { toDateStr } from './recurrence';
@@ -1034,17 +1035,7 @@ export function routineHabitRecord(
  * which createItem writes as the web's does. No webhook.
  */
 async function addRoutineHabit(client: Client, userId: string, routine: Routine, intent: AddHabitWrite): Promise<Response> {
-  const { data: last, error } = await client
-    .from('items')
-    .select('order')
-    .eq('user_id', userId)
-    .eq('type', 'habit')
-    .is('deleted_at', null)
-    .order('order', { ascending: false, nullsFirst: false })
-    .limit(1);
-  if (error) throw error;
-  const top = (last as { order: number | null }[] | null)?.[0]?.order;
-  const habit = routineHabitRecord(routine, intent, typeof top === 'number' ? top + 1 : 0);
+  const habit = routineHabitRecord(routine, intent, await nextHabitOrder(client, userId));
   try {
     await createItem(userId, habit, client, { notify: false });
   } catch (err) {

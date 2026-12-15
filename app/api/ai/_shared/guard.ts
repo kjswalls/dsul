@@ -49,8 +49,9 @@ export async function requireSessionUser(): Promise<{ id: string } | null> {
 
 /**
  * Who is calling a route that also serves the iPhone app (mobile overhaul R2-4,
- * /mnt/project-files/handoffs/iphone-chat.md): `/api/chat`, a turn save and a
- * conversation PATCH. Every other route here stays cookie-only.
+ * /mnt/project-files/handoffs/iphone-chat.md): `/api/chat`, a turn save, and
+ * History (R3): the conversation list, one thread, its PATCH and DELETE, and
+ * search. Every other route here stays cookie-only.
  *
  * ONE RULE PICKS THE CREDENTIAL: an `Authorization` header present means the
  * app's Bearer token and nothing else (lib/app-auth.ts: a live
