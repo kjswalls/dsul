@@ -34,10 +34,11 @@ enum ShellMetrics {
     static let tabHeight: CGFloat = 40
     static let tabCorner: CGFloat = 12
 
-    /// Snug list rows (mock #d-r2, "Pick Snug"): 40pt, 15pt text (the
-    /// subheadline style). A row's 30pt content takes 5pt above and below.
-    static let snugRowHeight: CGFloat = 40
-    static let snugRowInset: CGFloat = 5
+    /// Snug list rows (Kirby's S1 in the size audit, 2026-12-15; phone web's
+    /// --m-row): 38pt, 14pt titles (`RowTitleFont`). A row's 30pt content
+    /// takes 4pt above and below.
+    static let snugRowHeight: CGFloat = 38
+    static let snugRowInset: CGFloat = 4
 
     /// The frosted tray's height: the field's top sits at 122, and the tray
     /// is solid to 62% (124pt), then fades to clear by 200.
@@ -129,5 +130,24 @@ struct FrostKeyLabel<Label: View>: View {
                    maxHeight: ShellMetrics.keySize)
             .background(FrostKeyBackground())
             .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
+    }
+}
+
+/// A list row's title (Kirby's S1, 2026-12-15): 14pt at the default text
+/// size, phone web's Snug text-sm. No text style is 14pt, so it is the
+/// subheadline's 15 less a point, scaled with it: the iPhone's own Text Size
+/// still moves it.
+struct RowTitleFont: ViewModifier {
+    var weight: Font.Weight = .regular
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 14
+    func body(content: Content) -> some View {
+        content.font(.system(size: size, weight: weight))
+    }
+}
+
+extension View {
+    /// The row title's 14pt (S1), scaled with the subheadline style.
+    func rowTitleFont(_ weight: Font.Weight = .regular) -> some View {
+        modifier(RowTitleFont(weight: weight))
     }
 }

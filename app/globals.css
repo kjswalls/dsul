@@ -1154,8 +1154,8 @@
 /* The phone's type ramp (Kirby, 2026-12-15: the Paused line and the item and
    container pages did not follow Rows → Snug / Compact). Below md, where the
    phone shell is the only shell, the whole ramp follows the Rows setting:
-   Snug is the phone's own, its text-sm the 15pt row title; Compact keeps the
-   desktop ramp, whose text-sm is the 12px title Compact rows already used.
+   Snug is the phone's own, its text-sm the 14pt row title; Compact is one
+   step up from the desktop ramp, its text-sm a 13pt title.
    Everything sized from the ramp moves with it: rows, fold heads, the
    leftovers line, the day's Skipped and Paused chips, and every desktop panel
    a phone page reuses. Stamped on <html> as data-phone-density by
@@ -1163,23 +1163,39 @@
    app/layout.tsx, so a Compact reader never sees Snug first). The phone's own
    chrome (title, keys, field, bar) keeps its fixed sizes at both settings. */
 @media (width < 48rem) {
+  /* Snug (Kirby's S1, 2026-12-15): 14pt row titles, 12 secondary, 10 labels. */
   :root:not([data-phone-density='compact']) {
-    --text-2xs: 11px;
-    --text-2xs--line-height: 14px;
-    --text-xs: 13px;
-    --text-xs--line-height: 18px;
-    --text-sm: 15px;
-    --text-sm--line-height: 20px;
-    --text-base: 17px;
-    --text-base--line-height: 22px;
-    --text-lg: 19px;
-    --text-lg--line-height: 25px;
-    --text-xl: 21px;
-    --text-xl--line-height: 27px;
-    --text-2xl: 26px;
-    --text-2xl--line-height: 32px;
-    --text-3xl: 32px;
-    --text-3xl--line-height: 38px;
+    --text-2xs: 10px;
+    --text-2xs--line-height: 13px;
+    --text-xs: 12px;
+    --text-xs--line-height: 16px;
+    --text-sm: 14px;
+    --text-sm--line-height: 19px;
+    --text-base: 16px;
+    --text-base--line-height: 21px;
+    --text-lg: 18px;
+    --text-lg--line-height: 24px;
+    --text-xl: 20px;
+    --text-xl--line-height: 26px;
+    --text-2xl: 24px;
+    --text-2xl--line-height: 30px;
+    --text-3xl: 30px;
+    --text-3xl--line-height: 36px;
+  }
+  /* Compact (Kirby's C2): one step up from the computer's ramp, 13pt rows. */
+  :root[data-phone-density='compact'] {
+    --text-2xs: 10px;
+    --text-2xs--line-height: 13px;
+    --text-xs: 12px;
+    --text-xs--line-height: 16px;
+    --text-sm: 13px;
+    --text-sm--line-height: 18px;
+    --text-base: 15px;
+    --text-base--line-height: 20px;
+    --text-lg: 17px;
+    --text-lg--line-height: 23px;
+    --text-xl: 19px;
+    --text-xl--line-height: 25px;
   }
 }
 
@@ -1238,9 +1254,9 @@
   --m-key-radius: 12px;
   --m-key-gutter: 18px;
   --m-content-top: calc(var(--m-keys-top) + 68px);
-  --m-row: 40px;
+  --m-row: 38px;
   --m-chip-h: 28px;
-  /* The row title is the ramp's text-sm: 15/20 at Snug, 12/17 at Compact
+  /* The row title is the ramp's text-sm: 14/19 at Snug, 13/18 at Compact
      (the phone's type ramp, above). */
   --m-row-text: var(--text-sm);
   --m-row-leading: var(--text-sm--line-height);

@@ -80,10 +80,11 @@ private struct ShelfChipView: View {
                         .font(.caption2.weight(.semibold))
                         .imageScale(.small)
                         .foregroundStyle(Color.secondary)
-                    // .footnote is 13pt at the default text size and follows
-                    // the phone's Text Size like the rows above it do.
+                    // .caption is 12pt at the default text size (S1, phone
+                    // web's text-xs) and follows the phone's Text Size like
+                    // the rows above it do.
                     Text(chip.title)
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(Color.primary.opacity(0.8))
                         .lineLimit(1)
                 }
