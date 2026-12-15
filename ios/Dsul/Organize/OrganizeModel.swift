@@ -19,13 +19,19 @@ import Foundation
 // `CONTAINER_KINDS`), never spelled here, so the provisional project noun stays
 // one edit.
 //
-// Read-only. From O2 and O3 every row opens its container's page
-// (`OrganizeRoute`, ContainerPageModel.swift says what each page shows), and a
-// routine's row carries the web's "2/3 today". From O4 the list opens with
-// the summary cards (`summary`: THIS WEEK, lib/organize.ts `organizeWeek`, and
-// NEXT MILESTONE, `nextMilestoneAcross`, Organize.swift), and from O5 and O14
-// it ends with the footer (`footer`: Item types, Paused and Trash), whose
-// pages ShelfPageModel.swift works out.
+// From O2 and O3 every row opens its container's page (`OrganizeRoute`,
+// ContainerPageModel.swift says what each page shows). Since G2 "Today
+// first" (handoffs/organize-g2.md, 2026-12-15) the page is a kind track over
+// two groups, "Moving today" and "Everything else": which container goes
+// where, and its second line and trail, are DsulCore's `organizeToday`
+// (OrganizeToday.swift, the port of lib/organize-today.ts) over today's day
+// list as Today derives it; this gives each row its tile and spoken words.
+// The ⋯ key's menu is New… (`ContainerEditModel.createEdits`) and the rows
+// `footer` builds (Paused with its count, Item types, Trash), whose pages
+// ShelfPageModel.swift works out. The row builders below (`routineRow` and
+// the rest) still word the rows a routine's and a season's pages list. The
+// summary cards (`summary`, O4) are no longer drawn on the page; the model and
+// SummaryCards.swift stay for now, pinned by ShelfPageTests.
 
 /// Where a tap on Organize goes: a container's page, or one of the footer's.
 /// Foundation only, so the hosted tests pin where every row leads; the stack's
@@ -97,26 +103,23 @@ struct OrganizeRow: Identifiable, Hashable, Sendable {
     var hint: String { "Opens the " + jsLowercased(OrganizeModel.noun(kind)) }
 }
 
-/// One section of the list, with its header's count.
-struct OrganizeSection: Identifiable, Hashable, Sendable {
-    enum Kind: String, Hashable, Sendable {
-        case routines, seasons, goals, ended, projects
-    }
-
-    let kind: Kind
-    /// "Routines", "Seasons", "Goals", "Ended", "Projects".
+/// One group of the page ("Moving today", "Everything else"), with its
+/// head's count.
+struct OrganizeGroup: Identifiable, Hashable, Sendable {
+    let group: OrganizeTodayGroup
+    /// "Moving today", "Everything else" (DsulCore's words).
     let title: String
-    /// The header's trailing count: the row count, or "N on" for Seasons.
+    /// The head's count: the group's rows.
     let count: String
-    /// The header as VoiceOver reads it: "Seasons, 1 on".
+    /// The head as VoiceOver reads it: "Moving today, 3".
     let spokenLabel: String
     let rows: [OrganizeRow]
 
-    var id: Kind { kind }
+    var id: OrganizeTodayGroup { group }
 }
 
-/// A quiet row that says why the list is short: "Nothing here yet." or
-/// "Organize is switched off."
+/// A quiet row that says why the page is short: "Nothing to organize yet."
+/// or "Organize is switched off."
 struct OrganizeNote: Hashable, Sendable {
     let title: String
     let detail: String?
@@ -127,18 +130,46 @@ struct OrganizeNote: Hashable, Sendable {
     }
 }
 
-/// What the Organize tab shows.
+/// The page once loaded ("G2 Today first"): the kinds the track offers after
+/// All, the two groups, and the quiet rows.
+struct OrganizePage: Hashable, Sendable {
+    /// The track's kinds after All (Routines, Goals, Projects, Seasons), only
+    /// those with a row on the page. Empty hides the track.
+    let kinds: [OrganizeKind]
+    /// Moving today, by time of day then name.
+    let moving: [OrganizeRow]
+    /// Everything else, by kind then name.
+    let rest: [OrganizeRow]
+    /// "Nothing to organize yet.", only when the page has no row at all.
+    let nothingYet: OrganizeNote?
+    /// While Organize is off.
+    let switchedOff: OrganizeNote?
+
+    /// The groups for the track's stop (nil is All), each left out when the
+    /// stop leaves it empty.
+    func groups(_ kind: OrganizeKind?) -> [OrganizeGroup] {
+        let pick: ([OrganizeRow]) -> [OrganizeRow] = { rows in
+            guard let kind else { return rows }
+            return rows.filter { $0.kind == kind }
+        }
+        return [(OrganizeTodayGroup.moving, pick(moving)), (.rest, pick(rest))].compactMap { group, rows in
+            guard !rows.isEmpty else { return nil }
+            let count = "\(rows.count)"
+            return OrganizeGroup(group: group, title: group.title, count: count,
+                                 spokenLabel: "\(group.title), \(count)", rows: rows)
+        }
+    }
+}
+
+/// What the Organize page shows.
 enum OrganizeContent: Hashable, Sendable {
     /// Signed in, before the first fetch lands: a spinner. Never "Nothing
-    /// here yet.", which would be a guess.
+    /// to organize yet.", which would be a guess.
     case loading
     /// Signed in, the first fetch failed: why, and Try again.
     case failed(String)
-    /// The sections in order (Routines, Seasons, Goals, Ended, Projects; an
-    /// empty one is left out), then "Nothing here yet." when every kind the
-    /// switches allow is empty, then the switched-off note while Organize is
-    /// off.
-    case list(sections: [OrganizeSection], nothingYet: OrganizeNote?, switchedOff: OrganizeNote?)
+    /// The page.
+    case list(OrganizePage)
 }
 
 /// Everything the list reads, so a test can hand it any account.
@@ -199,22 +230,51 @@ enum OrganizeModel {
     /// A container with no live member.
     static let emptyContainer = "Nothing in it yet"
 
-    /// The tab's content for `s`.
+    /// The page's content for `s`: DsulCore `organizeToday` (lib/organize-today.ts)
+    /// over today's day list as Today derives it (`organizeDayList`), each
+    /// row given its tile and its spoken words here.
     static func content(_ s: OrganizeSnapshot) -> OrganizeContent {
         guard s.hasLoaded else {
             if let error = s.loadError { return .failed(error) }
             return .loading
         }
         let organizeOn = s.settings.organizeEnabled
-        let goals = visibleGoals(s)
-        var sections: [OrganizeSection] = []
+        let today = todayList(s)
+        let looks = containerLooks(s)
+        let rows: (OrganizeTodayRow) -> OrganizeRow = { r in
+            let look = looks[r.id]
+            return OrganizeModel.row(r.kind, id: r.containerId, name: r.name, glyph: look?.glyph, color: look?.color,
+                       segments: r.sub.map { [$0] } ?? [], spoken: r.sub.map { [OrganizeModel.spokenBlock($0)] } ?? [],
+                       trailing: r.trail.map { (shown: $0, spoken: r.trailSpoken ?? $0) })
+        }
+        let moving = today.moving.map(rows)
+        let rest = today.rest.map(rows)
+        return .list(OrganizePage(kinds: today.kinds, moving: moving, rest: rest,
+                                  nothingYet: today.isEmpty ? nothingYet(s) : nil,
+                                  switchedOff: organizeOn ? nil : switchedOff))
+    }
 
-        if organizeOn, let routines = routinesSection(s) { sections.append(routines) }
-        if organizeOn, let seasons = seasonsSection(s) { sections.append(seasons) }
-        if let goals { sections.append(contentsOf: goalSections(goals, s)) }
-        if organizeOn, let projects = projectsSection(s) { sections.append(projects) }
+    /// The DsulCore page for `s`: today in the account's zone, never the
+    /// selected day, and the goals only when Goals is on and they are known.
+    static func todayList(_ s: OrganizeSnapshot) -> OrganizeTodayList {
+        let day = organizeDayList(items: s.items, projects: s.projects, routines: s.routines, seasons: s.seasons,
+                                  away: s.away, date: s.today, timeZone: s.timeZone,
+                                  showCompletedTasks: s.settings.showCompletedTasks)
+        return organizeToday(OrganizeTodayInput(today: s.today, timeZone: s.timeZone,
+                                                timeFormat: s.settings.timeFormat, items: s.items, day: day,
+                                                routines: s.routines, seasons: s.seasons, goals: visibleGoals(s),
+                                                projects: s.projects, organizeOn: s.settings.organizeEnabled,
+                                                away: s.away))
+    }
 
-        return .list(sections: sections, nothingYet: nothingYet(s), switchedOff: organizeOn ? nil : switchedOff)
+    /// Each container's stored glyph and colour, by `OrganizeTodayRow.id`.
+    private static func containerLooks(_ s: OrganizeSnapshot) -> [String: (glyph: String?, color: String?)] {
+        var looks: [String: (glyph: String?, color: String?)] = [:]
+        for r in s.routines { looks["routine/" + r.id] = (r.icon, r.color) }
+        for x in s.seasons { looks["season/" + x.id] = (x.icon, x.color) }
+        for g in s.goals ?? [] { looks["goal/" + g.id] = (g.icon, g.color) }
+        for p in s.projects { looks["project/" + p.id] = (p.emoji, p.color) }
+        return looks
     }
 
     /// The goals the list may show: nil when Goals is off or they are unknown.
@@ -233,13 +293,15 @@ enum OrganizeModel {
         return kinds
     }
 
-    /// "Nothing here yet.", only when every kind the switches allow is empty,
-    /// and never when they allow none (the switched-off note says why then).
-    /// Its second line names only those kinds, so a switch that hides one
-    /// never reads as emptiness: from O11 the ones the + menu makes ("Make a
-    /// routine, season or project with +."), and with no + (a server older
-    /// than the create route) where they come from ("Routines, seasons and
-    /// projects you make on the web show up here.").
+    /// The page's one quiet line when it has no row (G2's empty state), and
+    /// never when the switches allow no kind (the switched-off note says why
+    /// then). With every allowed kind empty: "Nothing to organize yet.", and
+    /// the view puts the New menu under it where the server creates them
+    /// (`organizeCreates`); with no New (a server older than the create
+    /// route) the second line says where they come from, naming only the
+    /// kinds the switches allow ("Routines, seasons and projects you make on
+    /// the web show up here."). With containers that are all paused or off:
+    /// "Everything is paused for now.", pointing at Paused in the ⋯ menu.
     static func nothingYet(_ s: OrganizeSnapshot) -> OrganizeNote? {
         let kinds = shownKinds(s)
         guard !kinds.isEmpty else { return nil }
@@ -251,15 +313,31 @@ enum OrganizeModel {
             case .project: return s.projects.isEmpty
             }
         }
-        guard empty else { return nil }
-        let made = ContainerEditModel.createEdits(s).map(\.kind)
-        if !made.isEmpty {
-            let nouns = englishList(made.map { jsLowercased(noun($0)) }, conjunction: "or")
-            return OrganizeNote(title: "Nothing here yet.", detail: "Make \(article(nouns)) \(nouns) with +.")
-        }
+        guard empty else { return OrganizeNote(title: allPausedTitle, detail: allPausedDetail) }
+        if !ContainerEditModel.createEdits(s).isEmpty { return OrganizeNote(title: nothingYetTitle, detail: nil) }
         let nouns = englishList(kinds.map { jsLowercased(pluralNoun($0)) })
-        return OrganizeNote(title: "Nothing here yet.", detail: capitalizedFirst(nouns) + " you make on the web show up here.")
+        return OrganizeNote(title: nothingYetTitle, detail: capitalizedFirst(nouns) + " you make on the web show up here.")
     }
+
+    /// The ⋯ menu's create submenu, and the empty state's action: "New…".
+    static let newMenuTitle = OrganizeTodayCopy.newAction
+    /// The kind track to VoiceOver.
+    static let trackLabel = "Kind"
+    /// The track's first stop.
+    static let allKindsTitle = OrganizeTodayCopy.all
+
+    /// A kind's glyph on the track: the kind's own (a season's leaf, as the
+    /// mock draws it).
+    static func trackSymbol(_ kind: OrganizeKind) -> String {
+        switch kind {
+        case .season: return "leaf"
+        default: return kind.fallbackSymbol
+        }
+    }
+
+    static let nothingYetTitle = OrganizeTodayCopy.empty
+    static let allPausedTitle = "Everything is paused for now."
+    static let allPausedDetail = "Paused, in the \u{22EF} menu, brings it back."
 
     /// Organize is off: Routines, Seasons and Projects are hidden, and this
     /// says so, with the phone's way back (it cannot flip the switch). The
@@ -268,59 +346,6 @@ enum OrganizeModel {
         let nouns = englishList([OrganizeKind.routine, .season, .project].map { jsLowercased(pluralNoun($0)) })
         return OrganizeNote(title: "Organize is switched off.",
                             detail: "Your \(nouns) are still here. Switch it back on in Settings on the web.")
-    }
-
-    // MARK: Sections
-
-    static func routinesSection(_ s: OrganizeSnapshot) -> OrganizeSection? {
-        guard !s.routines.isEmpty else { return nil }
-        let live = Set(s.items.map(\.id))
-        let source = s.scheduleSource
-        let rows = s.routines.map { routineRow($0, s, liveItems: live, source: source) }
-        return section(.routines, title: ContainerWords.routines, count: "\(rows.count)", rows: rows)
-    }
-
-    /// Seasons count the ones live today ("1 on", "0 on" included), the
-    /// ported `isSeasonActiveOn`.
-    static func seasonsSection(_ s: OrganizeSnapshot) -> OrganizeSection? {
-        guard !s.seasons.isEmpty else { return nil }
-        let liveItems = Set(s.items.map(\.id))
-        let liveRoutines = Set(s.routines.map(\.id))
-        let rows = s.seasons.map { seasonRow($0, s, liveItems: liveItems, liveRoutines: liveRoutines) }
-        let on = s.seasons.filter { isSeasonActiveOn($0, on: s.today) }.count
-        return section(.seasons, title: ContainerWords.seasons, count: "\(on) on", rows: rows)
-    }
-
-    /// Goals in `sortGoalsForDisplay` order. Ended goals sit under their own
-    /// "Ended" header below the active ones (the console's ENDED divider);
-    /// with no active goal they stay under Goals, as the web's `i > 0` does.
-    /// Each header counts its own rows.
-    static func goalSections(_ goals: [Goal], _ s: OrganizeSnapshot) -> [OrganizeSection] {
-        guard !goals.isEmpty else { return [] }
-        let byId = Dictionary(s.items.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        let ordered = sortGoalsForDisplay(goals)
-        let active = ordered.filter { isGoalActive($0) }.map { goalRow($0, itemsById: byId) }
-        let ended = ordered.filter { !isGoalActive($0) }.map { goalRow($0, itemsById: byId) }
-        if active.isEmpty {
-            return [section(.goals, title: ContainerWords.goals, count: "\(ended.count)", rows: ended)]
-        }
-        var sections = [section(.goals, title: ContainerWords.goals, count: "\(active.count)", rows: active)]
-        if !ended.isEmpty {
-            sections.append(section(.ended, title: "Ended", count: "\(ended.count)", rows: ended))
-        }
-        return sections
-    }
-
-    static func projectsSection(_ s: OrganizeSnapshot) -> OrganizeSection? {
-        guard !s.projects.isEmpty else { return nil }
-        let listed = listedByProject(s.items)
-        let rows = s.projects.map { projectRow($0, s, listedByProject: listed) }
-        return section(.projects, title: ContainerWords.projects, count: "\(rows.count)", rows: rows)
-    }
-
-    private static func section(_ kind: OrganizeSection.Kind, title: String, count: String,
-                                rows: [OrganizeRow]) -> OrganizeSection {
-        return OrganizeSection(kind: kind, title: title, count: count, spokenLabel: "\(title), \(count)", rows: rows)
     }
 
     // MARK: Rows
@@ -721,6 +746,13 @@ extension OrganizeModel {
         return rows
     }
 
+    /// The ⋯ menu's rows after New… (G2): the footer's, in the spec's order,
+    /// Paused (with its count), Item types, Trash, each under the same rule.
+    static func menu(_ s: OrganizeSnapshot) -> [FooterRow] {
+        let order: [FooterRow.Kind] = [.paused, .itemTypes, .trash]
+        return footer(s).sorted { (order.firstIndex(of: $0.kind) ?? 0) < (order.firstIndex(of: $1.kind) ?? 0) }
+    }
+
     static func itemTypesRow(_ s: OrganizeSnapshot) -> FooterRow {
         let n = s.itemTypes?.count ?? 0
         let title = ShelfPageModel.itemTypesTitle
@@ -758,7 +790,7 @@ extension OrganizeModel {
 }
 
 extension SamplePlanner {
-    /// What the Organize tab reads off this planner.
+    /// What the Organize page reads off this planner.
     var organizeSnapshot: OrganizeSnapshot {
         return OrganizeSnapshot(hasLoaded: hasLoaded, loadError: loadError, settings: settings, today: today,
                                 timeZone: timeZoneID, items: items, routines: routines, seasons: seasons,
@@ -777,9 +809,15 @@ extension SamplePlanner {
         return OrganizeModel.summary(organizeSnapshot)
     }
 
-    /// The footer's rows under the list.
+    /// The ⋯ menu's rows after New… (the old footer's): Paused, Item types
+    /// and Trash, each where the footer showed it.
     var organizeFooter: [FooterRow] {
         return OrganizeModel.footer(organizeSnapshot)
+    }
+
+    /// The ⋯ menu's rows after New…: Paused, Item types, Trash.
+    var organizeMenu: [FooterRow] {
+        return OrganizeModel.menu(organizeSnapshot)
     }
 
     /// The + menu's rows (O11); empty hides the +. Built from a slim

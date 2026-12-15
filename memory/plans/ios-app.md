@@ -718,6 +718,36 @@ in `handoffs/calm-today.md`).
   the day it was made, in the user's zone, before the strip is drawn, so a new
   habit doesn't turn earlier days into "not all done".
 
+## Organize, G2 "Today first" (2026-12-15)
+The owner's pick for both phones (shared folder `handoffs/organize-g2.md`,
+mock frames "G2 Today first" and "G2 with ⋯ open"); the phone web builds the
+same rules in `lib/organize-today.ts`, and DsulCore `OrganizeToday.swift`
+ports them (pinned by `OrganizeTodayTests`, and the page by `OrganizeTests`).
+- **The page.** Under the K5 keys (back, "Organize", ⋯): a kind track
+  (`IconTrack`: All, then Routines, Goals, Projects, Seasons, only kinds with
+  a row on the page), then "Moving today" and "Everything else", each a
+  section of `TileRow(dense:)` rows (name `.subheadline`, second line and
+  trail `.footnote`, heads `.caption`), each pushing `OrganizeRoute.container`.
+  The summary cards and the footer are gone from the page; `SummaryCards`
+  and `OrganizeModel.summary` stay (ShelfPageTests pins them) until a later
+  clean-up.
+- **Moving today** is TODAY's day list as Today derives it
+  (`organizeDayList`: `inactiveItemIdsOn` then `deriveDayItems`), less skips,
+  with `isOpenLoopOn` as "still wants doing". A routine moves while a member
+  is due and open ("Next: Journal · 15 min", "2 of 3"); all done is "Done
+  today" in the rest. A project moves on an open member today or its block
+  ("Block 6:30am–7:30am"), trail "N today" past one; at rest "N open" counts
+  pending one-offs. An active goal moves on an open milestone or check-in
+  today; at rest "Jan 29 · next: Run a 10K on Oct 11", trail "1 of 3".
+  Seasons never move ("On until Mar 20", "On", "Starts Jan 5"). Paused or
+  held routines, off seasons and ended goals are not listed.
+- **The ⋯ menu** is New… (O11's create rows as a submenu, the same name
+  sheet), then `OrganizeModel.menu`: Paused with its count, Item types and
+  Trash, each where the old footer showed it. Empty, the page says "Nothing
+  to organize yet." with New… under it (or the web's line on a server with
+  no create route), or "Everything is paused for now." when what exists is
+  all paused or off.
+
 ## Schedule blocks
 Week and blocks PRs 4 to 6 of the shared folder's
 `ios-app/week-and-blocks/design.md` (§5.1 to §5.3, §5.9, §5.10), built as one
