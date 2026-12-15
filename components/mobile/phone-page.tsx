@@ -33,8 +33,14 @@ export function PhonePage({
   moreRef,
   foot,
   testId,
+  title,
 }: {
   children: ReactNode;
+  /**
+   * The page's name, centred between the keys (Organize and its own pages).
+   * Its h1: a page that passes none names itself in its body.
+   */
+  title?: string;
   /** The top-right key's contents, when the page draws its own ⋯. */
   more?: ReactNode;
   /** Or a host for one portalled in (the item editor's own ⋯ menu). */
@@ -67,6 +73,14 @@ export function PhonePage({
         <span aria-hidden className="m-top-fade pointer-events-none absolute inset-x-0 top-0" />
         <div className="relative flex items-center justify-between gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
           <PhoneBackKey />
+          {title && (
+            <h1
+              data-testid="phone-page-title"
+              className="pointer-events-none absolute inset-x-[calc(var(--m-key-gutter)+var(--m-key)+8px)] truncate text-center text-base font-semibold text-foreground"
+            >
+              {title}
+            </h1>
+          )}
           <div ref={moreRef} className="pointer-events-auto flex">
             {more}
           </div>
