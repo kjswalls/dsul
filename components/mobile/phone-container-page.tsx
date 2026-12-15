@@ -117,7 +117,9 @@ export function PhoneContainerPage({ kind, id }: { kind: ContainerKind; id: stri
           ))}
         <DropdownMenuItem
           data-testid="phone-page-organize"
-          onSelect={() => openConsole({ section: SECTION[kind], focusId: id })}
+          // The phone's Organize on this kind (G2's track), not a focus: on the
+          // phone a focus opens this very page (phone-organize-page.tsx).
+          onSelect={() => openConsole({ section: SECTION[kind] })}
         >
           <LayoutGrid className="size-3.5" aria-hidden />
           {ATLAS_COPY.openInOrganize}
