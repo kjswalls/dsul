@@ -683,48 +683,55 @@ import Testing
 
     // MARK: Organize
 
-    /// Without signing in, Organize shows every section (Goals is on in the
-    /// sample), each container with its own tile, glyph and subtitle.
-    @Test func theSampleShowsEveryOrganizeSection() throws {
+    /// Without signing in, Organize (G2) shows every kind on its track (Goals
+    /// is on in the sample), "Moving today" first and "Everything else"
+    /// after, each container with its own tile, glyph, second line and trail.
+    @Test func theSampleShowsEveryOrganizeKind() throws {
         let planner = makePlanner()
         #expect(planner.settings.goalsEnabled)
         #expect(planner.settings.organizeEnabled)
-        guard case .list(let sections, let nothingYet, let switchedOff) = planner.organize else {
+        guard case .list(let page) = planner.organize else {
             Issue.record("The sample is loaded")
             return
         }
-        #expect(sections.map(\.kind) == [.routines, .seasons, .goals, .projects])
-        #expect(sections.map(\.count) == ["2", "1 on", "1", "5"])
-        #expect(nothingYet == nil)
-        #expect(switchedOff == nil)
+        #expect(page.kinds == [.routine, .goal, .project, .season])
+        #expect(page.nothingYet == nil)
+        #expect(page.switchedOff == nil)
+        #expect(page.groups(nil).map(\.title) == ["Moving today", "Everything else"])
+        #expect(page.groups(nil).map(\.count) == ["6", "3"])
 
-        let routines = sections[0].rows
-        #expect(routines.map(\.title) == ["Morning routine", "Wind down"])
-        #expect(routines.map(\.subtitle) == ["7:00 am \u{00B7} 3 items", "9:30 pm \u{00B7} Nothing in it yet"])
-        #expect(routines.map(\.symbol) == ["sunrise", "moon"])
-        #expect(routines.map(\.accent.token) == ["var(--accent-6)", "var(--accent-4)"])
-        // Meds and Stretch are ticked today and Journal isn't; Wind down has
-        // nothing on, so no count.
-        #expect(routines.map(\.trailing) == ["2/3 today", nil])
+        // Moving today by time of day, then name: Morning routine (7:00, its
+        // usual time) and Writing (Morning pages at 7:00), Work (9:00), dsul
+        // (1:30 pm), Home (3:00 pm), Health (5:30 pm).
+        #expect(page.moving.map(\.title) == ["Morning routine", "Writing", "Work", "dsul", "Home", "Health"])
+        #expect(page.moving.map(\.subtitle) == [
+            "Next: Journal \u{00B7} 15 min", "Morning pages \u{00B7} 7:00 am", "Draft Q4 roadmap \u{00B7} 9:00 am",
+            "Review PRs \u{00B7} 1:30 pm", "Call the dentist \u{00B7} 3:00 pm", "Gym \u{00B7} 5:30 pm",
+        ])
+        // Meds and Stretch are ticked today and Journal isn't; Work has four
+        // open today (Standup's "work" included), Home three.
+        #expect(page.moving.map(\.trailing) == ["2 of 3", nil, "4 today", nil, "3 today", nil])
 
-        let autumn = try #require(sections[1].rows.first)
-        #expect(autumn.title == "Autumn")
-        #expect(autumn.subtitle == "1 item")
-        #expect(autumn.symbol == "leaf")
-        #expect(autumn.accent.token == "var(--accent-1)")
+        // Everything else by kind, then name.
+        #expect(page.rest.map(\.title) == ["Wind down", "Run a half marathon", "Autumn"])
+        #expect(page.rest.map(\.subtitle) == ["9:30 pm \u{00B7} Nothing in it yet", "Jan 29 \u{00B7} next: Run a 10K on Oct 11", "On"])
+        #expect(page.rest.map(\.trailing) == [nil, "1 of 3", nil])
 
-        let goal = try #require(sections[2].rows.first)
-        #expect(goal.title == "Run a half marathon")
-        #expect(goal.subtitle == "Jan 29 \u{00B7} 1/3")
-        #expect(goal.symbol == "target")
+        let all = page.moving + page.rest
+        func tile(_ title: String) throws -> OrganizeRow { try #require(all.first { $0.title == title }) }
+        #expect(try tile("Morning routine").symbol == "sunrise")
+        #expect(try tile("Morning routine").accent.token == "var(--accent-6)")
+        #expect(try tile("Wind down").symbol == "moon")
+        #expect(try tile("Wind down").accent.token == "var(--accent-4)")
+        #expect(try tile("Autumn").symbol == "leaf")
+        #expect(try tile("Autumn").accent.token == "var(--accent-1)")
+        #expect(try tile("Run a half marathon").symbol == "target")
+        #expect(try tile("Morning routine").spokenLabel
+            == "Morning routine, routine, Next: Journal, 15 min, 2 of 3 done")
+        #expect(all.filter { $0.kind == .project }.allSatisfy { $0.accent.source == .name })
 
-        // By folded name, done and Standup's "work" included; the roadmap's
-        // subtasks are filed under no project.
-        let projects = sections[3].rows
-        #expect(projects.map(\.title) == ["Work", "Home", "Writing", "dsul", "Health"])
-        #expect(projects.map(\.subtitle) == ["4 items", "4 items", "1 item \u{00B7} Weekdays \u{00B7} 6:30am\u{2013}7:30am",
-                                              "1 item", "1 item"])
-        #expect(projects.allSatisfy { $0.accent.source == .name })
+        // The track's Projects stop keeps both groups to projects.
+        #expect(page.groups(.project).flatMap(\.rows).map(\.title) == ["Writing", "Work", "dsul", "Home", "Health"])
     }
 
     /// The goal's own items were made after Pay rent and off the anchor day:
@@ -981,8 +988,8 @@ import Testing
         let teal = try #require(ContainerLook.token(css: "var(--accent-2)"))
         #expect(teal.swatch == "Teal")
         func tile(_ id: String) -> ContainerAccent? {
-            guard case .list(let sections, _, _) = planner.organize else { return nil }
-            return sections.flatMap(\.rows).first { $0.kind == .project && $0.containerId == id }?.accent
+            guard case .list(let page) = planner.organize else { return nil }
+            return (page.moving + page.rest).first { $0.kind == .project && $0.containerId == id }?.accent
         }
         for project in planner.projectRecords where project.name != "Work" {
             #expect(tile(project.id) != nil, "\(project.name) has a tile")

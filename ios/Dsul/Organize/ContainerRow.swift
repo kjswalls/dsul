@@ -31,18 +31,21 @@ struct TileRow: View {
     var subtitle: String? = nil
     var trailing: String? = nil
     var spokenLabel: String
+    /// (G2) The Organize page's rows: the name in `.subheadline`, the line
+    /// under it and the trail in `.footnote`, the phone ramp's row sizes.
+    var dense: Bool = false
 
     var body: some View {
         HStack(spacing: 13) {
             ContainerTile(symbol: symbol, color: color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body)
+                    .font(dense ? .subheadline : .body)
                     .foregroundStyle(Color.primary)
                     .multilineTextAlignment(.leading)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.subheadline)
+                        .font(dense ? .footnote : .subheadline)
                         .foregroundStyle(Color.secondary)
                         .multilineTextAlignment(.leading)
                 }
@@ -50,7 +53,7 @@ struct TileRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let trailing {
                 Text(trailing)
-                    .font(.subheadline.monospacedDigit())
+                    .font((dense ? Font.footnote : Font.subheadline).monospacedDigit())
                     .foregroundStyle(Color.secondary)
             }
         }

@@ -3,11 +3,12 @@ import Foundation
 import Testing
 @testable import Dsul
 
-/// The Organize list's rules (OrganizeModel), on Thursday 2026-10-01: which
-/// sections show under which switches, in what order, with what header
-/// counts; each row's subtitle, tile and spoken label; and the quiet rows
-/// (loading, "Nothing here yet." and the switched-off note), which never
-/// stand in for each other. The words under the rows are DsulCore's ports,
+/// The Organize page's rules (OrganizeModel, G2 "Today first"), on Thursday
+/// 2026-10-01: which containers show under which switches, in which group
+/// and order, with what heads and track; each row's subtitle, tile and spoken
+/// label; and the quiet rows (loading, "Nothing to organize yet." and the
+/// switched-off note), which never stand in for each other. The row builders
+/// the pages still use are pinned here too. The words under the rows are DsulCore's ports,
 /// pinned against the web by their own fixtures; these pin how the list puts
 /// them together.
 @MainActor
@@ -46,10 +47,9 @@ import Testing
                                 seasons: seasons, goals: goals, projects: projects)
     }
 
-    private func list(_ content: OrganizeContent) -> (sections: [OrganizeSection], nothingYet: OrganizeNote?,
-                                                       switchedOff: OrganizeNote?)? {
-        guard case .list(let sections, let nothingYet, let switchedOff) = content else { return nil }
-        return (sections, nothingYet, switchedOff)
+    private func list(_ content: OrganizeContent) -> OrganizePage? {
+        guard case .list(let page) = content else { return nil }
+        return page
     }
 
     private var morning: Routine {
@@ -94,62 +94,55 @@ import Testing
         // no goals, so Goals is neither shown nor counted.
         await planner.refresh()
         let first = try #require(list(planner.organize))
-        #expect(first.sections.isEmpty)
-        #expect(first.nothingYet == OrganizeNote(title: "Nothing here yet.",
+        #expect(first.moving.isEmpty && first.rest.isEmpty)
+        #expect(first.kinds.isEmpty)
+        #expect(first.nothingYet == OrganizeNote(title: "Nothing to organize yet.",
                                                  detail: "Routines, seasons and projects you make on the web show up here."))
         #expect(first.switchedOff == nil)
 
-        // Goals switched on on the web, then a pull: Goals appears.
+        // Goals switched on on the web, then a pull: the goal appears.
         await planner.refresh()
         #expect(planner.goals?.map(\.id) == ["g-1"])
         let second = try #require(list(planner.organize))
-        #expect(second.sections.map(\.kind) == [.goals])
+        #expect(second.rest.map(\.kind) == [.goal])
+        #expect(second.kinds == [.goal])
         #expect(second.nothingYet == nil)
     }
 
-    // MARK: Sections
+    // MARK: The page
 
-    @Test func everySectionInOrderWithItsHeaderCount() throws {
-        let content = try #require(list(OrganizeModel.content(everything)))
-        #expect(content.sections.map(\.kind) == [.routines, .seasons, .goals, .ended, .projects])
-        #expect(content.sections.map(\.title) == ["Routines", "Seasons", "Goals", "Ended", "Projects"])
-        // Seasons count the ones on today: Ski starts in December.
-        #expect(content.sections.map(\.count) == ["2", "1 on", "1", "2", "2"])
-        #expect(content.sections.map(\.spokenLabel)
-            == ["Routines, 2", "Seasons, 1 on", "Goals, 1", "Ended, 2", "Projects, 2"])
-        #expect(content.nothingYet == nil)
-        #expect(content.switchedOff == nil)
+    /// Nothing in `everything` is on today's list (its tasks have no day), so
+    /// every row is in Everything else, by kind (routines, goals, projects,
+    /// seasons) then name. The paused Evening and the ended goals are not
+    /// listed: Paused is the paused ones' home.
+    @Test func everythingElseByKindThenName() throws {
+        let page = try #require(list(OrganizeModel.content(everything)))
+        #expect(page.moving.isEmpty)
+        #expect(page.rest.map(\.title) == ["Morning routine", "Run a half", "Home", "Work", "Autumn", "Ski"])
+        #expect(page.rest.map(\.subtitle) == [
+            "7:00 am \u{00B7} 2 items", "Mar 15 \u{00B7} next: Read", "Nothing open", "2 open", "On",
+            "Starts Dec 1",
+        ])
+        #expect(page.rest.map(\.trailing) == [nil, "1 of 2", nil, nil, nil, nil])
+        #expect(page.kinds == [.routine, .goal, .project, .season])
+        #expect(page.groups(nil).map(\.title) == ["Everything else"])
+        #expect(page.groups(nil).map(\.spokenLabel) == ["Everything else, 6"])
+        #expect(page.nothingYet == nil)
+        #expect(page.switchedOff == nil)
     }
 
-    @Test func routinesSeasonsAndProjectsKeepThePayloadsOrder() throws {
-        let content = try #require(list(OrganizeModel.content(everything)))
-        #expect(content.sections[0].rows.map(\.title) == ["Morning routine", "Evening"])
-        #expect(content.sections[1].rows.map(\.title) == ["Autumn", "Ski"])
-        #expect(content.sections[4].rows.map(\.title) == ["Work", "Home"])
-    }
-
-    /// `sortGoalsForDisplay`: active first, then the ended ones in the order
-    /// they came, under their own header.
-    @Test func endedGoalsSitUnderTheirOwnHeader() throws {
-        let content = try #require(list(OrganizeModel.content(everything)))
-        #expect(content.sections[2].rows.map(\.title) == ["Run a half"])
-        #expect(content.sections[3].rows.map(\.title) == ["Cook five dishes", "Spanish"])
-    }
-
-    /// With no active goal the ended ones stay under Goals, with no Ended
-    /// header (the web's divider shows only below an active goal).
-    @Test func withNoActiveGoalEndedGoalsStayUnderGoals() throws {
-        let done = Goal(id: "g-cook", name: "Cook five dishes", state: "achieved")
-        let content = try #require(list(OrganizeModel.content(snapshot(goals: [done]))))
-        #expect(content.sections.map(\.kind) == [.goals])
-        #expect(content.sections[0].count == "1")
-        #expect(content.sections[0].rows.map(\.subtitle) == ["Achieved"])
-    }
-
-    @Test func emptySectionsAreLeftOut() throws {
-        let content = try #require(list(OrganizeModel.content(snapshot(routines: [morning], goals: []))))
-        #expect(content.sections.map(\.kind) == [.routines])
-        #expect(content.nothingYet == nil)
+    /// Something on today's list moves its container to Moving today.
+    @Test func todaysListMovesAContainer() throws {
+        var s = everything
+        s.items.append(Item(id: uid(20), type: "task", title: "Ship it", status: "pending", startDate: "2026-10-01",
+                            startTime: "14:00", timeBucket: "afternoon", project: "Home", isScheduled: true))
+        let page = try #require(list(OrganizeModel.content(s)))
+        #expect(page.moving.map(\.title) == ["Home"])
+        #expect(page.moving.first?.subtitle == "Ship it \u{00B7} 2:00 pm")
+        #expect(page.moving.first?.spokenLabel == "Home, project, Ship it, 2:00 pm")
+        #expect(page.groups(nil).map(\.title) == ["Moving today", "Everything else"])
+        #expect(page.groups(.goal).map(\.title) == ["Everything else"])
+        #expect(page.groups(.project).flatMap(\.rows).map(\.title) == ["Home", "Work"])
     }
 
     // MARK: The switches
@@ -158,37 +151,37 @@ import Testing
     @Test func goalsOffHidesGoals() throws {
         var s = everything
         s.settings.goalsEnabled = false
-        let content = try #require(list(OrganizeModel.content(s)))
-        #expect(content.sections.map(\.kind) == [.routines, .seasons, .projects])
+        let page = try #require(list(OrganizeModel.content(s)))
+        #expect(page.kinds == [.routine, .project, .season])
     }
 
-    /// Organize off hides Routines, Seasons and Projects and says why. Goals
+    /// Organize off hides routines, seasons and projects and says why. Goals
     /// follows its own switch.
     @Test func organizeOffSaysSoAndKeepsGoals() throws {
         var s = everything
         s.settings.organizeEnabled = false
-        let content = try #require(list(OrganizeModel.content(s)))
-        #expect(content.sections.map(\.kind) == [.goals, .ended])
-        #expect(content.nothingYet == nil)
-        #expect(content.switchedOff == OrganizeNote(
+        let page = try #require(list(OrganizeModel.content(s)))
+        #expect(page.kinds == [.goal])
+        #expect(page.nothingYet == nil)
+        #expect(page.switchedOff == OrganizeNote(
             title: "Organize is switched off.",
             detail: "Your routines, seasons and projects are still here. Switch it back on in Settings on the web."))
 
         s.settings.goalsEnabled = false
         let neither = try #require(list(OrganizeModel.content(s)))
-        #expect(neither.sections.isEmpty)
+        #expect(neither.moving.isEmpty && neither.rest.isEmpty)
         // A switch that hides a kind never reads as emptiness.
         #expect(neither.nothingYet == nil)
         #expect(neither.switchedOff != nil)
     }
 
-    /// "Nothing here yet." only when every kind the switches allow is empty,
-    /// naming only those kinds.
+    /// "Nothing to organize yet." only when every kind the switches allow is
+    /// empty, naming only those kinds where there is no New to point at.
     @Test func nothingYetNamesOnlyWhatTheSwitchesAllow() throws {
         let all = try #require(list(OrganizeModel.content(snapshot(goals: []))))
         #expect(all.nothingYet?.detail == "Routines, seasons, goals and projects you make on the web show up here.")
         #expect(all.nothingYet?.spokenLabel
-            == "Nothing here yet. Routines, seasons, goals and projects you make on the web show up here.")
+            == "Nothing to organize yet. Routines, seasons, goals and projects you make on the web show up here.")
 
         let goalsOnly = try #require(list(OrganizeModel.content(snapshot(organize: false, goals: []))))
         #expect(goalsOnly.nothingYet?.detail == "Goals you make on the web show up here.")
@@ -206,29 +199,45 @@ import Testing
         #expect(some.nothingYet == nil)
     }
 
-    /// From O11, where the + menu makes them, the second line says so,
-    /// naming only what it makes; a server older than the create route keeps
-    /// the web's line.
-    @Test func nothingYetPointsAtThePlusWhereItMakesThem() throws {
-        func detail(_ s: OrganizeSnapshot) throws -> String? {
-            return try #require(list(OrganizeModel.content(s))).nothingYet?.detail
+    /// Where the ⋯ menu's New makes them, the empty state is one line and the
+    /// view puts New under it; a server older than the create route keeps
+    /// the web's second line.
+    @Test func nothingYetLeavesTheWordsToNewWhereItMakesThem() throws {
+        func note(_ s: OrganizeSnapshot) throws -> OrganizeNote? {
+            return try #require(list(OrganizeModel.content(s))).nothingYet
         }
         var all = snapshot(goals: [])
         all.containerTakes = OrganizeModel.everyContainerWrite
-        #expect(try detail(all) == "Make a routine, season, goal or project with +.")
-        var unread = snapshot(goals: nil)
-        unread.containerTakes = OrganizeModel.everyContainerWrite
-        #expect(try detail(unread) == "Make a routine, season or project with +.")
-        var goalsOnly = snapshot(organize: false, goals: [])
-        goalsOnly.containerTakes = OrganizeModel.everyContainerWrite
-        #expect(try detail(goalsOnly) == "Make a goal with +.")
+        #expect(try note(all) == OrganizeNote(title: "Nothing to organize yet.", detail: nil))
         var older = snapshot(goals: [])
         older.containerTakes = ContainerWrites(routine: ["rename"], season: ["rename"], goal: ["rename"],
                                                project: ["rename"])
-        #expect(try detail(older) == "Routines, seasons, goals and projects you make on the web show up here.")
+        #expect(try note(older)?.detail == "Routines, seasons, goals and projects you make on the web show up here.")
         #expect(OrganizeModel.englishList(["a", "b", "c"], conjunction: "or") == "a, b or c")
         #expect(OrganizeModel.article("idea") == "an")
         #expect(OrganizeModel.article("routine") == "a")
+        #expect(OrganizeModel.newMenuTitle == "New\u{2026}")
+    }
+
+    /// Containers that are all paused or off leave the page empty but are not
+    /// nothing: the line points at Paused.
+    @Test func allPausedIsNotNothing() throws {
+        let paused = Routine(id: "r", name: "R", pausedAt: "2026-09-20T15:00:00+00:00")
+        let off = Season(id: "s", name: "S", state: "paused")
+        let page = try #require(list(OrganizeModel.content(snapshot(routines: [paused], seasons: [off], goals: []))))
+        #expect(page.moving.isEmpty && page.rest.isEmpty)
+        #expect(page.nothingYet == OrganizeNote(title: "Everything is paused for now.",
+                                                detail: "Paused, in the \u{22EF} menu, brings it back."))
+    }
+
+    /// The ⋯ menu after New: Paused, Item types, Trash, each under its rule.
+    @Test func theMoreMenusRows() {
+        var s = snapshot()
+        s.trashOffered = true
+        #expect(OrganizeModel.menu(s).map(\.kind) == [.paused, .itemTypes, .trash])
+        s.settings.organizeEnabled = false
+        s.trashOffered = false
+        #expect(OrganizeModel.menu(s).map(\.kind) == [.paused])
     }
 
     // MARK: Rows
@@ -373,8 +382,8 @@ import Testing
     }
 
     @Test func rowIdsAreUniqueAcrossKinds() throws {
-        let content = try #require(list(OrganizeModel.content(everything)))
-        let ids = content.sections.flatMap { $0.rows.map(\.id) }
+        let page = try #require(list(OrganizeModel.content(everything)))
+        let ids = (page.moving + page.rest).map(\.id)
         #expect(Set(ids).count == ids.count)
         #expect(ids.first == "routine/r-morning")
     }
@@ -389,14 +398,15 @@ import Testing
         #expect(OrganizeModel.capitalizedFirst("goals you make") == "Goals you make")
     }
 
-    /// No em dash anywhere the list can say.
-    @Test func noEmDashInTheListsWords() throws {
-        let content = try #require(list(OrganizeModel.content(everything)))
-        var words = content.sections.flatMap { section in
-            [section.title, section.count, section.spokenLabel]
-                + section.rows.flatMap { [$0.title, $0.subtitle ?? "", $0.spokenLabel] }
+    /// No em dash anywhere the page can say.
+    @Test func noEmDashInThePagesWords() throws {
+        let page = try #require(list(OrganizeModel.content(everything)))
+        var words = page.groups(nil).flatMap { group in
+            [group.title, group.count, group.spokenLabel]
+                + group.rows.flatMap { [$0.title, $0.subtitle ?? "", $0.trailing ?? "", $0.spokenLabel] }
         }
-        words += [OrganizeModel.switchedOff.spokenLabel, OrganizeModel.loadingText]
+        words += [OrganizeModel.switchedOff.spokenLabel, OrganizeModel.loadingText, OrganizeModel.nothingYetTitle,
+                  OrganizeModel.allPausedTitle, OrganizeModel.allPausedDetail, OrganizeModel.newMenuTitle]
         #expect(words.allSatisfy { !$0.contains("\u{2014}") })
     }
 }

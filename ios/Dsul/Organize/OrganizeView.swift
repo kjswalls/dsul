@@ -1,25 +1,26 @@
 import DsulCore
 import SwiftUI
 
-/// The Organize tab (E board, design §6.1 and §6.2): every routine, season,
-/// goal and project, each with its own colour tile, glyph, subtitle and header
-/// count. Since calm Today (2026-12-15) it is a page, not a sheet-like tab
-/// root: the 4-squares key in bar D slides it in over the tab it was opened
-/// from, under the K5 keys (back, "Organize", +), and its back key or a swipe
-/// in from the left edge slides it back out (RootView `closeOrganize`). What shows and what it says
-/// is `OrganizeModel` (Foundation only, pinned by OrganizeTests); this draws it.
+/// The Organize page, "G2 Today first" (handoffs/organize-g2.md, the
+/// owner's pick 2026-12-15): under the K5 keys (back, "Organize", ⋯), a kind
+/// track (All, Routines, Goals, Projects, Seasons, icons only, Today's
+/// `IconTrack`), then "Moving today" (containers with something on today's
+/// list) and "Everything else". Since calm Today (2026-12-15) it is a page,
+/// not a sheet-like tab root: the 4-squares key in bar D slides it in over
+/// the tab it was opened from, and its back key or a swipe in from the left
+/// edge slides it back out (RootView `closeOrganize`). What shows and what it
+/// says is `OrganizeModel` (DsulCore `organizeToday`, pinned by OrganizeTests
+/// and OrganizeTodayTests); this draws it.
 ///
 /// Each row pushes its container's page (O2, O3: ContainerPage.swift), where
-/// it is edited. The summary cards (O4, SummaryCards.swift) open the list,
-/// and the footer (O5, O14) ends it: Item types, Paused and, signed in,
-/// Trash, each pushing its page. The + menu in the bar (O11) makes a routine,
-/// a season, a goal or a project, each the switches show and the server
-/// creates (`organizeCreates`), through a name sheet (CreateSheet.swift);
-/// once the sheet has gone the new page is pushed, and VoiceOver hears
-/// "Routine created". With nothing to make there is no +. The path is the
-/// tab's own: tapping Organize again pops to the list, and a page whose
-/// container goes takes itself off it (`OrganizePageHost`), a new one whose
-/// create failed included.
+/// it is edited. The ⋯ menu holds New… (O11's create flow: a routine, a
+/// season, a goal or a project, each the switches show and the server
+/// creates, `organizeCreates`, through a name sheet, CreateSheet.swift; once
+/// the sheet has gone the new page is pushed, and VoiceOver hears "Routine
+/// created"), then Paused with its count, Item types and, signed in, Trash,
+/// each pushing its page. The path is the tab's own: tapping Organize again
+/// pops to the page, and a page whose container goes takes itself off it
+/// (`OrganizePageHost`), a new one whose create failed included.
 ///
 /// No stack-wide `.tint`: Organize's lime marks (the banner's check, the
 /// ticks, the strip, the ring and the timeline's nodes) are
@@ -43,9 +44,9 @@ struct OrganizeView: View {
     var body: some View {
         let creates = planner.organizeCreates
         NavigationStack(path: $path) {
-            OrganizeList(path: $path)
+            OrganizeList(path: $path, onCreate: { creating = $0 })
                 // (Calm Today) A page, not a tab's root: the paper, the K5
-                // back key, "Organize" between the keys and the + key, as a
+                // back key, "Organize" between the keys and the ⋯ key, as a
                 // pushed page wears them, and a swipe in from the left edge
                 // goes back as one does.
                 .scrollContentBackground(.hidden)
@@ -69,9 +70,8 @@ struct OrganizeView: View {
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                 } trailing: {
-                    if !creates.isEmpty {
-                        CreateMenu(edits: creates) { creating = $0 }
-                    }
+                    OrganizeMoreMenu(creates: creates, rows: planner.organizeMenu,
+                                     onCreate: { creating = $0 }, onOpen: { path.append($0) })
                 }
                 .navigationDestination(for: OrganizeRoute.self) { route in
                     OrganizeDestination(route: route, path: $path)
@@ -97,11 +97,47 @@ struct OrganizeView: View {
     }
 }
 
-/// The list's + (O11): New routine, New season, New goal and New project,
-/// each the switches show and the server creates, in the list's order, with
-/// the glyph the new one starts with (`createSymbol`). The label colour,
-/// never the lime tint; to VoiceOver it is "New".
-private struct CreateMenu: View {
+/// The page's ⋯ key (G2): New… (a submenu of O11's New routine, New
+/// season, New goal and New project, each the switches show and the server
+/// creates, with the glyph the new one starts with), then Paused with its
+/// count, Item types and Trash, each pushing its page. The label colour,
+/// never the lime tint; to VoiceOver it is "More".
+private struct OrganizeMoreMenu: View {
+    let creates: [CreateEdit]
+    let rows: [FooterRow]
+    let onCreate: (CreateEdit) -> Void
+    let onOpen: (OrganizeRoute) -> Void
+
+    var body: some View {
+        Menu {
+            if !creates.isEmpty {
+                CreateMenuItems(edits: creates, onPick: onCreate)
+                Divider()
+            }
+            ForEach(rows) { row in
+                Button {
+                    onOpen(row.route)
+                } label: {
+                    Label {
+                        Text(row.title)
+                        if let trailing = row.trailing { Text(trailing) }
+                    } icon: {
+                        Image(systemName: row.symbol)
+                    }
+                }
+                .accessibilityLabel(Text(row.spokenLabel))
+            }
+        } label: {
+            PageKeyLabel(systemImage: "ellipsis")
+        }
+        .menuOrder(.fixed)
+        .tint(Color.primary)
+        .accessibilityLabel(ContainerEditModel.moreLabel)
+    }
+}
+
+/// New… as a submenu: O11's create rows, in the page's order.
+private struct CreateMenuItems: View {
     let edits: [CreateEdit]
     let onPick: (CreateEdit) -> Void
 
@@ -115,11 +151,9 @@ private struct CreateMenu: View {
                 }
             }
         } label: {
-            PageKeyLabel(systemImage: "plus")
-                .accessibilityLabel(Text(ContainerEditModel.newLabel))
+            Label(OrganizeModel.newMenuTitle, systemImage: "plus")
         }
         .menuOrder(.fixed)
-        .tint(Color.primary)
     }
 }
 
@@ -144,14 +178,30 @@ private struct OrganizeBackKey: View {
     }
 }
 
-/// The list itself: a spinner (or why the first fetch failed) until the
-/// planner has loaded, then the summary cards, the sections, the quiet rows
-/// and the footer. Signed in, a pull refreshes it, as on Today.
+/// One stop on the kind track: All, or one kind.
+enum OrganizeTrackStop: Hashable {
+    case all
+    case kind(OrganizeKind)
+
+    var kind: OrganizeKind? {
+        if case .kind(let kind) = self { return kind }
+        return nil
+    }
+}
+
+/// The page itself: a spinner (or why the first fetch failed) until the
+/// planner has loaded, then the kind track, "Moving today", "Everything
+/// else" and the quiet rows. Signed in, a pull refreshes it, as on Today.
 struct OrganizeList: View {
-    /// The tab's stack, for the milestone card's push.
+    /// The tab's stack.
     @Binding var path: [OrganizeRoute]
+    /// The empty state's New… pick (the name sheet is OrganizeView's).
+    var onCreate: (CreateEdit) -> Void = { _ in }
 
     @Environment(SamplePlanner.self) private var planner
+    /// The track's stop; All until picked. A kind that leaves the page puts
+    /// it back to All.
+    @State private var stop: OrganizeTrackStop = .all
 
     var body: some View {
         List {
@@ -162,32 +212,40 @@ struct OrganizeList: View {
                 Section {
                     PlannerLoadingRow(loadingText: OrganizeModel.loadingText)
                 }
-            case .list(let sections, let nothingYet, let switchedOff):
-                if let cards = planner.organizeSummary {
-                    SummaryCardsSection(cards: cards, path: $path)
-                }
-                ForEach(sections) { section in
+            case .list(let page):
+                let current: OrganizeTrackStop = page.kinds.contains { OrganizeTrackStop.kind($0) == stop } ? stop : .all
+                if !page.kinds.isEmpty {
                     Section {
-                        ForEach(section.rows) { row in
-                            ContainerLinkRow(row: row)
+                        IconTrack(items: trackItems(page.kinds), selection: Binding(
+                            get: { current }, set: { stop = $0 }), label: OrganizeModel.trackLabel)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    }
+                }
+                ForEach(page.groups(current.kind)) { group in
+                    Section {
+                        ForEach(group.rows) { row in
+                            OrganizeTodayLinkRow(row: row)
                         }
                     } header: {
-                        OrganizeSectionHeader(section: section)
+                        OrganizeGroupHeader(group: group)
                     }
                 }
-                if let nothingYet {
+                if let nothingYet = page.nothingYet {
                     Section {
                         OrganizeNoteRow(note: nothingYet)
+                        let creates = planner.organizeCreates
+                        if nothingYet.title == OrganizeModel.nothingYetTitle, !creates.isEmpty {
+                            CreateMenuItems(edits: creates, onPick: onCreate)
+                                .font(.subheadline)
+                                .tint(Color.primary)
+                        }
                     }
                 }
-                if let switchedOff {
+                if let switchedOff = page.switchedOff {
                     Section {
                         OrganizeNoteRow(note: switchedOff)
-                    }
-                }
-                Section {
-                    ForEach(planner.organizeFooter) { row in
-                        FooterLinkRow(row: row)
                     }
                 }
             }
@@ -195,32 +253,55 @@ struct OrganizeList: View {
         .listStyle(.insetGrouped)
         .modifier(LiveRefresh(planner: planner))
     }
+
+    /// All, then each kind on the page, with its plural and its glyph.
+    private func trackItems(_ kinds: [OrganizeKind]) -> [IconTrackItem<OrganizeTrackStop>] {
+        return [IconTrackItem(id: .all, title: OrganizeModel.allKindsTitle, systemImage: "line.3.horizontal")]
+            + kinds.map { kind in
+                IconTrackItem(id: .kind(kind), title: OrganizeModel.pluralNoun(kind),
+                              systemImage: OrganizeModel.trackSymbol(kind))
+            }
+    }
 }
 
-/// "Routines" and its count, "Seasons" and "1 on": sentence case (not the
-/// grouped list's capitals), the title `.primary`, the count `.secondary`.
-/// One header element to VoiceOver.
-private struct OrganizeSectionHeader: View {
-    var section: OrganizeSection
+/// A row on the page: the tile, the name in `.subheadline`, its second line
+/// in `.footnote`, the trail, and the chevron; it pushes the container's page.
+private struct OrganizeTodayLinkRow: View {
+    let row: OrganizeRow
+
+    var body: some View {
+        NavigationLink(value: row.route) {
+            TileRow(symbol: row.symbol, color: row.accent.color, title: row.title, subtitle: row.subtitle,
+                    trailing: row.trailing, spokenLabel: row.spokenLabel, dense: true)
+        }
+        .accessibilityHint(Text(row.hint))
+    }
+}
+
+/// "Moving today" and its count, "Everything else" and its count, in
+/// `.caption`, sentence case, the title `.primary` and the count
+/// `.secondary`. One header element to VoiceOver.
+private struct OrganizeGroupHeader: View {
+    var group: OrganizeGroup
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(section.title)
-                .font(.subheadline.weight(.semibold))
+            Text(group.title)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.primary)
             Spacer(minLength: 8)
-            Text(section.count)
-                .font(.footnote.monospacedDigit())
+            Text(group.count)
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(Color.secondary)
         }
         .textCase(nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(section.spokenLabel))
+        .accessibilityLabel(Text(group.spokenLabel))
         .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// A quiet row: "Nothing here yet." or "Organize is switched off.", with its
+/// A quiet row: "Nothing to organize yet." or "Organize is switched off.", with its
 /// second line under it. Secondary throughout; it says why, it asks nothing.
 private struct OrganizeNoteRow: View {
     var note: OrganizeNote
@@ -240,20 +321,5 @@ private struct OrganizeNoteRow: View {
         .padding(.vertical, 3)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(note.spokenLabel))
-    }
-}
-
-/// A footer row: Item types (plum, the Shapes glyph), Paused and Trash (gray),
-/// with Item types' count, or Paused's and its soonest return, pushing the
-/// row's page.
-private struct FooterLinkRow: View {
-    var row: FooterRow
-
-    var body: some View {
-        NavigationLink(value: row.route) {
-            TileRow(symbol: row.symbol, color: row.accent?.color ?? Color(.systemGray), title: row.title,
-                    subtitle: row.subtitle, trailing: row.trailing, spokenLabel: row.spokenLabel)
-        }
-        .accessibilityHint(Text(row.hint))
     }
 }

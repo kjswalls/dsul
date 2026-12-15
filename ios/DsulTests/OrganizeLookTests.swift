@@ -31,11 +31,16 @@ import UIKit
     /// The sample's tiles: what Organize draws without signing in.
     @Test func theSamplesTilesDrawASymbol() {
         let planner = SamplePlanner(todayString: "2026-10-01", now: { PlannerJSON.noon })
-        guard case .list(let sections, _, _) = planner.organize else {
+        guard case .list(let page) = planner.organize else {
             Issue.record("The sample is loaded")
             return
         }
-        for row in sections.flatMap(\.rows) {
+        for kind in OrganizeKind.allCases {
+            #expect(UIImage(systemName: OrganizeModel.trackSymbol(kind)) != nil, "track: \(kind.rawValue)")
+        }
+        #expect(UIImage(systemName: "line.3.horizontal") != nil)
+        #expect(UIImage(systemName: "ellipsis") != nil)
+        for row in page.moving + page.rest {
             #expect(UIImage(systemName: row.symbol) != nil, "\(row.title): \(row.symbol)")
         }
     }
