@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 import { LayoutGrid, Plus, Search, Sun } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
@@ -14,7 +15,7 @@ import { UndoStrip } from '@/components/notices/undo-strip';
 import { useToastAnchor } from '@/hooks/use-toast-anchor';
 import { useShellVar } from '@/hooks/use-shell-var';
 import { useAICapabilities } from '@/lib/ai-connection-store';
-import { useOpenConsole } from '@/lib/console-door';
+import { ORGANIZE_PAGE, useOpenConsole } from '@/lib/console-door';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
 import { RELAY } from '@/lib/relay-config';
 import {
@@ -268,6 +269,28 @@ function Sunrise() {
 }
 
 /**
+ * Bar D's tabs on their own, for a page outside the shell's dock: the phone's
+ * Search page (under its field) and Organize's page (`floating`, at the foot
+ * on the frosted tray, where the dock's tabs sit on Today).
+ */
+export function PhoneTabs({ floating = false }: { floating?: boolean }) {
+  const storedTab = useMobileNavStore((s) => s.activeTab);
+  const caps = useAICapabilities();
+  const activeTab = shownMobileTab(storedTab, chatOffered(caps));
+  const tabs = <IconTabs activeTab={activeTab} showAsk={caps.canChat || caps.askFix} setupShown={setupPageShown(caps)} />;
+  if (!floating) return tabs;
+  return (
+    <div
+      data-testid="phone-page-tabs"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
+    >
+      <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
+      <div className="pointer-events-auto relative z-10">{tabs}</div>
+    </div>
+  );
+}
+
+/**
  * Today · Ask · Organize · Search, label-less icons. The one on screen sits on
  * a soft plate. Ask is there only while a model answers or needs fixing (the
  * fix home); with no model connected there are three tabs, centered, and no AI
@@ -289,9 +312,26 @@ function IconTabs({
   const setActiveTab = useMobileNavStore((s) => s.setActiveTab);
   const organizeOn = useOrganizeEnabled();
   const dialog = useUIStore((s) => s.activeDialog?.type);
-  const organizeOpen = dialog === 'organize';
+  const pathname = usePathname();
+  const router = useRouter();
+  // The bar is on Organize's page and on Search too (Kirby, 2026-12-15), so a
+  // tab may be pressed away from the shell: Today and Ask go home to it,
+  // Search opens the launcher there (it lives in the planner's shell).
+  const onOrganizePage = pathname?.startsWith(ORGANIZE_PAGE) ?? false;
+  const organizeOpen = dialog === 'organize' || onOrganizePage;
   const searchOpen = dialog === 'launcher';
   const openConsole = useOpenConsole();
+  const goHome = () => {
+    if (pathname !== '/') router.push('/');
+  };
+  const leaveSearch = () => {
+    if (searchOpen) useUIStore.getState().closeDialog();
+  };
+  const toTab = (tab: 'today' | 'chat') => {
+    leaveSearch();
+    setActiveTab(tab);
+    goHome();
+  };
   // What the bar reports as the surface on screen: the braindump sheet
   // counts, since it covers Today's view while it is open.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
@@ -319,7 +359,7 @@ function IconTabs({
         label="Today"
         icon={<Sun className="size-[22px]" strokeWidth={1.75} />}
         selected={activeTab === 'today' && !covered}
-        onClick={() => setActiveTab('today')}
+        onClick={() => toTab('today')}
       />
       {showAsk && (
         <TabKey
@@ -328,7 +368,7 @@ function IconTabs({
           icon={<AskGlyph className="size-[22px]" />}
           count={canChat ? waiting : 0}
           selected={activeTab === 'chat' && !covered}
-          onClick={() => setActiveTab('chat')}
+          onClick={() => toTab('chat')}
         />
       )}
       <TabKey
@@ -338,14 +378,22 @@ function IconTabs({
         selected={organizeOpen}
         disabled={!organizeOn}
         description={organizeOn ? undefined : ORGANIZE_OFF}
-        onClick={() => openConsole({ section: 'projects' })}
+        onClick={() => {
+          if (onOrganizePage) return;
+          leaveSearch();
+          openConsole({ section: 'projects' });
+        }}
       />
       <TabKey
         id="search"
         label="Search and commands"
         icon={<Search className="size-[22px]" strokeWidth={1.75} />}
         selected={searchOpen}
-        onClick={() => useUIStore.getState().openDialog({ type: 'launcher' })}
+        onClick={() => {
+          if (searchOpen) return;
+          useUIStore.getState().openDialog({ type: 'launcher' });
+          goHome();
+        }}
       />
     </nav>
   );

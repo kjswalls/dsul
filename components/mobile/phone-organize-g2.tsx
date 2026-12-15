@@ -204,7 +204,7 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
   const empty = !isLoading && moving.length === 0 && rest.length === 0;
 
   return (
-    <PhonePage testId="organize-page" title={ORGANIZE_TODAY_COPY.title} more={more}>
+    <PhonePage testId="organize-page" title={ORGANIZE_TODAY_COPY.title} more={more} tabs>
       {empty ? (
         <div data-testid="organize-empty" className="flex flex-col items-start gap-3 pt-2">
           <p className="text-sm text-muted-foreground">{ORGANIZE_TODAY_COPY.empty}</p>

@@ -85,7 +85,10 @@ vi.mock('next/dynamic', () => ({
 
 // The shell's surfaces, stubbed to a name: what is under test is which one is
 // mounted, not what each draws.
-vi.mock('@/components/mobile/mobile-header', () => ({ MobileHeader: () => null }));
+vi.mock('@/components/mobile/mobile-header', () => ({
+  MobileHeader: () => null,
+  AvatarKey: () => <a data-testid="mobile-avatar-key" aria-label="Settings" href="/settings" />,
+}));
 vi.mock('@/components/planner/user-profile-dropdown', () => ({ UserProfileDropdown: () => null }));
 vi.mock('@/components/mobile/schedule-sheet', () => ({ ScheduleSheet: () => null }));
 vi.mock('@/components/mobile/mobile-view-router', () => ({

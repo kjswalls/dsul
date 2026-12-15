@@ -16,7 +16,6 @@ import {
 } from '@/components/ai/rail/rail-header';
 import { ItemDialog, type ItemDialogState } from '@/components/planner/item-dialog';
 import { ProposalLookProvider } from '@/components/ai/proposal-card';
-import { SurfaceHeader } from '@/components/primitives/surface-header';
 import { resolveConversationId, useConversationsStore } from '@/lib/conversations-store';
 import { openHistory } from '@/lib/open-chat';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -55,14 +54,15 @@ function leaveItem(itemId: string, o: { toConversation?: boolean } = {}): void {
 
 /**
  * The phone's Ask tab: Ask home, the same home as the desktop rail's, with the
- * same stack (`stacks.phone`, lib/rail-store.ts) under one capsule header.
+ * same stack (`stacks.phone`, lib/rail-store.ts) under Today's kind of top row.
  *
- *  - HEADER. At home: "Ask", then History (the clock; gone while saving is
- *    off, with nothing to list), "+" and the user menu. Pushed: "‹ <the view
- *    beneath>", the view's title (a saved conversation's is its ⌄ menu), "+"
- *    (History instead on a new chat, and neither on one over History, whose
- *    "‹ History" is the way there: the rail's rule, rail-header.tsx) and the
- *    user menu. No ✕: the tab is the way out.
+ *  - HEADER (Kirby, 2026-12-15: match Today). K5 keys either side of the
+ *    title. At home: History (the clock; gone while saving is off, with
+ *    nothing to list), "Ask", your avatar (Settings). Pushed: "‹" (back to
+ *    the view beneath, named for a screen reader), the view's title (a saved
+ *    conversation's is its ⌄ menu), "+" (History instead on a new chat, and
+ *    neither on one over History, whose "‹" is the way there: the rail's
+ *    rule, rail-header.tsx). No ✕: the tab is the way out.
  *  - BODY, by the top of the stack: Ask home; History; a conversation with no
  *    box of its own (the dock's bar is this tab's one box, bound to what is
  *    on top: lib/open-chat.ts usePhoneComposerBinding); an item.
@@ -152,58 +152,55 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     }, 0);
   }, [viewKey, top]);
 
-  let header: ReactNode;
+  // The phone's top row, as Today draws it (Kirby, 2026-12-15): a K5 key
+  // on each side and the title between them. Left, History at home or "‹"
+  // anywhere deeper; right, your avatar at home, else what the view adds.
+  let left: ReactNode;
+  let title: ReactNode;
+  let right: ReactNode;
   let body: ReactNode;
   if (!top) {
-    header = (
-      <SurfaceHeader title={<Heading>Ask</Heading>} className="mx-[10px]">
-        <PhoneHistoryButton />
-        <NewChatButton surface="phone" />
-        {headerAccessory}
-      </SurfaceHeader>
-    );
+    left = <PhoneHistoryButton />;
+    title = <Heading>Ask</Heading>;
+    right = headerAccessory;
     body = <AskHome variant="mobile" />;
   } else if (top.kind === 'history') {
-    header = (
-      <SurfaceHeader icon={<BackButton label={backTo} titled />} title={<Heading>History</Heading>} className="mx-[10px]">
-        <NewChatButton surface="phone" />
-        {headerAccessory}
-      </SurfaceHeader>
-    );
+    left = <BackButton label={backTo} />;
+    title = <Heading>History</Heading>;
+    right = <NewChatKey />;
     body = <HistoryView surface="phone" />;
   } else if (top.kind === 'conversation') {
     const id = resolveConversationId(top.id);
-    const title = conversationHeader === 'new' ? 'New chat' : (conversationTitle ?? 'New chat');
+    const name = conversationHeader === 'new' ? 'New chat' : (conversationTitle ?? 'New chat');
     const action = conversationHeaderAction(conversationHeader, beneath);
-    header = (
-      <SurfaceHeader
-        icon={<BackButton label={backTo} titled />}
-        title={
-          <Heading>
-            {conversationHeader === 'saved' ? <ConversationTitleMenu key={id} id={id} title={title} wide={false} /> : title}
-          </Heading>
-        }
-        className="mx-[10px]"
-      >
-        {action === 'new-chat' ? <NewChatButton surface="phone" /> : action === 'history' ? <PhoneHistoryButton /> : null}
-        {headerAccessory}
-      </SurfaceHeader>
+    left = <BackButton label={backTo} />;
+    title = (
+      <Heading>
+        {conversationHeader === 'saved' ? <ConversationTitleMenu key={id} id={id} title={name} wide={false} /> : name}
+      </Heading>
     );
+    right = action === 'new-chat' ? <NewChatKey /> : action === 'history' ? <PhoneHistoryButton /> : null;
     body = <ConversationView id={top.id} surface="phone" composer={false} />;
   } else {
     // The item's own title field is its visible heading, a line below; the
-    // capsule's heading names it for a screen reader only.
-    header = (
-      <SurfaceHeader
-        icon={<BackButton label={backTo} />}
-        title={<Heading className="sr-only">{itemTitle}</Heading>}
-        className="mx-[10px]"
-      >
-        {headerAccessory}
-      </SurfaceHeader>
-    );
+    // row's heading names it for a screen reader only.
+    left = <BackButton label={backTo} />;
+    title = <Heading className="sr-only">{itemTitle}</Heading>;
+    right = null;
     body = <PhoneItemView key={top.itemId} itemId={top.itemId} />;
   }
+  const header = (
+    <div
+      data-testid="ask-top"
+      className="flex flex-none items-center gap-2 px-[var(--m-key-gutter)] pt-[calc(var(--m-keys-top)-env(safe-area-inset-top,0px))]"
+    >
+      <div className="flex w-[var(--m-key)] flex-none">{left}</div>
+      <div className="flex min-w-0 flex-1 justify-center text-[17px] leading-[21px] font-semibold tracking-[-0.01em] text-foreground">
+        {title}
+      </div>
+      <div className="flex min-w-[var(--m-key)] flex-none justify-end">{right}</div>
+    </div>
+  );
 
   return (
     <div ref={rootRef} data-ask-tab="" className="flex h-full min-h-0 flex-col gap-2">
@@ -242,11 +239,10 @@ function Heading({ children, className }: { children: ReactNode; className?: str
 }
 
 /**
- * "‹ <the view beneath>". Beside a title it keeps its words up to 45% of the
- * row (a long item title truncates there); without one (an item) it takes the
- * row.
+ * "‹" back to the view beneath, as a K5 key (Today's keys); the view's name is
+ * said, not shown.
  */
-function BackButton({ label, titled = false }: { label: string; titled?: boolean }) {
+function BackButton({ label }: { label: string }) {
   return (
     <button
       type="button"
@@ -254,19 +250,26 @@ function BackButton({ label, titled = false }: { label: string; titled?: boolean
       data-testid="ask-back"
       data-rail-back=""
       aria-label={`Back to ${label}`}
-      className={cn(
-        '-ml-1.5 flex items-center gap-0.5 rounded-md py-1 pr-2 pl-0.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-        titled ? 'max-w-[45%] shrink-0' : 'min-w-0'
-      )}
+      className="m-frost-key flex flex-none items-center justify-center text-foreground"
     >
-      <ChevronLeft className="size-4 shrink-0" aria-hidden />
-      <span className="truncate">{label}</span>
+      <ChevronLeft className="size-[21px]" strokeWidth={1.9} aria-hidden />
     </button>
   );
 }
 
+/** "+" for a new chat, as a K5 key. */
+function NewChatKey() {
+  return (
+    <NewChatButton
+      surface="phone"
+      className="m-frost-key flex flex-none items-center justify-center text-foreground"
+      iconClassName="size-[19px]"
+    />
+  );
+}
+
 /**
- * History, as the phone's capsule draws it: the clock, named "History". Gone
+ * History, as a K5 key: the clock, named "History". Gone
  * while saving is off (the migration is missing): there would be nothing to
  * list. Back from History hands focus back here (`data-ask-focus`).
  */
@@ -281,9 +284,9 @@ function PhoneHistoryButton() {
       aria-label="History"
       title="History"
       onClick={() => openHistory(true, { returnFocus: 'history' })}
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      className="m-frost-key flex flex-none items-center justify-center text-foreground"
     >
-      <History className="size-4" aria-hidden />
+      <History className="size-[19px]" strokeWidth={1.75} aria-hidden />
     </button>
   );
 }
