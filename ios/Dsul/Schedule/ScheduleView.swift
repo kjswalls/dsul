@@ -40,14 +40,13 @@ struct ScheduleView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 10)
             }
-            // Leftovers on Today, above Anytime as on the web. Three rows,
-            // then they scroll, so the hours keep their room; the caption
-            // alone while the braindump drawer is open, as the band shows its
-            // header alone.
+            // Leftovers on Today, above Anytime as on the web: since calm
+            // Today one thin line, whose rows open in a sheet, so the hours
+            // keep their room.
             if planner.showsGhostFold {
-                GhostFold(host: .card, rowCap: 3, rowsHidden: drawerOpen)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                LeftoversLine()
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
             }
             AnytimeBand(schedule: day, sheetUp: drawerOpen)
             ScheduleGrid(position: $position, day: day, nowMin: planner.isOnToday ? nowMin : nil,

@@ -762,7 +762,10 @@ enum ContainerPageModel {
                 memberRow(item, s, onToday: on, meta: [cadenceLabel(item)], hidden: hiddenNote(item, s),
                           removable: ContainerEditModel.mayRemoveStep(item, s))
             }
-            strip = dayStrip(schedule, today: today)
+            // (Calm Today) A habit counts in the four weeks only from the
+            // day it was made (DsulCore `sinceCreated`); today's checklist
+            // above reads the schedule as it is.
+            strip = dayStrip(sinceCreated(schedule, items: members, timeZone: s.timeZone), today: today)
             week = weekTable(routine.itemIds, s, source: source)
         }
 

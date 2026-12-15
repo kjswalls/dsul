@@ -77,6 +77,8 @@ struct WeekList: View {
     private func daySection(_ week: WeekDayRows) -> some View {
         let day = week.day
         let sections = planner.listSections(filter, rows: week.rows, on: day)
+        // (Calm Today) Today's next row wears its length; no other day has one.
+        let next = planner.nextUp(in: sections.flatMap(\.items), on: day, nowMin: nowMin)
         Section {
             WeekDayHeader(day: day, isToday: day == planner.today) {
                 openDay(day)
@@ -95,23 +97,24 @@ struct WeekList: View {
                     .listRowSeparator(.hidden)
             }
             ForEach(sections) { section in
-                WeekGroupLabel(section: section, color: color(for: section))
+                WeekGroupLabel(section: section)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
                 ForEach(section.items) { item in
-                    row(item, on: day)
+                    row(item, on: day, meta: planner.quietMeta(item, next: next))
                 }
             }
         }
     }
 
-    private func row(_ item: SampleItem, on day: DayString) -> some View {
+    private func row(_ item: SampleItem, on day: DayString, meta: String?) -> some View {
         ItemRow(item: item, done: planner.isDone(item, on: day), skipped: planner.isSkipped(item, on: day),
                 isNow: day == planner.today && PlannerFormat.isNow(startMin: item.startMin,
                                                                   durationMin: item.durationMin,
                                                                   nowMin: nowMin),
                 streaksEnabled: planner.settings.streaksEnabled,
                 steps: planner.stepProgress(of: item, on: day),
+                meta: meta,
                 onToggle: {
                     withAnimation(.snappy) { planner.toggleRow(item.id, on: day) }
                 },
@@ -121,37 +124,27 @@ struct WeekList: View {
         .rowMoves(item, day: day, sheetDay: .on(day), surface: ShellColors.paper)
         .listRowInsets(.vertical, ShellMetrics.snugRowInset)
     }
-
-    /// A project caption's dot, in the project's own colour
-    /// (`SamplePlanner.projectAccent`), as Day's section wears it.
-    private func color(for section: ListSection) -> Color? {
-        guard section.kind == .project else { return nil }
-        return planner.projectAccent(for: section.title).color
-    }
 }
 
-/// A group's caption inside a week day: "MORNING ROUTINE 1/3", "• WORK",
-/// "NO PROJECT". Compact and never folding, where Day's section headers fold:
+/// A group's caption inside a week day: "MORNING ROUTINE 1 of 3", "WORK",
+/// "NO PROJECT" (calm Today: no dots). Compact and never folding, where Day's section headers fold:
 /// seven days of headers that fold would be fourteen taps to tidy. One header
-/// element to VoiceOver, worded as Day's header is ("Morning routine, 1/3").
+/// element to VoiceOver, worded as Day's header is ("Morning routine, 1 of 3").
 struct WeekGroupLabel: View {
     var section: ListSection
-    var color: Color?
 
     private var countText: String? {
-        section.kind == .routine ? "\(section.doneCount)/\(section.items.count)" : nil
+        section.kind == .routine ? routineCountText(done: section.doneCount, total: section.items.count) : nil
     }
 
     var body: some View {
         HStack(spacing: 6) {
-            if let color {
-                Circle().fill(color).frame(width: 6, height: 6)
-            }
             Text(section.title)
                 .textCase(.uppercase)
             if let countText {
                 Text(countText)
-                    .monospacedDigit()
+                    .monospaced()
+                    .textCase(nil)
             }
             Spacer(minLength: 0)
         }

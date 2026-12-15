@@ -42,9 +42,13 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: AppTab = .today
     /// The tabs built so far.
-    @State private var built: Set<AppTab> = [.today]
+    @State private var built: Set<AppTab> = [.today, .organize]
     /// Bumped by a tap on the current Organize tab: back to its list.
     @State private var organizeReset = 0
+    /// (Calm Today) Organize is a page pushed over the tab it was opened
+    /// from: that tab, which its back key and edge swipe return to, and
+    /// which stays drawn beneath it while it slides in and out.
+    @State private var organizeOpener: AppTab = .today
     /// (Phase 4) Today's and Organize's page stacks.
     @State private var todayPath: [OrganizeRoute] = []
     @State private var organizePath: [OrganizeRoute] = []
@@ -70,6 +74,8 @@ struct RootView: View {
     @State private var safeTop: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
     @State private var screenHeight: CGFloat = 800
+    /// The screen's width, which Organize slides in across.
+    @State private var screenWidth: CGFloat = 400
     /// The drag state the drawer (the source) and the day (the targets) share.
     @State private var drag = ScheduleDrag()
     /// (Phase 6) The hint above the field, while one shows.
@@ -163,6 +169,11 @@ struct RootView: View {
                 } action: { height in
                     screenHeight = height
                 }
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+                } action: { width in
+                    screenWidth = width
+                }
         }
         .environment(\.shellSafeTop, safeTop)
         .environment(drag)
@@ -185,7 +196,8 @@ struct RootView: View {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) { shownHint = candidate }
             planner.markHintShown(candidate)
         }
-        .onChange(of: tab, initial: true) { _, newTab in
+        .onChange(of: tab, initial: true) { oldTab, newTab in
+            if newTab == .organize && oldTab != .organize { organizeOpener = oldTab }
             shownHint = nil
             // An Undo is for the screen the move was made on.
             planner.moveUndo = nil
@@ -301,11 +313,18 @@ struct RootView: View {
             ForEach(tabs) { page in
                 if built.contains(page) {
                     let current = page == tab
+                    // (Calm Today) Organize slides in over the tab it was
+                    // opened from, as a pushed page does, and back out; that
+                    // tab stays drawn under it. Reduce Motion: it appears in
+                    // place.
+                    let beneath = tab == .organize && page == organizeOpener
+                    let pushed = page == .organize
                     content(page)
-                        .opacity(current ? 1 : 0)
+                        .opacity(current || beneath || (pushed && !reduceMotion) ? 1 : 0)
+                        .offset(x: pushed && !current && !reduceMotion ? screenWidth : 0)
                         .allowsHitTesting(current)
                         .accessibilityHidden(!current)
-                        .zIndex(current ? 1 : 0)
+                        .zIndex(current ? (pushed ? 3 : 1) : (pushed ? 2 : 0))
                 }
             }
             if fieldFocused && tab != .search {
@@ -332,7 +351,7 @@ struct RootView: View {
         switch page {
         case .today: TodayView(path: $todayPath)
         case .ask: AskView(thread: ask)
-        case .organize: OrganizeView(path: $organizePath, resetSignal: organizeReset)
+        case .organize: OrganizeView(path: $organizePath, resetSignal: organizeReset, onBack: closeOrganize)
         case .search: SearchView(path: $searchPath, query: searchText, onAdded: { searchText = "" })
         }
     }
@@ -526,6 +545,13 @@ struct RootView: View {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = false }
     }
 
+    /// (Calm Today) Organize's back key and edge swipe: back to the tab it
+    /// was opened from, sliding out as a page pops.
+    private func closeOrganize() {
+        let back = tabs.contains(organizeOpener) && organizeOpener != .organize ? organizeOpener : .today
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { tab = back }
+    }
+
     private func reselect(_ page: AppTab) {
         switch page {
         case .organize: organizeReset += 1
@@ -567,6 +593,8 @@ struct PlannerSheetContent: View {
             DeleteAccountSheet()
         case .pickDay(let id, let from):
             PickDaySheet(id: id, from: from)
+        case .leftovers:
+            LeftoversSheet()
         }
     }
 }

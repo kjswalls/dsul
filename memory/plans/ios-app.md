@@ -676,6 +676,48 @@ Schedule is the design's PR 10; until then Schedule draws Day.
     Week; on the phone it opens the day in Day, since a selected day in
     place would only move a mark.
 
+## Calm Today (2026-12-15)
+The owner found Today busy on the phone and picked mock "C1 Quiet rows" plus
+C3's leftovers line (shared folder `mobile-overhaul/calm-r1/`; the web's rules
+in `handoffs/calm-today.md`).
+- **Quiet rows.** `ItemRow` is the box and the title, and at most one quiet
+  mono mark (`meta`): the next row's own length. DsulCore `QuietRows.swift`
+  (`nextUpId`: the first open row whose time has not passed, else the first
+  open; `quietLength`: an explicit `duration` only) and `Model/QuietRowsModel`
+  (`nextUp(in:on:nowMin:)`, today only). No time, step dashes, flame or dot
+  are drawn; VoiceOver still hears them (`rowLabel`). Section headers and the
+  filter chips lose their dots. A routine folds to one row, its name and a
+  mono "0 of 4" (`routineCountText`), until opened (List's `openRoutines`);
+  its steps keep their swipes and peek, the fold its peek.
+- **Even spacing.** The row is top-aligned and its title padded 5pt each way
+  (`ItemRow.titlePad`) to the box's 30pt, and Buckets pads rows by
+  `snugRowInset` instead of a 40pt minimum, so a wrapped title keeps the same
+  gap to its neighbours as a one-line one.
+- **Leftovers line.** `LeftoversLine` ("5 left from earlier · Sort ›", muted,
+  at the top of Day List, Buckets and Schedule, today only) replaces the fold
+  on Today; a tap raises `PlannerSheet.leftovers` (`LeftoversSheet`): Keep all
+  and Send all to Braindump, then the fold's rows (`GhostFold(host: .sheet)`),
+  which swipe, tick on the dashed box and open `GhostSheet` stacked over it.
+  The sheet closes once the last leftover is settled.
+- **The day's foot.** As the web's skipped-shelf.tsx: a skipped loose row
+  (not a routine's step) leaves its section for a compact 27pt chip in the
+  Skipped line, title | unskip key; under it the Paused line (DsulCore
+  `pausedOn` ← lib/day-items.ts), an item paused on its own or a paused
+  routine or off season, title | resume key (`resume`, `turnOn`).
+  `Model/DayShelfModel`, `Today/DayShelfView`. Day List and Buckets (All; a
+  part's page shows its own Skipped chips only). Week and the Anytime band
+  keep the skipped strip.
+- **Organize as a page.** The 4-squares key slides Organize in over the tab
+  it was opened from (still a tab with its own stack, kept built), under the
+  K5 keys: back, "Organize", +. The back key and a swipe in from the left edge
+  slide it out (`RootView.closeOrganize`); Reduce Motion swaps in place.
+- **Last 4 weeks.** The payload's repeating items carry `createdAt`
+  (lib/app-api.ts `readCreatedAt`, one extra read of id and created_at;
+  absent on failure or from an older server). DsulCore `RoutineWeeks.swift`
+  (`createdDay`, `sinceCreated`) drops a repeating member's occurrences before
+  the day it was made, in the user's zone, before the strip is drawn, so a new
+  habit doesn't turn earlier days into "not all done".
+
 ## Schedule blocks
 Week and blocks PRs 4 to 6 of the shared folder's
 `ios-app/week-and-blocks/design.md` (§5.1 to §5.3, §5.9, §5.10), built as one

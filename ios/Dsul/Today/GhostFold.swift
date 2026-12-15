@@ -94,11 +94,17 @@ enum GhostMotion {
 /// past that many (Schedule's, so the hours keep their room); `rowsHidden`
 /// shows the caption alone (Schedule's, while the braindump sheet is up).
 struct GhostFold: View {
-    enum Host { case list, card }
+    /// `.sheet` is calm Today's: the fold inside `LeftoversSheet`, always
+    /// open, the bulk verbs over the rows and no fold of its own.
+    enum Host { case list, card, sheet }
 
     var host: Host
     var rowCap: Int? = nil
     var rowsHidden: Bool = false
+    /// A row's tap, where the host opens the leftover's verbs itself (the
+    /// sheet, which can't put another sheet in the planner's one slot
+    /// without closing itself). Nil raises `GhostSheet` through the slot.
+    var onOpenGhost: ((UUID) -> Void)? = nil
 
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -116,6 +122,7 @@ struct GhostFold: View {
             switch host {
             case .list: listFold(ghosts)
             case .card: cardFold(ghosts)
+            case .sheet: sheetFold(ghosts)
             }
         }
     }
@@ -186,6 +193,54 @@ struct GhostFold: View {
         .accessibilityLabel(Text(GhostCopy.spokenName))
     }
 
+    /// (Calm Today) In the leftovers sheet: Keep all and Send all to
+    /// Braindump, then every row, swiping as in a card.
+    private func sheetFold(_ ghosts: [SampleItem]) -> some View {
+        let keepable = ghosts.contains { planner.ghostOffers(.keep, $0) }
+        let sendable = ghosts.contains { planner.ghostOffers(.sidebar, $0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            if keepable || sendable {
+                HStack(spacing: 8) {
+                    if keepable {
+                        sheetBulkButton(GhostCopy.keepAll, primary: true) { settleAll(.keep) }
+                    }
+                    if sendable {
+                        sheetBulkButton(GhostCopy.sendAll, primary: false) { settleAll(.sidebar) }
+                    }
+                }
+                .padding(.bottom, 6)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(ghosts.enumerated()), id: \.element.id) { index, ghost in
+                    row(ghost, index: index)
+                        .modifier(GhostSwipe(
+                            onRight: planner.ghostOffers(.keep, ghost) ? { settle(ghost.id, .keep) } : nil,
+                            onLeft: planner.ghostOffers(.tomorrow, ghost) ? { settle(ghost.id, .tomorrow) } : nil,
+                            surface: Color(.systemBackground)))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(GhostCopy.spokenName))
+        .onAppear { firstSight(ghosts.count) }
+    }
+
+    /// Keep all in ink (the sheet's one primary), Send all quieter. Neutral
+    /// inks: lime is never spent on leftovers.
+    private func sheetBulkButton(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(primary ? .semibold : .regular))
+                .foregroundStyle(primary ? Color(.systemBackground) : Color.primary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(Capsule().fill(primary ? Color.primary : Color(.secondarySystemFill)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
+    }
+
     // MARK: Parts
 
     /// "From earlier", a muted count and a chevron that folds the rows, then
@@ -254,7 +309,13 @@ struct GhostFold: View {
     private func row(_ ghost: SampleItem, index: Int) -> some View {
         GhostRow(item: ghost, index: index, lit: rowsAtRest,
                  onDone: { markDone(ghost.id) },
-                 onOpen: { planner.activeSheet = .ghost(ghost.id) },
+                 onOpen: {
+                     if let onOpenGhost {
+                         onOpenGhost(ghost.id)
+                     } else {
+                         planner.activeSheet = .ghost(ghost.id)
+                     }
+                 },
                  actions: GhostVerb.allCases.filter { planner.ghostOffers($0, ghost) && $0 != .reschedule },
                  onAction: { settle(ghost.id, $0) })
     }
@@ -422,6 +483,8 @@ struct GhostBox: View {
 struct GhostSwipe: ViewModifier {
     var onRight: (() -> Void)?
     var onLeft: (() -> Void)?
+    /// What the row slides over: the card's fill, or the sheet's.
+    var surface: Color = Color(.secondarySystemBackground)
 
     static let threshold: CGFloat = 80
 
@@ -430,7 +493,7 @@ struct GhostSwipe: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(Color(.secondarySystemBackground))
+            .background(surface)
             .offset(x: dx)
             .background(alignment: dx >= 0 ? .leading : .trailing) {
                 if dx != 0 {
@@ -585,5 +648,91 @@ struct GhostSheet: View {
         // As the fold's own verbs: animated, so what was below slides back.
         withAnimation(reduceMotion ? nil : .snappy) { planner.settleGhost(ghost.id, verb, day: day) }
         dismiss()
+    }
+}
+
+// MARK: - Calm Today: the leftovers line and its sheet
+
+/// (Calm Today, mock C3's leftovers line) What was left on earlier days, as
+/// one thin muted line at the top of today in place of the fold: "5 left from
+/// earlier · Sort ›". A tap opens `LeftoversSheet`, where the fold's rows and
+/// verbs live. Today only, in the Day forms, while `ghostRows` has any, as the
+/// fold was; nothing is written until a verb is picked in the sheet. Muted ink
+/// only: no lime, no box.
+struct LeftoversLine: View {
+    @Environment(SamplePlanner.self) private var planner
+
+    var body: some View {
+        let count = planner.isOnToday ? planner.ghostRows.count : 0
+        if count > 0 {
+            Button {
+                planner.activeSheet = .leftovers
+            } label: {
+                HStack(spacing: 4) {
+                    Text(leftoversLineText(count) + " \u{00B7} " + leftoversSortWord)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                    Spacer(minLength: 0)
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.secondary)
+                .padding(.vertical, 6)
+                // A thin line, a full row's reach.
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .padding(.vertical, -8)
+            }
+            .buttonStyle(RowPressStyle())
+            .accessibilityLabel(Text(leftoversLineSpoken(count)))
+            .accessibilityHint("Opens what was left from earlier days")
+        }
+    }
+}
+
+/// (Calm Today) The leftovers in a sheet, from the line: Keep all and Send
+/// all to Braindump, then every row, which swipes (right Keep for today, left
+/// Move to tomorrow), ticks on its dashed box and opens its five verbs
+/// (`GhostSheet`, stacked over this one). It closes by itself once the last
+/// leftover is settled, here or elsewhere.
+struct LeftoversSheet: View {
+    @Environment(SamplePlanner.self) private var planner
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: GhostPick?
+
+    private struct GhostPick: Identifiable {
+        let id: UUID
+    }
+
+    var body: some View {
+        let empty = planner.ghostRows.isEmpty
+        NavigationStack {
+            ScrollView {
+                GhostFold(host: .sheet, onOpenGhost: { picked = GhostPick(id: $0) })
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+                    .padding(.bottom, 20)
+            }
+            .navigationTitle(GhostCopy.caption)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        // The label colour, never the lime tint.
+                        .tint(Color.primary)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .sheet(item: $picked) { pick in
+            GhostSheet(id: pick.id)
+                .environment(planner)
+        }
+        .onChange(of: empty) { _, gone in
+            if gone && picked == nil { dismiss() }
+        }
+        .onChange(of: picked == nil) { _, closed in
+            if closed && planner.ghostRows.isEmpty { dismiss() }
+        }
     }
 }

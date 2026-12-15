@@ -117,7 +117,14 @@ struct BucketsLayout: View {
     @State private var showsDoneRows = false
 
     var body: some View {
-        let buckets = planner.buckets()
+        // (Calm Today) Skipped rows leave their parts for the Skipped line at
+        // the foot; the next row to do wears its length.
+        let filed = planner.buckets()
+        let buckets = filed.mapValues { rows in rows.filter { row in !planner.isSkipped(row) } }
+        let skippedRows = bucketOrder.flatMap { part in (filed[part] ?? []).filter { row in planner.isSkipped(row) } }
+        let shelf = planner.dayShelf(skipped: skippedRows, on: planner.selectedDay)
+        let next = planner.nextUp(in: bucketOrder.flatMap { buckets[$0] ?? [] }, on: planner.selectedDay,
+                                  nowMin: nowMin)
         // (R2-1) Today's day done (lib/day-done.ts), on All and every part's
         // page, as Day List shows it.
         let dayDone = planner.isOnToday ? planner.dayDone : nil
@@ -131,14 +138,17 @@ struct BucketsLayout: View {
                             Group {
                                 switch item {
                                 case .all:
-                                    DayLinePage(buckets: buckets, nowMin: nowMin, nowPart: nowPart,
+                                    DayLinePage(buckets: buckets, nowMin: nowMin, nowPart: nowPart, next: next,
+                                                shelf: shelf,
                                                 showsFold: openedOn == .all, dayDone: dayDone,
                                                 showsDoneRows: $showsDoneRows) { bucket in
                                         pick(.part(bucket))
                                     }
                                 case .part(let bucket):
                                     PartPage(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
-                                             nowPart: nowPart, showsFold: openedOn == item, dayDone: dayDone,
+                                             nowPart: nowPart, next: next,
+                                             shelf: Self.partShelf(shelf, skipped: (filed[bucket] ?? []).map(\.id)),
+                                             showsFold: openedOn == item, dayDone: dayDone,
                                              showsDoneRows: $showsDoneRows) { next in
                                         if let next { pick(.part(next)) } else { openTomorrow() }
                                     }
@@ -182,6 +192,16 @@ struct BucketsLayout: View {
         .onAppear { open() }
         .onChange(of: planner.selectedDay) { _, _ in open() }
         .onChange(of: planner.today) { _, _ in open() }
+    }
+
+    /// A part's page's foot: the day's Skipped chips from that part alone,
+    /// and no Paused line (All holds it).
+    static func partShelf(_ shelf: DayShelf, skipped ids: [UUID]) -> DayShelf {
+        let mine = Set(ids)
+        return DayShelf(skipped: shelf.skipped.filter { chip in
+            if case .skipped(let id) = chip.kind { return mine.contains(id) }
+            return false
+        }, paused: [])
     }
 
     /// The track's row: the 38pt track and 6pt above and below it.
@@ -251,6 +271,10 @@ private struct PartPage: View {
     var items: [SampleItem]
     var nowMin: Int
     var nowPart: DayBucket?
+    /// (Calm Today) The row next to do, which wears its length.
+    var next: UUID?
+    /// (Calm Today) The part's Skipped chips.
+    var shelf: DayShelf
     /// Leftovers on Today sit at the top of the page Buckets opened on.
     var showsFold: Bool
     /// (R2-1) Today's day done, nil while anything is open.
@@ -271,8 +295,9 @@ private struct PartPage: View {
                         .padding(.vertical, 6)
                 }
                 if showsFold {
-                    GhostFold(host: .card)
-                        .padding(.bottom, 10)
+                    // (Calm Today) The leftovers as one thin line.
+                    LeftoversLine()
+                        .padding(.bottom, 2)
                 }
                 if let dayDone {
                     DayDoneTop(dayDone: dayDone, showsDoneRows: $showsDoneRows)
@@ -286,11 +311,13 @@ private struct PartPage: View {
                         if slot == index {
                             NowTick(nowMin: nowMin)
                         }
-                        PartRow(item: item, nowMin: nowMin)
+                        PartRow(item: item, nowMin: nowMin, meta: planner.quietMeta(item, next: next))
                     }
                     if slot == items.count && !items.isEmpty {
                         NowTick(nowMin: nowMin)
                     }
+                    DayShelfView(shelf: shelf, day: planner.selectedDay)
+                        .padding(.top, 10)
                     NextCard(bucket: bucket, onTap: { onNext(bucket.nextInDay) })
                         .padding(.top, 14)
                 }
@@ -400,6 +427,8 @@ private struct PartHeading: View {
 private struct PartRow: View {
     var item: SampleItem
     var nowMin: Int
+    /// (Calm Today) The row's one quiet mark, if it is next.
+    var meta: String? = nil
 
     @Environment(SamplePlanner.self) private var planner
 
@@ -410,11 +439,14 @@ private struct PartRow: View {
                                                                nowMin: nowMin),
                 streaksEnabled: planner.settings.streaksEnabled,
                 steps: planner.stepProgress(of: item, on: planner.selectedDay),
+                meta: meta,
                 onToggle: {
                     withAnimation(.snappy) { planner.toggle(item.id) }
                 },
                 onOpen: { planner.open(item.id, day: .selected) })
-            .frame(minHeight: ShellMetrics.snugRowHeight)
+            // (Calm Today) Padded, not a minimum height, so a title that
+            // wraps keeps the same gap to its neighbours as one that doesn't.
+            .padding(.vertical, ShellMetrics.snugRowInset)
             // The sorting swipe and the peek, as on List (mobile overhaul
             // phase 3). A row's sideways pan wins over the pages' paging,
             // so a swipe off the rows walks the parts.
@@ -515,6 +547,9 @@ private struct DayLinePage: View {
     var buckets: [DayBucket: [SampleItem]]
     var nowMin: Int
     var nowPart: DayBucket?
+    /// (Calm Today) The row next to do, and the day's foot.
+    var next: UUID?
+    var shelf: DayShelf
     var showsFold: Bool
     /// (R2-1) Today's day done, nil while anything is open.
     var dayDone: (done: Int, tomorrow: Int)?
@@ -532,11 +567,12 @@ private struct DayLinePage: View {
                         .padding(.vertical, 6)
                 }
                 if showsFold {
-                    GhostFold(host: .card)
-                        .padding(.bottom, 10)
+                    // (Calm Today) The leftovers as one thin line.
+                    LeftoversLine()
+                        .padding(.bottom, 2)
                 }
                 // (Phase 6, Q1) Nothing on the day: one line, one link.
-                if planner.hasLoaded && buckets.values.allSatisfy(\.isEmpty) {
+                if planner.hasLoaded && buckets.values.allSatisfy(\.isEmpty) && shelf.isEmpty {
                     EmptyLine()
                         .padding(.vertical, 8)
                 }
@@ -545,11 +581,15 @@ private struct DayLinePage: View {
                 }
                 ForEach(Array((dayDone == nil || showsDoneRows ? bucketOrder : []).enumerated()),
                         id: \.element) { index, bucket in
-                    DayLinePart(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
+                    DayLinePart(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin, next: next,
                                 isFirst: index == 0,
                                 partPast: nowIndex.map { index < $0 } ?? false,
                                 isNowPart: bucket == nowPart,
                                 openPart: openPart)
+                }
+                if dayDone == nil {
+                    DayShelfView(shelf: shelf, day: planner.selectedDay)
+                        .padding(.top, 14)
                 }
             }
             .padding(.horizontal, 16)
@@ -570,6 +610,7 @@ private struct DayLinePart: View {
     var bucket: DayBucket
     var items: [SampleItem]
     var nowMin: Int
+    var next: UUID?
     var isFirst: Bool
     var partPast: Bool
     var isNowPart: Bool
@@ -588,7 +629,7 @@ private struct DayLinePart: View {
             if row == slot {
                 DayLineTick(nowMin: nowMin)
             }
-            PartRow(item: item, nowMin: nowMin)
+            PartRow(item: item, nowMin: nowMin, meta: planner.quietMeta(item, next: next))
                 .padding(.leading, DayLineRail.indent)
                 .background(alignment: .leading) {
                     DayLineRail(lime: partPast || row < slot)
