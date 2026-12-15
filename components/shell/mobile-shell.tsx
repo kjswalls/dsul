@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
-import { MobileHeader } from '@/components/mobile/mobile-header';
+import { AvatarKey, MobileHeader } from '@/components/mobile/mobile-header';
 import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
 import { MobileViewRouter } from '@/components/mobile/mobile-view-router';
 import { AskTab } from '@/components/mobile/ask-tab';
@@ -313,7 +313,7 @@ export const MobileShell = memo(function MobileShell() {
               switching tabs remounts it and clears a caught error. The dock
               below stays up either way. */}
           <SectionBoundary label={activeTab === 'chat' ? 'chat' : 'day'}>
-          {activeTab === 'chat' && canChat && <AskTab headerAccessory={userMenu} />}
+          {activeTab === 'chat' && canChat && <AskTab headerAccessory={<AvatarKey href="/settings" />} />}
           {activeTab === 'chat' && setupShown && <SetupTab headerAccessory={userMenu} />}
 
           {/* Straight onto the paper. `canvas-container` already narrows its

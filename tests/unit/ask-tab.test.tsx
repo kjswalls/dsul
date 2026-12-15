@@ -88,7 +88,10 @@ vi.mock('next/dynamic', () => ({
     },
 }));
 
-vi.mock('@/components/mobile/mobile-header', () => ({ MobileHeader: () => null }));
+vi.mock('@/components/mobile/mobile-header', () => ({
+  MobileHeader: () => null,
+  AvatarKey: () => <a data-testid="mobile-avatar-key" aria-label="Settings" href="/settings" />,
+}));
 vi.mock('@/components/planner/user-profile-dropdown', () => ({
   UserProfileDropdown: () => <button type="button" aria-label="User menu" />,
 }));
@@ -122,6 +125,7 @@ import {
   type ChatMessage,
 } from '@/lib/conversations-store';
 import { useMobileNavStore } from '@/lib/mobile-nav-store';
+import { newChat } from '@/lib/open-chat';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useProposalStore } from '@/lib/proposal-store';
 import { phoneArrivalFocuses, useRailStore, type AskView } from '@/lib/rail-store';
@@ -254,13 +258,14 @@ function renderShell(stack: AskView[] = []) {
 }
 
 describe('one stack under one capsule', () => {
-  it('Ask home: "Ask", History, + and the user menu, no ✕, and no box of its own', () => {
+  it('Ask home: History, "Ask" and the avatar key, as Today draws its top; no ✕, and no box of its own', () => {
     renderShell();
     const tabRoot = document.querySelector('[data-ask-tab]') as HTMLElement;
     expect(within(tabRoot).getByText('Ask')).toBeInTheDocument();
     expect(within(tabRoot).getByRole('button', { name: 'History' })).toBeInTheDocument();
-    expect(within(tabRoot).getByRole('button', { name: 'New chat' })).toBeInTheDocument();
-    expect(within(tabRoot).getByRole('button', { name: 'User menu' })).toBeInTheDocument();
+    // The dock's box starts a chat from home, so no "+" here.
+    expect(within(tabRoot).queryByRole('button', { name: 'New chat' })).toBeNull();
+    expect(within(tabRoot).getByTestId('mobile-avatar-key')).toBeInTheDocument();
     expect(within(tabRoot).queryByRole('button', { name: /close/i })).toBeNull();
     expect(within(tabRoot).queryByRole('textbox')).toBeNull();
     // The dock's is the one box on the tab.
@@ -301,13 +306,12 @@ describe('one stack under one capsule', () => {
     expect(within(tabRoot()).getByText('New chat')).toBeInTheDocument();
     expect(within(tabRoot()).queryByRole('button', { name: 'History' })).toBeNull();
     expect(within(tabRoot()).queryByRole('button', { name: 'New chat' })).toBeNull();
-    // The user menu still ends the capsule.
-    expect(within(tabRoot()).getByRole('button', { name: 'User menu' })).toBeInTheDocument();
-
     fireEvent.click(back());
     fireEvent.click(back());
     expect(phone()).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    act(() => {
+      newChat(true);
+    });
     expect(phone().map((v) => v.kind)).toEqual(['conversation']);
     expect(within(tabRoot()).getByRole('button', { name: 'History' })).toBeInTheDocument();
   });

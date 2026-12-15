@@ -74,7 +74,16 @@ export function NewChatChips({ binding, surface = 'desktop' }: { binding: Compos
  * "+" in an Ask header: a new chat pushed over the view, its box focused. Back
  * from it hands focus back here (`data-ask-focus`).
  */
-export function NewChatButton({ surface = 'desktop' }: { surface?: AskSurface }) {
+export function NewChatButton({
+  surface = 'desktop',
+  className,
+  iconClassName,
+}: {
+  surface?: AskSurface;
+  /** Replaces the header button's look (the phone's K5 key). */
+  className?: string;
+  iconClassName?: string;
+}) {
   return (
     <button
       type="button"
@@ -83,9 +92,12 @@ export function NewChatButton({ surface = 'desktop' }: { surface?: AskSurface })
       aria-label="New chat"
       title="New chat"
       onClick={() => newChat(surface === 'phone', { returnFocus: 'new-chat' })}
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      className={
+        className ??
+        'flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
+      }
     >
-      <Plus className="size-4" aria-hidden />
+      <Plus className={iconClassName ?? 'size-4'} aria-hidden />
     </button>
   );
 }

@@ -486,7 +486,7 @@ function BraindumpKey() {
 }
 
 /** The top-right K5 key: your avatar (or initials), which opens Settings. */
-function AvatarKey({ href }: { href: string }) {
+export function AvatarKey({ href }: { href: string }) {
   const user = useSessionUserStore((s) => s.user);
   const email = user?.email ?? null;
   const initials = email ? getInitials(email, user?.displayName ?? null) : null;

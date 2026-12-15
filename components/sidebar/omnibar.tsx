@@ -202,6 +202,7 @@ export function Omnibar({
   placeholder: placeholderOverride,
   capsule,
   page = false,
+  pageTabsBelow = false,
 }: {
   variant?: OmnibarVariant;
   initialQuery?: string;
@@ -233,6 +234,9 @@ export function Omnibar({
    * launcher's otherwise.
    */
   page?: boolean;
+  /** The Search page draws bar D's tabs under the field, which then keeps no
+   *  bottom inset of its own (components/shell/omni-launcher.tsx). */
+  pageTabsBelow?: boolean;
 } = {}) {
   const isLauncher = variant === 'launcher';
   const isPage = isLauncher && page;
@@ -1762,7 +1766,14 @@ export function Omnibar({
           </PanelShell>
         )}
 
-        <div className={cn('relative isolate', isPage ? 'order-2 shrink-0 px-[var(--m-inset,14px)] pt-2 pb-[max(12px,env(safe-area-inset-bottom))]' : isLauncher && 'order-1')}>
+        <div
+          className={cn(
+            'relative isolate',
+            isPage
+              ? cn('order-2 shrink-0 px-[var(--m-inset,14px)] pt-2', pageTabsBelow ? 'pb-0' : 'pb-[max(12px,env(safe-area-inset-bottom))]')
+              : isLauncher && 'order-1'
+          )}
+        >
           {/* The pill halo is a DOCK affordance: it's a glow around a floating
               pill. In the launcher there is no pill — the card is the surface —
               so it's suppressed, and the card's own elevation does the lifting. */}

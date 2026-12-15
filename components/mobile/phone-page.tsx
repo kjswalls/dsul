@@ -8,6 +8,7 @@ import { hasPageBehind } from '@/lib/phone-pages';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { PhoneTabs } from '@/components/mobile/mobile-bottom-dock';
 import { cn } from '@/lib/utils';
 
 /**
@@ -32,6 +33,7 @@ export function PhonePage({
   more,
   moreRef,
   foot,
+  tabs = false,
   testId,
   title,
 }: {
@@ -46,6 +48,11 @@ export function PhonePage({
   /** Or a host for one portalled in (the item editor's own ⋯ menu). */
   moreRef?: Ref<HTMLDivElement>;
   foot?: ReactNode;
+  /**
+   * Bar D's tabs at the foot, as on Today: a page that IS a tab (Organize,
+   * Kirby 2026-12-15) keeps the bar, so the other tabs are one tap away.
+   */
+  tabs?: boolean;
   testId?: string;
 }) {
   // In a Safari tab the foot keys sit above Safari's floating bar (phase 7).
@@ -63,7 +70,11 @@ export function PhonePage({
         data-phone-page-scroll=""
         className={cn(
           'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-[var(--m-content-top)]',
-          foot ? 'pb-[calc(var(--m-foot-bottom)+env(safe-area-inset-bottom,0px)+96px)]' : 'pb-[calc(env(safe-area-inset-bottom,0px)+32px)]'
+          tabs
+            ? 'pb-[calc(var(--m-bar-bottom)+env(safe-area-inset-bottom,0px)+88px)]'
+            : foot
+              ? 'pb-[calc(var(--m-foot-bottom)+env(safe-area-inset-bottom,0px)+96px)]'
+              : 'pb-[calc(env(safe-area-inset-bottom,0px)+32px)]'
         )}
       >
         {children}
@@ -86,6 +97,8 @@ export function PhonePage({
           </div>
         </div>
       </header>
+
+      {tabs && <PhoneTabs floating />}
 
       {foot && (
         <div data-phone-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-[var(--m-inset)] pb-[var(--m-foot-bottom)]">

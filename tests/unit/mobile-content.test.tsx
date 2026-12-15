@@ -180,7 +180,7 @@ describe('the Braindump header, shared by the sidebar and the phone tab', () => 
 });
 
 describe('the Ask tab shell', () => {
-  it('titles the capsule "Ask" whoever answers, and carries the user menu', () => {
+  it('titles the top row "Ask" whoever answers, between History and the avatar', () => {
     unseed();
     unseed = seedAI(OPENCLAW_CHAT);
     render(<AskTab headerAccessory={AVATAR} />);
@@ -190,7 +190,8 @@ describe('the Ask tab shell', () => {
     expect(screen.queryByText(/OpenClaw · kirby-1/)).toBeNull();
     expect(screen.getByRole('button', { name: 'User menu' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument();
+    // Today's two keys and no more: the dock's box starts a chat from home.
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   });
 
   it('brings no composer of its own, at home or in a conversation — the dock owns the field', () => {

@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ChevronLeft } from 'lucide-react';
+import { PhoneTabs } from '@/components/mobile/mobile-bottom-dock';
 import { Omnibar, launcherDescription } from '@/components/sidebar/omnibar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -100,11 +101,17 @@ export function OmniLauncher() {
               <Omnibar
                 variant="launcher"
                 page
+                pageTabsBelow
                 initialQuery={initialQuery}
                 initialCommandId={initialCommandId}
               />
             </div>
           )}
+          {/* Bar D's tabs under the field, as on every other tab (Kirby,
+              2026-12-15): Search is a tab, so the others stay one tap away. */}
+          <div data-testid="search-page-tabs" className="shrink-0 px-[var(--m-inset,14px)] pb-[var(--m-bar-bottom)]">
+            <PhoneTabs />
+          </div>
         </DialogContent>
       </Dialog>
     );
