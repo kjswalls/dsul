@@ -314,7 +314,7 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
             {subtasks.slice(0, 4).map((s) => {
               const sDone = isDoneOn(s, ctx.dateStr);
               return (
-                <div key={s.id} className="flex h-10 items-center gap-3 text-[15px]">
+                <div key={s.id} className="flex h-10 items-center gap-3 text-(length:--text-sm)">
                   <Box done={sDone} />
                   <span className={cn('truncate', sDone && 'text-muted-foreground line-through')}>{s.title}</span>
                 </div>
@@ -415,7 +415,7 @@ function RoutinePeek({ target }: { target: Extract<PeekTarget, { kind: 'routine'
           {rows.slice(0, 6).map((r) => {
             const d = isDoneOn(r.item as Item, target.dateStr);
             return (
-              <div key={r.item.id} className="flex h-10 items-center gap-3 text-[15px]">
+              <div key={r.item.id} className="flex h-10 items-center gap-3 text-(length:--text-sm)">
                 <Box done={d} />
                 <span className={cn('min-w-0 flex-1 truncate', d && 'text-muted-foreground line-through')}>{r.item.title}</span>
                 {next?.id === r.item.id && <em className="text-[12.5px] not-italic text-muted-foreground">next</em>}

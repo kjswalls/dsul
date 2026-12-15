@@ -234,7 +234,7 @@ private struct SectionHeader: View {
             if isRoutine {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(section.title)
-                        .font(.subheadline.weight(.medium))
+                        .rowTitleFont(.medium)
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)

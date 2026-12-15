@@ -11,9 +11,10 @@ import { RecipeHost } from '@/components/recipes/recipe-host'
 import { ModHost } from '@/components/mods/mod-host'
 import { ThemeInjector } from '@/components/providers/theme-injector'
 import { PlannerKeeper } from '@/components/shell/planner-keeper'
+import { PhoneDensityStamp } from '@/components/mobile/phone-density-stamp'
 import { PhonePageNavigator } from '@/components/shell/phone-page-navigator'
 import { USER_THEME_PREPAINT } from '@/lib/user-themes/prepaint'
-import { SIDEBAR_PREPAINT } from '@/lib/shell-prepaint'
+import { PHONE_DENSITY_PREPAINT, SIDEBAR_PREPAINT } from '@/lib/shell-prepaint'
 import { Toaster } from '@/components/ui/sonner'
 import { ICON_REV } from '@/lib/app-icons'
 import './globals.css'
@@ -168,6 +169,8 @@ export default function RootLayout({
             drawn before hydration puts the canvas's edge where the real one
             will. After the key migration above, which it reads behind. */}
         <script dangerouslySetInnerHTML={{ __html: SIDEBAR_PREPAINT }} />
+        {/* The phone's Rows setting, so its type ramp starts at the reader's size. */}
+        <script dangerouslySetInnerHTML={{ __html: PHONE_DENSITY_PREPAINT }} />
         {/* No `disableTransitionOnChange`: it injected `transition: none` across
             the document and repainted every colour in one frame, which reads as
             a page reload. lib/theme-transition.ts + the `data-theme-changing`
@@ -197,6 +200,8 @@ export default function RootLayout({
             <PlannerKeeper />
             {/* The router behind the phone's item and container pages. See the component. */}
             <PhonePageNavigator />
+            {/* The phone's Rows setting on <html>, for its type ramp. See the component. */}
+            <PhoneDensityStamp />
             {children}
           </SupabaseProvider>
           {/* Bottom-left, above the sidebar history controls. Exact placement

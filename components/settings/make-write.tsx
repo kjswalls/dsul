@@ -509,7 +509,7 @@ export function MakeDraftCard({
       className="border-border mt-3 space-y-3 rounded-[8px] border p-3"
     >
       <div>
-        <p className="text-muted-foreground text-[10px] font-medium tracking-wider uppercase">
+        <p className="text-muted-foreground text-(length:--text-2xs) font-medium tracking-wider uppercase">
           Draft {KIND_LABEL[draft.kind].toLowerCase()}
         </p>
         <h3
@@ -571,7 +571,7 @@ export function MakeDraftCard({
           (draft.kind === 'mod' ? (
             // A plain capped box: <ScrollArea> drops max-h.
             <div id={sourceId} className="bg-secondary mt-1 max-h-80 overflow-y-auto rounded-[6px] p-2">
-              <pre data-testid="make-draft-source" className="text-foreground text-[11px] whitespace-pre-wrap break-words">
+              <pre data-testid="make-draft-source" className="text-foreground text-(length:--text-xs) whitespace-pre-wrap break-words">
                 {draft.source}
               </pre>
             </div>
@@ -579,7 +579,7 @@ export function MakeDraftCard({
             <pre
               id={sourceId}
               data-testid="make-draft-source"
-              className="bg-secondary text-foreground mt-1 max-h-64 overflow-auto rounded-[6px] p-2 text-[11px]"
+              className="bg-secondary text-foreground mt-1 max-h-64 overflow-auto rounded-[6px] p-2 text-(length:--text-xs)"
             >
               {JSON.stringify(draft.manifest, null, 2)}
             </pre>

@@ -318,7 +318,7 @@ function NewHabitDays({
                 onChange(on ? days.filter((x) => x !== d) : [...days, d]);
               }}
               className={cn(
-                'flex h-4 w-3.5 items-center justify-center rounded-[4px] text-[10px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-4 w-3.5 items-center justify-center rounded-[4px] text-(length:--text-2xs) font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 on
                   ? 'bg-muted text-foreground inset-ring inset-ring-border'
                   : 'text-muted-foreground/60 hover:text-foreground',

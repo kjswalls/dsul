@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
  * they never drift apart. The lit rim stays the Ask key's.
  */
 export const quietChip = cn(
-  'group/chip text-muted-foreground inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors',
+  'group/chip text-muted-foreground inline-flex h-6 items-center gap-1 rounded-full px-2 text-(length:--text-xs) font-medium transition-colors',
   'hover:text-foreground data-[state=open]:text-foreground focus-visible:text-foreground focus-visible:outline-none',
   'disabled:opacity-50'
 );

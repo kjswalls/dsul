@@ -96,7 +96,7 @@ export function QuickAddEnter({
       title={`${label} (↵)`}
       onPointerDown={(e) => e.preventDefault()}
       className={cn(
-        'border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/50 shrink-0 rounded-xs border px-1 font-mono text-[10px] leading-4 transition-colors',
+        'border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/50 shrink-0 rounded-xs border px-1 font-mono text-(length:--text-2xs) leading-4 transition-colors',
         className
       )}
       {...props}

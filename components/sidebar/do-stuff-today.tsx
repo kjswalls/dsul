@@ -60,7 +60,7 @@ export function DoStuffToday({ className }: { className?: string }) {
       ))}
       {rest > 0 && (
         <span
-          className="hidden shrink-0 text-[12px] text-muted-foreground @min-[540px]/today:inline"
+          className="hidden shrink-0 text-(length:--text-sm) text-muted-foreground @min-[540px]/today:inline"
           data-testid="do-stuff-arriving-more"
         >
           +{rest} more

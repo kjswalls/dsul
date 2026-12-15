@@ -98,7 +98,7 @@ export function PartNext({
       }}
       className="flex w-full flex-col items-start gap-0.5 rounded-[12px] border border-dashed border-border px-3.5 py-2.5 text-left"
     >
-      <span className="text-[13px] text-muted-foreground">Next: {label}</span>
+      <span className="text-(length:--text-xs) text-muted-foreground">Next: {label}</span>
       <span className="max-w-full truncate text-xs text-muted-foreground/70">{sub}</span>
     </button>
   );

@@ -112,7 +112,7 @@ export function DurationField({
           aria-hidden
           data-ready={ready || undefined}
           className={cn(
-            'border-border shrink-0 rounded border px-1 font-sans text-[10px] leading-4 transition-opacity',
+            'border-border shrink-0 rounded border px-1 font-sans text-(length:--text-2xs) leading-4 transition-opacity',
             ready ? 'text-foreground opacity-100' : 'text-muted-foreground opacity-45'
           )}
         >

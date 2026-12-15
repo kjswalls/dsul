@@ -91,7 +91,7 @@ export function GoalProgressTrack({
         )}
       </div>
       {elapsed !== null && (
-        <span className="text-muted-foreground text-[11px]">{timeElapsedLabel(goal, todayStr)}</span>
+        <span className="text-muted-foreground text-(length:--text-xs)">{timeElapsedLabel(goal, todayStr)}</span>
       )}
     </div>
   );
@@ -123,7 +123,7 @@ export function GoalMemberNote({ item }: { item: Item }) {
   if (!reason) return null;
   return (
     <span
-      className="text-muted-foreground inline-flex items-center gap-1 text-[11px]"
+      className="text-muted-foreground inline-flex items-center gap-1 text-(length:--text-xs)"
       data-testid="goal-member-hidden"
     >
       <Moon className="size-3 shrink-0" aria-hidden />
@@ -198,7 +198,7 @@ export function MilestoneTimeline({ goal, itemsById }: { goal: Goal; itemsById: 
             >
               {item.title}
             </Link>
-            <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-[11px]">
+            <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-(length:--text-xs)">
               {dateLabel}
               {/* "Still ahead of you", not "Overdue": same information — the
                   date is right there — in the register the rest of this app
@@ -239,7 +239,7 @@ export function GoalMemberGroups({
         const config = getItemTypeConfig(typeName);
         return (
           <div key={typeName} className="flex flex-col gap-1.5">
-            <span className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+            <span className="text-muted-foreground text-(length:--text-xs) font-medium tracking-wide uppercase">
               {config.labelPlural}
             </span>
             {group.map((item) => (
@@ -302,7 +302,7 @@ export function CheckinHistory({
 
   return (
     <section className="flex flex-col gap-3" data-testid="goal-checkin-history">
-      <h2 className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+      <h2 className="text-muted-foreground text-(length:--text-xs) font-medium tracking-wide uppercase">
         Check-in history
       </h2>
       {events.slice(0, 24).map((e) => {
@@ -317,7 +317,7 @@ export function CheckinHistory({
             : false;
         return (
           <div key={e.id} className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground flex items-center gap-2 text-[11px]">
+            <span className="text-muted-foreground flex items-center gap-2 text-(length:--text-xs)">
               {dateStr ? formatShort(dateStr) : format(new Date(e.createdAt), 'MMM d')}
               {orphaned && <span data-testid="goal-checkin-orphan">· since un-marked</span>}
             </span>

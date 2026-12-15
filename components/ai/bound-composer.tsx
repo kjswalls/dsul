@@ -157,7 +157,7 @@ export function AnswererLabel({ className, switchable = false }: { className?: s
         role="group"
         aria-label="Who answers"
         data-testid="answerer-switch"
-        className={cn('flex min-w-0 items-center gap-0.5 text-[11px]', className)}
+        className={cn('flex min-w-0 items-center gap-0.5 text-(length:--text-xs)', className)}
       >
         {options.map((o) => {
           const on = target === o.value;
@@ -184,7 +184,7 @@ export function AnswererLabel({ className, switchable = false }: { className?: s
   const label = target === 'openclaw' ? openclawLabel : target === 'model' ? modelLabel : null;
   if (!label) return null;
   return (
-    <p data-testid="answerer-label" className={cn('truncate text-[11px] text-muted-foreground', className)}>
+    <p data-testid="answerer-label" className={cn('truncate text-(length:--text-xs) text-muted-foreground', className)}>
       {label}
     </p>
   );

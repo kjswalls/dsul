@@ -234,7 +234,7 @@ export function RecipeBuilder({
       )}
 
       <fieldset className="space-y-3" data-testid="recipe-filters">
-        <legend className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase">
+        <legend className="text-muted-foreground mb-1 text-(length:--text-2xs) font-medium tracking-wider uppercase">
           Only if
         </legend>
         {itemTrigger && (
@@ -320,7 +320,7 @@ export function RecipeBuilder({
       </datalist>
 
       <fieldset className="space-y-3" aria-describedby={stepsNoteId}>
-        <legend className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase">
+        <legend className="text-muted-foreground mb-1 text-(length:--text-2xs) font-medium tracking-wider uppercase">
           Steps
         </legend>
         <p id={stepsNoteId} data-testid="recipe-steps-note" className="text-muted-foreground text-xs">

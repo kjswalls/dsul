@@ -125,7 +125,7 @@ export function ExtensionBrowse({ ctx }: { ctx: SettingCtx }) {
             className="border-border border-b md:border-r md:border-b-0"
           />
           <span className="flex flex-col justify-center gap-3 p-8">
-            <span className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">Featured</span>
+            <span className="text-muted-foreground text-(length:--text-xs) font-semibold tracking-wider uppercase">Featured</span>
             <span className="flex items-center gap-2">
               <span className="text-foreground text-xl font-semibold tracking-tight">{featured.name}</span>
               {states[featured.slug] && <ExtensionStatePill state={states[featured.slug]} />}

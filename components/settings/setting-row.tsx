@@ -542,20 +542,20 @@ export function SettingRow({
         )}
 
         {paneName && (
-          <p className="text-muted-foreground mt-[3px] text-[10px] font-medium tracking-wider uppercase">
+          <p className="text-muted-foreground mt-[3px] text-(length:--text-2xs) font-medium tracking-wider uppercase">
             {paneName}
           </p>
         )}
 
         {/* Why this row surfaced, when it wasn't the label that matched. */}
         {matchedValue && (
-          <p className="text-muted-foreground font-num mt-[3px] text-[10px]">
+          <p className="text-muted-foreground font-num mt-[3px] text-(length:--text-2xs)">
             matches: {matchedValue}
           </p>
         )}
 
         {noteText && (
-          <p data-setting-note className="text-muted-foreground mt-[3px] max-w-[46ch] text-[11px]">
+          <p data-setting-note className="text-muted-foreground mt-[3px] max-w-[46ch] text-(length:--text-xs)">
             {noteText}
           </p>
         )}
@@ -563,7 +563,7 @@ export function SettingRow({
         {/* Silence here reads as a broken index — you search again with the
             same words. Name the reason instead. */}
         {unavailableReason && (
-          <p className="text-muted-foreground mt-[3px] text-[10px]">
+          <p className="text-muted-foreground mt-[3px] text-(length:--text-2xs)">
             Unavailable: {unavailableReason}
           </p>
         )}
@@ -572,7 +572,7 @@ export function SettingRow({
             "off" and "not known yet" is invisible if you only look at a
             control, and this row's whole failure mode was being read as off. */}
         {pending && (
-          <p className="text-muted-foreground mt-[3px] text-[10px]">Still loading…</p>
+          <p className="text-muted-foreground mt-[3px] text-(length:--text-2xs)">Still loading…</p>
         )}
       </div>
 

@@ -140,7 +140,7 @@ export function ExtensionRailList({
         >
           <Store className="size-3.5 shrink-0" aria-hidden />
           <span className="flex-1">Browse</span>
-          <span className="text-muted-foreground font-num text-[10px]">{OFFICIAL_EXTENSIONS.length}</span>
+          <span className="text-muted-foreground font-num text-(length:--text-2xs)">{OFFICIAL_EXTENSIONS.length}</span>
         </SettingsLink>
       )}
 
@@ -162,7 +162,7 @@ export function ExtensionRailList({
                 aria-expanded={offOpen}
                 onClick={toggleOffOpen}
                 className={cn(
-                  'text-muted-foreground hover:text-foreground ml-auto rounded-sm px-1 text-[11px] font-normal tracking-normal normal-case',
+                  'text-muted-foreground hover:text-foreground ml-auto rounded-sm px-1 text-(length:--text-xs) font-normal tracking-normal normal-case',
                   'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none'
                 )}
               >
@@ -190,7 +190,7 @@ function GroupLabel({ rail, children }: { rail: boolean; children: React.ReactNo
   return (
     <p
       className={cn(
-        'text-muted-foreground flex items-center text-[10px] font-medium tracking-wider uppercase',
+        'text-muted-foreground flex items-center text-(length:--text-2xs) font-medium tracking-wider uppercase',
         rail ? 'px-2 pt-2.5 pb-0.5' : 'pt-5 pb-1.5'
       )}
     >

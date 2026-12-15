@@ -165,13 +165,13 @@ function Shelf({ entries, onSelect }: { entries: Entry[]; onSelect: (id: string)
               <span className="bg-card border-border hover:border-input block rounded-[12px] border p-2 shadow-[var(--shadow-elev-bar)]">
                 <span className="mb-1.5 flex items-baseline justify-between gap-2">
                   <span className="truncate text-xs font-semibold">{item.title}</span>
-                  <span className="text-muted-foreground shrink-0 font-mono text-[10px] tabular-nums">
+                  <span className="text-muted-foreground shrink-0 font-mono text-(length:--text-2xs) tabular-nums">
                     {current.day}/49
                   </span>
                 </span>
                 <XCardGrid card={current} />
               </span>
-              <span className="text-muted-foreground font-mono text-[10px]">
+              <span className="text-muted-foreground font-mono text-(length:--text-2xs)">
                 {filed > 0 ? `${filed} filed` : 'First card'}
               </span>
             </button>
@@ -234,13 +234,13 @@ function CardBlock({ card, labels, compact }: { card: XCard; labels?: boolean; c
       data-filed={card.filed ? '' : undefined}
     >
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <span className={cn('font-semibold', compact ? 'text-[11px]' : 'text-xs')}>
+        <span className={cn('font-semibold', compact ? 'text-(length:--text-xs)' : 'text-xs')}>
           {compact ? `Card ${card.number}` : cardLine(card)}
         </span>
-        <span className="text-muted-foreground font-mono text-[10px] tabular-nums">{xCount(card.xs)}</span>
+        <span className="text-muted-foreground font-mono text-(length:--text-2xs) tabular-nums">{xCount(card.xs)}</span>
       </div>
       <XCardGrid card={card} labels={labels} />
-      <div className="text-muted-foreground mt-1.5 font-mono text-[10px]">
+      <div className="text-muted-foreground mt-1.5 font-mono text-(length:--text-2xs)">
         {dateLabel(card.start)} – {dateLabel(card.end)}
       </div>
     </div>

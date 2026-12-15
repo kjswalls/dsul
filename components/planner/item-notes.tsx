@@ -367,7 +367,7 @@ export function TimelineNoteRow({ itemId, entry }: { itemId: string; entry: Note
                 edited
               </span>
             )}
-            <time className="text-muted-foreground/70 shrink-0 font-mono text-[10px]">{timeOf(entry.at)}</time>
+            <time className="text-muted-foreground/70 shrink-0 font-mono text-(length:--text-2xs)">{timeOf(entry.at)}</time>
             {menu}
           </div>
         )}

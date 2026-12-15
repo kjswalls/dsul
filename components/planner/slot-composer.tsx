@@ -181,7 +181,7 @@ export function useComposer(
   return { title, setTitle, type, setType, inputRef, onKeyDown, onBlur, onMenuOpenChange, discard, commitTyped };
 }
 
-const kbd = 'rounded-xs border border-border px-1 font-mono text-[10px] text-muted-foreground';
+const kbd = 'rounded-xs border border-border px-1 font-mono text-(length:--text-2xs) text-muted-foreground';
 
 /**
  * The grid's composer, positioned by the layer over the slot it was opened for.

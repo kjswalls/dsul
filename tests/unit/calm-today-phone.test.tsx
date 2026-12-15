@@ -246,8 +246,13 @@ describe('the foot of the day on the phone', () => {
     const shelf = readFileSync(join(process.cwd(), 'components/planner/skipped-shelf.tsx'), 'utf8');
     expect(shelf.match(/data-shelf-chip=""/g)).toHaveLength(2);
     expect(shelf.match(/data-shelf-cap/g)).toHaveLength(2);
-    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] \{[^}]*height: 28px;[^}]*font-size: 13px;/);
-    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] > :last-child \{[^}]*width: 28px;/);
+    // 28px at Snug, 24px at Compact; words from the phone ramp's text-xs.
+    expect(css).toMatch(/--m-chip-h: 28px;/);
+    expect(css).toMatch(/\.mobile-ground\[data-density="compact"\] \{[^}]*--m-chip-h: 24px;/);
+    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] \{[^}]*height: var\(--m-chip-h\);[^}]*font-size: var\(--text-xs\);/);
+    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] > :last-child \{[^}]*width: var\(--m-chip-h\);/);
+    // Compact rows' 30px never stretches a chip either.
+    expect(css).toMatch(/\.mobile-ground\[data-density="compact"\] \[data-testid="item-card"\]:not\(\[data-shelf-chip\]\)/);
     // The chips carry the row's testid but never take a row's 40pt.
     expect(css).toMatch(/\[data-testid='item-card'\]:not\(\[data-shelf-chip\]\)/);
   });

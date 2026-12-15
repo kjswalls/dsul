@@ -113,7 +113,7 @@ export function OpenClawBrowserChat() {
 }
 
 function Code({ children }: { children: React.ReactNode }) {
-  return <code className="bg-muted rounded-[4px] px-1 py-px font-mono text-[11px] break-all">{children}</code>;
+  return <code className="bg-muted rounded-[4px] px-1 py-px font-mono text-(length:--text-xs) break-all">{children}</code>;
 }
 
 function CapabilityList() {
@@ -143,7 +143,7 @@ function CommandLine({ command, testId }: { command: string; testId: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="bg-muted flex items-center gap-2 rounded-[6px] py-2 pr-2 pl-3">
-      <code data-testid={testId} className="text-foreground min-w-0 flex-1 font-mono text-[11px] leading-relaxed break-all">
+      <code data-testid={testId} className="text-foreground min-w-0 flex-1 font-mono text-(length:--text-xs) leading-relaxed break-all">
         {command}
       </code>
       <Button

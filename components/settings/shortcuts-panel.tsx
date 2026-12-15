@@ -150,7 +150,7 @@ export function ShortcutsPanel({
               <>
                 <p
                   id={headingId(section.heading)}
-                  className="text-muted-foreground mt-4 mb-1 flex items-center gap-2 text-[10px] font-medium tracking-wider uppercase"
+                  className="text-muted-foreground mt-4 mb-1 flex items-center gap-2 text-(length:--text-2xs) font-medium tracking-wider uppercase"
                 >
                   {section.heading}
                 </p>

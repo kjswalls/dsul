@@ -298,7 +298,7 @@ function LookSection({ ctx }: { ctx: SettingCtx }) {
               >
                 Aa
               </span>
-              <span className={cn('truncate text-[10px]', pressed ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+              <span className={cn('truncate text-(length:--text-2xs)', pressed ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
                 {t.label}
               </span>
             </button>

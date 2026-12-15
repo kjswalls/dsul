@@ -452,7 +452,7 @@ export function AskOpener({ className }: { className?: string }) {
             title={counted ? undefined : `${canChat ? 'Open Ask' : word} (${chord})`}
             style={light}
             className={cn(
-              'titlebar-hole group/ask-key relative isolate flex min-w-0 cursor-pointer items-center gap-2 text-[12px] leading-[17px] font-medium whitespace-nowrap text-[var(--ink-1)]',
+              'titlebar-hole group/ask-key relative isolate flex min-w-0 cursor-pointer items-center gap-2 text-(length:--text-sm) leading-[17px] font-medium whitespace-nowrap text-[var(--ink-1)]',
               // The well is even all round the key in every form, the chord being
               // on the key (keyFormWidth counts on it).
               !plate
@@ -535,7 +535,7 @@ function AskCount({ count, plate, raised, peek }: { count: number; plate: boolea
           plate ? (raised ? '-top-1 -right-1' : '-top-2 right-1.5') : raised ? '-top-3 -right-3' : '-top-3 right-0.5'
         )}
       >
-        <span className="ask-count-disc grid h-[17px] min-w-[17px] place-items-center rounded-full px-1 text-[10px] leading-none font-semibold tabular-nums">
+        <span className="ask-count-disc grid h-[17px] min-w-[17px] place-items-center rounded-full px-1 text-(length:--text-2xs) leading-none font-semibold tabular-nums">
           {count > 9 ? '9+' : count}
         </span>
       </button>

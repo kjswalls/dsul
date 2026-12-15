@@ -105,9 +105,9 @@ struct ItemRow: View {
 
             Button(action: onOpen) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    // Snug rows: 15pt text (mock #d-r2).
+                    // Snug rows: 14pt text (S1, the size audit).
                     Text(item.title)
-                        .font(.subheadline)
+                        .rowTitleFont()
                         .strikethrough(done)
                         .foregroundStyle(done ? Color.secondary : Color.primary)
                         .lineLimit(2)

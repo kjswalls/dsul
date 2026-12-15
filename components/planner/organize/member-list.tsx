@@ -867,7 +867,7 @@ export function MemberPicker({
             itself, so the list ends at its last row with no line under it. */}
         {variant === 'popover' && overflow > 0 && (
           <span
-            className="text-muted-foreground font-num shrink-0 pr-1.5 text-[11px]"
+            className="text-muted-foreground font-num shrink-0 pr-1.5 text-(length:--text-xs)"
             data-testid={`${testPrefix}-member-more`}
           >
             {candidates.length} of {matches.length}
@@ -888,7 +888,7 @@ export function MemberPicker({
         )}
       </div>
       {pickerHint && variant === 'well' && (
-        <p className="text-muted-foreground px-[7px] text-[11px]" data-testid={`${testPrefix}-member-hint`}>
+        <p className="text-muted-foreground px-[7px] text-(length:--text-xs)" data-testid={`${testPrefix}-member-hint`}>
           {pickerHint}
         </p>
       )}
@@ -938,7 +938,7 @@ export function MemberPicker({
         )}
       </div>
       {variant === 'well' && overflow > 0 && (
-        <p className="text-muted-foreground/70 px-[7px] py-1 text-[11px]" data-testid={`${testPrefix}-member-more`}>
+        <p className="text-muted-foreground/70 px-[7px] py-1 text-(length:--text-xs)" data-testid={`${testPrefix}-member-more`}>
           {overflow} more. Type to narrow.
         </p>
       )}
@@ -947,7 +947,7 @@ export function MemberPicker({
           after looking, not before. */}
       {pickerHint && variant === 'popover' && (
         <p
-          className="text-muted-foreground border-t px-[7px] pt-1.5 pb-0.5 text-[11px]"
+          className="text-muted-foreground border-t px-[7px] pt-1.5 pb-0.5 text-(length:--text-xs)"
           data-testid={`${testPrefix}-member-hint`}
         >
           {pickerHint}

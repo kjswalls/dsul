@@ -102,7 +102,7 @@ export function useItemEvents(item: Item, enabled = true): ItemEvent[] | null {
 export function TimelineDayLine({ label }: { label: string }) {
   return (
     <p
-      className="text-muted-foreground/80 font-mono text-[10px] tracking-wider uppercase"
+      className="text-muted-foreground/80 font-mono text-(length:--text-2xs) tracking-wider uppercase"
       data-testid="item-timeline-daylabel"
     >
       {label}
@@ -121,7 +121,7 @@ export function TimelineChangeLine({ entry, as: Tag = 'li' }: { entry: ChangeEnt
         </span>{' '}
         <span className="text-muted-foreground">{entry.text}</span>
       </span>
-      <time className="text-muted-foreground/70 shrink-0 font-mono text-[10px]">
+      <time className="text-muted-foreground/70 shrink-0 font-mono text-(length:--text-2xs)">
         {new Date(entry.at).toLocaleTimeString(undefined, {
           hour: '2-digit',
           minute: '2-digit',
@@ -150,7 +150,7 @@ export function TimelineRunLine({ run, onOpen }: { run: RunRow; onOpen: () => vo
         <span className="text-muted-foreground group-hover/run:text-foreground">{runLine(run)}</span>
         <ChevronRight className="text-muted-foreground ml-0.5 inline size-3 align-[-2px]" aria-hidden />
       </span>
-      <time className="text-muted-foreground/70 shrink-0 font-mono text-[10px]">
+      <time className="text-muted-foreground/70 shrink-0 font-mono text-(length:--text-2xs)">
         {new Date(run.at).toLocaleTimeString(undefined, {
           hour: '2-digit',
           minute: '2-digit',

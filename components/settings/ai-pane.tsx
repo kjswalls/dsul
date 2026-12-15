@@ -390,16 +390,16 @@ export function UseAIRow({
         )}
 
         {search && (
-          <p className="text-muted-foreground mt-[3px] text-[10px] font-medium tracking-wider uppercase">
+          <p className="text-muted-foreground mt-[3px] text-(length:--text-2xs) font-medium tracking-wider uppercase">
             {search.paneName}
           </p>
         )}
 
         {search?.matchedValue && (
-          <p className="text-muted-foreground font-num mt-[3px] text-[10px]">matches: {search.matchedValue}</p>
+          <p className="text-muted-foreground font-num mt-[3px] text-(length:--text-2xs)">matches: {search.matchedValue}</p>
         )}
 
-        {statusLine && <p className="text-muted-foreground mt-[3px] text-[10px]">{statusLine}</p>}
+        {statusLine && <p className="text-muted-foreground mt-[3px] text-(length:--text-2xs)">{statusLine}</p>}
       </div>
 
       <div className="flex min-h-7 items-center justify-end gap-1.5">

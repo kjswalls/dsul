@@ -175,7 +175,7 @@ export function DoStuffKey({ touch, place = 'header' }: { touch?: boolean; place
         'titlebar-hole flex shrink-0 cursor-pointer items-center gap-[7px] font-medium whitespace-nowrap text-foreground',
         place === 'dock'
           ? 'h-9 min-w-0 flex-1 rounded-[9px] text-[13px] leading-[18px]'
-          : 'h-7 rounded-[7px] text-[12px] leading-[17px]'
+          : 'h-7 rounded-[7px] text-(length:--text-sm) leading-[17px]'
       )}
     >
       {work.working ? (
@@ -469,7 +469,7 @@ function LaneHeader({
         <span className="font-semibold">{def.label}</span>
         <span className="font-num text-[12.5px] text-muted-foreground">{count}</span>
         {def.note && (
-          <span className="text-[12px] text-muted-foreground" data-testid="do-stuff-lane-note">
+          <span className="text-(length:--text-sm) text-muted-foreground" data-testid="do-stuff-lane-note">
             {def.note}
           </span>
         )}
@@ -686,7 +686,7 @@ function Trailing({
       {/* Already on today: it joined the plan from the grid, not the braindump. */}
       {facts.onToday && (
         <span
-          className="whitespace-nowrap rounded-full border border-border px-1.5 text-[11px] leading-[16px] text-muted-foreground"
+          className="whitespace-nowrap rounded-full border border-border px-1.5 text-(length:--text-xs) leading-[16px] text-muted-foreground"
           data-testid="do-stuff-today-tag"
         >
           today

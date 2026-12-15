@@ -288,7 +288,7 @@ function GoalDetail({
                selection and all. onNavigate fires only once a real client-side
                navigation is going ahead. */
             onNavigate={() => useUIStore.getState().closeDialog()}
-            className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-[11px] transition-colors"
+            className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-(length:--text-xs) transition-colors"
           >
             <Maximize2 className="size-3" aria-hidden />
             Open as page
@@ -400,7 +400,7 @@ function EndedNotice({
               /* Shuts the console behind you — see `goal-open-page` above,
                  including why this is onNavigate and not onClick. */
               onNavigate={() => useUIStore.getState().closeDialog()}
-              className="text-muted-foreground hover:text-foreground shrink-0 text-[11px] transition-colors"
+              className="text-muted-foreground hover:text-foreground shrink-0 text-(length:--text-xs) transition-colors"
             >
               Open
             </Link>
@@ -408,7 +408,7 @@ function EndedNotice({
               type="button"
               onClick={() => onDelete(item)}
               data-testid="goal-wind-down-delete"
-              className="text-muted-foreground hover:text-destructive shrink-0 text-[11px] transition-colors"
+              className="text-muted-foreground hover:text-destructive shrink-0 text-(length:--text-xs) transition-colors"
             >
               Delete
             </button>

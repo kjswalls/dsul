@@ -371,7 +371,7 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
           onClick={() => setPhoneOpen(!phoneOpen)}
           aria-expanded={phoneOpen}
           data-testid="ghost-fold-toggle"
-          className="flex min-h-8 w-full items-center gap-1.5 rounded-[5px] px-2 text-left text-[13px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-8 w-full items-center gap-1.5 rounded-[5px] px-2 text-left text-(length:--text-xs) text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>
             <span data-testid="ghost-fold-count" className="tabular-nums">
@@ -391,7 +391,7 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
           <>
             <span
               data-testid="ghost-bulk"
-              className="flex min-h-8 items-center gap-1.5 px-2 text-[13px] text-muted-foreground"
+              className="flex min-h-8 items-center gap-1.5 px-2 text-(length:--text-xs) text-muted-foreground"
             >
               {keepable.length > 0 && (
                 <button type="button" data-testid="ghost-keep-all" className={BULK_VERB} onClick={keepAll}>

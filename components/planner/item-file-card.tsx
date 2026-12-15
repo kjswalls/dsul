@@ -110,7 +110,7 @@ export function TimelineFileRow({ entry }: { entry: FileEntry }) {
           </span>{' '}
           <span className="text-muted-foreground">{entry.text}</span>
         </span>
-        <time className="text-muted-foreground/70 shrink-0 font-mono text-[10px] leading-5">
+        <time className="text-muted-foreground/70 shrink-0 font-mono text-(length:--text-2xs) leading-5">
           {new Date(entry.at).toLocaleTimeString(undefined, {
             hour: '2-digit',
             minute: '2-digit',

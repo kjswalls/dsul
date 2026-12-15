@@ -111,7 +111,7 @@ export function StreakChip({
                   data-state={day.state}
                   className={cn('box-border size-[18px] rounded-full', circleClass(day.state))}
                 />
-                <span className="text-muted-foreground text-[10px]">{day.letter}</span>
+                <span className="text-muted-foreground text-(length:--text-2xs)">{day.letter}</span>
               </li>
             ))}
           </ol>

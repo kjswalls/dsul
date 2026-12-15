@@ -1355,7 +1355,7 @@ function SeasonPicker({
                 type="button"
                 data-testid={`${testPrefix}-season-add`}
                 className={cn(
-                  'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                  'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-(length:--text-2xs) font-medium',
                   'hover-wash hover:text-foreground transition-colors',
                   'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none'
                 )}

@@ -89,13 +89,13 @@ export function AnswererChip({
           <DropdownMenuRadioItem value="agent" className="items-start gap-2 py-2" data-testid="answerer-agent">
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium">{agent}</span>
-              <span className="text-muted-foreground text-[11px]">Has this item · {agentHint}</span>
+              <span className="text-muted-foreground text-(length:--text-xs)">Has this item · {agentHint}</span>
             </span>
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="other" className="items-start gap-2 py-2" data-testid="answerer-other">
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{other === 'model' ? 'Your model' : 'OpenClaw'}</span>
-              <span className="text-muted-foreground truncate text-[11px]">
+              <span className="text-muted-foreground truncate text-(length:--text-xs)">
                 {other === 'model' ? `${otherName} · answers now, sees what ${agent} found` : 'Answers now'}
               </span>
             </span>
@@ -113,7 +113,7 @@ export function AgentFace({ name, size = 'md' }: { name: string; size?: 'sm' | '
       aria-hidden
       className={cn(
         'bg-foreground text-background grid shrink-0 place-items-center rounded-full font-semibold',
-        size === 'sm' ? 'size-4 text-[9px]' : 'size-5 text-[10px]'
+        size === 'sm' ? 'size-4 text-[9px]' : 'size-5 text-(length:--text-2xs)'
       )}
     >
       {name.trim().charAt(0).toUpperCase() || 'A'}

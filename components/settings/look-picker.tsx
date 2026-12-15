@@ -286,7 +286,7 @@ export function LookPicker({
               {modeLabel}
             </button>
             {isShowing && (
-              <span className="text-muted-foreground ml-auto font-mono text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground ml-auto font-mono text-(length:--text-2xs) tracking-wider uppercase">
                 Showing now
               </span>
             )}
@@ -585,10 +585,10 @@ function LookCard({
           </span>
         )}
         {state === 'on' && (
-          <span className="text-success-text mt-1 font-mono text-[10px] tracking-wider uppercase">On</span>
+          <span className="text-success-text mt-1 font-mono text-(length:--text-2xs) tracking-wider uppercase">On</span>
         )}
         {state === 'edited' && (
-          <span className="text-muted-foreground mt-1 font-mono text-[10px] tracking-wider uppercase">
+          <span className="text-muted-foreground mt-1 font-mono text-(length:--text-2xs) tracking-wider uppercase">
             Edited · tap to put back
           </span>
         )}

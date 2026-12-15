@@ -92,7 +92,7 @@ export function AskToChip({
         <DropdownMenuRadioGroup value={to ?? OWN} onValueChange={pick}>
           <DropdownMenuRadioItem value={OWN} className="gap-2 py-1.5" data-testid="ask-to-own">
             <span className="min-w-0 flex-1 truncate">{ownRow}</span>
-            <span className="text-muted-foreground ml-auto text-[11px]">now</span>
+            <span className="text-muted-foreground ml-auto text-(length:--text-xs)">now</span>
           </DropdownMenuRadioItem>
           <DropdownMenuSeparator />
           {agents.map((a) => (
@@ -104,7 +104,7 @@ export function AskToChip({
               data-agent={a.assignee}
             >
               <span className="min-w-0 flex-1 truncate">{a.name}</span>
-              <span className="text-muted-foreground ml-auto text-[11px]">{a.wake ? '~1 min' : 'when opened'}</span>
+              <span className="text-muted-foreground ml-auto text-(length:--text-xs)">{a.wake ? '~1 min' : 'when opened'}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -118,7 +118,7 @@ function AgentFace({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="bg-foreground text-background grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold"
+      className="bg-foreground text-background grid size-5 shrink-0 place-items-center rounded-full text-(length:--text-2xs) font-semibold"
     >
       {name.trim().charAt(0).toUpperCase() || 'A'}
     </span>

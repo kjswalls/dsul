@@ -58,7 +58,7 @@ export function StoreCard({
         </span>
         <span className="text-muted-foreground text-xs leading-relaxed">{extension.tagline}</span>
         <ExtensionChips extension={extension} state={state} className="mt-0.5" />
-        {adoption && <span className="text-muted-foreground font-num mt-auto pt-1 text-[10px]">{adoption}</span>}
+        {adoption && <span className="text-muted-foreground font-num mt-auto pt-1 text-(length:--text-2xs)">{adoption}</span>}
       </span>
     </SettingsLink>
   );

@@ -13,7 +13,7 @@ export function PhoneEmptyDay() {
   const count = useBraindumpOpenCount();
   const { before, link, after } = phoneEmptyDayAction(count);
   return (
-    <div data-testid="phone-empty-day" className="px-3 pt-4 text-[15px] leading-[1.45] text-muted-foreground">
+    <div data-testid="phone-empty-day" className="px-3 pt-4 text-(length:--text-sm) leading-[1.45] text-muted-foreground">
       <p className="mb-[3px] font-semibold text-foreground/85">{PHONE_EMPTY_DAY}</p>
       <p>
         {before}

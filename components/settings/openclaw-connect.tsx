@@ -73,7 +73,7 @@ export function OpenClawConnect({
         <p className="text-muted-foreground text-xs">
           Paste these into a terminal on the machine OpenClaw runs on. They hold a key that is shown only now.
         </p>
-        <pre className="bg-muted text-foreground max-h-48 overflow-auto rounded-[6px] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">
+        <pre className="bg-muted text-foreground max-h-48 overflow-auto rounded-[6px] p-3 font-mono text-(length:--text-xs) leading-relaxed whitespace-pre-wrap break-all">
           {script}
         </pre>
         <div className="flex items-center gap-3">

@@ -942,7 +942,7 @@ export function Omnibar({
           <span
             aria-hidden
             data-testid="omnibar-enter-pill"
-            className="hidden items-center gap-1 rounded-[5px] border border-border bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-medium text-foreground group-data-[selected=true]:inline-flex"
+            className="hidden items-center gap-1 rounded-[5px] border border-border bg-secondary px-1.5 py-0.5 text-(length:--text-xs) leading-none font-medium text-foreground group-data-[selected=true]:inline-flex"
           >
             <CornerDownLeft className="size-3" />
             {verb}
@@ -1408,7 +1408,7 @@ export function Omnibar({
                           {trailing(
                             'open',
                             goal.state !== 'active' && (
-                              <span className="text-muted-foreground text-[11px]">
+                              <span className="text-muted-foreground text-(length:--text-xs)">
                                 {goal.state === 'achieved' ? 'Achieved' : 'Set aside'}
                               </span>
                             ),
@@ -1440,7 +1440,7 @@ export function Omnibar({
                           <span className="truncate">{hit.name}</span>
                           {trailing(
                             'open',
-                            <span className="text-muted-foreground text-[11px]">
+                            <span className="text-muted-foreground text-(length:--text-xs)">
                               {CONTAINER_KIND_WORD[hit.kind]}
                             </span>,
                           )}
@@ -1598,7 +1598,7 @@ export function Omnibar({
                           <span className="truncate">{entry.name}</span>
                           {trailing(
                             'open',
-                            <span className="text-muted-foreground text-[11px]">
+                            <span className="text-muted-foreground text-(length:--text-xs)">
                               {BIN_KIND_WORD[entry.kind]}
                             </span>,
                           )}

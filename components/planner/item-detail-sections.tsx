@@ -424,7 +424,7 @@ function SubtasksSection({
       <div className="mb-1.5 flex min-h-4 items-center gap-2">
         <SectionLabel>{perDay ? STEP_COPY.heading : 'Subtasks'}</SectionLabel>
         {children.length > 0 && (
-          <span className="text-muted-foreground font-mono text-[10px] tabular-nums" data-testid="subtask-count">
+          <span className="text-muted-foreground font-mono text-(length:--text-2xs) tabular-nums" data-testid="subtask-count">
             {done}/{children.length}
           </span>
         )}
@@ -763,7 +763,7 @@ export function AgentStatus({ item }: { item: Item }) {
               type="button"
               onClick={() => updateTask(item.id, { aiStatus: 'queued', aiResult: undefined })}
               data-testid="agent-requeue"
-              className="text-foreground hover:text-muted-foreground ml-auto text-[10px] font-medium"
+              className="text-foreground hover:text-muted-foreground ml-auto text-(length:--text-2xs) font-medium"
             >
               Try again
             </button>
@@ -773,7 +773,7 @@ export function AgentStatus({ item }: { item: Item }) {
               type="button"
               onClick={() => updateTask(item.id, { aiStatus: 'queued' })}
               data-testid="agent-wake"
-              className="text-foreground hover:text-muted-foreground ml-auto text-[10px] font-medium"
+              className="text-foreground hover:text-muted-foreground ml-auto text-(length:--text-2xs) font-medium"
             >
               Wake {assigneeLabel(live.assignee)}
             </button>
@@ -784,7 +784,7 @@ export function AgentStatus({ item }: { item: Item }) {
               updateTask(item.id, { assignee: undefined, aiStatus: undefined, aiResult: undefined })
             }
             className={cn(
-              'text-muted-foreground hover:text-foreground text-[10px]',
+              'text-muted-foreground hover:text-foreground text-(length:--text-2xs)',
               // Keeps its right-hand anchor when it is the only control.
               !view?.recoverable && !wakeable && 'ml-auto'
             )}
@@ -834,7 +834,7 @@ function AgentReply({ item }: { item: TaskItem }) {
               key={option}
               type="button"
               onClick={() => answer(option)}
-              className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:border-ai/40 hover:bg-muted"
+              className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-(length:--text-2xs) font-medium text-foreground transition-colors hover:border-ai/40 hover:bg-muted"
             >
               {option}
             </button>
@@ -864,7 +864,7 @@ function AgentReply({ item }: { item: TaskItem }) {
           onClick={send}
           disabled={!text.trim()}
           data-testid="agent-reply-send"
-          className="text-warning-text hover:text-foreground disabled:opacity-40 text-[10px] font-medium"
+          className="text-warning-text hover:text-foreground disabled:opacity-40 text-(length:--text-2xs) font-medium"
         >
           Send
         </button>
@@ -926,7 +926,7 @@ function HeatmapSection({ item }: { item: Item }) {
     <div className="flex flex-col gap-1.5" data-testid="habit-heatmap">
       <div className="flex items-baseline justify-between">
         <SectionLabel>History</SectionLabel>
-        <span className="text-muted-foreground/70 font-mono text-[10px]">
+        <span className="text-muted-foreground/70 font-mono text-(length:--text-2xs)">
           {grid.count} in 6 months
         </span>
       </div>

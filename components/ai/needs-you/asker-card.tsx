@@ -147,7 +147,7 @@ export function AskerAvatar({ asker, className }: { asker: Pick<Asker, 'label'>;
     <span
       aria-hidden
       className={cn(
-        'grid size-5 shrink-0 place-items-center rounded-full bg-ai/15 text-[10px] font-semibold text-ai ring-2 ring-card',
+        'grid size-5 shrink-0 place-items-center rounded-full bg-ai/15 text-(length:--text-2xs) font-semibold text-ai ring-2 ring-card',
         className
       )}
     >

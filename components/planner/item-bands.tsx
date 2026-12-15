@@ -42,7 +42,7 @@ export function BandLabel({
   return (
     <p
       className={cn(
-        'text-muted-foreground text-[10px] font-semibold tracking-wider uppercase',
+        'text-muted-foreground text-(length:--text-2xs) font-semibold tracking-wider uppercase',
         className
       )}
     >

@@ -245,7 +245,7 @@ export function RemindPane({
       {/* The dialog's reminderNeedsDate, counted: a cue fires only on a day the
           item occurs, and an undated anchored item has none. */}
       {undated > 0 && (
-        <p className="px-2 pt-1 pb-2 text-[10px] text-muted-foreground">
+        <p className="px-2 pt-1 pb-2 text-(length:--text-2xs) text-muted-foreground">
           {undated} have no date. Give them one and they will fire.
         </p>
       )}

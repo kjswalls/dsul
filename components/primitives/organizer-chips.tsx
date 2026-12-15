@@ -402,7 +402,7 @@ export function OrganizerSection({
             The uppercase eyebrow read as a form's section label; this reads as
             a list's heading, which is what it is. */}
         <p className="text-muted-foreground flex min-w-0 items-baseline gap-2 text-xs font-medium">
-          <span className={cn('shrink-0', band && 'text-[10px] font-semibold tracking-wider uppercase')}>
+          <span className={cn('shrink-0', band && 'text-(length:--text-2xs) font-semibold tracking-wider uppercase')}>
             {label}
             {count !== undefined && count !== null && (
               <>
@@ -463,7 +463,7 @@ export function LinkExistingPill({
       className={cn(
         compact
           ? 'text-muted-foreground -my-1 flex size-6 shrink-0 items-center justify-center rounded-md'
-          : 'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+          : 'text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-(length:--text-2xs) font-medium',
         'hover-wash hover:text-foreground transition-colors',
         'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
         className

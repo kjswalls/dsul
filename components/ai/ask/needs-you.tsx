@@ -148,7 +148,7 @@ function NeedsYouCard({ item, onAnswered }: { item: AgentItem; onAnswered: (item
       data-item-id={item.id}
       className={cn('flex flex-col gap-2', QUESTION_FRAME.card)}
     >
-      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-(length:--text-xs) text-muted-foreground">
         <span aria-hidden className="text-ai">
           ◐
         </span>
