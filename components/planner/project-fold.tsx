@@ -21,6 +21,7 @@ import { useToday } from '@/lib/collections';
 import { foldProgress } from '@/lib/routine-fold';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import type { Project, Task } from '@/lib/planner-types';
 import { isRowSkippedOn, type CompletedAs, type SortableRow } from '@/lib/sort-rows';
@@ -89,6 +90,11 @@ export function ProjectFold({
   const countText = total ? `${through} of ${total}` : 'nothing yet';
   const compact = density === 'compact';
   const hours = block && !compact ? blockWhen(project) : null;
+  // The phone's quiet fold (C1, 2026-12-15): the box, the name and ONE quiet
+  // mark on the right, the block's hours when it has a block, else the count
+  // a routine's fold shows. No coloured tile, no Next, no "empty", no time
+  // left or "done" (the box already says both).
+  const quiet = useIsMobile() && !compact;
 
   return (
     <div
@@ -120,6 +126,7 @@ export function ProjectFold({
                 </span>
               </RailTooltip>
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {!quiet && (
             <span
               aria-hidden
               className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px]"
@@ -130,6 +137,7 @@ export function ProjectFold({
             >
               <CategoryIcon glyph={project.emoji} name={project.name} className="h-3 w-3 text-current" />
             </span>
+            )}
             <button
               type="button"
               data-testid="project-fold-open"
@@ -161,12 +169,12 @@ export function ProjectFold({
                 className={cn('h-3 w-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
               />
             </button>
-            {!compact && !open && next && (
+            {!compact && !quiet && !open && next && (
               <span data-testid="project-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
                 Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
               </span>
             )}
-            {!open && block && total === 0 && (
+            {!quiet && !open && block && total === 0 && (
               <span data-testid="project-fold-empty" className="min-w-0 truncate text-xs text-muted-foreground/70">
                 empty
               </span>
@@ -177,7 +185,15 @@ export function ProjectFold({
               {hours}
             </MetaText>
           )}
-          {!compact && (
+          {quiet && !hours && (
+            <span
+              data-testid="project-fold-count"
+              className="font-num ml-auto shrink-0 text-xs text-muted-foreground/70 tabular-nums"
+            >
+              {countText}
+            </span>
+          )}
+          {!compact && !quiet && (
             <span className={cn('flex w-12 flex-shrink-0 justify-end whitespace-nowrap', !hours && 'ml-auto')}>
               <MetaText testId="project-fold-left" className="text-right">
                 {finished ? 'done' : minutesLeft ? `${formatDuration(minutesLeft)} left` : ''}

@@ -95,6 +95,11 @@ export function RoutineFold({
   const isMobile = useIsMobile();
   const peek = usePeekHold(() => usePeekStore.getState().open({ kind: 'routine', id: routine.id, dateStr, memberIds: rows.map((r) => r.item.id) }), isMobile && !compact);
   const countText = `${through} of ${total}`;
+  // The phone's quiet fold (C1, 2026-12-15): the name, Next with its length
+  // while folded, and the count on the right in the numbers' face. No dot, no
+  // time left, no step numbers. The desktop row keeps its rail and no count
+  // (Kirby's pick A, 2026-12-11).
+  const quiet = isMobile && !compact;
 
   return (
     <div data-testid="routine-fold" data-routine-id={routine.id} data-open={open ? 'true' : 'false'}>
@@ -169,7 +174,15 @@ export function RoutineFold({
             )}
           </div>
 
-          {!compact && (
+          {quiet && (
+            <span
+              data-testid="routine-fold-count"
+              className="font-num ml-auto shrink-0 text-xs text-muted-foreground/70 tabular-nums"
+            >
+              {countText}
+            </span>
+          )}
+          {!compact && !quiet && (
             <div className="relative z-10 ml-auto flex flex-shrink-0 items-center gap-3">
               {usual && (
                 <MetaText
@@ -267,10 +280,11 @@ export function RoutineFold({
                   className={cn(
                     'bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1 group-hover/member:[mask-image:linear-gradient(to_bottom,black_calc(50%-10px),transparent_calc(50%-10px),transparent_calc(50%+10px),black_calc(50%+10px))]',
                     !compact &&
+                      !quiet &&
                       '[mask-image:linear-gradient(to_bottom,black_calc(50%-7px),transparent_calc(50%-7px),transparent_calc(50%+7px),black_calc(50%+7px))]',
                   )}
                 />
-                {!compact && (
+                {!compact && !quiet && (
                   <span
                     aria-hidden
                     className="pointer-events-none absolute inset-y-0 -left-2 flex w-px items-center justify-center group-hover/member:opacity-0"

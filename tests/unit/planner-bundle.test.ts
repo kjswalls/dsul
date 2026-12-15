@@ -322,6 +322,8 @@ const MAPPER_OUTPUT_BY_FORMAT: Record<number, string> = {
   4: 'de859e33',
   // 5: projects carry `taskOrder` (a project's own drag order, migration 091).
   5: 'faccd052',
+  // 6: items carry `createdAt` beside their fields (lib/item-created.ts).
+  6: '4a48d1ca',
 };
 
 const T1 = '2026-01-09T12:00:00+00:00';

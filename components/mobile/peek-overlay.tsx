@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowRight, Ban, CalendarDays, Check, Clock, Inbox, Pause, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
+import { ArrowRight, Ban, CalendarDays, Check, Clock, Inbox, MoreHorizontal, Pause, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import { ItemTick } from '@/components/primitives/item-check';
 import { ProgressBox } from '@/components/planner/routine-fold';
 import { formatDuration } from '@/components/primitives/pills';
@@ -30,8 +30,9 @@ import { cn } from '@/lib/utils';
  * card to open what it shows (the phone's item drawer or container sheet for
  * now; phase 4 makes them pages); tap anywhere else, or Escape, to close.
  *
- * Item: Open, Tomorrow, Back to Braindump, Pick a day, Delete (a habit, which
- * can't be carried, gets Skip today in Tomorrow's place). Routine fold: Open,
+ * Item: Open, Tomorrow, Back to Braindump, Pick a day, More (a day row's old
+ * action sheet), Delete (a habit, which can't be carried, gets Skip today in
+ * Tomorrow's place). Routine fold: Open,
  * Tick <next habit>, Skip today, Pause routine. Each row is offered only where
  * its item verb is (lib/item-verbs.ts, through lib/phone-moves.ts), and each
  * write re-reads the item from the store.
@@ -258,6 +259,13 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
       icon: <CalendarDays className={ICON} />,
       run: () => usePickDayStore.getState().open(item.id, target.dateStr),
     });
+  }
+  // The rest of what the row's old ⋯ sheet held (its part of the day, Select,
+  // Pause, Move up and down): the phone's day rows carry no ⋯ key (C1 Quiet
+  // rows, 2026-12-15), so the peek is their way to it.
+  const more = target.more;
+  if (more) {
+    rows.push({ id: 'more', label: 'More', icon: <MoreHorizontal className={ICON} />, run: more });
   }
   rows.push({
     id: 'delete',

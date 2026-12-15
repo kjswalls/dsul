@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftToLine, CalendarDays, Check, ChevronDown, MoreHorizontal, Plus, Redo2, X } from 'lucide-react';
+import { ArrowLeftToLine, CalendarDays, Check, ChevronDown, ChevronRight, Plus, Redo2, SquareArrowOutUpRight, X } from 'lucide-react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { usePlannerLoaded } from '@/lib/planner-ready';
 import { useMorningStore } from '@/lib/morning-store';
@@ -260,6 +260,10 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
 
   const [picking, setPicking] = useState<string | null>(null);
   const [sheetFor, setSheetFor] = useState<string | null>(null);
+  // The phone's leftovers line (C3, 2026-12-15): one thin line, "5 left from
+  // earlier · Sort ›", folded on every visit whatever the pile's size; a tap
+  // opens the fold in place, under the line.
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const sheetItem = sheetFor ? (ghosts.find((g) => g.id === sheetFor) ?? null) : null;
 
   // Once the person handles the last ghost, the fold goes (and
@@ -323,6 +327,109 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
     if (sendable.length > 0) unscheduleTasks(sendable.map((t) => t.id));
   });
 
+  const ghostRows = (
+    <>
+      {ghosts.map((t, gi) => (
+        <GhostRow
+          key={t.id}
+          item={t}
+          index={gi}
+          todayStr={todayStr}
+          tomorrow={tomorrow}
+          milestones={milestones}
+          isMobile={isMobile}
+          picking={picking === t.id}
+          onPickingChange={(o) => setPicking(o ? t.id : null)}
+          onKeep={() => keep(t)}
+          onDone={() => markDone(t)}
+          onMenu={noteActing}
+          onTomorrow={() => toTomorrow(t)}
+          onMoveTo={(d) => {
+            setPicking(null);
+            moveTo(t, d);
+          }}
+          onSidebar={() => toSidebar(t)}
+          onLetGo={() => letGo(t)}
+          onOpenSheet={() => setSheetFor(t.id)}
+        />
+      ))}
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <section
+        data-testid="ghost-fold"
+        data-ghost-fold={phoneOpen ? 'open' : 'closed'}
+        data-ghost-line=""
+        aria-label="Left over from earlier"
+      >
+        {/* The line: muted words, the count in them, "Sort" one step brighter.
+            No box, no dashed rows, until it is tapped. */}
+        <button
+          type="button"
+          onClick={() => setPhoneOpen(!phoneOpen)}
+          aria-expanded={phoneOpen}
+          data-testid="ghost-fold-toggle"
+          className="flex min-h-8 w-full items-center gap-1.5 rounded-[5px] px-2 text-left text-[13px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span>
+            <span data-testid="ghost-fold-count" className="tabular-nums">
+              {count}
+            </span>{' '}
+            left from earlier
+          </span>
+          <span aria-hidden className="text-muted-foreground/50">
+            ·
+          </span>
+          <span className="inline-flex items-center gap-0.5 text-foreground/80">
+            {phoneOpen ? 'Hide' : 'Sort'}
+            <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', phoneOpen && 'rotate-90')} />
+          </span>
+        </button>
+        {phoneOpen && (
+          <>
+            <span
+              data-testid="ghost-bulk"
+              className="flex min-h-8 items-center gap-1.5 px-2 text-[13px] text-muted-foreground"
+            >
+              {keepable.length > 0 && (
+                <button type="button" data-testid="ghost-keep-all" className={BULK_VERB} onClick={keepAll}>
+                  Keep all
+                </button>
+              )}
+              {keepable.length > 0 && sendable.length > 0 && (
+                <span aria-hidden data-testid="ghost-bulk-dot" className="text-muted-foreground/50">
+                  ·
+                </span>
+              )}
+              {sendable.length > 0 && (
+                <button type="button" data-testid="ghost-send-all" className={BULK_VERB} onClick={sendAll}>
+                  Send all to Braindump
+                </button>
+              )}
+            </span>
+            <div className="space-y-0">{ghostRows}</div>
+          </>
+        )}
+        {isMobile && (
+          <GhostSheet
+            item={sheetItem}
+            todayStr={todayStr}
+            tomorrow={tomorrow}
+            milestones={milestones}
+            onClose={() => setSheetFor(null)}
+            onKeep={keep}
+            onTomorrow={toTomorrow}
+            onMoveTo={moveTo}
+            onSidebar={toSidebar}
+            onLetGo={letGo}
+          />
+        )}
+      </section>
+    );
+  }
+
   return (
     <section
       data-testid="ghost-fold"
@@ -369,32 +476,7 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
       </div>
 
       {open && (
-        <div className="space-y-0">
-          {ghosts.map((t, gi) => (
-            <GhostRow
-              key={t.id}
-              item={t}
-              index={gi}
-              todayStr={todayStr}
-              tomorrow={tomorrow}
-              milestones={milestones}
-              isMobile={isMobile}
-              picking={picking === t.id}
-              onPickingChange={(o) => setPicking(o ? t.id : null)}
-              onKeep={() => keep(t)}
-              onDone={() => markDone(t)}
-              onMenu={noteActing}
-              onTomorrow={() => toTomorrow(t)}
-              onMoveTo={(d) => {
-                setPicking(null);
-                moveTo(t, d);
-              }}
-              onSidebar={() => toSidebar(t)}
-              onLetGo={() => letGo(t)}
-              onOpenSheet={() => setSheetFor(t.id)}
-            />
-          ))}
-        </div>
+        <div className="space-y-0">{ghostRows}</div>
       )}
 
       {isMobile && (
@@ -528,7 +610,9 @@ function GhostRow({
           type="button"
           data-testid="ghost-title"
           data-row-title="muted"
-          onClick={() => openEditFor(t as unknown as Task, 'task')}
+          // On the phone the row has no ⋯ key: a tap gives the ghost's verbs
+          // (the sheet, whose last row opens the item).
+          onClick={isMobile ? onOpenSheet : () => openEditFor(t as unknown as Task, 'task')}
           className="min-w-0 flex-1 cursor-pointer text-left font-content text-content text-muted-foreground transition-colors line-clamp-1 group-hover:text-foreground/80 focus-visible:outline-none"
         >
           <RowTitleText text={t.title} />
@@ -585,7 +669,7 @@ function GhostRow({
           </MetaText>
           {/* The day-dots column, reserved where TaskRow reserves it. */}
           <span aria-hidden className="hidden w-[59px] flex-shrink-0 lg:@min-[640px]/canvas:block" />
-          {t.project ? (
+          {isMobile ? null : t.project ? (
             <TagDot
               name={t.project}
               color={getProjectColor(t.project)}
@@ -600,25 +684,16 @@ function GhostRow({
               lime (--priority-low), and the accent is never dimmed by a parent.
               So no lime is drawn in a ghost row at all, and arrive has none to
               composite. */}
-          <span className="flex w-9 flex-shrink-0 items-center">
-            {t.priority && <PriorityGlyph priority={t.priority} muted />}
-          </span>
-          <MetaText className="w-12 flex-shrink-0 text-right opacity-60">
-            {t.duration ? formatDuration(t.duration) : ''}
-          </MetaText>
-
-          {/* Touch: no hover, so the same trailing ellipsis a real row shows. */}
-          {isMobile && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground"
-              aria-label="Actions"
-              data-testid="ghost-actions-button"
-              onClick={onOpenSheet}
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
+          {/* The phone's quiet row: the box and the title only (C1). */}
+          {!isMobile && (
+            <>
+              <span className="flex w-9 flex-shrink-0 items-center">
+                {t.priority && <PriorityGlyph priority={t.priority} muted />}
+              </span>
+              <MetaText className="w-12 flex-shrink-0 text-right opacity-60">
+                {t.duration ? formatDuration(t.duration) : ''}
+              </MetaText>
+            </>
           )}
         </div>
       </div>
@@ -745,6 +820,14 @@ function GhostSheet({
                   <span className="ml-auto text-xs text-muted-foreground">Kept in history</span>
                 </Button>
               )}
+              <Button
+                variant="ghost"
+                className="h-12 justify-start text-sm"
+                data-testid="ghost-sheet-open"
+                onClick={run((x) => openEditFor(x as unknown as Task, 'task'))}
+              >
+                <SquareArrowOutUpRight className="mr-2 h-4 w-4" /> Open
+              </Button>
               <DrawerClose asChild>
                 <Button variant="words">Cancel</Button>
               </DrawerClose>

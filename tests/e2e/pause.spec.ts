@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginTestUser } from './helpers/auth';
-import { reloadApp, itemCardIn, runEntityCommand, switchMobileTab } from './helpers/app';
+import { openRowActions, reloadApp, itemCardIn, runEntityCommand, switchMobileTab } from './helpers/app';
 import {
   createTestHabit,
   createTestTask,
@@ -221,7 +221,7 @@ test.describe('pausing', () => {
       await switchMobileTab(page, 'today');
 
       const row = page.locator(`[data-testid="item-card"][data-item-id="${habitId}"]`).first();
-      await row.locator('[data-testid="item-actions-button"]').click();
+      await openRowActions(page, row);
       await page.getByTestId('sheet-pause-button').click();
       await expect(row).toHaveCount(0);
 

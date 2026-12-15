@@ -330,6 +330,26 @@ export async function switchMobileTab(page: Page, tab: MobileTabName): Promise<v
   await expect(pill).toHaveAttribute('data-surface', tab);
 }
 
+/**
+ * A phone row's old action sheet (bucket, Select, Skip, Pause, Move up/down).
+ * The day rows have no ⋯ key on the phone (C1 Quiet rows): a still hold opens
+ * the row's peek, and its More row opens the sheet. The hold is dispatched as
+ * a touchstart, held past PEEK_MS (lib/mobile-gestures.ts) and never released,
+ * so no swipe or drag starts.
+ */
+export async function openRowActions(page: Page, row: Locator): Promise<void> {
+  const box = await row.boundingBox();
+  if (!box) throw new Error('openRowActions: the row is not on screen');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await row.dispatchEvent('touchstart', {
+    touches: [{ identifier: 1, clientX: x, clientY: y }],
+    changedTouches: [{ identifier: 1, clientX: x, clientY: y }],
+  });
+  await expect(page.getByTestId('peek-menu')).toBeVisible({ timeout: 3_000 });
+  await page.getByTestId('peek-more').click();
+}
+
 /* ── omnibar / commands ────────────────────────────────────────────────── */
 
 // The dock and the ⌘K launcher render the SAME <Omnibar>, so they share every

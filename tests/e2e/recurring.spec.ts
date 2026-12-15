@@ -10,6 +10,7 @@ import {
   itemCard,
   expectCompleted,
   switchMobileTab,
+  openRowActions,
 } from './helpers/app';
 
 
@@ -469,7 +470,7 @@ test.describe('Mobile @mobile', () => {
       const row = itemCard(page, taskId);
       await expect(row).toHaveAttribute('data-row-variant', 'default');
 
-      await row.getByTestId('item-actions-button').click();
+      await openRowActions(page, row);
       await page.getByTestId('sheet-skip-button').click();
 
       const skipped = itemCard(page, taskId);

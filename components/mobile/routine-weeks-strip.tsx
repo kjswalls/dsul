@@ -6,7 +6,9 @@ import { BandLabel } from '@/components/planner/item-bands';
 import { mergeOccurrences, useContainerSchedule } from '@/components/planner/schedule/schedule-views';
 import { useToday } from '@/lib/collections';
 import { occurrencesByItem } from '@/lib/container-schedule';
+import { usePlannerStore } from '@/lib/planner-store';
 import {
+  fromCreatedDay,
   ROUTINE_STRIP_DAYS,
   routineStripDays,
   routineStripFrom,
@@ -35,12 +37,15 @@ const CELL: Record<RoutineStripState, string> = {
  * lib/routine-weeks.ts for what each square means.
  */
 export function RoutineWeeksStrip({ routine }: { routine: Routine }) {
-  const { todayStr } = useToday();
+  const { todayStr, tz } = useToday();
+  const items = usePlannerStore((s) => s.items);
   const schedule = useContainerSchedule(routine.itemIds, routineStripFrom(todayStr), ROUTINE_STRIP_DAYS);
   const days = useMemo(() => {
-    const merged = mergeOccurrences(occurrencesByItem(schedule), routine.itemIds, todayStr);
+    // A habit counts only from the day it was made (lib/routine-weeks.ts).
+    const byItem = fromCreatedDay(occurrencesByItem(schedule), items, tz, todayStr);
+    const merged = mergeOccurrences(byItem, routine.itemIds, todayStr);
     return routineStripDays(merged, todayStr);
-  }, [schedule, routine.itemIds, todayStr]);
+  }, [schedule, items, tz, routine.itemIds, todayStr]);
   if (routine.itemIds.length === 0) return null;
 
   return (
