@@ -11,6 +11,10 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
+  Ellipsis,
+  Menu,
+  AlignJustify,
   CalendarDays,
   Inbox,
   SlidersHorizontal,
@@ -19,7 +23,7 @@ import {
 import { getInitials } from '@/components/planner/user-profile-dropdown';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayShelf } from '@/components/primitives/display-shelf';
 import { DayMessages } from '@/components/notices/day-messages';
@@ -49,9 +53,9 @@ const LAYOUT_META: Record<ViewLayout, { label: string; icon: typeof Rows3 }> = {
 };
 
 /** The phone's two row heights. */
-const DENSITIES: { value: PhoneDensity; label: string }[] = [
-  { value: 'comfortable', label: 'Snug' },
-  { value: 'compact', label: 'Compact' },
+const DENSITIES: { value: PhoneDensity; label: string; icon: typeof Rows3 }[] = [
+  { value: 'comfortable', label: 'Snug', icon: Menu },
+  { value: 'compact', label: 'Compact', icon: AlignJustify },
 ];
 
 /**
@@ -68,9 +72,9 @@ const DENSITIES: { value: PhoneDensity; label: string }[] = [
  * A tap on the title opens E2, the title menu (phase 2, mock #d-r11): the
  * header itself grows downward onto a paper card and pushes the list, holding
  * the week strip (today's number in lime, the chosen day on a plate), Day or
- * Week, the layouts on the icon track, and a quiet row with Back to today,
- * the row size, Display… and a calendar for far dates. Another tap on the
- * title folds it.
+ * Week and the layouts as two tracks on one line, and ⋯ (T2, 2026-12-15),
+ * whose sheet holds the row size, Display and Pick a month. Back to today
+ * shows under the tracks while you are away. Another tap on the title folds it.
  *
  * On Day × Buckets the part track (S1) hangs under the title and stays as the
  * list scrolls (components/mobile/part-track.tsx).
@@ -231,8 +235,8 @@ function HeaderPartTrack() {
 }
 
 /**
- * E2's body, under the title on the header's paper card: the week strip, Day
- * or Week with the layouts, and a quiet row of the rest.
+ * E2's body, under the title on the header's paper card: the week strip, then
+ * T2's one line (Day | Week, the layouts, ⋯).
  */
 function TitleMenu({
   scope,
@@ -253,7 +257,8 @@ function TitleMenu({
   const { setScope, setLayout } = useViewStore(useShallow((s) => ({ setScope: s.setScope, setLayout: s.setLayout })));
   const density = useViewStore((s) => s.phoneDensity);
   const setDensity = useViewStore((s) => s.setPhoneDensity);
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [monthOpen, setMonthOpen] = useState(false);
   const today = new Date();
   // "Back to today" while the day (or, on Week, the week) on screen is not it.
   const away = scope === 'week' ? !week.some((d) => isSameDay(d, today)) : !isToday(selectedDate);
@@ -315,24 +320,22 @@ function TitleMenu({
         })}
       </div>
 
-      <div className="flex items-center gap-3">
-        <div role="group" aria-label="Day or week" className="flex flex-none items-center gap-3 pl-1">
-          {(['day', 'week'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              data-testid={`mobile-scope-${s}`}
-              aria-pressed={scope === s}
-              onClick={() => pickScope(s)}
-              className={cn(
-                'py-1 text-[14px] transition-colors',
-                scope === s ? 'font-semibold text-foreground' : 'text-muted-foreground'
-              )}
-            >
-              {s === 'day' ? 'Day' : 'Week'}
-            </button>
-          ))}
-        </div>
+      {/* T2 (Kirby, 2026-12-15): the whole view on one line, Day | Week and
+          the layouts as two tracks of one height and well, then ⋯ for what
+          is set once (Rows, Display, a far date). */}
+      <div className="flex items-center gap-2">
+        <IconTrack
+          label="Day or week"
+          testIdPrefix="mobile-scope-"
+          labels="all"
+          className="w-[124px] flex-none"
+          value={scope}
+          onChange={pickScope}
+          options={[
+            { value: 'day', label: 'Day' },
+            { value: 'week', label: 'Week' },
+          ]}
+        />
         <IconTrack
           label="Layout"
           testIdPrefix="mobile-layout-"
@@ -341,77 +344,125 @@ function TitleMenu({
           onChange={setLayout}
           options={phoneLayouts(scope).map((l) => ({ value: l, ...LAYOUT_META[l] }))}
         />
-      </div>
-
-      <div className="flex items-center gap-1 text-[13px]">
-        {away && (
-          <button
-            type="button"
-            data-testid="header-today"
-            onClick={() => {
-              goToDate(today, selectedDate > today ? 'left' : 'right');
-            }}
-            className="h-8 rounded-[9px] px-2 font-medium text-foreground transition-colors hover:bg-accent"
-          >
-            Back to today
-          </button>
-        )}
-        <div role="group" aria-label="Rows" className="ml-auto flex items-center">
-          {DENSITIES.map((d) => (
-            <button
-              key={d.value}
-              type="button"
-              data-testid={`mobile-density-${d.value}`}
-              aria-pressed={d.value === density}
-              onClick={() => setDensity(d.value)}
-              className={cn(
-                'h-8 rounded-[9px] px-2 transition-colors',
-                d.value === density ? 'font-medium text-foreground' : 'text-muted-foreground'
-              )}
-            >
-              {d.label}
-            </button>
-          ))}
-        </div>
         <button
           type="button"
-          data-testid="mobile-display-open"
-          onClick={onDisplay}
-          className="flex h-8 items-center gap-1.5 rounded-[9px] px-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          data-testid="mobile-view-more"
+          aria-label="More view settings"
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen(true)}
+          className="grid size-[38px] flex-none place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--surface-3)_86%,transparent)] text-muted-foreground shadow-[inset_0_0_0_0.5px_var(--m-key-hair)] transition-colors active:text-foreground"
         >
-          <SlidersHorizontal className="size-4" />
-          Display…
+          <Ellipsis className="size-[18px]" strokeWidth={1.75} />
         </button>
-        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-testid="mobile-calendar-open"
-              aria-label="Go to date"
-              className="grid size-8 place-items-center rounded-[9px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <CalendarDays className="size-4" strokeWidth={1.75} />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="end" sideOffset={8} data-testid="mobile-calendar">
-            <CalendarComponent
-              mode="single"
-              selected={selectedDate}
-              // Without this the picker opens on the CURRENT month whatever
-              // the cursor is on (react-day-picker takes `today`, not
-              // `selected`, as its initial month).
-              defaultMonth={selectedDate}
-              weekStartsOn={weekStartIndex(weekStartDay)}
-              onSelect={(date) => {
-                if (date) setSelectedDate(date);
-                setCalendarOpen(false);
-                onFold();
-              }}
-            />
-          </PopoverContent>
-        </Popover>
       </div>
+
+      {away && (
+        <button
+          type="button"
+          data-testid="header-today"
+          onClick={() => {
+            goToDate(today, selectedDate > today ? 'left' : 'right');
+          }}
+          className="-my-1 h-8 self-start rounded-[9px] px-1 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
+        >
+          Back to today
+        </button>
+      )}
+
+      {/* The ⋯ sheet: Rows, Display and Pick a month, or the month itself. */}
+      <Drawer
+        open={moreOpen}
+        onOpenChange={(o) => {
+          setMoreOpen(o);
+          if (!o) setMonthOpen(false);
+        }}
+      >
+        <DrawerContent data-testid="mobile-view-sheet">
+          <DrawerHeader className="pb-1">
+            <DrawerTitle className="text-left">{monthOpen ? 'Pick a month' : 'View'}</DrawerTitle>
+            <DrawerDescription className="sr-only">
+              {monthOpen ? 'Go to any day.' : 'Row size, what shows, and a far date.'}
+            </DrawerDescription>
+          </DrawerHeader>
+          {monthOpen ? (
+            <div className="flex justify-center pt-1 pb-[max(16px,env(safe-area-inset-bottom))]" data-testid="mobile-calendar">
+              <CalendarComponent
+                mode="single"
+                selected={selectedDate}
+                // Without this the picker opens on the CURRENT month whatever
+                // the cursor is on (react-day-picker takes `today`, not
+                // `selected`, as its initial month).
+                defaultMonth={selectedDate}
+                weekStartsOn={weekStartIndex(weekStartDay)}
+                onSelect={(date) => {
+                  if (date) setSelectedDate(date);
+                  setMoreOpen(false);
+                  setMonthOpen(false);
+                  onFold();
+                }}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+              <div className="flex items-center gap-3 py-1.5">
+                <span className="w-12 flex-none text-[13px] text-muted-foreground">Rows</span>
+                <IconTrack
+                  label="Rows"
+                  testIdPrefix="mobile-density-"
+                  labels="all"
+                  className="flex-1"
+                  value={density}
+                  onChange={setDensity}
+                  options={DENSITIES}
+                />
+              </div>
+              <SheetRow
+                testId="mobile-display-open"
+                icon={SlidersHorizontal}
+                label="Display"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onDisplay();
+                }}
+              />
+              <SheetRow
+                testId="mobile-calendar-open"
+                icon={CalendarDays}
+                label="Pick a month"
+                onClick={() => setMonthOpen(true)}
+              />
+            </div>
+          )}
+        </DrawerContent>
+      </Drawer>
     </div>
+  );
+}
+
+/** A line of the ⋯ sheet that leads somewhere: icon, words, chevron. */
+function SheetRow({
+  testId,
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  testId: string;
+  icon: typeof Rows3;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={onClick}
+      className="flex h-11 items-center gap-3 rounded-[10px] px-1 text-left text-[15px] text-foreground transition-colors active:bg-accent"
+    >
+      <Icon className="size-[18px] flex-none text-muted-foreground" strokeWidth={1.75} />
+      <span className="flex-1">{label}</span>
+      <ChevronRight className="size-4 flex-none text-muted-foreground/70" strokeWidth={1.75} />
+    </button>
   );
 }
 

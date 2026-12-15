@@ -286,6 +286,8 @@ async function pickDateOnMobile(page: Page, targetDateStr: string): Promise<void
   const months = (toY - fromY) * 12 + (toM - fromM);
 
   await page.getByTestId('header-date').first().click();
+  // T2: Pick a month lives in the title menu's ⋯ sheet.
+  await page.getByTestId('mobile-view-more').click();
   await page.getByTestId('mobile-calendar-open').click();
   const arrow = page.getByRole('button', {
     name: months > 0 ? 'Go to the Next Month' : 'Go to the Previous Month',
