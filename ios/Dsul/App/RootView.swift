@@ -1,5 +1,6 @@
 import Combine
 import DsulCore
+import PhotosUI
 import SwiftUI
 
 /// The phone shell (mobile overhaul phase 1): Today, Ask, Organize and Search
@@ -54,6 +55,11 @@ struct RootView: View {
     @State private var askText = ""
     /// (R2-4) Ask's thread: kept across tab switches, new for a new planner.
     @State private var ask = AskThread()
+    /// (R3) Ask's + : the photo picker, the camera, and the choice between.
+    @State private var photosOpen = false
+    @State private var photoPicks: [PhotosPickerItem] = []
+    @State private var cameraOpen = false
+    @State private var attachChoice = false
     /// The Settings page, over everything but the planner's sheets.
     @State private var settingsOpen = false
     @FocusState private var fieldFocused: Bool
@@ -183,6 +189,7 @@ struct RootView: View {
             shownHint = nil
             // An Undo is for the screen the move was made on.
             planner.moveUndo = nil
+            ask.cardUndo = nil
             built.insert(newTab)
             fieldFocused = false
             planner.pagesHosted = Self.hostsPages(newTab)
@@ -204,7 +211,7 @@ struct RootView: View {
             guard let request else { return }
             planner.askRequest = nil
             guard planner.chatAvailable, let item = planner.item(request) else { return }
-            ask.focus(on: item.id, title: item.title)
+            ask.focus(on: item.id, title: item.title, api: planner.chatAPI)
             tab = .ask
         }
         // A page another tab asked Organize to show: Organize shows it, over
@@ -232,6 +239,30 @@ struct RootView: View {
                 // Not a page host: an item opens its sheet, as before.
                 if case .item(let id, let day) = request { planner.activeSheet = .item(id, day: day) }
             }
+        }
+        // (R3) Ask's pictures: picked or taken, shrunk and encoded here, and
+        // waiting above the field for the next question.
+        .photosPicker(isPresented: $photosOpen, selection: $photoPicks,
+                      maxSelectionCount: max(1, ChatImageLimits.count - ask.attachments.count),
+                      matching: .images)
+        .onChange(of: photoPicks) { _, picks in
+            guard !picks.isEmpty else { return }
+            photoPicks = []
+            let thread = ask
+            Task {
+                for jpeg in await AskPictureEncoder.load(picks) { thread.attach(jpeg) }
+            }
+        }
+        .fullScreenCover(isPresented: $cameraOpen) {
+            CameraPicker { image in
+                if let jpeg = AskPictureEncoder.jpeg(from: image) { ask.attach(jpeg) }
+            }
+            .ignoresSafeArea()
+        }
+        .confirmationDialog("Add a picture", isPresented: $attachChoice, titleVisibility: .hidden) {
+            Button("Choose from photos") { photosOpen = true }
+            Button("Take a photo") { cameraOpen = true }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(item: $planner.activeSheet) { sheet in
             PlannerSheetContent(sheet: sheet)
@@ -379,6 +410,26 @@ struct RootView: View {
                 })
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
+            // (R3) The Undo after a card's Do it, on Ask: the same pill.
+            if let toast = ask.cardUndo, tab == .ask, !settingsOpen {
+                MoveUndoToastView(id: toast.id, line: toast.line, onUndo: {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        ask.undoCard(toast, planner: planner)
+                    }
+                }, onDismiss: {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        ask.dismissCardUndo(toast.id)
+                    }
+                })
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+            // (R3) Pictures waiting for the next question.
+            if fieldMode == .ask, !ask.attachments.isEmpty {
+                AskAttachmentStrip(pictures: ask.attachments) { id in
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { ask.removeAttachment(id) }
+                }
+                .transition(.opacity)
+            }
             if let shownHint, showsHint {
                 HintPill(hint: shownHint) {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
@@ -396,7 +447,8 @@ struct RootView: View {
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
                            onSubmit: { submit(fieldMode) },
                            streaming: fieldMode == .ask && ask.isStreaming,
-                           onStop: { ask.stop() })
+                           onStop: { ask.stop() },
+                           attachEnabled: fieldMode == .ask && canAttach)
                     // A pull up on Today's field opens the drawer; typing
                     // goes on under it.
                     .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { value in
@@ -429,8 +481,18 @@ struct RootView: View {
         case .search:
             fieldFocused = true
         case .ask:
-            break
+            // (R3) A picture for the question: the library, or the camera
+            // too when the phone has one.
+            guard canAttach else { return }
+            fieldFocused = false
+            if CameraPicker.isAvailable { attachChoice = true } else { photosOpen = true }
         }
+    }
+
+    /// (R3) May a picture go with the next question? A model is shown
+    /// pictures; OpenClaw's transports carry words. At most three.
+    private var canAttach: Bool {
+        planner.aiTarget != .openclaw && ask.canAttachMore && !ask.isStreaming
     }
 
     /// Return or ↵: capture, clear and keep typing, as the capture sheet

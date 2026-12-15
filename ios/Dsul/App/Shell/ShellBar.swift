@@ -101,8 +101,8 @@ struct ShellField: View {
         /// Search's query; the key is the magnifier.
         case search
         /// Ask's question (mobile overhaul phase 5; sent since R2-4). The +
-        /// key is where attachments go; it waits, drawn but off, until the
-        /// phone sends pictures with a question.
+        /// key adds pictures to the question (R3), off while none can go
+        /// (OpenClaw answers, or three are waiting).
         case ask
     }
 
@@ -115,6 +115,8 @@ struct ShellField: View {
     /// typed, and Return sends nothing.
     var streaming: Bool = false
     var onStop: () -> Void = {}
+    /// (R3) Ask's + adds a picture.
+    var attachEnabled: Bool = false
 
     private var placeholder: String {
         switch mode {
@@ -130,16 +132,16 @@ struct ShellField: View {
             Button(action: onLeftKey) {
                 Image(systemName: mode == .search ? "magnifyingglass" : "plus")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(mode == .ask ? Color.secondary : Color.primary)
+                    .foregroundStyle(mode == .ask && !attachEnabled ? Color.secondary : Color.primary)
                     .frame(width: 36, height: 36)
                     .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
                         .fill(ShellColors.well))
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.92))
-            .disabled(mode == .ask)
+            .disabled(mode == .ask && !attachEnabled)
             .accessibilityLabel(leftKeyLabel)
-            .accessibilityHint(mode == .capture ? "Opens the capture sheet" : "")
+            .accessibilityHint(mode == .capture ? "Opens the capture sheet" : mode == .ask ? "Adds a picture to your question" : "")
 
             TextField(placeholder, text: $text)
                 .font(.callout)
@@ -198,7 +200,7 @@ struct ShellField: View {
         switch mode {
         case .capture: "Capture a thought"
         case .search: "Search"
-        case .ask: "Attach"
+        case .ask: "Add a picture"
         }
     }
 

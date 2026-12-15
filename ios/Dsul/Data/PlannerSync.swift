@@ -232,6 +232,16 @@ final class PlannerSync {
         /// membership out, so a failure takes both back, as a failed capture
         /// takes its item.
         case addHabit(routineId: String, body: RoutineHabitBody)
+        /// (R3) A new habit or custom-type item from a chat card: the create
+        /// route with its type (DsulCore `ItemCreateBody`). Its Before is the
+        /// item absent, as a capture's is. A 400 `unknown_type` is a type the
+        /// account no longer holds.
+        case createItem(ItemCreateBody)
+        /// (R3) Join, leave, or take a role in one goal, from a chat card
+        /// (DsulCore `ItemWriteBody.goal`). Named by its item, whose fields it
+        /// doesn't change: a failure is put right by the refetch every
+        /// failure sets off.
+        case goal(id: UUID, goalId: String, member: Bool, role: String?)
 
         /// (O12, O13) What a membership write asks, and of which container's
         /// route; nil for every other write.
@@ -242,7 +252,7 @@ final class PlannerSync {
             case .holdRoutine(let seasonId, let routineId, let hold):
                 return (ContainerRef(kind: .season, id: seasonId), .holdRoutine(routineId: routineId, hold: hold))
             case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .addSubtask, .resetStreak,
-                 .unschedule, .letGo, .collect, .snooze, .container, .createContainer, .addHabit:
+                 .unschedule, .letGo, .collect, .snooze, .container, .createContainer, .addHabit, .createItem, .goal:
                 return nil
             }
         }
@@ -276,8 +286,10 @@ final class PlannerSync {
                 return []
             case .complete(let id, _, _, _), .schedule(let id, _, _), .capture(let id, _), .skip(let id, _, _),
                  .move(let id, _), .pause(let id, _, _, _), .edit(let id, _), .addSubtask(let id, _, _),
-                 .resetStreak(let id), .unschedule(let id), .letGo(let id):
+                 .resetStreak(let id), .unschedule(let id), .letGo(let id), .goal(let id, _, _, _):
                 return [.item(id)]
+            case .createItem(let body):
+                return [.item(body.id)]
             }
         }
 
@@ -307,7 +319,7 @@ final class PlannerSync {
                 // 404 for a routine the user doesn't hold live.
                 return [.container(ContainerRef(kind: .routine, id: routineId))]
             case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .resetStreak, .unschedule,
-                 .letGo, .snooze, .container, .createContainer:
+                 .letGo, .snooze, .container, .createContainer, .createItem, .goal:
                 return []
             }
         }
@@ -650,6 +662,10 @@ final class PlannerSync {
             try await api.schedule(id: id, date: date, startTime: startTime)
         case .capture(let id, let title):
             try await api.capture(id: id, title: title)
+        case .createItem(let body):
+            try await api.createItem(body)
+        case .goal(let id, let goalId, let member, let role):
+            try await api.goal(id: id, goalId: goalId, member: member, role: role)
         case .skip(let id, let date, let skipped):
             try await api.skip(id: id, date: date, skipped: skipped)
         case .move(let id, let date):
@@ -1147,7 +1163,7 @@ final class PlannerSync {
                 member = true
                 anchor = nil
             case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .addSubtask, .resetStreak,
-                 .unschedule, .letGo, .snooze, .container, .createContainer, .holdRoutine:
+                 .unschedule, .letGo, .snooze, .container, .createContainer, .holdRoutine, .createItem, .goal:
                 // No other write names a membership.
                 continue
             }
@@ -1340,11 +1356,11 @@ final class PlannerSync {
             return lettingGo(item)
         case .delete:
             return nil
-        case .capture, .addSubtask, .addHabit:
+        case .capture, .addSubtask, .addHabit, .createItem:
             // It made the item, so there is nothing to play: a rebase already
             // starts from what it made (`created`).
             return item
-        case .collect, .snooze, .createContainer, .moveMember, .holdRoutine:
+        case .collect, .snooze, .createContainer, .moveMember, .holdRoutine, .goal:
             // Never asked: a toggle and a step's move (O12) name a
             // membership, not its item, a snooze names nothing, a create
             // (O11) names only its new container, and a hold (O13) only its
@@ -1394,6 +1410,8 @@ final class PlannerSync {
                 if let words = OrganizeCopy.refusal(code: code, for: intent) { return words }
             case .createContainer(let body):
                 if let words = OrganizeCopy.refusal(code: code, for: body) { return words }
+            case .createItem:
+                if code == "unknown_type" { return ChatCardCopy.unknownType }
             case .moveMember, .holdRoutine:
                 // (O12, O13) `member_gone`, `anchor_gone` and
                 // `container_gone` all read "It changed on another device.
