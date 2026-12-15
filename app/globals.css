@@ -1341,10 +1341,12 @@
   user-select: text;
 }
 
-/* Snug rows in the phone's list: 40pt rows, 15pt titles. Compact keeps its
-   own 30px (above). The tokens are set on the view root, which is
-   display: contents, so they reach every row under it. */
-.mobile-ground:not([data-density='compact']) [data-view-layout='list'] {
+/* The phone's list rows take their title size from the ramp's text-sm at
+   both settings (15/20 at Snug, 12/17 at Compact), so tuning the ramp tunes
+   the rows. Snug rows are 40pt (below); Compact keeps its own 30px (above).
+   The tokens are set on the view root, which is display: contents, so they
+   reach every row under it. */
+.mobile-ground [data-view-layout='list'] {
   --text-content: var(--m-row-text);
   --text-content--line-height: var(--m-row-leading);
 }
