@@ -277,19 +277,64 @@ describe('the verbs are the store’s own', () => {
 });
 
 describe('on the phone', () => {
-  it('shows the ellipsis instead of the hover capsule, and its sheet carries the verbs', () => {
+  it('is one folded line, "2 left from earlier · Sort", with no rows until it is tapped', () => {
     mobile.on = true;
     render(<GhostFold dateStr={TODAY} />);
+    const line = screen.getByTestId('ghost-fold-toggle');
+    expect(line).toHaveTextContent(/^2 left from earlier·Sort$/);
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(rows()).toHaveLength(0);
+    expect(screen.queryByTestId('ghost-keep-all')).toBeNull();
+    fireEvent.click(line);
+    expect(line).toHaveTextContent('Hide');
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByTestId('ghost-keep-all')).toBeInTheDocument();
+    expect(screen.getByTestId('ghost-send-all')).toBeInTheDocument();
+  });
+
+  it('starts folded whatever the pile, and folds again on the next visit', () => {
+    mobile.on = true;
+    const { unmount } = render(<GhostFold dateStr={TODAY} />);
+    fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
+    unmount();
+    render(<GhostFold dateStr={TODAY} />);
+    expect(screen.getByTestId('ghost-fold')).toHaveAttribute('data-ghost-fold', 'closed');
+  });
+
+  it('rows are quiet (no ⋯, no capsule), and a tap gives the verbs, Open last', () => {
+    mobile.on = true;
+    render(<GhostFold dateStr={TODAY} />);
+    fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
     expect(within(row('thu')).queryByTestId('ghost-keep')).toBeNull();
-    fireEvent.click(within(row('thu')).getByTestId('ghost-actions-button'));
+    expect(within(row('thu')).queryByTestId('ghost-actions-button')).toBeNull();
+    fireEvent.click(within(row('thu')).getByTestId('ghost-title'));
+    expect(openEditFor).not.toHaveBeenCalled();
     const sheet = screen.getByTestId('ghost-sheet');
     expect(within(sheet).getByTestId('ghost-sheet-keep')).toHaveTextContent('Keep for today');
     expect(within(sheet).getByTestId('ghost-sheet-tomorrow')).toBeInTheDocument();
     expect(within(sheet).getByTestId('ghost-sheet-reschedule')).toBeInTheDocument();
     expect(within(sheet).getByTestId('ghost-sheet-sidebar')).toBeInTheDocument();
     expect(within(sheet).getByTestId('ghost-sheet-let-go')).toBeInTheDocument();
+    expect(within(sheet).getByTestId('ghost-sheet-open')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByTestId('ghost-sheet-tomorrow'));
     expect(taskById('thu').startDate).toBe(TOMORROW);
+  });
+
+  it("the sheet's Open opens the item", () => {
+    mobile.on = true;
+    render(<GhostFold dateStr={TODAY} />);
+    fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
+    fireEvent.click(within(row('thu')).getByTestId('ghost-title'));
+    fireEvent.click(screen.getByTestId('ghost-sheet-open'));
+    expect(openEditFor).toHaveBeenCalledWith(expect.objectContaining({ id: 'thu' }), 'task');
+  });
+
+  it('the box still marks it done, from the open fold', () => {
+    mobile.on = true;
+    render(<GhostFold dateStr={TODAY} />);
+    fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
+    fireEvent.click(within(row('thu')).getByTestId('ghost-box'));
+    expect(taskById('thu').status).toBe('completed');
   });
 });
 
@@ -310,7 +355,8 @@ describe('a legacy full-ISO start date', () => {
     mobile.on = true;
     await load(ISO);
     render(<GhostFold dateStr={TODAY} />);
-    fireEvent.click(within(row('iso')).getByTestId('ghost-actions-button'));
+    fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
+    fireEvent.click(within(row('iso')).getByTestId('ghost-title'));
     expect(screen.getByTestId('ghost-sheet')).toHaveTextContent(/Planned for/);
     fireEvent.click(screen.getByTestId('ghost-sheet-reschedule'));
     expect(screen.getByTestId('ghost-sheet')).toBeInTheDocument();
@@ -526,7 +572,8 @@ describe('Reschedule', () => {
   it('on the phone, through the sheet’s calendar', () => {
     mobile.on = true;
     render(<GhostFold dateStr={TODAY} />);
-    fireEvent.click(within(row('thu')).getByTestId('ghost-actions-button'));
+    fireEvent.click(screen.getByTestId('ghost-fold-toggle'));
+    fireEvent.click(within(row('thu')).getByTestId('ghost-title'));
     fireEvent.click(screen.getByTestId('ghost-sheet-reschedule'));
     fireEvent.click(within(screen.getByTestId('ghost-sheet')).getByRole('button', { name: /July 20/ }));
     expect(taskById('thu').startDate).toBe('2026-07-20');

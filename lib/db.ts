@@ -1,4 +1,5 @@
 import { clientActor, type EventActor } from './event-actor';
+import { withCreatedAt } from './item-created';
 import { createClient } from '@/lib/supabase';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DbClient = any;
@@ -77,9 +78,18 @@ interface ItemRow {
   reminder_anchor?: string | null;
   // size (migration 066) — task-shaped types only, read by the braindump
   size?: string | null;
+  // When the row was made. Carried app-side only (lib/item-created.ts).
+  created_at?: string | null;
 }
 
 function itemFromRow(row: ItemRow): Item {
+  // The row's birth, kept beside the item's fields, never one of them: it is
+  // in no schema field list, so no diff, undo patch or write ever carries it
+  // (lib/item-created.ts).
+  return withCreatedAt(itemFieldsFromRow(row), row.created_at);
+}
+
+function itemFieldsFromRow(row: ItemRow): Item {
   // Custom types (Phase 6): the DB stores the user-defined slug in items.type;
   // app-side they travel under the closed {type:'custom', customType} envelope
   // so discriminated narrowing keeps working. Shape is task-like (v1 template).

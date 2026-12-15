@@ -35,6 +35,27 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useUIStore } from '@/lib/ui-store';
 import { useViewStore } from '@/lib/view-store';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
+import { openContainer, type ContainerKind } from '@/lib/open-container';
+
+/**
+ * On the phone's Organize PAGE a container's row opens its own page
+ * (/<kind>/<id>, lib/open-container.ts), as everywhere else on the phone,
+ * rather than squeezing its detail beside the rail. Back comes back here.
+ * Labels, Paused and Trash keep the console's own detail.
+ */
+const PAGE_KIND: Partial<Record<ConsoleSection, ContainerKind>> = {
+  routines: 'routine',
+  seasons: 'season',
+  projects: 'project',
+  goals: 'goal',
+};
+
+function openAsPage(section: ConsoleSection, id: string | null): boolean {
+  const kind = PAGE_KIND[section];
+  if (!kind || !id) return false;
+  openContainer({ kind, id });
+  return true;
+}
 
 /**
  * ORGANIZE — one console for every container and label.
@@ -86,6 +107,12 @@ export interface OrganizeConsoleProps {
   focusId?: string;
   /** Open straight into this section's create form (the "New …" entries). */
   focusNew?: boolean;
+  /**
+   * `page`: the phone's Organize page (app/organize, 2026-12-15) draws the same
+   * body in its own frame, with no modal around it and no console host (the
+   * phone never arms the slot). `modal`, the default, is the console.
+   */
+  frame?: 'modal' | 'page';
 }
 
 export function OrganizeConsole({
@@ -94,13 +121,14 @@ export function OrganizeConsole({
   section,
   focusId,
   focusNew,
+  frame = 'modal',
 }: OrganizeConsoleProps) {
   /* "A console exists in this tree" — registered here, by the component that
      cannot be wrong about it, so that an Organize door on a route without one
      navigates instead of arming a slot nothing reads. First statement in the
      body, above every early return below, because hook order has to hold on
      every path through this component. See lib/console-door.ts. */
-  useConsoleHost();
+  useConsoleHost(frame === 'modal');
 
   /**
    * The sections this account actually has, and the console's own gate.
@@ -266,6 +294,64 @@ export function OrganizeConsole({
   // blank plate. Resolved on read, so nothing has to be reset.
   const activeSection = sections.some((s) => s.id === active) ? active : initial;
 
+  // Keyed on the incoming section so a second open with a different one
+  // actually lands there — Radix `defaultValue` only applies once, and this
+  // console stays mounted. The manage-categories precedent.
+  const body = (
+    <Ladder value={register}>
+    <TabsPrimitive.Root
+      key={initial}
+      value={activeSection}
+      onValueChange={onSectionChange}
+      orientation="vertical"
+      className="flex min-h-0 flex-1"
+    >
+      <ConsoleRail sections={sections} notes={{ paused: pausedRailNote }} />
+
+      {sections.map((s) => (
+        <TabsPrimitive.Content
+          key={s.id}
+          value={s.id}
+          // A tabpanel that is the flex row itself, so the list and detail
+          // columns are its children rather than nested one level deeper.
+          // min-w-0: a flex item's floor is otherwise its content's
+          // min-content width, and one wide row in the detail pane then
+          // widened the whole panel past the plate, clipping the pane's
+          // right edge (its buttons, toggles and pills) under overflow-hidden.
+          className="flex min-h-0 min-w-0 flex-1 data-[state=inactive]:hidden"
+        >
+          <SectionBody
+            section={s.id}
+            selectedId={selectedId}
+            onSelect={frame === 'page' ? (id) => openAsPage(s.id, id) || onSelectRow(id) : onSelectRow}
+            onNavigate={onNavigate}
+            creating={creating && s.id === activeSection}
+            onNew={onNew}
+            onCreated={onCreated}
+            sections={sections}
+            onOpenSection={onOpenSection}
+            onCreateIn={onCreateIn}
+          />
+        </TabsPrimitive.Content>
+      ))}
+    </TabsPrimitive.Root>
+    </Ladder>
+  );
+
+  // The phone's page: the same body, in the page's own frame (app/organize).
+  if (frame === 'page') {
+    return (
+      <div
+        data-testid="organize-page-body"
+        data-keys-local="true"
+        onKeyDown={focusFilterOnSlash}
+        className="flex flex-col"
+      >
+        {body}
+      </div>
+    );
+  }
+
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent
@@ -318,47 +404,7 @@ export function OrganizeConsole({
           </button>
         </ResponsiveModalHeader>
 
-        {/* Keyed on the incoming section so a second open with a different one
-            actually lands there — Radix `defaultValue` only applies once, and
-            this console stays mounted. The manage-categories precedent. */}
-        <Ladder value={register}>
-        <TabsPrimitive.Root
-          key={initial}
-          value={activeSection}
-          onValueChange={onSectionChange}
-          orientation="vertical"
-          className="flex min-h-0 flex-1"
-        >
-          <ConsoleRail sections={sections} notes={{ paused: pausedRailNote }} />
-
-          {sections.map((s) => (
-            <TabsPrimitive.Content
-              key={s.id}
-              value={s.id}
-              // A tabpanel that is the flex row itself, so the list and detail
-              // columns are its children rather than nested one level deeper.
-              // min-w-0: a flex item's floor is otherwise its content's
-              // min-content width, and one wide row in the detail pane then
-              // widened the whole panel past the plate, clipping the pane's
-              // right edge (its buttons, toggles and pills) under overflow-hidden.
-              className="flex min-h-0 min-w-0 flex-1 data-[state=inactive]:hidden"
-            >
-              <SectionBody
-                section={s.id}
-                selectedId={selectedId}
-                onSelect={onSelectRow}
-                onNavigate={onNavigate}
-                creating={creating && s.id === activeSection}
-                onNew={onNew}
-                onCreated={onCreated}
-                sections={sections}
-                onOpenSection={onOpenSection}
-                onCreateIn={onCreateIn}
-              />
-            </TabsPrimitive.Content>
-          ))}
-        </TabsPrimitive.Root>
-        </Ladder>
+        {body}
 
         <FooterBar section={activeSection} selectedId={selectedId} creating={creating} />
       </ResponsiveModalContent>

@@ -1,0 +1,258 @@
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
+import { DndContext } from '@dnd-kit/core';
+
+/**
+ * The calm Today on the phone (Kirby's pick C1 "Quiet rows" + C3's leftovers
+ * line, 2026-12-15): rows carry a box and words only, a routine fold a quiet
+ * count, a project fold one mark, and the shelf's chips are compact. The
+ * desktop's own tests (routine-fold, planner-shows, ghost-fold) pin the
+ * unchanged desktop.
+ */
+
+
+beforeAll(() => {
+  if (!window.matchMedia) {
+    window.matchMedia = ((q: string) => ({
+      matches: false,
+      media: q,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  }
+  if (!window.ResizeObserver) {
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof window.ResizeObserver;
+  }
+  if (!Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+});
+
+vi.mock('@/lib/db', () => ({
+  fetchItems: vi.fn(async () => []),
+  fetchProjects: vi.fn(async () => []),
+  fetchItemTypes: vi.fn(async () => []),
+  createItem: vi.fn(async () => {}),
+  updateItem: vi.fn(async () => {}),
+  deleteItem: vi.fn(async () => {}),
+  restoreItem: vi.fn(async () => {}),
+  setItemCompletion: vi.fn(async () => {}),
+  fetchRoutines: vi.fn(async () => []),
+  fetchSeasons: vi.fn(async () => []),
+  fetchGoals: vi.fn(async () => []),
+  updateRoutine: vi.fn(async () => {}),
+}));
+const mobile = vi.hoisted(() => ({ on: true }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => mobile.on }));
+vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }));
+vi.mock('@/lib/supabase', () => ({ createClient: vi.fn(() => ({})) }));
+
+
+import { DayList } from '@/components/views/day-list';
+
+
+
+
+
+import { usePlannerStore } from '@/lib/planner-store';
+import { useViewStore } from '@/lib/view-store';
+import { EMPTY_VIEW_FILTERS } from '@/lib/filters';
+
+import type { HabitItem, Task } from '@/lib/planner-types';
+import { enableGoalsAndOrganize } from './support/extensions';
+
+const TZ = 'UTC';
+/** A Thursday; the default week runs Sun 2026-08-09 → Sat 2026-08-15. */
+const THURSDAY = '2026-08-13';
+const THURSDAY_DATE = new Date(`${THURSDAY}T12:00:00Z`);
+
+const task = (over: Partial<Task>): Task =>
+  ({
+    status: 'pending',
+    isScheduled: true,
+    order: 0,
+    startDate: THURSDAY,
+    timeBucket: 'morning',
+    ...over,
+  }) as Task;
+
+const habit = (over: Partial<HabitItem>): HabitItem =>
+  ({
+    project: 'Health',
+    streak: 0,
+    status: 'pending',
+    completedDates: [],
+    skippedDates: [],
+    repeatFrequency: 'daily',
+    timeBucket: 'morning',
+    ...over,
+  }) as HabitItem;
+
+function seedStore(over: Record<string, unknown>) {
+  // One case here groups by Goal, which rides an extension that ships off.
+  enableGoalsAndOrganize();
+  usePlannerStore.setState({
+    userId: 'user-1',
+    userTimezone: TZ,
+    selectedDate: THURSDAY_DATE,
+    weekStartDay: 'sunday',
+    navDirection: null,
+    tasks: [],
+    habits: [],
+    items: [] as never,
+    projects: [
+      { id: 'p1', name: 'Work', emoji: '💼' },
+      { id: 'p2', name: 'Home', emoji: '🏠' },
+    ],
+    routines: [],
+    seasons: [],
+    goals: [],
+    // Completed rows have to be PRESENT before they can be positioned — both
+    // of the app's existing controls hide them outright.
+    showCompletedTasks: true,
+    showPausedOnGrid: true,
+    showCurrentTimeIndicator: false,
+    ...over,
+  });
+  useViewStore.setState({
+    canvasGroupBy: 'none',
+    canvasSortBy: 'default',
+    canvasFilters: EMPTY_VIEW_FILTERS,
+    braindumpGroupBy: 'none',
+    braindumpSortBy: 'default',
+    braindumpFilters: EMPTY_VIEW_FILTERS,
+    typeFilter: 'all',
+    collapsedBuckets: [],
+    bucketStyle: 'spine',
+  });
+}
+
+const mount = (ui: React.ReactElement) => render(<DndContext>{ui}</DndContext>);
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PeekOverlay } from '@/components/mobile/peek-overlay';
+import { usePeekStore } from '@/lib/peek-store';
+import type { Routine } from '@/lib/planner-types';
+
+const routine = (over: Partial<Routine>): Routine =>
+  ({ id: 'r1', name: 'Learn Chinese', itemIds: [], usualTime: '08:00', ...over }) as Routine;
+const STEPS = [
+  habit({ id: 'c1', title: 'Pimsleur', duration: 30, order: 1 }),
+  habit({ id: 'c2', title: 'SuperChinese', duration: 15, order: 2 }),
+  habit({ id: 'c3', title: 'Hack Chinese', duration: 15, order: 3 }),
+  habit({ id: 'c4', title: 'Listening', duration: 30, order: 4 }),
+];
+const GYM = habit({ id: 'g', title: 'Go to the gym', duration: 30, order: 0, project: 'Health' });
+const CHINESE = routine({ itemIds: ['c1', 'c2', 'c3', 'c4'] });
+
+afterEach(() => {
+  cleanup();
+  mobile.on = true;
+});
+
+describe('quiet rows on the phone', () => {
+  beforeEach(() => {
+    const call = task({ id: 't1', title: 'Call the bank', duration: 45, priority: 'high', project: 'Work' });
+    const habits = [GYM, ...STEPS];
+    seedStore({ habits, tasks: [call], items: [GYM, ...STEPS, call], routines: [CHINESE] });
+    useViewStore.setState({ openRoutineFolds: [] });
+  });
+
+  it('a row is its box and its title: no ⋯ key, no project dot, no priority, no length', () => {
+    mount(<DayList />);
+    const row = document.querySelector('[data-item-id="t1"][data-testid="item-card"]') as HTMLElement;
+    expect(row).toBeTruthy();
+    expect(within(row).getByTestId('item-complete-button')).toBeTruthy();
+    expect(within(row).queryByTestId('item-actions-button')).toBeNull();
+    expect(within(row).queryByTestId('item-duration')).toBeNull();
+    expect(row.querySelector('[data-testid="tag-dot"], [data-tag-dot]')).toBeNull();
+    expect(row.textContent).not.toMatch(/45m|Work/);
+    expect(document.querySelectorAll('[data-testid="item-actions-button"]')).toHaveLength(0);
+  });
+
+  it('the desktop row keeps its rail', () => {
+    mobile.on = false;
+    mount(<DayList />);
+    const row = document.querySelector('[data-item-id="t1"][data-testid="item-card"]') as HTMLElement;
+    expect(within(row).getByTestId('item-duration').textContent).toBe('45m');
+  });
+
+  it('a routine fold is its name, Next with its length, and a quiet count', () => {
+    mount(<DayList />);
+    expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 4');
+    expect(screen.getByTestId('routine-fold-count').className).toContain('font-num');
+    expect(screen.getByTestId('routine-fold-next').textContent).toBe('Next Pimsleur · 30m');
+    expect(screen.queryByTestId('routine-fold-left')).toBeNull();
+    expect(screen.queryByTestId('routine-fold-usual')).toBeNull();
+  });
+
+  it('open, its steps carry no numbers', () => {
+    useViewStore.setState({ openRoutineFolds: ['r1'] });
+    mount(<DayList />);
+    expect(screen.queryAllByTestId('routine-fold-step')).toHaveLength(0);
+    expect(screen.getAllByTestId('item-card').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('the desktop fold keeps its rail and no count (pick A)', () => {
+    mobile.on = false;
+    mount(<DayList />);
+    expect(screen.queryByTestId('routine-fold-count')).toBeNull();
+    expect(screen.getByTestId('routine-fold-left').textContent).toMatch(/left$/);
+  });
+});
+
+describe('a project fold on the phone', () => {
+  it('is its name and one quiet mark: the count, never "done" or time left', () => {
+    const tasks = [
+      task({ id: 'a', title: 'Alpha', project: 'Work', duration: 30 }),
+      task({ id: 'b', title: 'Bravo', project: 'Work', status: 'completed' }),
+    ];
+    seedStore({ tasks, items: tasks });
+    mount(<DayList />);
+    expect(screen.getByTestId('project-fold-count').textContent).toBe('1 of 2');
+    expect(screen.queryByTestId('project-fold-left')).toBeNull();
+    expect(screen.queryByTestId('project-fold-next')).toBeNull();
+  });
+});
+
+describe("the peek's More", () => {
+  it('opens the row\'s old action sheet, when the row gave one', () => {
+    const call = { ...task({ id: 't1', title: 'Call the bank' }), type: 'task' } as never;
+    seedStore({ tasks: [call], items: [call] });
+    const more = vi.fn();
+    render(<PeekOverlay />);
+    act(() => usePeekStore.getState().open({ kind: 'item', id: 't1', dateStr: THURSDAY, more }));
+    fireEvent.click(screen.getByTestId('peek-more'));
+    expect(more).toHaveBeenCalledTimes(1);
+    act(() => usePeekStore.getState().open({ kind: 'item', id: 't1', dateStr: THURSDAY }));
+    expect(screen.queryByTestId('peek-more')).toBeNull();
+    act(() => usePeekStore.getState().close());
+  });
+});
+
+describe('the foot of the day on the phone', () => {
+  const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
+
+  it('marks every Skipped and Paused chip, and sizes them only in the phone shell', () => {
+    const shelf = readFileSync(join(process.cwd(), 'components/planner/skipped-shelf.tsx'), 'utf8');
+    expect(shelf.match(/data-shelf-chip=""/g)).toHaveLength(2);
+    expect(shelf.match(/data-shelf-cap/g)).toHaveLength(2);
+    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] \{[^}]*height: 28px;[^}]*font-size: 13px;/);
+    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] > :last-child \{[^}]*width: 28px;/);
+    // The chips carry the row's testid but never take a row's 40pt.
+    expect(css).toMatch(/\[data-testid='item-card'\]:not\(\[data-shelf-chip\]\)/);
+  });
+
+  it('gives a two-line row the air a one-line row has round its title', () => {
+    expect(css).toMatch(/padding-top: calc\(\(var\(--m-row\) - var\(--m-row-leading\)\) \/ 2\);/);
+  });
+});

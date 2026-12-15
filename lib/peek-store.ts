@@ -12,7 +12,11 @@ import { setPeekProbe } from './dnd/hold-touch-sensor';
  * acts on (lib/item-verbs.ts takes the day as an argument, never a lookup).
  */
 export type PeekTarget =
-  | { kind: 'item'; id: string; dateStr: string | null }
+  /**
+   * `more`: the row's own action sheet (bucket, Select, Pause, Move up and
+   * down), which the phone's day rows no longer carry a ⋯ key for.
+   */
+  | { kind: 'item'; id: string; dateStr: string | null; more?: () => void }
   /** `memberIds`: the routine's members drawn on that day, in its order (the fold's rows). */
   | { kind: 'routine'; id: string; dateStr: string; memberIds: string[] };
 

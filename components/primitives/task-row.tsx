@@ -344,6 +344,15 @@ const TaskRowBody = memo(function TaskRowBody({
   // The desktop hover cluster renders on every non-braindump row (Delete is
   // always in it), so this is also "does the title need its fade".
   const hasHoverControls = !inBraindump && !isMobile;
+  // A quiet row: the phone's day rows show the box and the title, and
+  // nothing else that only describes the item (Kirby's C1 "Quiet rows",
+  // 2026-12-15). No ⋯ key (the long-hold peek and the swipes carry the verbs,
+  // the peek's More opens the old action sheet), no project dot, no priority
+  // bars, no length, no goal flag: the item's page shows all of those. What
+  // the row's own state needs stays (a multi-count habit's n/target and its
+  // stepper, a habit's steps, the agent's pill, the Streaks flame where that
+  // extension is on).
+  const quiet = isMobile && !inBraindump;
 
   // Multi-count habits (timesPerDay > 1). Progress reads as a fill rising
   // inside the 16px checkbox; the -/+ stepper lives in the trailing rail. The
@@ -597,6 +606,9 @@ const TaskRowBody = memo(function TaskRowBody({
   const movable = !!reorder?.canMove(item.id);
   const moveUp = movable ? reorder!.step(item.id, -1) : null;
   const moveDown = movable ? reorder!.step(item.id, 1) : null;
+  // The old action sheet: the braindump row's ⋯, and the day row's peek More.
+  const openSheet = () =>
+    useScheduleSheet.getState().open(row, inBraindump ? null : dateStr, movable ? { up: moveUp, down: moveDown } : null);
   const handleReorderKey = (e: React.KeyboardEvent) => {
     if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     // The row itself, focused: never a key typed into the rename field inside it.
@@ -864,7 +876,7 @@ const TaskRowBody = memo(function TaskRowBody({
             place unaided and the full attribution is one tap away in the edit
             sheet's Goal chip. The sr-only text is for the reader the tooltip
             never reaches at all. */}
-        {roles.length > 0 && (
+        {roles.length > 0 && !quiet && (
           <RailTooltip
             label={roles[0].role === 'milestone' ? 'Milestone' : 'Check-in'}
             detail={
@@ -1080,7 +1092,9 @@ const TaskRowBody = memo(function TaskRowBody({
               so it shifts nothing either. 28px to match the ellipsis beside it,
               since 20px is too small a touch target; no tooltips on touch. */}
           {!inBraindump && isMobile && multiTarget > 0 && (
-            <RowControlGroup>
+            // -my-1: the 28px keys sit in the row's 20px line, so a stepper
+            // row is as tall as its neighbours (the phone's 40pt rows).
+            <RowControlGroup className="-my-1">
               <RowControl
                 icon={Minus}
                 label="Decrease count"
@@ -1106,14 +1120,14 @@ const TaskRowBody = memo(function TaskRowBody({
 
           {/* Mobile: always-visible ellipsis → schedule/action sheet (touch has
               no hover, so the desktop control cluster above is hidden on mobile). */}
-          {isMobile && (
+          {isMobile && inBraindump && (
             <Button
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-muted-foreground"
               aria-label="Actions"
               data-testid="item-actions-button"
-              onClick={() => useScheduleSheet.getState().open(row, inBraindump ? null : dateStr, movable ? { up: moveUp, down: moveDown } : null)}
+              onClick={openSheet}
             >
               <MoreHorizontal className="h-4 w-4" />
             </Button>
@@ -1215,7 +1229,7 @@ const TaskRowBody = memo(function TaskRowBody({
               {/* IDENTITY — 96px at lg on a 540px canvas (dot + truncating name),
                   6px otherwise, where only the dot survives as a presence
                   indicator, name on hover. */}
-              {tagName ? (
+              {quiet ? null : tagName ? (
                 <TagDot
                   name={tagName}
                   color={tagColor}
@@ -1238,11 +1252,16 @@ const TaskRowBody = memo(function TaskRowBody({
                   start their ink on the slot's left edge — the priority bars
                   occupy exactly the first 16px, as before — so nothing that was
                   already here moved and the column is still one straight rail. */}
-              <span className="flex w-9 flex-shrink-0 items-center">
-                {isTask
-                  ? task?.priority && <PriorityGlyph priority={task.priority} />
-                  : streaksOn && <StreakFlame streak={habit?.streak ?? 0} />}
-              </span>
+              {quiet ? (
+                // The phone keeps the flame only where Streaks is switched on.
+                !isTask && streaksOn && <StreakFlame streak={habit?.streak ?? 0} />
+              ) : (
+                <span className="flex w-9 flex-shrink-0 items-center">
+                  {isTask
+                    ? task?.priority && <PriorityGlyph priority={task.priority} />
+                    : streaksOn && <StreakFlame streak={habit?.streak ?? 0} />}
+                </span>
+              )}
 
               {/* QUANTITY — 48px, right-aligned tabular figures: how long the item
                   takes, on EVERY type. This used to be duration for tasks and the
@@ -1251,6 +1270,7 @@ const TaskRowBody = memo(function TaskRowBody({
                   read it as neither. Habits carry a real duration now (see
                   memory/plans/unified-items.md), so the column has one unit, and
                   the streak moved in beside its own flame. */}
+              {!quiet && (
               <MetaText
                 testId="item-duration"
                 className="w-12 flex-shrink-0 text-right"
@@ -1262,6 +1282,7 @@ const TaskRowBody = memo(function TaskRowBody({
               >
                 {item.duration ? formatDuration(item.duration) : ''}
               </MetaText>
+              )}
             </>
           )}
         </div>
@@ -1274,7 +1295,7 @@ const TaskRowBody = memo(function TaskRowBody({
   // unchanged (hover controls + the ellipsis handle these actions).
   if (isMobile) {
     return (
-      <SwipeRow item={item as Item} dateStr={inBraindump ? null : dateStr}>
+      <SwipeRow item={item as Item} dateStr={inBraindump ? null : dateStr} onMore={inBraindump ? undefined : openSheet}>
         {rowContent}
       </SwipeRow>
     );
