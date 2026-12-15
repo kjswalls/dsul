@@ -541,14 +541,7 @@ export interface AppPlannerPayload {
    * absent from an older server, which could not take the phone's chat).
    */
   ai: AppAI | null;
-  /**
-   * The items, each a repeating one with `createdAt` (items.created_at, as
-   * Postgres wrote it) beside the web's own fields: the routine page's "Last 4
-   * weeks" counts a habit only from the day it was made (calm Today,
-   * ios/DsulCore RoutineWeeks.swift). Absent when it could not be read, and
-   * from an older server: the phone then counts the habit on every day.
-   */
-  items: AppPlannerItem[];
+  items: Item[];
   projects: Project[];
   routines: Routine[] | null;
   seasons: Season[] | null;
@@ -772,30 +765,6 @@ export interface PlannerReadOptions {
   readAIChat?: (userId: string) => Promise<AppAI | null>;
 }
 
-/** An item as the planner payload sends it: the web's, plus `createdAt` on a repeating one. */
-export type AppPlannerItem = Item & { createdAt?: string };
-
-/**
- * When each live repeating item was made (items.created_at), by id, for the
- * payload's `createdAt`. Repeating only: a one-off's own date says when it
- * counts, and the routine strip asks this of habits. Null on any failure,
- * which leaves `createdAt` off rather than failing the planner.
- */
-async function readCreatedAt(userId: string, client: Client): Promise<Map<string, string> | null> {
-  const { data, error } = await client
-    .from('items')
-    .select('id, created_at')
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .not('repeat_frequency', 'is', null);
-  if (error) {
-    console.error('[app/planner] created_at read failed:', error.message ?? error);
-    return null;
-  }
-  const rows = (data ?? []) as { id: string; created_at: string | null }[];
-  return new Map(rows.flatMap((row) => (row.created_at ? [[row.id, row.created_at] as const] : [])));
-}
-
 export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): Promise<Response> {
   const auth = await authenticateAppRequest(req);
   if (auth instanceof Response) return auth;
@@ -807,7 +776,7 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
     // 400-day completion window) and cannot drift from what the web shows. It
     // falls back to the per-table read rather than answering 503 on a missing
     // RPC, so its module-level latch can slow an instance but never fail one.
-    const [data, { row: settings, full }, extensions, snoozes, awayPeriods, aiChat, createdAt] = await Promise.all([
+    const [data, { row: settings, full }, extensions, snoozes, awayPeriods, aiChat] = await Promise.all([
       loadPlannerData(userId, () => perTable(userId, client), client),
       readSettings(userId, client),
       readExtensions(userId, client),
@@ -815,7 +784,6 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
       fetchAwayPeriods(userId, client),
       // The reader answers null rather than throwing: AI never fails a load.
       opts.readAIChat ? opts.readAIChat(userId).catch(() => null) : Promise.resolve(null),
-      readCreatedAt(userId, client).catch(() => null),
     ]);
 
     const payload: AppPlannerPayload = {
@@ -852,10 +820,7 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
       containerWrites: containerWrites(),
       settingsWrites: [...SETTINGS_WRITES],
       ai: aiChat === null ? null : { chat: aiChat.chat, target: aiChat.target },
-      items: data.items.map((item): AppPlannerItem => {
-        const made = createdAt?.get(item.id);
-        return made ? { ...item, createdAt: made } : item;
-      }),
+      items: data.items,
       projects: data.projects,
       routines: data.routines,
       seasons: data.seasons,

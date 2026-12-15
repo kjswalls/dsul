@@ -41,7 +41,8 @@ vi.mock('@/lib/db', async (importOriginal) => ({
 }));
 
 import { ItemDialog } from '@/components/planner/item-dialog';
-import { consoleHosted, openConsole, useConsoleHost } from '@/lib/console-door';
+import { consoleHosted, openConsole, organizeHref, organizeTargetFrom, useConsoleHost } from '@/lib/console-door';
+import { __resetPhonePagesForTests, registerPhoneNavigator } from '@/lib/phone-pages';
 import { OrganizeConsole } from '@/components/planner/organize/organize-console';
 import { useUIStore } from '@/lib/ui-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -312,5 +313,47 @@ describe('openConsole, the door without a hook (a recipe step)', () => {
   it('useOpenConsole is the same door with the router', () => {
     const src = readFileSync(path.resolve(__dirname, '../..', 'lib/console-door.ts'), 'utf8');
     expect(src).toMatch(/openConsole\(target, router\.push\)/);
+  });
+});
+
+describe('on the phone, Organize is a page (2026-12-15)', () => {
+  const width = window.innerWidth;
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    __resetPhonePagesForTests();
+  });
+
+  it('pushes /organize with the target in its query, and never arms the slot', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 402 });
+    const pushed = vi.fn();
+    registerPhoneNavigator(pushed);
+    const navigate = vi.fn();
+    useUIStore.getState().closeDialog();
+    openConsole({ section: 'paused', focusId: 'r1' }, navigate);
+    expect(pushed).toHaveBeenCalledWith('/organize?section=paused&focus=r1');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(useUIStore.getState().activeDialog).toBeNull();
+  });
+
+  it('a desktop-sized window keeps the console', () => {
+    const pushed = vi.fn();
+    registerPhoneNavigator(pushed);
+    openConsole({ section: 'projects' }, vi.fn());
+    expect(pushed).not.toHaveBeenCalled();
+    expect(armed()).toMatchObject({ type: 'organize', section: 'projects' });
+  });
+
+  it('the page reads back what the door wrote', () => {
+    expect(organizeHref()).toBe('/organize');
+    const href = organizeHref({ section: 'routines', focusNew: true });
+    expect(href).toBe('/organize?section=routines&new=1');
+    expect(organizeTargetFrom(new URL(href, 'http://x').searchParams)).toEqual({ section: 'routines', focusNew: true });
+  });
+
+  it('the page draws the console body as no host', () => {
+    render(<OrganizeConsole frame="page" open onOpenChange={() => {}} section="projects" />);
+    expect(screen.getByTestId('organize-page-body')).toBeTruthy();
+    expect(screen.queryByTestId('organize-console')).toBeNull();
+    expect(consoleHosted()).toBe(false);
   });
 });

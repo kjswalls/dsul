@@ -11,13 +11,27 @@ import SwiftUI
 /// VoiceOver runs. Reduce Motion drops the slide (RootView's transition).
 /// The same dark pill as the hints, with no lime: it is neither state nor
 /// the screen's make action.
+/// (R3) The same pill after a chat card's Do it, "Made 3 changes · Undo"
+/// (`init(id:line:…)`, AskThread's `cardUndo`).
 struct MoveUndoToastView: View {
-    var toast: MoveUndoToast
+    var id: UUID
+    var line: String
     var onUndo: () -> Void
     var onDismiss: () -> Void
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.colorScheme) private var colorScheme
+
+    init(toast: MoveUndoToast, onUndo: @escaping () -> Void, onDismiss: @escaping () -> Void) {
+        self.init(id: toast.id, line: toast.line, onUndo: onUndo, onDismiss: onDismiss)
+    }
+
+    init(id: UUID, line: String, onUndo: @escaping () -> Void, onDismiss: @escaping () -> Void) {
+        self.id = id
+        self.line = line
+        self.onUndo = onUndo
+        self.onDismiss = onDismiss
+    }
 
     /// How long it stays up with no tap.
     static let showFor: Duration = .seconds(5)
@@ -30,7 +44,7 @@ struct MoveUndoToastView: View {
         let ink = colorScheme == .dark ? Color(white: 0.1) : Color.white
         HStack(spacing: 8) {
             Button(action: onDismiss) {
-                Text(toast.line)
+                Text(line)
                     .font(.subheadline)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -59,19 +73,19 @@ struct MoveUndoToastView: View {
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(toast.line)
+        .accessibilityLabel(line)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Double-tap to undo")
         .accessibilityAction { onUndo() }
         .accessibilityAction(named: Text(MoveUndoCopy.undo)) { onUndo() }
         .accessibilityAction(named: Text("Dismiss")) { onDismiss() }
         .onAppear {
-            AccessibilityNotification.Announcement(MoveUndoCopy.toast(toast.line)).post()
+            AccessibilityNotification.Announcement(MoveUndoCopy.toast(line)).post()
         }
-        .onChange(of: toast.id) { _, _ in
-            AccessibilityNotification.Announcement(MoveUndoCopy.toast(toast.line)).post()
+        .onChange(of: id) { _, _ in
+            AccessibilityNotification.Announcement(MoveUndoCopy.toast(line)).post()
         }
-        .task(id: toast.id) {
+        .task(id: id) {
             try? await Task.sleep(for: voiceOver ? Self.showForVoiceOver : Self.showFor)
             guard !Task.isCancelled else { return }
             onDismiss()

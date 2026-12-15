@@ -22,12 +22,33 @@ struct AskMessage: Identifiable, Hashable {
     var card: AskCard? = nil
     /// The question this reply answers.
     var replyTo: UUID? = nil
+    /// (R3) A question's pictures, as sent (JPEG), while this thread holds
+    /// them. Never saved: a thread opened from History has only the count.
+    var pictures: [Data] = []
+    /// (R3) How many pictures went with the question, kept or not.
+    var imageCount: Int = 0
+}
+
+/// (R3) A picture waiting in Ask's field: shrunk and encoded on the phone
+/// (`AskPictureEncoder`), sent with the next question only.
+struct AskPicture: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    let jpeg: Data
+}
+
+/// (R3) The Undo pill after a card's Do it: "Made 3 changes · Undo", and the
+/// writes that take every row back (DsulCore `cardUndoSteps`).
+struct CardUndoToast: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    let messageId: UUID
+    let line: String
+    let steps: [CardUndoStep]
 }
 
 /// A change card (C2) under a reply: its rows, which are ticked, and how it
 /// ended.
 struct AskCard: Hashable {
-    enum State: Hashable { case open, applied(Int), dismissed }
+    enum State: Hashable { case open, applied(Int), undone, dismissed }
 
     var draft: ProposalDraft
     var rows: [ProposalRow]
@@ -51,9 +72,10 @@ struct AskCard: Hashable {
 /// saved once (POST /api/ai/conversations/<id>/turns); a reply's change card
 /// applied row by row through the planner's own writes (PlannerSync, the
 /// /api/app intents), and its tally PATCHed once. The conversation id is made
-/// here, so a retry of a save lands once. The thread lives in memory only:
-/// History on the phone is a follow-up (the list and thread routes are still
-/// browser-only).
+/// here, so a retry of a save lands once. (R3) A saved conversation opens from
+/// History (`open`) and a question then continues it; an item's opens from
+/// its page; pictures go with a question (`attachments`); and an applied
+/// card offers one Undo for all of it (`cardUndo`).
 @Observable @MainActor
 final class AskThread {
     private(set) var messages: [AskMessage] = []
@@ -71,6 +93,17 @@ final class AskThread {
     /// How long a blipped save waits before its one retry.
     static let blipRetryDelay: Double = 5
     @ObservationIgnored private var streamTask: Task<Void, Never>? = nil
+    /// (R3) Pictures waiting for the next question.
+    private(set) var attachments: [AskPicture] = []
+    /// (R3) The Undo pill after a card was applied, one at a time.
+    var cardUndo: CardUndoToast? = nil
+    /// (R3) A saved conversation being opened (from History or an item).
+    private(set) var opening = false
+    /// (R3) Why the last open failed, shown on the thread.
+    private(set) var openError: String? = nil
+    /// (R3) The opened thread has messages older than the 100 shown.
+    private(set) var hasEarlier = false
+    @ObservationIgnored private var openTask: Task<Void, Never>? = nil
 
     var isStreaming: Bool { messages.last?.status == .streaming }
     var isEmpty: Bool { messages.isEmpty }
@@ -87,19 +120,119 @@ final class AskThread {
     /// A new conversation, for the same item or none.
     func startOver() {
         stop()
+        openTask?.cancel()
+        openTask = nil
+        opening = false
+        openError = nil
+        hasEarlier = false
         messages = []
+        attachments = []
+        cardUndo = nil
         conversationId = UUID()
         created = false
     }
 
-    /// Ask opened from an item: a new conversation about it, unless this one
-    /// already is.
-    func focus(on item: UUID, title: String) {
+    /// Ask opened from an item: its conversation, unless this one already
+    /// is. One conversation per item (migration 057): with `api`, the item's
+    /// saved one is looked up and opened; with none saved, a new one starts.
+    func focus(on item: UUID, title: String, api: APIClient? = nil) {
         guard focusItem != item else { return }
         startOver()
         focusItem = item
         focusTitle = title
+        guard let api else { return }
+        opening = true
+        let conversation = conversationId
+        openTask = Task { [weak self] in
+            let found = try? await api.conversation(forItem: item)
+            guard let self, !Task.isCancelled, self.conversationId == conversation, self.messages.isEmpty else { return }
+            guard let found else {
+                self.opening = false
+                return
+            }
+            await self.load(found.id, itemId: item, title: title, api: api)
+        }
     }
+
+    /// (R3) A saved conversation from History: its messages (the newest 100),
+    /// and the next question continues it.
+    func open(_ summary: ConversationSummary, title: String?, api: APIClient?) {
+        startOver()
+        focusItem = summary.itemId
+        focusTitle = summary.itemId == nil ? nil : (title ?? summary.title)
+        conversationId = summary.id
+        created = true
+        guard let api else { return }
+        opening = true
+        openTask = Task { [weak self] in
+            await self?.load(summary.id, itemId: summary.itemId, title: self?.focusTitle, api: api)
+        }
+    }
+
+    private func load(_ id: UUID, itemId: UUID?, title: String?, api: APIClient) async {
+        opening = true
+        do {
+            let thread = try await api.conversation(id)
+            guard !Task.isCancelled else { return }
+            conversationId = thread.conversation.id
+            created = true
+            focusItem = itemId ?? thread.conversation.itemId
+            if focusItem != nil, focusTitle == nil { focusTitle = title ?? thread.conversation.title }
+            messages = Self.messages(from: thread.messages)
+            hasEarlier = thread.hasEarlier
+            openError = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            openError = HistoryCopy.threadFailed
+        }
+        opening = false
+        openTask = nil
+    }
+
+    /// Saved messages as the thread draws them: a failed reply's words are
+    /// the phone's own for its code, never stored copy.
+    static func messages(from stored: [StoredChatMessage]) -> [AskMessage] {
+        stored.map { m in
+            if m.role == "user" {
+                return AskMessage(id: m.id, role: .user, text: m.content, imageCount: m.imageCount)
+            }
+            var reply = AskMessage(id: m.id, role: .reply, text: m.content, actions: m.actions, replyTo: m.replyTo)
+            switch m.status {
+            case "error":
+                reply.status = .failed
+                reply.errorCode = m.errorCode
+                reply.errorLine = ChatCopy.line(for: m.errorCode)
+            case "stopped":
+                reply.status = .stopped
+            default:
+                reply.status = .complete
+            }
+            return reply
+        }
+    }
+
+    /// (R3) A conversation deleted from History: if it is this one, Ask goes
+    /// back to its home.
+    func forget(_ id: UUID) {
+        guard conversationId == id else { return }
+        startOver()
+        focusItem = nil
+        focusTitle = nil
+    }
+
+    // MARK: Pictures (R3)
+
+    /// A picture for the next question, up to the web's three.
+    func attach(_ jpeg: Data) {
+        guard attachments.count < ChatImageLimits.count, ChatImageLimits.fits(bytes: jpeg.count) else { return }
+        attachments.append(AskPicture(jpeg: jpeg))
+    }
+
+    func removeAttachment(_ id: UUID) {
+        attachments.removeAll { $0.id == id }
+    }
+
+    var canAttachMore: Bool { attachments.count < ChatImageLimits.count }
 
     /// Back to Ask's home with no item.
     func clearFocus() {
@@ -116,8 +249,14 @@ final class AskThread {
     /// is Stop meanwhile).
     func send(_ raw: String, planner: SamplePlanner) {
         let text = clipChatText(raw.trimmingCharacters(in: .whitespacesAndNewlines), ChatLimits.userChars)
-        guard !text.isEmpty, !isStreaming else { return }
-        let user = AskMessage(id: UUID(), role: .user, text: text)
+        guard !text.isEmpty, !isStreaming, !opening else { return }
+        // Only a model is shown pictures; OpenClaw's transports carry words.
+        let pictures = planner.aiTarget == .openclaw ? [] : attachments.map(\.jpeg)
+        attachments = []
+        cardUndo = nil
+        var user = AskMessage(id: UUID(), role: .user, text: text)
+        user.pictures = pictures
+        user.imageCount = pictures.count
         let reply = AskMessage(id: UUID(), role: .reply, text: "", status: .streaming, replyTo: user.id)
         let transcript = outgoing() + [ChatWireMessage(role: "user", content: text)]
         messages.append(user)
@@ -127,7 +266,8 @@ final class AskThread {
             return
         }
         let body = ChatRequestBody(messages: transcript, target: target, conversationId: conversationId,
-                                   focusItemId: focusItem, timeZone: TimeZone.current.identifier)
+                                   focusItemId: focusItem, timeZone: TimeZone.current.identifier,
+                                   images: pictures.map { ChatImage(jpeg: $0) })
         streamTask = Task { [weak self] in
             await self?.run(body, replyId: reply.id, api: api, planner: planner)
             guard let self else { return }
@@ -259,7 +399,7 @@ final class AskThread {
         case .complete: .complete
         }
         let turn = TurnSaveBody.turn(
-            user: .user(id: user.id, content: user.text),
+            user: .user(id: user.id, content: user.text, imageCount: user.imageCount),
             reply: .reply(id: reply.id, to: user.id, content: reply.text, status: status, errorCode: reply.errorCode,
                           answerer: target, actions: reply.actions))
         let create = created ? nil : TurnSaveBody.Create(itemId: focusItem, title: focusItem == nil ? "" : (focusTitle ?? ""))
@@ -325,15 +465,34 @@ final class AskThread {
         let fresh = proposalRows(card.draft, planner.proposalWorld)
         let ticked = fresh.filter { card.kept.contains($0.index) && $0.canApply }
         guard !ticked.isEmpty else { return }
+        var applied: [CardApplied] = []
         for row in ticked {
-            if let apply = row.apply { planner.applyProposal(apply) }
+            if let apply = row.apply { applied += planner.applyProposal(apply) }
         }
         update(messageId) { m in m.card?.state = .applied(ticked.count) }
+        // One Undo for every row, or none when a row can't be taken back.
+        if let steps = cardUndoSteps(applied), !steps.isEmpty {
+            cardUndo = CardUndoToast(messageId: messageId, line: CardUndoCopy.line(ticked.count), steps: steps)
+        } else {
+            cardUndo = nil
+        }
         let tally = tallyProposalOperations(ticked.map(\.operation))
         guard !tally.isEmpty, created, let api = planner.chatAPI else { return }
         let conversation = conversationId
         // An increment: a PATCH that failed is never sent again.
         Task { try? await api.addChanges(conversation: conversation, tally) }
+    }
+
+    /// (R3) The pill's Undo: every write back, as ordinary writes; the card
+    /// says so. The tally stays as sent.
+    func undoCard(_ toast: CardUndoToast, planner: SamplePlanner) {
+        if cardUndo?.id == toast.id { cardUndo = nil }
+        planner.undoCard(toast.steps)
+        update(toast.messageId) { m in m.card?.state = .undone }
+    }
+
+    func dismissCardUndo(_ id: UUID) {
+        if cardUndo?.id == id { cardUndo = nil }
     }
 
     // MARK: The sample
@@ -394,39 +553,134 @@ extension SamplePlanner {
         }
         let labels = Dictionary((itemTypes ?? []).map { ($0.name, $0.label.isEmpty ? $0.name.capitalized : $0.label) },
                                 uniquingKeysWith: { a, _ in a })
-        return ProposalWorld(items: items, today: today.description, typeLabels: labels, containers: containers,
-                             memberCounts: counts, goalRoles: roles)
+        var world = ProposalWorld(items: items, today: today.description, typeLabels: labels, containers: containers,
+                                  memberCounts: counts, goalRoles: roles)
+        world.writes = isLive ? writes.map { Set($0) } : nil
+        return world
     }
 
     /// One ticked row, through the writes the planner already has (each its
     /// own gate, optimistic, sent by PlannerSync as the /api/app intent
     /// handoffs/iphone-chat.md maps it to). A row a gate refuses writes
-    /// nothing.
-    func applyProposal(_ apply: ProposalApply) {
+    /// nothing. Answers what it did, with what it touched as it was before,
+    /// for the card's Undo (DsulCore `cardUndoSteps`).
+    @discardableResult
+    func applyProposal(_ apply: ProposalApply) -> [CardApplied] {
         switch apply {
         case .createTask(let title, let date, let steps):
-            guard let id = capture(title) else { return }
+            guard let id = capture(title) else { return [] }
             if let date { move(id, to: date) }
             for step in steps { applyItemStep(step, to: id) }
+            return [.created(id)]
+        case .createItem(let new):
+            guard let id = createItem(type: new.itemType, title: new.title, repeats: new.repeats,
+                                      startDate: new.startDate) else { return [] }
+            for step in new.steps { applyItemStep(step, to: id) }
+            return [.created(id)]
         case .subtask(let parent, let title):
-            addSubtask(parent, title: title)
+            guard let id = addSubtask(parent, title: title) else { return [] }
+            return [.created(id)]
         case .item(let id, let steps):
+            guard let before = item(id) else { return [] }
+            let applied = CardApplied.item(before: before, memberships: memberships(of: id),
+                                           goalRoles: goalRoles(of: id), steps: steps)
             for step in steps { applyItemStep(step, to: id) }
+            return [applied]
         case .newContainer(let kind, let name, let steps, let members):
-            guard let organize = OrganizeKind(rawValue: kind), let ref = createContainer(organize, name: name) else { return }
+            guard let organize = OrganizeKind(rawValue: kind), let ref = createContainer(organize, name: name) else { return [] }
+            let refiled = organize == .project ? members.compactMap { item($0) } : []
             for step in steps { applyContainerStep(step, to: ref) }
             for member in members {
                 switch organize {
                 case .project: edit(member, .project(id: ref.id, name: container(ref)?.name ?? name))
                 case .routine: collect(member, kind: .routine, containerId: ref.id, member: true)
                 case .season: collect(member, kind: .season, containerId: ref.id, member: true)
-                case .goal: break
+                case .goal: setGoalMembership(member, goalId: ref.id, member: true, role: "member")
                 }
             }
+            return [.newContainer(kind: kind, id: ref.id, refiled: refiled)]
         case .container(let kind, let id, let steps):
-            guard let organize = OrganizeKind(rawValue: kind) else { return }
+            guard let organize = OrganizeKind(rawValue: kind) else { return [] }
             let ref = ContainerRef(kind: organize, id: id)
+            let before = cardBefore(ref)
             for step in steps { applyContainerStep(step, to: ref) }
+            return before.map { [.container(before: $0, steps: steps)] } ?? []
+        }
+    }
+
+    /// The routines and seasons `id` is in, as "kind:id".
+    private func memberships(of id: UUID) -> Set<String> {
+        var out = Set<String>()
+        for r in routines where r.itemIds.contains(id) { out.insert("routine:\(r.id)") }
+        for s in seasons where s.itemIds.contains(id) { out.insert("season:\(s.id)") }
+        return out
+    }
+
+    /// The goals `id` is in, and its role in each.
+    private func goalRoles(of id: UUID) -> [String: String] {
+        var out: [String: String] = [:]
+        for g in goals ?? [] {
+            if g.milestoneIds.contains(id) { out[g.id] = "milestone" }
+            else if g.checkinIds.contains(id) { out[g.id] = "checkin" }
+            else if g.memberIds.contains(id) { out[g.id] = "member" }
+        }
+        return out
+    }
+
+    /// A container's fields a card can change, as they are now.
+    private func cardBefore(_ ref: ContainerRef) -> CardContainerBefore? {
+        switch ref.kind {
+        case .routine:
+            guard let r = routines.first(where: { $0.id == ref.id }) else { return nil }
+            return CardContainerBefore(kind: "routine", id: r.id, name: r.name, notes: r.notes, usualTime: r.usualTime,
+                                       paused: r.pausedAt != nil, pausedUntil: r.pausedUntil)
+        case .season:
+            guard let s = seasons.first(where: { $0.id == ref.id }) else { return nil }
+            return CardContainerBefore(kind: "season", id: s.id, name: s.name, notes: s.notes, state: s.state,
+                                       startsOn: s.startsOn, endsOn: s.endsOn)
+        case .goal:
+            guard let g = goals?.first(where: { $0.id == ref.id }) else { return nil }
+            return CardContainerBefore(kind: "goal", id: g.id, name: g.name, why: g.why, state: g.state,
+                                       startsOn: g.startsOn, targetOn: g.targetOn)
+        case .project:
+            guard let p = projectRecords.first(where: { $0.id == ref.id }) else { return nil }
+            return CardContainerBefore(kind: "project", id: p.id, name: p.name, notes: p.notes)
+        }
+    }
+
+    /// (R3) A card's Undo, step by step: each an ordinary write. A day, time
+    /// or Braindump put back is not asked the carry's gate again (the day the
+    /// row came from may be behind today), as the swipe's Undo isn't; the
+    /// server asks its own.
+    func undoCard(_ steps: [CardUndoStep]) {
+        for step in steps {
+            switch step {
+            case .deleteItem(let id):
+                deleteItem(id)
+            case .item(let id, let itemSteps):
+                for itemStep in itemSteps {
+                    guard let i = items.firstIndex(where: { $0.id == id }) else { break }
+                    let before = items[i]
+                    switch itemStep {
+                    case .move(let date):
+                        let after = moving(before, to: date)
+                        guard after != before else { continue }
+                        items[i] = after
+                        sync?.enqueue(.move(id: id, date: date), snapshot: before)
+                    case .unschedule:
+                        writeUnscheduling(at: i)
+                    default:
+                        applyItemStep(itemStep, to: id)
+                    }
+                }
+            case .deleteContainer(let kind, let id):
+                guard let organize = OrganizeKind(rawValue: kind) else { continue }
+                deleteContainer(ContainerRef(kind: organize, id: id))
+            case .container(let kind, let id, let containerSteps):
+                guard let organize = OrganizeKind(rawValue: kind) else { continue }
+                let ref = ContainerRef(kind: organize, id: id)
+                for containerStep in containerSteps { applyContainerStep(containerStep, to: ref) }
+            }
         }
     }
 
@@ -465,6 +719,16 @@ extension SamplePlanner {
         case .collect(let kind, let containerId, let member):
             guard let kind = ContainerKind(rawValue: kind) else { return }
             collect(id, kind: kind, containerId: containerId, member: member)
+        case .goal(let goalId, let member, let role):
+            setGoalMembership(id, goalId: goalId, member: member, role: role)
+        case .schedule(let date, let startTime):
+            // An Undo's: back on its day at its time, ungated.
+            guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+            let before = items[i]
+            let after = placing(before, on: date, startMin: minutesOfClock(startTime))
+            guard after != before else { return }
+            items[i] = after
+            sync?.enqueue(.schedule(id: id, date: date, startTime: startTime), snapshot: before)
         case .delete:
             deleteItem(id)
         case .resetStreak:
@@ -496,6 +760,11 @@ extension SamplePlanner {
             let goal = goals?.first { $0.id == ref.id }
             setGoalWindow(ref.id, startsOn: (startsOn ?? goal?.startsOn).flatMap { DayString($0) },
                           targetOn: (targetOn ?? goal?.targetOn).flatMap { DayString($0) })
+        case .seasonDatesExact(let startsOn, let endsOn):
+            setSeasonDates(ref.id, startsOn: startsOn.flatMap { DayString($0) }, endsOn: endsOn.flatMap { DayString($0) })
+        case .goalWindowExact(let startsOn, let targetOn):
+            setGoalWindow(ref.id, startsOn: startsOn.flatMap { DayString($0) },
+                          targetOn: targetOn.flatMap { DayString($0) })
         case .delete:
             deleteContainer(ref)
         }

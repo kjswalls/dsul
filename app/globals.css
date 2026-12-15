@@ -1299,10 +1299,50 @@
   --text-content: var(--m-row-text);
   --text-content--line-height: var(--m-row-leading);
 }
-.mobile-ground:not([data-density='compact']) [data-view-layout='list'] [data-testid='item-card'] {
+/* The padding is the air a one-line row has round its title ((40 - 20) / 2),
+   so a title that wraps to two lines keeps the same gap to its neighbours
+   instead of touching them (Kirby, 2026-12-15: "Plan Christmas gifts for
+   family and friends" sat on the next row). A one-line row is still 40pt.
+   The fold heads and the leftovers' rows keep the same beat. The shelf's
+   chips carry the row's testid but are not rows (below). */
+.mobile-ground:not([data-density='compact']) [data-view-layout='list'] :is([data-testid='item-card']:not([data-shelf-chip]), [data-testid='routine-fold-head'], [data-testid='project-fold-head'], [data-ghost-row]) {
   min-height: var(--m-row);
-  padding-top: 0;
-  padding-bottom: 0;
+  padding-top: calc((var(--m-row) - var(--m-row-leading)) / 2);
+  padding-bottom: calc((var(--m-row) - var(--m-row-leading)) / 2);
+}
+
+/* The Skipped and Paused lines at the foot of the phone's day: compact chips,
+   28pt tall, 13pt words, the unskip / resume key a 28pt square at the end, and
+   each line's label on the chips' midline. The desktop keeps its 22px chips. */
+.mobile-ground [data-shelf-chip] {
+  height: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.mobile-ground [data-shelf-chip] > :first-child {
+  padding-inline: 10px 8px;
+  border-radius: 8px 0 0 8px;
+}
+.mobile-ground [data-shelf-chip] > :last-child {
+  width: 28px;
+  border-radius: 0 8px 8px 0;
+}
+.mobile-ground [data-shelf-chip] > :last-child svg {
+  width: 13px;
+  height: 13px;
+}
+.mobile-ground [data-shelf-chip] [data-chip-name] {
+  max-width: 200px;
+}
+.mobile-ground [data-shelf-cap] {
+  width: 56px;
+  font-size: 12px;
+  line-height: 28px;
+}
+.mobile-ground [data-skip-shelf] {
+  gap: 8px;
 }
 
 /* K5: a 42pt square key with a frosted face (the key colour at 62% over a

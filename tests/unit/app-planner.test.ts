@@ -539,32 +539,12 @@ const SETTINGS_ROW = {
  * which every load reads: no rows, the manifest's defaults, no snoozes and no
  * trips. A test that wants one of those reads to fail names it.
  */
-/** The created_at read (calm Today) asks `items` for two columns; it answers as `items#created`. */
-const isCreatedRead = (q: Query) =>
-  q.table === 'items' && q.calls.some(([method, args]) => method === 'select' && args[0] === 'id, created_at');
-
-/**
- * The created_at read's answer: every repeating row's id and stamp, as
- * Postgres writes a timestamptz.
- */
-const CREATED: Result = {
-  data: ITEM_ROWS.filter((row) => (row as { repeat_frequency?: string | null }).repeat_frequency).map((row) => ({
-    id: row.id,
-    created_at: row.created_at,
-  })),
-  error: null,
-};
-
 function respondWith(tables: Record<string, Result>) {
-  respond = (q) => {
-    if (isCreatedRead(q)) return tables['items#created'] ?? CREATED;
-    return (
-      tables[q.table] ??
-      (q.table === 'user_extensions' || q.table === 'items' || q.table === 'away_periods'
-        ? { data: [], error: null }
-        : { data: null, error: { code: 'XX000', message: `unexpected ${q.table}` } })
-    );
-  };
+  respond = (q) =>
+    tables[q.table] ??
+    (q.table === 'user_extensions' || q.table === 'items' || q.table === 'away_periods'
+      ? { data: [], error: null }
+      : { data: null, error: { code: 'XX000', message: `unexpected ${q.table}` } });
 }
 
 /**
@@ -951,32 +931,6 @@ describe('the payload fixture shared with DsulCore', () => {
   });
 });
 
-describe('createdAt (calm Today: the routine strip counts a habit from the day it was made)', () => {
-  it('rides on each repeating item, and never on a one-off', async () => {
-    const body = (await (await get()).json()) as { items: { id: string; createdAt?: string; repeatFrequency?: string }[] };
-    const made = body.items.filter((item) => item.createdAt);
-    expect(made.length).toBeGreaterThan(0);
-    expect(made.every((item) => item.repeatFrequency)).toBe(true);
-    expect(body.items.find((item) => item.id === id(1))?.createdAt).toBe('2026-09-01T08:00:00.000000+00:00');
-  });
-
-  it('is left off, and the planner still loads, when the read fails', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    respondWith({
-      user_settings: { data: SETTINGS_ROW, error: null },
-      items: SNOOZES,
-      'items#created': { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } },
-    });
-    const res = await get();
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { items: { createdAt?: string }[]; snoozes: unknown[] | null };
-    expect(body.items.length).toBeGreaterThan(0);
-    expect(body.items.some((item) => 'createdAt' in item)).toBe(false);
-    expect(body.snoozes).not.toBeNull();
-    error.mockRestore();
-  });
-});
-
 describe('GET /api/app/planner', () => {
   it('reads one RPC as the user, and the settings by named columns', async () => {
     const res = await get();
@@ -1003,7 +957,7 @@ describe('GET /api/app/planner', () => {
       ['eq', ['user_id', USER]],
     ]);
     // The snoozes, by the columns that say them, live rows only, as the user.
-    const snoozes = queries.filter((q) => q.table === 'items' && !isCreatedRead(q));
+    const snoozes = queries.filter((q) => q.table === 'items');
     expect(snoozes.map((q) => q.calls)).toEqual([
       [
         ['select', ['id, reminder_snooze_until, reminder_snooze_date']],
@@ -1012,17 +966,8 @@ describe('GET /api/app/planner', () => {
         ['not', ['reminder_snooze_until', 'is', null]],
       ],
     ]);
-    // When each repeating item was made (calm Today), live rows only, as the user.
-    expect(queries.filter(isCreatedRead).map((q) => q.calls)).toEqual([
-      [
-        ['select', ['id, created_at']],
-        ['eq', ['user_id', USER]],
-        ['is', ['deleted_at', null]],
-        ['not', ['repeat_frequency', 'is', null]],
-      ],
-    ]);
     // Nothing else is read: no per-table burst on top of the RPC.
-    expect(queries.map((q) => q.table)).toEqual(['user_settings', 'user_extensions', 'items', 'away_periods', 'items']);
+    expect(queries.map((q) => q.table)).toEqual(['user_settings', 'user_extensions', 'items', 'away_periods']);
   });
 
   it('falls back to the web’s defaults when there is no settings row', async () => {
@@ -1529,4 +1474,3 @@ describe('GET /api/app/planner', () => {
     expect(body.goals).toEqual([]);
   });
 });
-

@@ -495,6 +495,30 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
 - **Not yet:** chat and the change card on the phone, attachments, the web's
   other looks, setting a trip from the phone.
 
+## Ask, round 3 (Undo, History, pictures, every card row)
+Builds on R2-4 (Ask sends, streams, saves turns, applies the C2 card; handoffs/iphone-chat.md).
+- **Undo after a card.** `applyProposal` answers what each row did with what it touched as it was
+  just before (DsulCore `CardApplied`); `cardUndoSteps` (CardUndo.swift) turns that into ordinary
+  writes, last row first: a created item or container deleted, fields put back, a day/time put back
+  ungated (as the swipe's Undo), ticks, skips, pauses, routine/season and goal memberships flipped
+  back only when they changed. A delete, a streak reset or a Let go means no Undo at all. The pill is
+  the R2-1 one (`MoveUndoToastView(id:line:)`, "Made 3 changes · Undo") on Ask; the tally is never
+  re-sent. No TS twin: the web undoes through its store's history.
+- **History.** Ask's top-left quiet key pushes `HistoryPage` (GET /api/ai/conversations, newest
+  first, DsulCore Conversations.swift). A tap opens the thread (GET …/<id>, newest 100) and the next
+  question continues it (`created` already true); swipe ▸ Delete asks first (DELETE …/<id>). "Ask
+  about this" opens the item's one conversation when there is one (`?itemId=`). These GET/DELETE
+  routes need the server's Bearer change.
+- **Pictures.** Ask's + opens the photo picker (or offers the camera when there is one): shrunk to a
+  1568px long edge and JPEG-encoded under the 1,000,000-character cap on the phone (lib/chat-images.ts,
+  DsulCore ChatImages.swift), at most three, thumbnails over the field with a remove key, shown in the
+  sent bubble. Sent with that question only and never to OpenClaw; the turn saves `imageCount`, never
+  the pictures, as the web does.
+- **Every card row applies.** A habit or custom-type create is `POST /api/app/items` with `itemType`
+  (`ItemCreateBody`, 400 `unknown_type` words the banner); a goal membership or role is the item
+  intent `goal` (`ItemWriteBody.goal`), gated on the server listing it in `writes`. Both live in
+  ChatCardWrites.swift / ItemWriteBody.swift, the one place to change if the server's contract does.
+
 ## Mobile overhaul first run and empty screens (phase 6)
 The spec's "first run, empty screens" rows, mock #d-r16.
 - **The tour's flag is the web's.** The planner payload's `settings` gains

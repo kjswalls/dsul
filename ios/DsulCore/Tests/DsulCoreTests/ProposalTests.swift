@@ -131,19 +131,50 @@ import Testing
         #expect(delete.apply == .item(Self.dentist, [.delete]))
     }
 
-    @Test func rowsWithNoIntentHereWaitForTheComputer() {
+    @Test func habitsCustomTypesAndGoalsNowApply() {
         let ops = [
-            "{\"kind\":\"create\",\"itemType\":\"habit\",\"title\":\"Stretch\"}",
-            "{\"kind\":\"create\",\"itemType\":\"errand\",\"title\":\"Post office\"}",
+            "{\"kind\":\"create\",\"itemType\":\"habit\",\"title\":\"Stretch\",\"repeatFrequency\":\"custom\",\"repeatDays\":[4,1],\"timeBucket\":\"morning\",\"timesPerDay\":2}",
+            "{\"kind\":\"create\",\"itemType\":\"errand\",\"title\":\"Post office\",\"startDate\":\"2026-12-16\",\"project\":\"work\"}",
             "{\"kind\":\"membership\",\"itemId\":\"\(d)\",\"container\":\"goal\",\"containerId\":\"g1\",\"role\":\"milestone\"}",
             "{\"kind\":\"container\",\"container\":\"goal\",\"name\":\"Swim\",\"itemIds\":[\"\(w)\"]}",
             "{\"kind\":\"update\",\"itemId\":\"00000000-0000-4000-8000-0000000000ff\",\"title\":\"x\"}",
         ].joined(separator: ",")
         let rows = proposalRows(draft(ops)!, world)
-        #expect(rows.map(\.hold) == [.computerOnly, .computerOnly, .computerOnly, .computerOnly, .gone])
-        #expect(rows.allSatisfy { !$0.canApply })
-        #expect(rows[1].text == "New errand: Post office")
-        #expect(rows[0].hold?.line == "Do this one on your computer")
+        #expect(rows.map(\.canApply) == [true, true, true, true, false])
+        #expect(rows[4].hold == .gone)
+        #expect(rows[1].text == "New errand: Post office for Wed Dec 16")
+        #expect(rows[0].apply == .createItem(ProposalNewItem(
+            itemType: "habit", title: "Stretch", repeats: ItemCreateBody.Repeat(frequency: "custom", days: [1, 4]),
+            steps: [.time(bucket: .set("morning"), startTime: nil), .timesPerDay(2)])))
+        #expect(rows[1].apply == .createItem(ProposalNewItem(
+            itemType: "errand", title: "Post office", startDate: "2026-12-16",
+            steps: [.project(id: "p1", name: "Work")])))
+        #expect(rows[2].apply == .item(Self.dentist, [.goal(goalId: "g1", member: true, role: "milestone")]))
+        #expect(rows[3].apply == .newContainer(kind: "goal", name: "Swim", steps: [], members: [Self.walk]))
+        // A server from before these writes (no "goal" in its list) keeps them for the computer.
+        var older = world
+        older.writes = ["edit", "complete", "collect"]
+        let held = proposalRows(draft(ops)!, older)
+        #expect(held.map(\.canApply) == [false, false, false, false, false])
+        #expect(held[0].hold == .computerOnly && held[2].hold == .computerOnly && held[3].hold == .computerOnly)
+    }
+
+    @Test func theNewWritesEncodeAsTheServerTakesThem() throws {
+        let id = UUID(uuidString: "00000000-0000-4000-8000-0000000000AA")!
+        let body = ItemCreateBody(id: id, title: "Stretch", itemType: "habit",
+                                  repeats: .init(frequency: "monthly", days: [1], monthDay: 3), startDate: "2026-12-16")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let json = String(decoding: try encoder.encode(body), as: UTF8.self)
+        #expect(json == "{\"id\":\"00000000-0000-4000-8000-0000000000aa\",\"itemType\":\"habit\",\"repeat\":{\"frequency\":\"monthly\",\"monthDay\":3},\"startDate\":\"2026-12-16\",\"title\":\"Stretch\"}")
+        let goal = String(decoding: try encoder.encode(ItemWriteBody.goal(goalId: "G1", member: true, role: "checkin")), as: UTF8.self)
+        #expect(goal == "{\"action\":\"goal\",\"goalId\":\"g1\",\"member\":true,\"role\":\"checkin\"}")
+        let leave = String(decoding: try encoder.encode(ItemWriteBody.goal(goalId: "g1", member: false, role: nil)), as: UTF8.self)
+        #expect(leave == "{\"action\":\"goal\",\"goalId\":\"g1\",\"member\":false}")
+        let made = body.optimisticItem(order: 4)
+        #expect(made.isHabit && made.repeatFrequency == "monthly" && made.repeatMonthDay == 3 && made.order == 4)
+        let custom = ItemCreateBody(id: id, title: "Post", itemType: "errand").optimisticItem(order: 0)
+        #expect(custom.type == "custom" && custom.customType == "errand" && custom.typeName == "errand")
     }
 
     @Test func theActionCountsWhatWillHappen() {
@@ -153,7 +184,8 @@ import Testing
             "{\"kind\":\"create\",\"itemType\":\"habit\",\"title\":\"Stretch\"}",
         ].joined(separator: ",")
         let rows = proposalRows(draft(ops)!, world)
-        #expect(proposalActionLabel(rows: rows, kept: [0, 1]) == "Do all of it")
+        #expect(proposalActionLabel(rows: rows, kept: [0, 1, 2]) == "Do all of it")
+        #expect(proposalActionLabel(rows: rows, kept: [0, 1]) == "Do these 2")
         #expect(proposalActionLabel(rows: rows, kept: [1]) == "Do just that one")
         #expect(proposalActionLabel(rows: rows, kept: []) == "Nothing selected")
     }

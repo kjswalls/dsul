@@ -68,7 +68,7 @@ export function SkippedShelf({
     >
       {rows.length > 0 && (
         <div data-testid="skipped-shelf" data-shelf-line={`skipped:${dateStr}`} className="flex flex-wrap items-center gap-1.5">
-          <span data-shelf-label className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
+          <span data-shelf-label data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
             Skipped
           </span>
           {rows.map((row) => (
@@ -78,7 +78,9 @@ export function SkippedShelf({
       )}
       {paused && pausedCount > 0 && (
         <div data-testid="paused-shelf" className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">Paused</span>
+          <span data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-[11px]">
+            Paused
+          </span>
           {paused.routines.map((routine) => (
             <PausedRoutineChip key={routine.id} routine={routine} />
           ))}
@@ -121,6 +123,7 @@ function PausedChip({
   return (
     <span
       data-testid="paused-chip"
+      data-shelf-chip=""
       {...attrs}
       className={cn(
         'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-[11px]',
@@ -135,7 +138,7 @@ function PausedChip({
         className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
       >
         <Moon className="size-3 shrink-0" aria-hidden />
-        <span className="max-w-[190px] truncate">{name}</span>
+        <span data-chip-name className="max-w-[190px] truncate">{name}</span>
       </button>
       <button
         type="button"
@@ -227,6 +230,7 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
         data-item-type={typeName}
         data-settle-key={`${dateStr}|${item.id}`}
         data-row-variant="skipped"
+        data-shelf-chip=""
         data-selected={selected ? 'true' : 'false'}
         className={cn(
           'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-[11px]',
@@ -239,7 +243,7 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
           title="Open"
           className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
         >
-          <span data-row-title="muted" className="max-w-[190px] truncate">
+          <span data-row-title="muted" data-chip-name className="max-w-[190px] truncate">
             {item.title}
           </span>
         </button>

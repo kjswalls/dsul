@@ -18,7 +18,8 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { RoutineWeeksStrip } from '@/components/mobile/routine-weeks-strip';
-import { ROUTINE_STRIP_DAYS, routineStripDays, routineStripFrom, routineStripSummary } from '@/lib/routine-weeks';
+import { ROUTINE_STRIP_DAYS, fromCreatedDay, routineStripDays, routineStripFrom, routineStripSummary } from '@/lib/routine-weeks';
+import { createdDayOf, itemCreatedAt, withCreatedAt } from '@/lib/item-created';
 import { ACTIVITY_DAYS } from '@/lib/container-activity';
 import { usePlannerStore } from '@/lib/planner-store';
 import type { Item, Routine } from '@/lib/planner-types';
@@ -69,6 +70,41 @@ describe('routineStripDays', () => {
   });
 });
 
+describe('a habit counts from the day it was made', () => {
+  const days = (dates: string[]) => new Map(dates.map((d) => [d, { state: 'open' as const }]));
+
+  it('drops the occurrences before the created day, in the account zone', () => {
+    const byItem = new Map([['h1', days(['2026-09-20', '2026-09-21', '2026-09-22'])]]);
+    // 23:30 UTC on the 20th is already the 21st in Auckland.
+    const items = [{ id: 'h1', createdAt: '2026-09-20T23:30:00Z' }];
+    expect([...fromCreatedDay(byItem, items, 'UTC', TODAY).get('h1')!.keys()]).toEqual([
+      '2026-09-20',
+      '2026-09-21',
+      '2026-09-22',
+    ]);
+    expect([...fromCreatedDay(byItem, items, 'Pacific/Auckland', TODAY).get('h1')!.keys()]).toEqual([
+      '2026-09-21',
+      '2026-09-22',
+    ]);
+  });
+
+  it('treats an item made this session as made today, and leaves an unreadable stamp alone', () => {
+    const byItem = new Map([
+      ['new', days(['2026-09-25', TODAY])],
+      ['odd', days(['2026-09-25', TODAY])],
+    ]);
+    const out = fromCreatedDay(byItem, [{ id: 'new' }, { id: 'odd', createdAt: 'not a date' }], 'UTC', TODAY);
+    expect([...out.get('new')!.keys()]).toEqual([TODAY]);
+    expect([...out.get('odd')!.keys()]).toEqual(['2026-09-25', TODAY]);
+  });
+
+  it('carries created_at beside the fields, only when the row had one', () => {
+    expect(itemCreatedAt(withCreatedAt({ id: 'a' }, '2026-09-01T00:00:00Z'))).toBe('2026-09-01T00:00:00Z');
+    expect('createdAt' in withCreatedAt({ id: 'b' }, null)).toBe(false);
+    expect(createdDayOf({ createdAt: '2026-09-01T03:00:00Z' }, 'America/Los_Angeles', TODAY)).toBe('2026-08-31');
+  });
+});
+
 const habit = (id: string, extra: Record<string, unknown> = {}): Item =>
   ({
     id,
@@ -78,6 +114,7 @@ const habit = (id: string, extra: Record<string, unknown> = {}): Item =>
     repeatFrequency: 'daily',
     timeBucket: 'morning',
     startDate: '2026-08-01',
+    createdAt: '2026-08-01T09:00:00Z',
     completedDates: [],
     skippedDates: [],
     streak: 0,
@@ -130,6 +167,24 @@ describe('RoutineWeeksStrip', () => {
     expect(lit.className).toContain('bg-primary');
     expect(lit.className).not.toMatch(/opacity/);
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Last 4 weeks: every habit done on 1 of 28 days');
+  });
+
+  it('washes the days before any habit existed as "no habit", and judges a day on the habits that existed', () => {
+    // h1 since Sep 10, h2 since Sep 20 (both in the account's zone, UTC here).
+    const water = habit('h1', { createdAt: '2026-09-10T08:00:00Z', completedDates: ['2026-09-12', '2026-09-21'] });
+    const stretch = habit('h2', { createdAt: '2026-09-20T08:00:00Z', completedDates: ['2026-09-22'] });
+    seed([water, stretch], { id: 'r1', name: 'Morning', itemIds: ['h1', 'h2'] });
+    render(<RoutineWeeksStrip routine={usePlannerStore.getState().routines[0]} />);
+    const cells = screen.getAllByTestId('routine-weeks-day');
+    const state = (date: string) => cells.find((c) => c.getAttribute('data-date') === date)?.getAttribute('data-state');
+    expect(state('2026-09-01')).toBe('none');
+    expect(state('2026-09-09')).toBe('none');
+    expect(state('2026-09-11')).toBe('open');
+    // Only h1 existed, and it was done: the day is done, h2 is not missed.
+    expect(state('2026-09-12')).toBe('done');
+    // Both existed: h2 was not done on the 21st, h1 not on the 22nd.
+    expect(state('2026-09-21')).toBe('open');
+    expect(state('2026-09-22')).toBe('open');
   });
 
   it('draws nothing for a routine with no habits', () => {

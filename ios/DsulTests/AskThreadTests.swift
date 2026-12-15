@@ -21,10 +21,71 @@ import Testing
         let reply = thread.messages[1]
         #expect(reply.status == .complete)
         let card = try #require(reply.card)
-        // The habit row has no write on the phone: no tick, never kept.
-        let held = try #require(card.rows.last)
-        #expect(held.hold == .computerOnly)
-        #expect(!card.kept.contains(held.index))
+        // (R3) A new habit applies on the phone now: ticked like the rest.
+        let habit = try #require(card.rows.last)
+        #expect(habit.canApply)
+        #expect(card.kept.contains(habit.index))
+    }
+
+    @Test func undoTakesTheWholeCardBack() throws {
+        let planner = sample()
+        let thread = AskThread()
+        let before = planner.items
+        thread.send("Make today lighter", planner: planner)
+        let reply = thread.messages[1]
+        let card = try #require(reply.card)
+        thread.applyCard(in: reply.id, planner: planner)
+        let toast = try #require(thread.cardUndo)
+        #expect(toast.line == CardUndoCopy.line(card.rows.filter(\.canApply).count))
+        #expect(planner.items.contains { $0.title == "Stretch" && $0.isHabit })
+        thread.undoCard(toast, planner: planner)
+        #expect(thread.cardUndo == nil)
+        #expect(thread.messages[1].card?.state == .undone)
+        #expect(!planner.items.contains { $0.title == "Stretch" })
+        for item in before {
+            #expect(planner.item(item.id)?.startDate == item.startDate)
+        }
+    }
+
+    @Test func aCardWithADeleteOffersNoUndo() throws {
+        let planner = sample()
+        let thread = AskThread()
+        thread.send("Make today lighter", planner: planner)
+        let reply = thread.messages[1]
+        _ = try #require(reply.card)
+        let target = try #require(planner.items.first { !$0.isHabit && $0.parentItemId == nil })
+        // A delete can't be put back, so the pill never shows.
+        let applied = planner.applyProposal(.item(target.id, [.delete]))
+        #expect(cardUndoSteps(applied) == nil)
+    }
+
+    @Test func aSavedThreadOpensAndContinues() {
+        let stored = [
+            StoredChatMessage(id: UUID(), role: "user", content: "What's on?", imageCount: 1),
+            StoredChatMessage(id: UUID(), role: "assistant", content: "", status: "error", errorCode: "quota"),
+        ]
+        let messages = AskThread.messages(from: stored)
+        #expect(messages[0].role == .user && messages[0].imageCount == 1)
+        #expect(messages[1].status == .failed && messages[1].errorCode == "quota")
+        let thread = AskThread()
+        let id = UUID()
+        thread.open(ConversationSummary(id: id, title: "Plan", lastMessageAt: "2026-12-14T08:00:00Z"), title: nil,
+                    api: nil)
+        #expect(thread.conversationId == id)
+        #expect(thread.focusItem == nil)
+    }
+
+    @Test func picturesGoWithTheNextQuestionOnly() {
+        let planner = sample()
+        let thread = AskThread()
+        thread.attach(Data([0xFF, 0xD8, 0xFF]))
+        thread.attach(Data([0xFF, 0xD8, 0xFF]))
+        #expect(thread.attachments.count == 2)
+        thread.removeAttachment(thread.attachments[0].id)
+        thread.send("What is this?", planner: planner)
+        #expect(thread.attachments.isEmpty)
+        #expect(thread.messages[0].imageCount == 1)
+        #expect(thread.messages[0].pictures.count == 1)
     }
 
     @Test func applyingRunsTheTickedRowsOnly() throws {

@@ -4,6 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useUIStore, type ActiveDialog } from './ui-store';
+import { isPhoneViewport, openPhonePage } from './phone-pages';
 
 /**
  * console-door.ts — how a control opens the Organize console from anywhere.
@@ -77,13 +78,16 @@ let hosts = 0;
  * place for a behaviour to differ. Leaving the console is handled where leaving
  * happens; see the exits in organize/sections/goals.tsx.
  */
-export function useConsoleHost(): void {
+export function useConsoleHost(enabled = true): void {
   useEffect(() => {
+    // The phone's Organize PAGE draws the console's body but is no host: the
+    // slot is never armed on the phone (openConsole goes to the page instead).
+    if (!enabled) return;
     hosts += 1;
     return () => {
       hosts -= 1;
     };
-  }, []);
+  }, [enabled]);
 }
 
 /** Whether a console is mounted anywhere right now. */
@@ -118,6 +122,12 @@ export function useOpenConsole(): (target?: ConsoleDoorTarget) => void {
  * its own `navigate`, since only a component can reach the router.
  */
 export function openConsole(target: ConsoleDoorTarget = {}, navigate: (href: string) => void): void {
+  // On the phone Organize is a PAGE (/organize, 2026-12-15), like an item's or
+  // a container's: pushed onto the browser's history, the planner kept alive
+  // behind it, Back and the edge swipe to leave. The slot is never armed
+  // there, so nothing springs open on the next trip home. A desktop-sized
+  // window (or no registered navigator) falls through to the console.
+  if (isPhoneViewport() && openPhonePage(organizeHref(target))) return;
   // Armed FIRST in both branches. The slot is what the console reads on
   // mount, so on the navigating path it has to be set before the push, and
   // on the hosted path there is nothing to wait for.
@@ -125,4 +135,27 @@ export function openConsole(target: ConsoleDoorTarget = {}, navigate: (href: str
   // Read at CLICK time, not at render time: the answer is about what is
   // mounted now, and a door can outlive the mount that rendered it.
   if (!consoleHosted()) navigate(CONSOLE_HOME);
+}
+
+/** The phone's Organize page, at the section (and selection) a door asked for. */
+export const ORGANIZE_PAGE = '/organize';
+
+export function organizeHref(target: ConsoleDoorTarget = {}): string {
+  const q = new URLSearchParams();
+  if (target.section) q.set('section', target.section);
+  if (target.focusId) q.set('focus', target.focusId);
+  if (target.focusNew) q.set('new', '1');
+  const query = q.toString();
+  return query ? `${ORGANIZE_PAGE}?${query}` : ORGANIZE_PAGE;
+}
+
+/** The door's target back out of the page's URL (organizeHref's inverse). */
+export function organizeTargetFrom(params: { get(name: string): string | null }): ConsoleDoorTarget {
+  const target: ConsoleDoorTarget = {};
+  const section = params.get('section');
+  const focusId = params.get('focus');
+  if (section) target.section = section;
+  if (focusId) target.focusId = focusId;
+  if (params.get('new') === '1') target.focusNew = true;
+  return target;
 }

@@ -148,14 +148,19 @@ public struct ChatRequestBody: Sendable, Encodable, Hashable {
     public var conversationId: String
     public var focusItemId: String?
     public var timeZone: String?
+    /// (R3) The pictures sent with the last question, this turn only
+    /// (lib/chat-images.ts): at most `ChatImageLimits.count`, each within the
+    /// cap, and never to OpenClaw, whose transports carry words.
+    public var images: [ChatImage]
 
     public init(messages: [ChatWireMessage], target: ChatTarget, conversationId: UUID, focusItemId: UUID?,
-                timeZone: String?) {
+                timeZone: String?, images: [ChatImage] = []) {
         self.messages = ChatRequestBody.transcript(messages)
         self.target = target
         self.conversationId = conversationId.uuidString.lowercased()
         self.focusItemId = focusItemId?.uuidString.lowercased()
         self.timeZone = timeZone
+        self.images = target == .model ? Array(images.filter(\.fits).prefix(ChatImageLimits.count)) : []
     }
 
     /// The transcript as sent: oldest first, each message clipped to the
@@ -177,7 +182,7 @@ public struct ChatRequestBody: Sendable, Encodable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case messages, target, conversationId, focusItemId, timeZone
+        case messages, target, conversationId, focusItemId, timeZone, images
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -187,6 +192,7 @@ public struct ChatRequestBody: Sendable, Encodable, Hashable {
         try c.encode(conversationId, forKey: .conversationId)
         try c.encodeIfPresent(focusItemId, forKey: .focusItemId)
         try c.encodeIfPresent(timeZone, forKey: .timeZone)
+        if !images.isEmpty { try c.encode(images, forKey: .images) }
     }
 }
 
@@ -207,11 +213,16 @@ public struct TurnMessage: Sendable, Encodable, Hashable {
     public var replyTo: UUID?
     public var answerer: ChatTarget?
     public var actions: [String]?
+    /// (R3) A question's picture count, 1...3 (lib/conversation-types.ts
+    /// `cleanImageCount`); never the pictures, which are not kept.
+    public var imageCount: Int? = nil
 
-    /// The user's message: nothing but itself.
-    public static func user(id: UUID, content: String) -> TurnMessage {
-        TurnMessage(id: id, role: "user", content: clipChatText(content, ChatLimits.userChars), status: nil,
-                    errorCode: nil, replyTo: nil, answerer: nil, actions: nil)
+    /// The user's message: itself, and how many pictures went with it.
+    public static func user(id: UUID, content: String, imageCount: Int = 0) -> TurnMessage {
+        var m = TurnMessage(id: id, role: "user", content: clipChatText(content, ChatLimits.userChars), status: nil,
+                            errorCode: nil, replyTo: nil, answerer: nil, actions: nil)
+        if imageCount >= 1 { m.imageCount = min(imageCount, ChatImageLimits.count) }
+        return m
     }
 
     /// The reply. A failed one keeps its code (`^[a-z_]{1,32}$`, else
@@ -235,7 +246,7 @@ public struct TurnMessage: Sendable, Encodable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, role, content, status, errorCode, replyTo, answerer, actions
+        case id, role, content, status, errorCode, replyTo, answerer, actions, imageCount
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -243,7 +254,10 @@ public struct TurnMessage: Sendable, Encodable, Hashable {
         try c.encode(id.uuidString.lowercased(), forKey: .id)
         try c.encode(role, forKey: .role)
         try c.encode(content, forKey: .content)
-        guard role == "assistant" else { return }
+        guard role == "assistant" else {
+            try c.encodeIfPresent(imageCount, forKey: .imageCount)
+            return
+        }
         try c.encode(status, forKey: .status)
         if let errorCode { try c.encode(errorCode, forKey: .errorCode) } else { try c.encodeNil(forKey: .errorCode) }
         try c.encodeIfPresent(replyTo?.uuidString.lowercased(), forKey: .replyTo)

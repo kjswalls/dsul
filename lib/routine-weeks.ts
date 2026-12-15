@@ -1,4 +1,5 @@
 import { addDaysStr, type Occurrence } from '@/lib/container-schedule';
+import { createdDayOf } from '@/lib/item-created';
 
 /**
  * The routine page's four-week strip on the phone (mobile overhaul R2-2, mock
@@ -19,7 +20,8 @@ export const ROUTINE_STRIP_DAYS = 28;
  *   "missed" (container-schedule's own word for it).
  * - `skipped`: every habit that day skipped.
  * - `today`: today, not done yet.
- * - `none`: no habit fell on that day (paused, or not one of its days).
+ * - `none`: no habit fell on that day (paused, not one of its days, or no
+ *   habit of the routine existed yet).
  */
 export type RoutineStripState = 'done' | 'open' | 'skipped' | 'today' | 'none';
 
@@ -62,4 +64,31 @@ export function routineStripSummary(days: readonly RoutineStripDay[]): string {
   const done = days.filter((d) => d.state === 'done').length;
   if (done === 0) return 'Last 4 weeks: no day with every habit done yet';
   return `Last 4 weeks: every habit done on ${done} of ${days.length} days`;
+}
+
+/**
+ * A habit counts only from the day it was made (2026-12-15): drop each
+ * member's occurrences dated before its created day, in the ACCOUNT's zone
+ * (lib/item-created.ts createdDayOf), before they are merged. A day before
+ * one habit existed is judged on the others alone; a day before every habit
+ * existed has no occurrence left, so it reads `none` (the "no habit" wash),
+ * never `open`. An item made in this session counts from today; one with an
+ * unreadable stamp is left as it was.
+ */
+export function fromCreatedDay<O>(
+  byItem: ReadonlyMap<string, ReadonlyMap<string, O>>,
+  items: readonly { id: string; createdAt?: unknown }[],
+  tz: string,
+  todayStr: string,
+): Map<string, Map<string, O>> {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const out = new Map<string, Map<string, O>>();
+  for (const [id, days] of byItem) {
+    const item = byId.get(id);
+    const from = item ? createdDayOf(item, tz, todayStr) : null;
+    const kept = new Map<string, O>();
+    for (const [date, o] of days) if (!from || date >= from) kept.set(date, o);
+    out.set(id, kept);
+  }
+  return out;
 }

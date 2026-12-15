@@ -25,6 +25,8 @@ interface SwipeRowProps {
   item: Item;
   /** The day the row is drawn for; null for a braindump row. */
   dateStr: string | null;
+  /** The peek menu's More: the row's old action sheet (lib/schedule-sheet-store.ts). */
+  onMore?: () => void;
   children: React.ReactNode;
 }
 
@@ -52,7 +54,7 @@ interface SwipeRowProps {
  * hold, and stops it propagating (with `rowSwipeActive` as a backup for the
  * shell's own swipe). `touch-pan-y` leaves vertical moves to the page.
  */
-export function SwipeRow({ item, dateStr, children }: SwipeRowProps) {
+export function SwipeRow({ item, dateStr, onMore, children }: SwipeRowProps) {
   const [dx, setDx] = useState(0);
   const [swiping, setSwiping] = useState(false);
   /** The row's width, measured when a swipe starts (the thresholds scale with it). */
@@ -70,7 +72,10 @@ export function SwipeRow({ item, dateStr, children }: SwipeRowProps) {
   }, [item, dateStr]);
 
   const peek = usePeekHold(
-    useCallback(() => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr }), [item.id, dateStr])
+    useCallback(
+      () => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, more: onMore }),
+      [item.id, dateStr, onMore]
+    )
   );
 
   const width = () => boxRef.current?.offsetWidth ?? 360;
