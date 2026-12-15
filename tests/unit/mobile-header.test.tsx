@@ -76,7 +76,7 @@ beforeAll(() => {
 const MONDAY = new Date(2026, 7, 24);
 
 const renderHeader = () => render(<MobileHeader settingsHref="/settings/day" />);
-/** The title menu holds the week, Day or Week, the layouts, the rows, Display… and the calendar. */
+/** The title menu holds the week, Day | Week, the layouts and ⋯ (rows, Display, the month). */
 const openMenu = () => fireEvent.click(screen.getByTestId('header-date'));
 
 beforeEach(() => {
@@ -185,11 +185,16 @@ describe('the title menu (E2)', () => {
     expect(useViewStore.getState().layout).toBe('schedule');
   });
 
-  it('sets Compact rows, and calls the default Snug', async () => {
+  it('sets Compact rows from the ⋯ sheet, and calls the default Snug', async () => {
     useViewStore.setState({ phoneDensity: 'comfortable' });
     renderHeader();
     openMenu();
+    // T2: Rows, Display and Pick a month live behind ⋯.
+    expect(screen.queryByTestId('mobile-density-comfortable')).toBeNull();
+    fireEvent.click(screen.getByTestId('mobile-view-more'));
     expect(await screen.findByTestId('mobile-density-comfortable')).toHaveTextContent('Snug');
+    expect(screen.getByTestId('mobile-display-open')).toHaveTextContent('Display');
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveTextContent('Pick a month');
     fireEvent.click(screen.getByTestId('mobile-density-compact'));
     expect(useViewStore.getState().phoneDensity).toBe('compact');
   });

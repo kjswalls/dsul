@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 export interface IconTrackOption<T extends string> {
   value: T;
   label: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  /** Left out for a track of words (Day | Week). */
+  icon?: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   /** N3: this option is where it is NOW (a part of the day), drawn as a thin lime skirt. */
   now?: boolean;
 }
@@ -31,6 +32,7 @@ export function IconTrack<T extends string>({
   onChange,
   testIdPrefix,
   dragJump = false,
+  labels = 'on',
   className,
 }: {
   label: string;
@@ -44,6 +46,12 @@ export function IconTrack<T extends string>({
    * (hooks/use-drag-jump.ts, through DRAG_JUMP_EVENT).
    */
   dragJump?: boolean;
+  /**
+   * 'on' (S1): only the chosen option shows its name, on a wider plate.
+   * 'all': every option shows its name, all the same width (the T2 title
+   * menu's Day | Week and Rows). An option with no icon always shows its name.
+   */
+  labels?: 'on' | 'all';
   className?: string;
 }) {
   return (
@@ -60,6 +68,8 @@ export function IconTrack<T extends string>({
       {options.map((o) => {
         const Icon = o.icon;
         const on = o.value === value;
+        const even = labels === 'all';
+        const named = even || on || !Icon;
         return (
           <button
             key={o.value}
@@ -83,13 +93,16 @@ export function IconTrack<T extends string>({
             className={cn(
               'relative flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] text-[13px] transition-[flex-grow,background-color,color] duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none',
               on
-                ? 'flex-[2.6] bg-[var(--m-key-face)] font-semibold text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)]'
+                ? cn(
+                    even ? 'flex-1' : 'flex-[2.6]',
+                    'bg-[var(--m-key-face)] font-semibold text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)]'
+                  )
                 : 'flex-1 text-muted-foreground',
               on && o.now && 'shadow-[0_1px_2px_rgb(0_0_0/8%),inset_0_-2px_0_var(--primary)]'
             )}
           >
-            <Icon className="size-[15px] flex-none" strokeWidth={1.75} />
-            {on && <span className="truncate">{o.label}</span>}
+            {Icon && <Icon className="size-[15px] flex-none" strokeWidth={1.75} />}
+            {named && <span className="truncate">{o.label}</span>}
             {o.now && !on && (
               <span
                 aria-hidden
