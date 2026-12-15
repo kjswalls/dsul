@@ -327,3 +327,62 @@ public func routineGroups(_ rows: [Item], routines: [Routine]) -> (groups: [(Rou
     }
     return (groups: groups, loose: loose)
 }
+
+/// lib/day-items.ts `PausedOnDay`: the day's Paused line (Kirby, 2026-12-13).
+/// An item paused on its own is its own chip; an item a paused routine or an
+/// off season holds is gathered into that container's one chip.
+public struct PausedOnDay: Sendable, Hashable {
+    public var items: [Item]
+    public var routines: [Routine]
+    public var seasons: [Season]
+
+    public init(items: [Item] = [], routines: [Routine] = [], seasons: [Season] = []) {
+        self.items = items
+        self.routines = routines
+        self.seasons = seasons
+    }
+
+    public var count: Int { items.count + routines.count + seasons.count }
+}
+
+/// lib/day-items.ts `pausedOn`: what is paused on this day and would have had
+/// a row on it. "Would have had a row" is asked of the real pipeline: the day
+/// is derived a second time with nothing held back, and every row that comes
+/// back held is explained by `suppressionReason`. An item held only by a trip
+/// is left out: being away is the day's own message, not a pause. Nil when
+/// nothing is paused there.
+public func pausedOn(
+    tasks: [Item],
+    habits: [Item],
+    projects: [Project],
+    date: DayString,
+    timeZone: String,
+    showCompletedTasks: Bool,
+    inactive: Set<UUID>,
+    routines: [Routine],
+    seasons: [Season],
+    away: [AwayPeriod] = []
+) -> PausedOnDay? {
+    guard !inactive.isEmpty else { return nil }
+    let lifted = flattenDayRows(deriveDayItems(tasks: tasks, habits: habits, projects: projects, date: date,
+                                               timeZone: timeZone, showCompletedTasks: showCompletedTasks,
+                                               inactive: []))
+    var out = PausedOnDay()
+    var seenRoutines = Set<String>()
+    var seenSeasons = Set<String>()
+    for item in lifted where inactive.contains(item.id) {
+        guard let reason = suppressionReason(item, on: date, timeZone: timeZone, routines: routines,
+                                             seasons: seasons, away: away) else { continue }
+        switch reason {
+        case .away:
+            continue
+        case .paused:
+            out.items.append(item)
+        case .routine(let routine, _):
+            if seenRoutines.insert(routine.id).inserted { out.routines.append(routine) }
+        case .season(let season, _, _):
+            if seenSeasons.insert(season.id).inserted { out.seasons.append(season) }
+        }
+    }
+    return out.count > 0 ? out : nil
+}

@@ -54,6 +54,10 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
     /// further left or a peek's Pick a day: `DayPickSheet`, which moves the
     /// item to the day picked. `from` is the row's day, where the picker opens.
     case pickDay(UUID, from: DayString)
+    /// (Calm Today) The leftovers, from the thin line at the top of today
+    /// ("5 left from earlier · Sort ›"): the fold's rows with Keep all, Send
+    /// all to Braindump and each row's verbs (`LeftoversSheet`).
+    case leftovers
 
     var id: String {
         switch self {
@@ -63,6 +67,7 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
         case .ghost(let id): return "ghost-" + id.uuidString.lowercased()
         case .deleteAccount: return "deleteAccount"
         case .pickDay(let id, _): return "pickDay-" + id.uuidString.lowercased()
+        case .leftovers: return "leftovers"
         }
     }
 }

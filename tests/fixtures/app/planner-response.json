@@ -132,7 +132,8 @@
       "timeBucket": "morning",
       "repeatFrequency": "daily",
       "timesPerDay": 8,
-      "currentDayCount": 3
+      "currentDayCount": 3,
+      "createdAt": "2026-09-01T08:00:00.000000+00:00"
     },
     {
       "type": "habit",
@@ -173,7 +174,8 @@
       "skippedDates": [
         "2026-10-01"
       ],
-      "order": 0
+      "order": 0,
+      "createdAt": "2026-09-03T08:00:00.000000+00:00"
     },
     {
       "type": "task",
@@ -241,7 +243,8 @@
       "skippedDates": [],
       "order": 5,
       "pausedAt": "2026-09-30T14:03:22.123456+00:00",
-      "pausedUntil": "2026-10-15"
+      "pausedUntil": "2026-10-15",
+      "createdAt": "2026-09-08T08:00:00.000000+00:00"
     },
     {
       "type": "task",
@@ -291,7 +294,8 @@
       "repeatFrequency": "weekdays",
       "notes": "Ten minutes, eyes closed.",
       "reminderTime": "06:30",
-      "reminderAnchor": "I pour my coffee"
+      "reminderAnchor": "I pour my coffee",
+      "createdAt": "2026-09-11T08:00:00.000000+00:00"
     },
     {
       "type": "task",
@@ -321,7 +325,8 @@
         "2026-09-27"
       ],
       "skippedDates": [],
-      "order": 9
+      "order": 9,
+      "createdAt": "2026-09-13T08:00:00.000000+00:00"
     }
   ],
   "projects": [

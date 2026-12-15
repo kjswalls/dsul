@@ -2,7 +2,11 @@ import DsulCore
 import SwiftUI
 
 /// The List layout (G board): filter chips, then one section per routine
-/// (done/total) and per project (coloured dot, count), each collapsible.
+/// and per project (its count), each collapsible. Since calm Today
+/// (2026-12-15, mock C1) the rows are quiet (`ItemRow`: box and title, the
+/// next row's length alone), a routine folds to one row with "0 of 4" until
+/// opened, nothing wears a dot, and the day ends in its Skipped and Paused
+/// lines (`DayShelfView`), where a skipped loose row goes.
 /// A row's circle ticks it on the selected day; the rest of the row opens its
 /// sheet, acting on that day. A row swipes to sort it (right Braindump, left
 /// Tomorrow, further Pick a day) and a still hold peeks it; a routine's fold
@@ -18,6 +22,9 @@ struct ListLayout: View {
     @Environment(SamplePlanner.self) private var planner
     @State private var filter: ListFilter = .all
     @State private var collapsed: Set<String> = []
+    /// (Calm Today) A routine folds to one row with its count until opened:
+    /// the routines opened here, by section id.
+    @State private var openRoutines: Set<String> = []
     /// Where a drawer row hovering the list would land, while one does.
     @State private var dropY: CGFloat?
     @Environment(ScheduleDrag.self) private var drag
@@ -33,9 +40,26 @@ struct ListLayout: View {
     }
 
     var body: some View {
-        let sections = planner.listSections(filter)
+        // (Calm Today) A skipped loose row leaves its section for the day's
+        // Skipped line at the foot; a routine's step keeps its fold.
+        let lifted = Self.liftSkipped(planner.listSections(filter), skipped: { planner.isSkipped($0) })
+        let sections = lifted.sections
         let dayDone = self.dayDone
+        let next = planner.nextUp(in: sections.filter { $0.kind != .routine }.flatMap(\.items),
+                                  on: planner.selectedDay, nowMin: nowMin)
+        let shelf = dayDone == nil ? planner.dayShelf(skipped: lifted.skipped, on: planner.selectedDay) : DayShelf()
         List {
+            // (Calm Today) Leftovers on Today: one thin muted line at the very
+            // top, on today only, whatever the chip says; its rows and verbs
+            // open in a sheet (`LeftoversLine`).
+            if planner.isOnToday && !planner.ghostRows.isEmpty {
+                Section {
+                    LeftoversLine()
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                }
+            }
             // An empty day shows no chips (Q1: the one line is all of it).
             if !planner.hasLoaded || filter != .all || planner.count(.all) > 0 {
                 Section {
@@ -45,10 +69,7 @@ struct ListLayout: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            // Leftovers on Today: the fold above the day's sections, on
-            // today only, whatever the chip says.
-            GhostFold(host: .list)
-            if sections.isEmpty {
+            if sections.isEmpty && shelf.isEmpty {
                 Section {
                     if !planner.hasLoaded {
                         PlannerLoadingRow()
@@ -78,7 +99,7 @@ struct ListLayout: View {
             }
             ForEach(dayDone == nil || showsDoneRows ? sections : []) { section in
                 Section {
-                    if !collapsed.contains(section.id) {
+                    if !isFolded(section) {
                         ForEach(section.items) { item in
                             ItemRow(item: item, done: planner.isDone(item), skipped: planner.isSkipped(item),
                                     isNow: planner.isOnToday && PlannerFormat.isNow(startMin: item.startMin,
@@ -86,6 +107,7 @@ struct ListLayout: View {
                                                                                    nowMin: nowMin),
                                     streaksEnabled: planner.settings.streaksEnabled,
                                     steps: planner.stepProgress(of: item, on: planner.selectedDay),
+                                    meta: planner.quietMeta(item, next: next),
                                     onToggle: { toggle(item.id) },
                                     onOpen: { planner.open(item.id, day: .selected) })
                             .rowMoves(item, day: planner.selectedDay, surface: ShellColors.paper)
@@ -93,17 +115,19 @@ struct ListLayout: View {
                         }
                     }
                 } header: {
-                    SectionHeader(section: section, collapsed: collapsed.contains(section.id),
-                                  color: color(for: section)) {
-                        withAnimation(.snappy) {
-                            if collapsed.contains(section.id) {
-                                collapsed.remove(section.id)
-                            } else {
-                                collapsed.insert(section.id)
-                            }
-                        }
+                    SectionHeader(section: section, collapsed: isFolded(section)) {
+                        withAnimation(reduceMotion ? nil : .snappy) { toggleFold(section) }
                     }
                     .routinePeek(section, day: planner.selectedDay)
+                }
+            }
+            // (Calm Today) The foot of the day: Skipped, then Paused.
+            if !shelf.isEmpty {
+                Section {
+                    DayShelfView(shelf: shelf, day: planner.selectedDay)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                 }
             }
         }
@@ -154,48 +178,97 @@ struct ListLayout: View {
         withAnimation(.snappy) { planner.toggle(id) }
     }
 
-    /// A project section's dot, in the project's own colour
-    /// (`SamplePlanner.projectAccent`); a routine's section and No project
-    /// wear none.
-    private func color(for section: ListSection) -> Color? {
-        guard section.kind == .project else { return nil }
-        return planner.projectAccent(for: section.title).color
+    /// A routine is folded until opened; any other section until folded.
+    private func isFolded(_ section: ListSection) -> Bool {
+        section.kind == .routine ? !openRoutines.contains(section.id) : collapsed.contains(section.id)
+    }
+
+    private func toggleFold(_ section: ListSection) {
+        if section.kind == .routine {
+            if openRoutines.contains(section.id) { openRoutines.remove(section.id) } else { openRoutines.insert(section.id) }
+        } else {
+            if collapsed.contains(section.id) { collapsed.remove(section.id) } else { collapsed.insert(section.id) }
+        }
+    }
+
+    /// The sections with each skipped row of a section that isn't a
+    /// routine's taken out (and a section left empty dropped), and the rows
+    /// taken, in the order drawn: the Skipped line's chips.
+    static func liftSkipped(_ sections: [ListSection], skipped: (SampleItem) -> Bool)
+        -> (sections: [ListSection], skipped: [SampleItem]) {
+        var out: [ListSection] = []
+        var lifted: [SampleItem] = []
+        for section in sections {
+            guard section.kind != .routine else {
+                out.append(section)
+                continue
+            }
+            let kept = section.items.filter { !skipped($0) }
+            lifted += section.items.filter { skipped($0) }
+            if kept.count == section.items.count {
+                out.append(section)
+            } else if !kept.isEmpty {
+                out.append(ListSection(id: section.id, title: section.title, kind: section.kind, items: kept,
+                                       doneCount: section.doneCount))
+            }
+        }
+        return (out, lifted)
     }
 }
 
 private struct SectionHeader: View {
     var section: ListSection
     var collapsed: Bool
-    var color: Color?
     var onToggle: () -> Void
 
+    /// (Calm Today) A routine reads as one quiet row, "Learn Chinese  0 of 4";
+    /// any other section keeps its count beside its name. No dots.
+    private var isRoutine: Bool { section.kind == .routine }
+
     private var countText: String {
-        section.kind == .routine ? "\(section.doneCount)/\(section.items.count)" : "\(section.items.count)"
+        isRoutine ? routineCountText(done: section.doneCount, total: section.items.count) : "\(section.items.count)"
     }
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .rotationEffect(.degrees(collapsed ? -90 : 0))
-                    .foregroundStyle(.secondary)
-                if let color {
-                    Circle().fill(color).frame(width: 8, height: 8)
+            if isRoutine {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(section.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Text(countText)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(collapsed ? 0 : 90))
+                        .foregroundStyle(.tertiary)
                 }
-                Text(section.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(countText)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Spacer()
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(collapsed ? -90 : 0))
+                        .foregroundStyle(.secondary)
+                    Text(section.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(countText)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
         }
-        // A press fills behind the label and never fades it: a project's dot
-        // may be lime (O15), and `.plain` dims its label on every press.
+        // A press fills behind the label and never fades it.
         .buttonStyle(RowPressStyle())
+        .textCase(nil)
         .accessibilityLabel(Text("\(section.title), \(countText)"))
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
     }
@@ -218,9 +291,8 @@ struct FilterChips: View {
                 chip("Tasks", .tasks, color: nil, in: counted)
                 chip("Habits", .habits, color: nil, in: counted)
                 ForEach(planner.chipProjects(in: counted), id: \.self) { project in
-                    chip(project, .project(project),
-                         color: planner.projectAccent(for: project).color, in: counted,
-                         showCount: false)
+                    // (Calm Today) No dot: the project shows on the item's page.
+                    chip(project, .project(project), color: nil, in: counted, showCount: false)
                 }
             }
             .padding(.horizontal, 16)

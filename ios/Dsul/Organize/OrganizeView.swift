@@ -3,7 +3,10 @@ import SwiftUI
 
 /// The Organize tab (E board, design §6.1 and §6.2): every routine, season,
 /// goal and project, each with its own colour tile, glyph, subtitle and header
-/// count, under a large "Organize" and the avatar. What shows and what it says
+/// count. Since calm Today (2026-12-15) it is a page, not a sheet-like tab
+/// root: the 4-squares key in bar D slides it in over the tab it was opened
+/// from, under the K5 keys (back, "Organize", +), and its back key or a swipe
+/// in from the left edge slides it back out (RootView `closeOrganize`). What shows and what it says
 /// is `OrganizeModel` (Foundation only, pinned by OrganizeTests); this draws it.
 ///
 /// Each row pushes its container's page (O2, O3: ContainerPage.swift), where
@@ -33,23 +36,41 @@ struct OrganizeView: View {
     @State private var created: ContainerRef? = nil
     /// Bumped by a tap on Organize's tab while it shows: back to the list.
     var resetSignal: Int = 0
+    /// (Calm Today) The list's back key and edge swipe: back to the tab
+    /// Organize was opened from (RootView slides it out).
+    var onBack: () -> Void = {}
 
     var body: some View {
         let creates = planner.organizeCreates
         NavigationStack(path: $path) {
             OrganizeList(path: $path)
+                // (Calm Today) A page, not a tab's root: the paper, the K5
+                // back key, "Organize" between the keys and the + key, as a
+                // pushed page wears them, and a swipe in from the left edge
+                // goes back as one does.
+                .scrollContentBackground(.hidden)
+                .background(ShellColors.paper)
+                .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
+                    if value.startLocation.x < 28, value.translation.width > 80,
+                       abs(value.translation.height) < value.translation.width {
+                        onBack()
+                    }
+                })
+                .accessibilityAction(.escape, onBack)
                 // A refused write's sentence shows here too, as on Today.
                 .plannerBanner()
                 .navigationTitle("Organize")
-                .navigationBarTitleDisplayMode(.large)
-                .toolbar {
+                .shellTopChrome {
+                    OrganizeBackKey(action: onBack)
+                } title: {
+                    Text("Organize")
+                        .font(.headline)
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                } trailing: {
                     if !creates.isEmpty {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            CreateMenu(edits: creates) { creating = $0 }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        AvatarMenu()
+                        CreateMenu(edits: creates) { creating = $0 }
                     }
                 }
                 .navigationDestination(for: OrganizeRoute.self) { route in
@@ -94,10 +115,32 @@ private struct CreateMenu: View {
                 }
             }
         } label: {
-            Label(ContainerEditModel.newLabel, systemImage: "plus")
+            PageKeyLabel(systemImage: "plus")
+                .accessibilityLabel(Text(ContainerEditModel.newLabel))
         }
         .menuOrder(.fixed)
         .tint(Color.primary)
+    }
+}
+
+/// (Calm Today) Organize's K5 back key: back to the tab it was opened from.
+/// The page is a tab's root, so `dismiss` has nothing to pop; RootView does.
+private struct OrganizeBackKey: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            FrostKeyLabel {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+            }
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel("Back")
+        .accessibilityShowsLargeContentViewer {
+            Label("Back", systemImage: "chevron.left")
+        }
     }
 }
 

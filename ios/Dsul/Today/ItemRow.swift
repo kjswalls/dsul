@@ -1,12 +1,14 @@
 import DsulCore
 import SwiftUI
 
-/// One item row, shared by List and Buckets: a tick circle, the title (struck
-/// through when done), a habit's streak and the time on the right. A skipped
-/// occurrence is a strip instead, with no box to tick. With Streaks off
-/// (`streaksEnabled`, the payload's `settings.streaksEnabled`) a habit's row
-/// has no flame and no count, and VoiceOver hears no "streak N", as the web's
-/// row hides them (components/primitives/task-row.tsx, `streaksOn`).
+/// One item row, shared by every Today layout. Since calm Today (2026-12-15,
+/// mock C1 "Quiet rows") a row is its box and its title (struck through when
+/// done), and at most one quiet mono mark after it (`meta`: the next row's
+/// length). No time, no step dashes, no flame and no dot: the item's page has
+/// them, and VoiceOver still hears the time, the steps and the streak (with
+/// Streaks off, no "streak N", as the web's row hides it,
+/// components/primitives/task-row.tsx `streaksOn`). A skipped occurrence is a
+/// strip instead, with no box to tick, where a layout has no Skipped line.
 ///
 /// Two buttons side by side: the circle ticks, the rest of the row opens the
 /// item's sheet. The circle's hit area is 44pt square though it draws at 22, so
@@ -27,10 +29,19 @@ struct ItemRow: View {
     /// (`SamplePlanner.stepProgress`): "2/4" and a dash a step. Nil draws
     /// nothing.
     var steps: StepCount? = nil
+    /// (Calm Today) The one quiet mark after the title, or nil: the next
+    /// row's length (`quietLength`). Time, steps and streak are spoken but no
+    /// longer drawn.
+    var meta: String? = nil
     var onToggle: () -> Void
     var onOpen: () -> Void
 
     private var actionName: String { done ? "Mark not done" : "Mark done" }
+
+    /// The title's own padding above and below: a 15pt line (about 20pt) plus
+    /// 5 each way is the box's 30pt, so every line of title sits the same
+    /// distance from the rows around it.
+    static let titlePad: CGFloat = 5
 
     var body: some View {
         if skipped {
@@ -77,7 +88,10 @@ struct ItemRow: View {
     }
 
     private var row: some View {
-        HStack(spacing: 12) {
+        // Top-aligned, and the title padded to the box's 30pt: a one-line row
+        // and a wrapped one both keep the same gap to the rows around them
+        // (calm Today), and the box sits on the first line.
+        HStack(alignment: .top, spacing: 12) {
             // Laid out as the 30pt circle always was (22pt plus 4pt each
             // side), with the 44pt square overhanging it by 7pt all round, so
             // the column, the strip's skip mark and the row height stay put.
@@ -90,7 +104,7 @@ struct ItemRow: View {
             .padding(-7)
 
             Button(action: onOpen) {
-                HStack(spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
                     // Snug rows: 15pt text (mock #d-r2).
                     Text(item.title)
                         .font(.subheadline)
@@ -98,36 +112,25 @@ struct ItemRow: View {
                         .foregroundStyle(done ? Color.secondary : Color.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer(minLength: 8)
-
-                    if let steps {
-                        StepProgressLabel(steps: steps)
-                    }
-                    if let time = PlannerFormat.rowTime(startMin: item.startMin, durationMin: item.durationMin) {
-                        // "Now" is ink with a 6pt lime dot before it: lime is
-                        // a mark, never text.
-                        HStack(spacing: 5) {
-                            if isNow {
-                                Circle()
-                                    .fill(Color.accentColor)
-                                    .frame(width: 6, height: 6)
-                            }
-                            Text(isNow ? "Now \u{00B7} \(time)" : time)
-                                .font(.footnote.monospacedDigit().weight(isNow ? .semibold : .regular))
-                                .foregroundStyle(isNow ? Color.primary : Color.secondary)
-                        }
-                    }
-                    if item.isHabit && streaksEnabled {
-                        StreakLabel(streak: item.streak ?? 0, lit: done)
+                    // (Calm Today) One quiet mark at most: the next row's
+                    // length, or a folded routine's "0 of 4". No time, no
+                    // dashes, no flame: the item's page has them.
+                    if let meta {
+                        Text(meta)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Color.secondary)
+                            .fixedSize()
                     }
                 }
-                // A line of title is about 22pt: the hit shape overhangs it
-                // by 11pt each way, the list row's full 44, as the circle's
-                // does, so the row's height and its press fill stay put.
-                .padding(.vertical, 11)
+                .padding(.vertical, ItemRow.titlePad)
+                // The hit shape overhangs the label to the list row's full
+                // height, as the box's does, so the row's height and its
+                // press fill stay put.
+                .padding(.vertical, 7)
                 .contentShape(Rectangle())
-                .padding(.vertical, -11)
+                .padding(.vertical, -7)
             }
             .buttonStyle(RowPressStyle())
         }
@@ -217,34 +220,6 @@ struct ItemTickShape: Shape {
 struct StepCount: Equatable {
     var done: Int
     var total: Int
-}
-
-/// One dash a step, the ticked ones darker, with no "2/4" beside them
-/// (Kirby, 2026-12-10); past eight steps, "9/12" alone, as dashes stop
-/// reading. The web's row mark (components/primitives/step-progress.tsx).
-/// In the secondary ink, never lime. VoiceOver hears the count in the row's
-/// label.
-struct StepProgressLabel: View {
-    var steps: StepCount
-
-    var body: some View {
-        Group {
-            if steps.total <= 8 {
-                HStack(spacing: 3) {
-                    ForEach(0..<steps.total, id: \.self) { n in
-                        Capsule()
-                            .fill(Color.primary.opacity(n < steps.done ? 0.6 : 0.15))
-                            .frame(width: 10, height: 3)
-                    }
-                }
-            } else {
-                Text("\(steps.done)/\(steps.total)")
-                    .font(.caption.monospacedDigit())
-            }
-        }
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
-    }
 }
 
 /// A flame and the stored streak. Lit once today is done.

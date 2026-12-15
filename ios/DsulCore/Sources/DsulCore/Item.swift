@@ -74,6 +74,10 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public var completedDates: [String]
     public var skippedDates: [String]
     public var dailyCounts: [String: Int]
+    /// The instant the row was made (items.created_at), as Postgres wrote it;
+    /// nil from a server older than the calm Today PR. Read by the routine's
+    /// four-week strip, where a habit counts only from the day it was made.
+    public var createdAt: String?
 
     public init(
         id: UUID,
@@ -107,7 +111,8 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         repeatDays: [Int]? = nil,
         completedDates: [String] = [],
         skippedDates: [String] = [],
-        dailyCounts: [String: Int] = [:]
+        dailyCounts: [String: Int] = [:],
+        createdAt: String? = nil
     ) {
         self.id = id
         self.type = type
@@ -141,6 +146,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         self.completedDates = completedDates
         self.skippedDates = skippedDates
         self.dailyCounts = dailyCounts
+        self.createdAt = createdAt
     }
 
     /// lib/item-registry.ts `itemTypeName`: the name the registry answers for,
@@ -165,6 +171,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         case duration, order, repeatMonthDay, streak, timesPerDay, currentDayCount
         case isScheduled, inProjectBlock, previousStartTime, previousStartDate
         case repeatDays, completedDates, skippedDates, dailyCounts
+        case createdAt
     }
 
     /// Throws only for what makes a row meaningless: no uuid id, no type, no
@@ -207,6 +214,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         self.completedDates = c.lenientStrings(.completedDates) ?? []
         self.skippedDates = c.lenientStrings(.skippedDates) ?? []
         self.dailyCounts = c.lenientCounts(.dailyCounts)
+        self.createdAt = c.lenientString(.createdAt)
     }
 }
 
