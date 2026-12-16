@@ -41,9 +41,11 @@ enum ShellMetrics {
     static let snugRowInset: CGFloat = 4
 
     /// The frosted tray's height: the field's top sits at 122, and the tray
-    /// is solid to 62% (124pt), then fades to clear by 200.
-    static let trayHeight: CGFloat = 200
-    static let traySolid: CGFloat = 0.62
+    /// is solid to 114 (just under the field's top), then fades to clear by
+    /// 142, so above the field it only just shows (Kirby, 2026-12-16: don't
+    /// wash out the end of the view). Phone web's .m-tray.
+    static let trayHeight: CGFloat = 142
+    static let traySolid: CGFloat = 114 / 142
     /// The sunrise: 96pt tall, solid to 35%, then fading to clear.
     static let sunriseHeight: CGFloat = 96
     static let sunriseSolid: CGFloat = 0.35

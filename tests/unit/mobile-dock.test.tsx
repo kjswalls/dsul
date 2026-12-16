@@ -415,6 +415,54 @@ describe('the chat composer in the dock', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
   });
 
+  it('offers a mic key while the field is empty, where the browser can listen', () => {
+    class FakeRecognition {
+      lang = '';
+      continuous = false;
+      interimResults = false;
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      static last: FakeRecognition | null = null;
+      constructor() {
+        FakeRecognition.last = this;
+      }
+      start() {}
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    }
+    const w = window as unknown as { webkitSpeechRecognition?: unknown };
+    w.webkitSpeechRecognition = FakeRecognition;
+    try {
+      render(<MobileBottomDock />);
+      fireEvent.change(input(), { target: { value: 'what is' } });
+      // Text wins the slot: ↵, no mic.
+      expect(screen.queryByTestId('chat-mic')).toBeNull();
+      fireEvent.change(input(), { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Speak your question' }));
+      expect(screen.getByRole('button', { name: 'Stop listening' })).toHaveAttribute('aria-pressed', 'true');
+
+      act(() => {
+        FakeRecognition.last!.onresult!({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'move gym to Friday' } }] });
+      });
+      expect(input().value).toBe('move gym to Friday');
+      // Still listening, so the key stays the stop key rather than ↵.
+      expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Stop listening' }));
+      expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    } finally {
+      delete w.webkitSpeechRecognition;
+    }
+  });
+
+  it('shows no mic key where the browser cannot listen', () => {
+    render(<MobileBottomDock />);
+    expect(screen.queryByTestId('chat-mic')).toBeNull();
+  });
+
   // A connect on the setup page lights the gate before it pops the phone's
   // stack home (connect-ai.tsx's `succeed` runs after the store's write), so
   // for that moment the dock sees Ask over whatever the stack kept from

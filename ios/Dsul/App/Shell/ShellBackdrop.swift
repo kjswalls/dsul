@@ -4,9 +4,9 @@ import SwiftUI
 /// "Sunrise, low", and #d-r20's tray):
 ///
 /// - The frosted tray: frost (the page colour at 55% over a blur) from the
-///   bottom edge up behind the field, solid to 62% of its height, then fading
-///   to clear just above the field, so rows blur continuously behind the
-///   field and the tabs with no gap.
+///   bottom edge up behind the field, solid to just under the field's top,
+///   then fading to clear 20pt above it, so rows blur continuously behind
+///   the field and the tabs with no gap and the view's end isn't washed out.
 /// - The sunrise: the relay field rising from the bottom edge behind the
 ///   tabs, 96pt tall, under heavy frost (the page colour at 72%, 64% in dark),
 ///   solid to 35% and fading out above. The spec's frost blurs 13, but in the

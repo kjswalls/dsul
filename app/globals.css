@@ -1500,17 +1500,18 @@
   display: none;
 }
 
-/* The frosted tray: frost from the bottom edge up behind the field, solid to
-   62% of its height and clear just above the field, so rows blur
-   continuously behind the field and the tabs with no gap. Sized off the bar
-   it sits behind (height: 100% / 0.62 of it). */
+/* The frosted tray: frost from the bottom edge up behind the field and the
+   tabs, so rows blur continuously behind them with no gap. Above the bar it
+   only just shows (Kirby, 2026-12-16: don't wash out the end of the view):
+   solid to the bar's top edge, gone 28px above it. Sized off the bar it sits
+   behind. */
 .m-tray {
-  height: calc(100% / 0.62);
+  height: calc(100% + 20px);
   background-color: color-mix(in oklab, var(--background) 55%, transparent);
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-mask: linear-gradient(to top, #000 0 62%, transparent);
-  mask: linear-gradient(to top, #000 0 62%, transparent);
+  -webkit-mask: linear-gradient(to top, #000 0 calc(100% - 28px), transparent);
+  mask: linear-gradient(to top, #000 0 calc(100% - 28px), transparent);
 }
 
 /* The sunrise: the relay field rising 96pt from the bottom edge behind the

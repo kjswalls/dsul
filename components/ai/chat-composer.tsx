@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Mic, Plus, Square, X } from 'lucide-react';
+import { useDictation } from '@/hooks/use-dictation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -211,6 +212,9 @@ export function ChatComposer({
     (answeringAgent ? agentPlaceholder(answeringAgent, questionOpen) : askToName ? `Message ${askToName}…` : placeholderOverride) ??
     (binding.kind === 'item' ? itemChatPlaceholder(target) : chatPlaceholder(target));
   const hasText = input.trim().length > 0;
+  // The phone's Ask field speaks too (Kirby, 2026-12-16). Desktop's mic stays
+  // the disabled placeholder below until that box gets its own pass.
+  const dictation = useDictation(setInput);
 
   // Auto-grow, measured while the field can be: a field with no box (hidden,
   // or an ancestor display:none) reads scrollHeight 0, and writing that down
@@ -341,6 +345,7 @@ export function ChatComposer({
   const handleSend = () => {
     const text = input.trim();
     if (isLoading) return;
+    dictation.cancel();
     if (toItem && itemId) {
       if (!text && attached.length === 0) return;
       // Taken before the message is stamped, so the files' cards sit just above it.
@@ -588,22 +593,44 @@ export function ChatComposer({
             >
               <Square className="size-3 fill-current" />
             </Button>
+          ) : hasText && !dictation.listening ? (
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleSend}
+              disabled={isLoading}
+              aria-label="Send"
+              data-testid="chat-send"
+              // Desktop's raised keycap (.key-main: a paper face on a lime
+              // skirt), squared to nest in the field's corners, as the
+              // omnibar's ↵ on the other tabs.
+              className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+            >
+              <span aria-hidden>↵</span>
+            </button>
           ) : (
-            hasText && (
+            dictation.supported && (
+              // Speak instead of typing: a plain grey key like +, inked while
+              // it listens (a tap then stops). What is heard lands in the
+              // field after anything typed, and waits for ↵ like typing.
               <button
                 type="button"
+                data-testid="chat-mic"
+                aria-label={dictation.listening ? 'Stop listening' : 'Speak your question'}
+                aria-pressed={dictation.listening}
                 onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleSend}
-                disabled={isLoading}
-                aria-label="Send"
-                data-testid="chat-send"
-                // Desktop's raised keycap (.key-main: a paper face on a lime
-                // skirt), squared to nest in the field's corners, as the
-                // omnibar's ↵ on the other tabs.
-                className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+                onClick={() => (dictation.listening ? dictation.stop() : dictation.start(input))}
+                className={cn(
+                  'flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)]',
+                  dictation.listening ? 'bg-foreground text-background' : 'bg-surface-3 text-foreground'
+                )}
               >
-                <span aria-hidden>↵</span>
+                {dictation.listening ? (
+                  <Square className="size-3 fill-current" aria-hidden />
+                ) : (
+                  <Mic className="size-[18px]" strokeWidth={2} aria-hidden />
+                )}
               </button>
             )
           )}
