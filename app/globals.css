@@ -4857,7 +4857,7 @@ button[data-ai-chip]:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion='true']) [data-shelf-wash] {
     border-radius: 5px;
-    animation: shelf-wash 900ms ease-in-out 460ms both;
+    animation: shelf-wash 900ms ease-in-out 500ms both;
   }
 }
 
