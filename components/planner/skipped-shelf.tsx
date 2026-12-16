@@ -43,14 +43,15 @@ import { cn } from '@/lib/utils';
  * it in Organize. Display's Show paused draws the line (on by default). The
  * two lines share one hairline, Skipped first.
  *
- * A skip or an unskip walks between the row and its chip (lib/skip-travel.ts),
- * which finds the shelf by `data-skip-shelf` and a new line by
- * `data-shelf-line`, whose `data-shelf-label` fades in under the arriving chip.
+ * A skip fades the row out and its chip up here, with one gentle wash
+ * (lib/skip-travel.ts), which finds the shelf by `data-skip-shelf`, a new line
+ * by `data-shelf-line` (whose `data-shelf-label` fades up with the chip), and
+ * the folded phone line's count by `data-shelf-count`.
  *
  * On the phone (Kirby's Folded line, 2026-12-15) both lines start folded into
  * one quiet line, "2 skipped · 1 paused ›"; a tap unfolds them, and the
- * device remembers it (view-store's `phoneShelfOpen`). Folded, a skip just
- * counts up: there is no chip for the row to travel to.
+ * device remembers it (view-store's `phoneShelfOpen`). Folded, a skip's
+ * count fades up and the folded line takes the wash.
  */
 export function SkippedShelf({
   rows,
@@ -72,12 +73,6 @@ export function SkippedShelf({
   const setPhoneOpen = useViewStore((s) => s.setPhoneShelfOpen);
   if (rows.length === 0 && pausedCount === 0) return null;
   const folded = phone && !phoneOpen;
-  const summary = [
-    rows.length > 0 ? `${rows.length} skipped` : null,
-    pausedCount > 0 ? `${pausedCount} paused` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
   const Chevron = folded ? ChevronRight : ChevronDown;
   return (
     <div
@@ -93,7 +88,12 @@ export function SkippedShelf({
           onClick={() => setPhoneOpen(folded)}
           className="text-muted-foreground/80 -my-1 flex h-8 items-center gap-1 self-start text-(length:--text-xs)"
         >
-          <span>{summary}</span>
+          {/* Two spans, so a skip can fade up its own count (lib/skip-travel.ts). */}
+          <span data-shelf-summary>
+            {rows.length > 0 && <span data-shelf-count="skipped">{rows.length} skipped</span>}
+            {rows.length > 0 && pausedCount > 0 && ' · '}
+            {pausedCount > 0 && <span data-shelf-count="paused">{pausedCount} paused</span>}
+          </span>
           <Chevron aria-hidden className="size-3.5" strokeWidth={1.75} />
         </button>
       )}
