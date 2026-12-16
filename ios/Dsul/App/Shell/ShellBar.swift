@@ -118,6 +118,9 @@ struct ShellField: View {
     /// (R3) Ask's + adds a picture.
     var attachEnabled: Bool = false
 
+    /// Ask's mic (2026-12-16): shown while the field is empty or listening.
+    @State private var dictation = Dictation()
+
     private var placeholder: String {
         switch mode {
         case .capture: "Get it out of your head"
@@ -147,7 +150,10 @@ struct ShellField: View {
                 .font(.callout)
                 .focused(focused)
                 .submitLabel(submitLabel)
-                .onSubmit(onSubmit)
+                .onSubmit {
+                    dictation.stop()
+                    onSubmit()
+                }
                 .padding(.leading, 4)
                 .frame(maxHeight: .infinity)
                 .accessibilityLabel(fieldLabel)
@@ -155,6 +161,11 @@ struct ShellField: View {
             if streaming {
                 StopKey(action: onStop)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
+            } else if mode == .ask, text.isEmpty || dictation.listening {
+                MicKey(listening: dictation.listening) {
+                    dictation.toggle(base: text) { text = $0 }
+                }
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
             } else if !text.isEmpty {
                 switch mode {
                 case .capture, .ask:
@@ -194,6 +205,8 @@ struct ShellField: View {
         .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))
         .animation(.snappy(duration: 0.2), value: text.isEmpty)
         .animation(.snappy(duration: 0.2), value: streaming)
+        .animation(.snappy(duration: 0.2), value: dictation.listening)
+        .onDisappear { dictation.stop() }
     }
 
     private var leftKeyLabel: String {
