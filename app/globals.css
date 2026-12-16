@@ -4840,6 +4840,26 @@ button[data-ai-chip]:focus-visible {
   }
 }
 
+/* ── Shelf wash (lib/skip-travel.ts) ─────────────────────────────────────
+   Kirby's pick B (2026-12-15): a skipped row fades out, its chip fades up on
+   the day's Skipped line, and then the chip's ground lifts a shade and
+   settles, once, so the eye can find where it went. On the phone the folded
+   "2 skipped · 1 paused ›" line takes it. A background wash, never opacity:
+   nothing lime lives in a chip, and the wash only darkens its own ground.
+   The delay lets the chip finish fading up first (IN_DELAY_MS + most of
+   IN_MS); the attribute comes off at animationend. */
+@keyframes shelf-wash {
+  35% {
+    background-color: color-mix(in oklab, var(--secondary), var(--foreground) 9%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion='true']) [data-shelf-wash] {
+    border-radius: 5px;
+    animation: shelf-wash 900ms ease-in-out 460ms both;
+  }
+}
+
 /* ── Zen transition (components/zen/zen-stage.tsx) ─────────────────────
    Two pieces that only exist for the second the switch takes.
 
