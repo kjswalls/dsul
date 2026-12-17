@@ -107,7 +107,19 @@ describe('a snapshot', () => {
   it('round-trips for its user', async () => {
     const d = data({ extensionsEnabled: { goals: true } });
     expect(await write(U, d)).toBe('written');
-    expect(await snap.readPlannerSnapshot(U)).toEqual(d);
+    // With the base it was written at, which decides whether it may take edits.
+    const { baseAt, ...read } = (await snap.readPlannerSnapshot(U))!;
+    expect(read).toEqual(d);
+    expect(baseAt).toEqual((await rawRecord(U))!.baseAt);
+  });
+
+  it('takes edits only within a day of its base, and never under `look`', () => {
+    const now = Date.now();
+    expect(snap.previewEditableAt(now - 60_000, now)).toBe(true);
+    expect(snap.previewEditableAt(now - snap.PREVIEW_EDIT_MAX_AGE_MS + 1, now)).toBe(true);
+    expect(snap.previewEditableAt(now - snap.PREVIEW_EDIT_MAX_AGE_MS, now)).toBe(false);
+    expect(snap.previewEditableAt(now + 10 * 60_000, now)).toBe(false);
+    expect(snap.previewEditableAt(undefined, now)).toBe(false);
   });
 
   it('is stamped with the build, the user and both clocks', async () => {
@@ -612,9 +624,23 @@ describe('PREVIEW_MODE', () => {
     ['static', 'static'],
     [' OFF ', 'off'],
     ['banana', 'on'],
+    ['look', 'on'],
   ])('NEXT_PUBLIC_PLANNER_PREVIEW=%j reads as %s', async (value, mode) => {
     vi.stubEnv('NEXT_PUBLIC_PLANNER_PREVIEW', value);
     expect((await freshModule()).PREVIEW_MODE).toBe(mode);
+  });
+
+  it.each([
+    [undefined, true],
+    ['on', true],
+    ['static', true],
+    [' Look ', false],
+    ['off', false],
+  ])('NEXT_PUBLIC_PLANNER_PREVIEW=%j takes edits: %s', async (value, edits) => {
+    vi.stubEnv('NEXT_PUBLIC_PLANNER_PREVIEW', value);
+    const m = await freshModule();
+    expect(m.PREVIEW_EDITS).toBe(edits);
+    expect(m.previewEditableAt(Date.now() - 1000)).toBe(edits);
   });
 });
 

@@ -96,6 +96,7 @@ export type PreviewMode = 'on' | 'static' | 'off';
 
 function parsePreviewMode(raw: string | undefined): PreviewMode {
   const mode = raw?.trim().toLowerCase();
+  // `look` is `on` with edits switched off (PREVIEW_EDITS below).
   return mode === 'static' || mode === 'off' ? mode : 'on';
 }
 
@@ -106,6 +107,30 @@ function parsePreviewMode(raw: string | undefined): PreviewMode {
  * undefined in the browser and silently mean 'on'.
  */
 export const PREVIEW_MODE: PreviewMode = parsePreviewMode(process.env.NEXT_PUBLIC_PLANNER_PREVIEW);
+
+/**
+ * Whether an editable preview may take the queued verbs (lib/preview-intents.ts).
+ * `look` turns edits off and keeps the preview, look-only, exactly as it was
+ * before edits existed; `off` has no preview at all. The same literal reference
+ * as PREVIEW_MODE, for the same reason.
+ */
+export const PREVIEW_EDITS: boolean =
+  PREVIEW_MODE !== 'off' && process.env.NEXT_PUBLIC_PLANNER_PREVIEW?.trim().toLowerCase() !== 'look';
+
+/**
+ * A preview takes edits only while its copy is this fresh (measured from
+ * `baseAt`, like the TTL). An older copy has likely moved under the person, so
+ * more of what they did would be dropped as changed elsewhere: it stays
+ * look-only, as before.
+ */
+export const PREVIEW_EDIT_MAX_AGE_MS = 86_400_000;
+
+/** Whether a copy fetched fresh at `baseAt` may take edits now. */
+export function previewEditableAt(baseAt: number | undefined, now = Date.now()): boolean {
+  if (!PREVIEW_EDITS || typeof baseAt !== 'number' || !Number.isFinite(baseAt)) return false;
+  const age = now - baseAt;
+  return age >= -5 * 60_000 && age < PREVIEW_EDIT_MAX_AGE_MS;
+}
 
 const ORIGIN = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 
@@ -446,7 +471,10 @@ export function warmPlannerSnapshot(ownerHint: string | null): void {
 }
 
 /** The user's cached planner, or null. NEVER rejects or throws. */
-export function readPlannerSnapshot(userId: string): Promise<PlannerSnapshotData | null> {
+/** A read's answer: the data, and when the tab that wrote it last fetched fresh. */
+export type PlannerSnapshotRead = PlannerSnapshotData & { baseAt?: number };
+
+export function readPlannerSnapshot(userId: string): Promise<PlannerSnapshotRead | null> {
   try {
     if (!snapshotSupported() || consumeCrashMarker()) return Promise.resolve(null);
     const start = epoch;
@@ -461,7 +489,7 @@ export function readPlannerSnapshot(userId: string): Promise<PlannerSnapshotData
           if (rec != null) deleteRecord(userId);
           return null;
         }
-        return rec.data;
+        return { ...rec.data, baseAt: rec.baseAt };
       })
       .catch(() => null);
   } catch {

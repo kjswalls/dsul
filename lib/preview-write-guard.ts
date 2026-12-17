@@ -15,6 +15,10 @@
  * setItemSkipped, setItemPaused, setRoutinePaused, setSeasonState and
  * setGoalState share `set*` with the view setters.
  *
+ * A few verbs can run during an EDITABLE preview instead of being refused:
+ * see QueuedRunner and lib/preview-intents.ts. They never write either; their
+ * writes wait for the landing.
+ *
  * Not a complete barrier, and not meant to be: direct `setState` writers
  * (settings hydration in supabase-provider, the history helpers) bypass it, and
  * none of them is a user verb. Pure and import-free, so the store can wrap
@@ -49,13 +53,36 @@ export const PREVIEW_REFUSALS: Readonly<Record<string, unknown>> = {
   addProject: null, seedStarterContainers: 'refused', applyProposal: 0,
 };
 
-export function guardPreviewWrites<T extends object>(store: T, isPreview: () => boolean): T {
+/**
+ * The second door, for the verbs lib/preview-intents.ts queues. Given the
+ * action's name, the unguarded action and its arguments, it either runs the
+ * verb's display pass and queues its replay (`{ ran: true, value }`), or
+ * declines (`{ ran: false }`) and the call is refused as any other is: the
+ * preview is not editable (too old, or edits switched off), the arguments are
+ * not a shape that is queued, the queue is full.
+ */
+export type QueuedRunner = (
+  name: string,
+  fn: (...a: unknown[]) => unknown,
+  args: unknown[],
+) => { ran: true; value: unknown } | { ran: false };
+
+export function guardPreviewWrites<T extends object>(
+  store: T,
+  isPreview: () => boolean,
+  queued?: { names: ReadonlySet<string>; run: QueuedRunner },
+): T {
   const out = { ...store } as Record<string, unknown>;
   for (const [name, value] of Object.entries(store)) {
     if (typeof value !== 'function' || PREVIEW_ALLOWED_ACTIONS.has(name)) continue;
     const fn = value as (...a: unknown[]) => unknown;
+    const canQueue = !!queued?.names.has(name);
     out[name] = (...args: unknown[]) => {
       if (isPreview()) {
+        if (canQueue) {
+          const result = queued!.run(name, fn, args);
+          if (result.ran) return result.value;
+        }
         if (process.env.NODE_ENV !== 'production') console.warn(`[preview] ${name} refused while previewing`);
         return PREVIEW_REFUSALS[name];
       }
