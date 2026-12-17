@@ -111,6 +111,10 @@ export function RoutineFold({
       data-routine-id={routine.id}
       data-open={open ? 'true' : 'false'}
       data-reorder-key={reorderKey}
+      // A glide participant (lib/settle.ts, lib/skip-travel.ts): unkeyed, the fold jumped
+      // into a skipped row's place while that row was still fading (Kirby, 2026-12-17).
+      data-settle-key={reorderKey}
+      data-settle-role="frame"
       data-movable={movable ? 'true' : undefined}
       className={cn(isDragging && 'drag-source')}
     >
@@ -328,7 +332,7 @@ export function RoutineFold({
                   data-fold-rail=""
                   className="bg-border pointer-events-none absolute inset-y-0 -left-2 w-px group-first/member:top-1 group-last/member:bottom-1"
                 />
-                <SkippedStepsRow rows={skippedRows as never} dateStr={dateStr} date={date ?? selectedDate} />
+                <SkippedStepsRow rows={skippedRows as never} dateStr={dateStr} date={date ?? selectedDate} owner={reorderKey} />
               </div>
             )}
           </div>
