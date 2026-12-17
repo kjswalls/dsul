@@ -4,6 +4,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { useReorder } from '@/components/primitives/reorder-section';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { foldKey } from '@/lib/reorder';
 
 /**
  * A routine's or a project's fold, put in order among the rows of its list
@@ -14,8 +15,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
  * Pointer-only, like a row's reorder: on a phone a long hold on the head is
  * its peek, and a fold has no day to be moved to.
  */
-export function useFoldReorder(key: string) {
+export function useFoldReorder(kind: 'routine' | 'project', id: string, dateStr: string) {
   const reorder = useReorder();
+  // Scoped by the list it is drawn in: one routine can fold in two sections.
+  const key = foldKey(kind, id, dateStr, reorder?.sectionId);
   const isMobile = useIsMobile();
   const movable = !isMobile && !!reorder?.canMove(key);
   const drag = useDraggable({ id: key, disabled: !movable });
@@ -45,6 +48,8 @@ export function useFoldReorder(key: string) {
   };
 
   return {
+    /** The fold's unit key: its draggable id and its `data-reorder-key`. */
+    key,
     movable,
     isDragging: drag.isDragging,
     /** The fold's whole box: what the ghost clones and the hit test measures. */

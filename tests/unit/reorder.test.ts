@@ -140,6 +140,9 @@ describe('ordersFor', () => {
 
 describe('folds among the rows (Kirby, 2026-12-17)', () => {
   const D = '2026-10-24';
+  it('scopes a fold key by its list, so one routine folded in two sections is two units', () => {
+    expect(foldKey('routine', 'r', D, 'list:a')).not.toBe(foldKey('routine', 'r', D, 'list:b'));
+  });
   it('a fold is one unit, its members in their own order', () => {
     const units = unitsOf(
       [

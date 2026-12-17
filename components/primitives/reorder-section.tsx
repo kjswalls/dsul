@@ -18,6 +18,8 @@ import { usePlannerStore } from '@/lib/planner-store';
  */
 
 interface ReorderContextValue {
+  /** This list's id: a fold's key is scoped by it (lib/reorder.ts foldKey). */
+  sectionId: string;
   /** `id`: a row's item id, or a fold's key (lib/reorder.ts foldKey). */
   canMove: (id: string) => boolean;
   /** One step up (-1) or down (+1); null at that end. */
@@ -70,10 +72,10 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
   const layout = useMemo(() => {
     if (!enabled) return null;
     const list = entries ?? (rows ?? []).map((row) => ({ kind: 'row' as const, row }));
-    const all = unitsOf(list, dateStr, completedAs);
+    const all = unitsOf(list, dateStr, completedAs, id);
     const units = new Map(all.filter((u) => isFoldKey(u.key)).map((u) => [u.key, u.ids]));
     return { peers: peerListsOf(all, mixed), units };
-  }, [enabled, entries, rows, dateStr, completedAs, mixed]);
+  }, [enabled, entries, rows, dateStr, completedAs, mixed, id]);
   const peers = layout?.peers ?? null;
   const units = layout?.units;
 
@@ -92,6 +94,7 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
     const listOf = (rowId: string): string[] | null =>
       peers.find((l) => l.includes(rowId)) ?? null;
     return {
+      sectionId: id,
       canMove: (rowId) => !!listOf(rowId),
       step: (rowId, dir) => {
         const list = listOf(rowId);
@@ -107,7 +110,7 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
         };
       },
     };
-  }, [peers, units]);
+  }, [id, peers, units]);
 
   return (
     <ReorderContext.Provider value={value}>

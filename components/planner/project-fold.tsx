@@ -19,7 +19,6 @@ import { getItemTypeConfig } from '@/lib/item-registry';
 import { rowScope } from '@/lib/slot-add';
 import { useToday } from '@/lib/collections';
 import { foldProgress } from '@/lib/routine-fold';
-import { foldKey } from '@/lib/reorder';
 import { FoldGrip, useFoldReorder } from '@/components/planner/fold-reorder';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
@@ -85,8 +84,7 @@ export function ProjectFold({
   const toggle = () => setFoldOpen(key, !open);
   // Put in order among its list's rows by drag or Alt+↑/↓ (fold-reorder.tsx);
   // a time block is not (lib/reorder.ts unitsOf).
-  const reorderKey = foldKey('project', project.id, dateStr);
-  const { movable, isDragging, setNodeRef, headProps, justDragged } = useFoldReorder(reorderKey);
+  const { key: reorderKey, movable, isDragging, setNodeRef, headProps, justDragged } = useFoldReorder('project', project.id, dateStr);
   // Folds itself on the tick that finishes it, as a routine's fold does.
   const wasFinished = useRef(finished);
   useEffect(() => {

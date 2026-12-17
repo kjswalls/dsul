@@ -94,10 +94,12 @@ const FOLD_PREFIX = 'fold:';
 
 /**
  * A fold's key: what it is dragged by and what it is in a peer list. Per day,
- * since a week draws the same routine's fold in seven columns.
+ * since a week draws the same routine's fold in seven columns, and per list
+ * (`scope`, its ReorderSection's id), since a grouping can fold one routine
+ * in two sections of the same day.
  */
-export function foldKey(kind: 'routine' | 'project', id: string, dateStr: string | null): string {
-  return `${FOLD_PREFIX}${kind}:${id}@${dateStr ?? ''}`;
+export function foldKey(kind: 'routine' | 'project', id: string, dateStr: string | null, scope = ''): string {
+  return `${FOLD_PREFIX}${kind}:${id}@${dateStr ?? ''}#${scope}`;
 }
 
 export function isFoldKey(key: string): boolean {
@@ -116,7 +118,8 @@ export function isFoldKey(key: string): boolean {
 export function unitsOf(
   entries: readonly ReorderEntry[],
   dateStr: string | null,
-  completedAs?: CompletedAs
+  completedAs?: CompletedAs,
+  scope = ''
 ): PeerUnit[] {
   return entries.map((e): PeerUnit => {
     if (e.kind === 'row') {
@@ -128,7 +131,7 @@ export function unitsOf(
       .filter((r) => getItemTypeConfig(typeNameOfRow(r)).orderable)
       .sort((a, b) => compareOrder((a.item as { order?: number }).order, (b.item as { order?: number }).order));
     return {
-      key: foldKey(e.kind, id, dateStr),
+      key: foldKey(e.kind, id, dateStr, scope),
       kind: e.rows.some((r) => r.itemType === 'habit') ? 'habit' : 'task',
       ids: members.map((r) => r.item.id),
       movable: !block && e.rows.some((r) => isRowMovable(r, dateStr, completedAs)),

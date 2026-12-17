@@ -9,7 +9,6 @@ import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { MetaText, RailTooltip, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { foldProgress, placeSubset } from '@/lib/routine-fold';
-import { foldKey } from '@/lib/reorder';
 import { FoldGrip, useFoldReorder } from '@/components/planner/fold-reorder';
 import { accentColorForName } from '@/lib/accent-colors';
 import { formatClock } from '@/lib/time-text';
@@ -93,8 +92,7 @@ export function RoutineFold({
 
   const toggle = () => setFoldOpen(key, !open);
   // Put in order among its list's rows by drag or Alt+↑/↓ (fold-reorder.tsx).
-  const reorderKey = foldKey('routine', routine.id, dateStr);
-  const { movable, isDragging, setNodeRef, headProps, justDragged } = useFoldReorder(reorderKey);
+  const { key: reorderKey, movable, isDragging, setNodeRef, headProps, justDragged } = useFoldReorder('routine', routine.id, dateStr);
   // The phone's peek: a still long-hold on the fold's head (mobile overhaul
   // phase 3). Not in a week column, whose compact fold has no room to hold.
   const isMobile = useIsMobile();
