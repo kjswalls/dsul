@@ -72,24 +72,129 @@ export function isRowMovable(
 }
 
 /**
- * A section's movable rows, in the order drawn, as the lists a row moves
+ * One entry of a list as drawn: a row, or a routine or project folded into
+ * one row (lib/routine-fold.ts, lib/project-fold.ts).
+ */
+export type ReorderEntry =
+  | { kind: 'row'; row: SortableRow }
+  | { kind: 'routine'; routine: { id: string }; rows: readonly SortableRow[] }
+  | { kind: 'project'; project: { id: string }; rows: readonly SortableRow[]; block?: boolean };
+
+/** What moves in a list: a row, or a whole fold, and the items it stands for. */
+export interface PeerUnit {
+  /** A row's item id, or a fold's {@link foldKey}. */
+  key: string;
+  kind: PeerKind;
+  /** The items a move writes, in their own order: a fold's members as a block. */
+  ids: string[];
+  movable: boolean;
+}
+
+const FOLD_PREFIX = 'fold:';
+
+/**
+ * A fold's key: what it is dragged by and what it is in a peer list. Per day,
+ * since a week draws the same routine's fold in seven columns.
+ */
+export function foldKey(kind: 'routine' | 'project', id: string, dateStr: string | null): string {
+  return `${FOLD_PREFIX}${kind}:${id}@${dateStr ?? ''}`;
+}
+
+export function isFoldKey(key: string): boolean {
+  return key.startsWith(FOLD_PREFIX);
+}
+
+/**
+ * A list's entries as the units that move in it (Kirby, 2026-12-17: routines
+ * and projects reorder among the rows). A fold moves as ONE: its place is its
+ * members' `order`, written as a block, so it sits where they sort, and its
+ * members keep their order among themselves (a routine's own order is
+ * routine_items, untouched). A fold may move while one member could (open,
+ * untimed); a finished fold sinks like a finished row, and a project's time
+ * block is not put in order here.
+ */
+export function unitsOf(
+  entries: readonly ReorderEntry[],
+  dateStr: string | null,
+  completedAs?: CompletedAs
+): PeerUnit[] {
+  return entries.map((e): PeerUnit => {
+    if (e.kind === 'row') {
+      return { key: e.row.item.id, kind: e.row.itemType, ids: [e.row.item.id], movable: isRowMovable(e.row, dateStr, completedAs) };
+    }
+    const id = e.kind === 'routine' ? e.routine.id : e.project.id;
+    const block = e.kind === 'project' && !!e.block;
+    const members = [...e.rows]
+      .filter((r) => getItemTypeConfig(typeNameOfRow(r)).orderable)
+      .sort((a, b) => compareOrder((a.item as { order?: number }).order, (b.item as { order?: number }).order));
+    return {
+      key: foldKey(e.kind, id, dateStr),
+      kind: e.rows.some((r) => r.itemType === 'habit') ? 'habit' : 'task',
+      ids: members.map((r) => r.item.id),
+      movable: !block && e.rows.some((r) => isRowMovable(r, dateStr, completedAs)),
+    };
+  });
+}
+
+/**
+ * A section's movable units, in the order drawn, as the lists one moves
  * within: one per kind (a habit among habits, a task among tasks), or one list
  * of both when `mixed`: a list the user asked to be flat, where a habit can be
  * dragged between two tasks and the `order` numbers written interleave the two
  * kinds (Kirby, 2026-12-17: "ordering tasks and habits freely ... when they're
  * not grouped on the list").
  */
+export function peerListsOf(units: readonly PeerUnit[], mixed = false): string[][] {
+  const peers: Record<PeerKind, string[]> = { task: [], habit: [] };
+  for (const u of units) if (u.movable) peers[mixed ? 'task' : u.kind].push(u.key);
+  return mixed ? [peers.task] : [peers.task, peers.habit];
+}
+
+/** {@link peerListsOf} for a list of plain rows. */
 export function peersOf(
   rows: readonly SortableRow[],
   dateStr: string | null,
   completedAs?: CompletedAs,
   mixed = false
 ): string[][] {
-  const peers: Record<PeerKind, string[]> = { task: [], habit: [] };
-  for (const row of rows) {
-    if (isRowMovable(row, dateStr, completedAs)) peers[mixed ? 'task' : row.itemType].push(row.item.id);
-  }
-  return mixed ? [peers.task] : [peers.task, peers.habit];
+  return peerListsOf(unitsOf(rows.map((row) => ({ kind: 'row' as const, row })), dateStr, completedAs), mixed);
+}
+
+/** A sequence of unit keys as the item ids it writes, each fold's members in place. */
+export function expandUnits(sequence: readonly string[], units: ReadonlyMap<string, readonly string[]>): string[] {
+  return sequence.flatMap((key) => units.get(key) ?? [key]);
+}
+
+/**
+ * Entries put back where their rows sort: each row where it is, each fold
+ * where its first movable member is (else its first open one, else its first), so
+ * a fold sits where the order its members carry puts it, and moving one is
+ * moving that place. A fold with no rows (an empty time block) sits after the
+ * open rows. `rows` is the section's ordered rows, before folding.
+ */
+export function placeAmongRows<E extends ReorderEntry>(
+  rows: readonly SortableRow[],
+  entries: readonly E[],
+  dateStr: string | null,
+  completedAs: CompletedAs = isRowSettledOn
+): E[] {
+  const at = new Map(rows.map((r, i) => [r.item.id, i]));
+  const firstSettled = rows.findIndex((r) => completedAs(r, dateStr));
+  const openEnd = firstSettled === -1 ? rows.length : firstSettled;
+  const placeOf = (e: E): number => {
+    if (e.kind === 'row') return at.get(e.row.item.id) ?? Number.MAX_SAFE_INTEGER;
+    // The members a move writes come first (open and untimed: a timed row
+    // sorts by its clock), then any open one, then any.
+    const movable = e.rows.filter((r) => isRowMovable(r, dateStr, completedAs));
+    const open = e.rows.filter((r) => !completedAs(r, dateStr));
+    const by = movable.length ? movable : open.length ? open : e.rows;
+    const anchors = by.map((r) => at.get(r.item.id) ?? Number.MAX_SAFE_INTEGER);
+    return anchors.length ? Math.min(...anchors) : openEnd - 0.5;
+  };
+  return entries
+    .map((e, i) => ({ e, i, p: placeOf(e) }))
+    .sort((a, b) => a.p - b.p || a.i - b.i)
+    .map(({ e }) => e);
 }
 
 /**

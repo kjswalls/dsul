@@ -15,7 +15,7 @@ import { useCanvasGroupBy, useCanvasUngrouped } from '@/lib/extension-gates';
 import { flattenDayRows } from '@/lib/day-items';
 import { toDateStr } from '@/lib/recurrence';
 import { groupRows, type RowGroup } from '@/lib/grouping';
-import { inPlannerOrder, reorderAllowed } from '@/lib/reorder';
+import { inPlannerOrder, placeAmongRows, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { orderRows } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
@@ -159,7 +159,12 @@ export function DayList() {
               foldAll: shows.projects,
             })
           : foldRoutines(g.rows, routinesFoldingUnder(canvasGroupBy, foldingRoutines), dateStr, completedAs);
-      const { kept, skipped } = takeSkipped<(typeof folded)[number]>(folded, dateStr);
+      // In the user's own order, a fold sits where its members sort and moves
+      // among the rows as one (lib/reorder.ts placeAmongRows).
+      const placed = canReorder
+        ? placeAmongRows<(typeof folded)[number]>(g.rows, folded as (typeof folded)[number][], dateStr, completedAs)
+        : folded;
+      const { kept, skipped } = takeSkipped<(typeof folded)[number]>(placed, dateStr);
       shelf.push(...skipped);
       return { ...g, entries: kept };
     })
@@ -168,16 +173,16 @@ export function DayList() {
 
   const sectionRows = sections.map((g) => {
     const entries = g.entries;
-    // Only loose rows are put in order by hand: a folded member's
-    // order is its routine's, set in the routine.
+    // Rows and folds are put in order by hand, a fold as one (its members'
+    // order among themselves is the routine's, set in the fold).
     // The landing preview is not a row of the list: it never takes
     // part in reordering (it is the dragged item's own id).
-    const loose = entries.flatMap((e) => (e.kind === 'row' && e.row.item.id !== landing?.id ? [e.row] : []));
+    const movers = entries.filter((e) => e.kind !== 'row' || e.row.item.id !== landing?.id);
     return (
       <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
         <ReorderSection
           id={`list:${dateStr}:${g.key}`}
-          rows={loose}
+          entries={movers}
           dateStr={dateStr}
           completedAs={completedAs}
           enabled={canReorder}

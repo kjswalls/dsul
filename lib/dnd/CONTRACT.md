@@ -291,6 +291,15 @@ is not resolved at all. Two things keep that from contesting the grammar:
    sensors do not tell targets apart, so the test also pins that the shell is the only
    dnd-kit file that writes a reorder.
 
+A routine's or a project's fold is a unit of its list too (Kirby, 2026-12-17;
+`unitsOf` in `lib/reorder.ts`, `components/planner/fold-reorder.tsx`): dragged by its head
+under the draggable id `fold:<kind>:<id>@<date>`, it moves among the rows as one, and the
+answer it leaves in `drag-store.reorder` is already its members' ids as a block, so the
+write is the same `reorderItems`. A fold has no item and no place in the grammar: let go
+anywhere but its own section, it springs back (`handleDragEnd` returns before resolving).
+A fold sits where its first movable member sorts (`placeAmongRows`), so that place is the
+members' `order` and nothing new is stored. A time block is not put in order.
+
 `@dnd-kit/sortable` is still imported nowhere (and the test holds it there): a
 `SortableContext` would move rows around under the pointer and take the touch path with
 it, which is the reversal this design exists to avoid.

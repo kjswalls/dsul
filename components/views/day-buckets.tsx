@@ -30,7 +30,7 @@ import { RoutineFold } from '@/components/planner/routine-fold';
 import { foldRoutines, foldedItemIds, gatherFoldedByBucket, routinesFoldingUnder } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Routine } from '@/lib/planner-types';
-import { reorderAllowed } from '@/lib/reorder';
+import { placeAmongRows, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { toDateStr } from '@/lib/recurrence';
@@ -342,13 +342,15 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
               // A routine folds in whichever section its members land in, as
               // on Day × List; DayBuckets has already gathered each one into
               // its usual time's card.
-              const entries = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs);
-              const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
+              const folded = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs);
+              // In the user's own order a fold sits where its members sort and
+              // moves among the rows as one (lib/reorder.ts placeAmongRows).
+              const entries = canReorder ? placeAmongRows(g.rows, folded, dateStr, completedAs) : folded;
               return (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
                   <ReorderSection
                     id={`bucket:${dateStr}:${bucket}:${g.key}`}
-                    rows={loose}
+                    entries={entries}
                     dateStr={dateStr}
                     completedAs={completedAs}
                     enabled={canReorder}

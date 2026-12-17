@@ -18,7 +18,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { flattenDayRows } from '@/lib/day-items';
 import { toDateStr } from '@/lib/recurrence';
 import { groupRows } from '@/lib/grouping';
-import { inPlannerOrder, reorderAllowed } from '@/lib/reorder';
+import { inPlannerOrder, placeAmongRows, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { orderRows } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
@@ -108,16 +108,19 @@ function DaySection({ date }: { date: Date }) {
   const sections = groups
     .map((g) => {
       // A project's time block folds its rows here too, empty or not (lib/project-fold.ts).
+      const folded = g.label
+        ? foldRoutines(g.rows, groupedFolding, dateStr, completedAs)
+        : foldBlocks(
+            foldRoutines(g.rows, foldingRoutines, dateStr, completedAs),
+            projects,
+            day.recurringProjects,
+            dateStr,
+            completedAs
+          );
+      // In the user's own order, a fold sits where its members sort and moves
+      // among the rows as one (lib/reorder.ts placeAmongRows).
       const { kept, skipped } = takeSkipped(
-        g.label
-          ? foldRoutines(g.rows, groupedFolding, dateStr, completedAs)
-          : foldBlocks(
-              foldRoutines(g.rows, foldingRoutines, dateStr, completedAs),
-              projects,
-              day.recurringProjects,
-              dateStr,
-              completedAs
-            ),
+        canReorder ? placeAmongRows(g.rows, folded, dateStr, completedAs) : folded,
         dateStr
       );
       shelf.push(...(skipped as RowItem[]));
@@ -173,16 +176,15 @@ function DaySection({ date }: { date: Date }) {
         ) : (
           <div className="space-y-0 pl-2">
             {sections.map((g) => {
-              // Only loose rows are put in order by hand: a folded member's
-              // order is its routine's. A routine folds into one row
-              // (lib/routine-fold.ts), one day open at a time, whatever the
-              // list is grouped by.
+              // Rows and folds are put in order by hand, a fold as one. A
+              // routine folds into one row (lib/routine-fold.ts), one day open
+              // at a time, whatever the list is grouped by.
               const entries = g.entries;
               const body = (
                 <ReorderSection
                   key={g.key || 'all'}
                   id={`weeklist:${dateStr}:${g.key || 'all'}`}
-                  rows={entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []))}
+                  entries={entries}
                   dateStr={dateStr}
                   completedAs={completedAs}
                   enabled={canReorder}

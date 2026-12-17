@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
+import { isFoldKey } from '@/lib/reorder';
 import { DragOverlay, useDndContext, type DropAnimation, type Modifier } from '@dnd-kit/core';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useDragStore } from '@/lib/drag-store';
@@ -203,7 +204,10 @@ export function DragGhost() {
   const touch = input === 'touch' && activatorEvent !== null;
 
   let body: React.ReactNode = null;
-  if (item && activeNode) {
+  // A routine's or project's fold, put in order among the rows: its own clone.
+  if (!item && activeNode && activeId && isFoldKey(activeId)) {
+    body = <CloneTwin node={activeNode} />;
+  } else if (item && activeNode) {
     if (shape.kind === 'block') {
       body = (
         <BlockTwin

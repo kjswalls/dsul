@@ -1,4 +1,4 @@
-import { movePeers } from '../reorder';
+import { expandUnits, movePeers } from '../reorder';
 import type { ReorderTarget } from '../drag-store';
 import type { DragInput } from './sensors';
 
@@ -15,8 +15,10 @@ import type { DragInput } from './sensors';
 
 interface Section {
   el: HTMLElement;
-  /** The lists a row moves within (lib/reorder.ts peersOf). */
+  /** The lists a row or fold moves within, by unit key (lib/reorder.ts peerListsOf). */
   peers: readonly string[][];
+  /** A fold's key to the items it moves as a block; a row's key is its own id. */
+  units?: ReadonlyMap<string, readonly string[]>;
   /**
    * Where a new order is written. Omitted means the items' own `order`
    * (planner-store reorderItems); a routine's fold writes the ROUTINE's
@@ -43,8 +45,10 @@ export function registerReorderSection(id: string, section: Section): () => void
   };
 }
 
+/** A unit's element: a row by its item id, a fold by its key (`data-reorder-key`). */
 function rowIn(el: HTMLElement, id: string): HTMLElement | null {
-  return el.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"]`);
+  const q = CSS.escape(id);
+  return el.querySelector<HTMLElement>(`[data-item-id="${q}"], [data-reorder-key="${q}"]`);
 }
 
 /**
@@ -75,7 +79,7 @@ export function reorderTargetAt(
   input: DragInput | null
 ): ReorderTarget | null {
   if (input === 'touch') return null;
-  for (const [sectionId, { el, peers }] of sections) {
+  for (const [sectionId, { el, peers, units }] of sections) {
     const list = peers.find((l) => l.includes(activeId)) ?? null;
     if (!list) continue;
     if (!moving.every((id) => list.includes(id))) return null;
@@ -94,9 +98,11 @@ export function reorderTargetAt(
       const b = r.el.getBoundingClientRect();
       return point.y < b.top + b.height / 2;
     });
-    const sequence = movePeers(list, moving, before?.id ?? null);
-    if (!sequence) return null;
+    const order = movePeers(list, moving, before?.id ?? null);
+    if (!order) return null;
     const edge = before ? before.el.getBoundingClientRect().top : rows[rows.length - 1].el.getBoundingClientRect().bottom;
+    // The items it writes: a fold's members as a block, in its place.
+    const sequence = units ? expandUnits(order, units) : order;
     return { sectionId, sequence, lineY: edge - box.top };
   }
   return null;
