@@ -26,7 +26,9 @@ import { typeNameOf } from './filters';
  *  - Only among PEERS: the movable rows of the same section and the same kind
  *    (a habit among habits, a task among tasks). Tasks and habits have kept
  *    separate order sequences since 019, so interleaving them by number would
- *    be noise.
+ *    be noise in a sectioned look. The one exception is a list the user asked
+ *    to be flat (Day × List's None, Week × List's flat days): there both kinds
+ *    are one list of peers and share one order (Kirby, 2026-12-17).
  *  - Only when the list is in that order at all: Default ordering, and a
  *    grouping that does not bring an order of its own (a routine's, a season's
  *    or a goal's sequence belongs to Organize).
@@ -69,17 +71,25 @@ export function isRowMovable(
   return !completedAs(row, dateStr);
 }
 
-/** A section's movable rows, by kind, in the order drawn. */
+/**
+ * A section's movable rows, in the order drawn, as the lists a row moves
+ * within: one per kind (a habit among habits, a task among tasks), or one list
+ * of both when `mixed`: a list the user asked to be flat, where a habit can be
+ * dragged between two tasks and the `order` numbers written interleave the two
+ * kinds (Kirby, 2026-12-17: "ordering tasks and habits freely ... when they're
+ * not grouped on the list").
+ */
 export function peersOf(
   rows: readonly SortableRow[],
   dateStr: string | null,
-  completedAs?: CompletedAs
-): Record<PeerKind, string[]> {
+  completedAs?: CompletedAs,
+  mixed = false
+): string[][] {
   const peers: Record<PeerKind, string[]> = { task: [], habit: [] };
   for (const row of rows) {
-    if (isRowMovable(row, dateStr, completedAs)) peers[row.itemType].push(row.item.id);
+    if (isRowMovable(row, dateStr, completedAs)) peers[mixed ? 'task' : row.itemType].push(row.item.id);
   }
-  return peers;
+  return mixed ? [peers.task] : [peers.task, peers.habit];
 }
 
 /**
@@ -112,7 +122,13 @@ function byTimeThenOrder(a: SortableRow, b: SortableRow): number {
  * The lists used to order untimed rows by their time bucket first, a split the
  * lists never draw. With reorder, the order you set is the order you see.
  */
-export function inPlannerOrder<T extends SortableRow>(rows: T[]): T[] {
+/** `mixed`: a flat list, where both kinds share one order (see peersOf). */
+export function inPlannerOrder<T extends SortableRow>(rows: T[], mixed = false): T[] {
+  if (mixed) {
+    // One order for both kinds: every row by time, then by `order`. Stable.
+    const out = [...rows].sort(byTimeThenOrder);
+    return out.every((r, i) => r === rows[i]) ? rows : out;
+  }
   const sorted: Record<PeerKind, T[]> = {
     task: rows.filter((r) => r.itemType === 'task').sort(byTimeThenOrder),
     habit: rows.filter((r) => r.itemType === 'habit').sort(byTimeThenOrder),

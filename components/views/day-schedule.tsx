@@ -12,7 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines } from '@/lib/routine-fold';
+import { foldRoutines, routinesFoldingUnder } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { RowTitleText } from '@/components/primitives/row-title-text';
 import { StepProgress } from '@/components/primitives/step-progress';
@@ -1507,7 +1507,9 @@ export function DaySchedule({
   // single unlabelled group, which renders as today's flat strip.
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
-  const foldingRoutines = useFoldingRoutines();
+  // A routine folds in the strip under any grouping but by routine, whose
+  // sections are the routines (lib/routine-fold.ts).
+  const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const untimedGroups = useMemo(
@@ -1635,28 +1637,26 @@ export function DaySchedule({
   useGridTopFade(scrollRootRef, anchorRef, lanePlan.mode === 'lanes' ? LANE_CAP_H : 0, selectedDate.toDateString());
   /**
    * The Anytime strip's rows with its skipped loose rows taken out for the
-   * shelf. A routine's skipped step stays in its fold (flat strip only; a
-   * grouping draws no folds), which marks and counts it itself.
+   * shelf. A routine's skipped step stays in its fold, in the flat strip and
+   * in every section of a grouped one, which marks and counts it itself.
    */
-  const anytimeFlat = takeSkipped(
-    foldRoutines(untimedGroups[0]?.rows ?? [], foldingRoutines, completionDateStr, completedAs),
-    completionDateStr
-  );
-  const anytimeGroups = untimedGroups
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => !isRowSkippedOn(r, completionDateStr)) }))
-    .filter((g) => g.rows.length > 0);
-  /** Rows the strip still draws once its skips have left for the shelf. */
-  const anytimeShown = grouped
-    ? anytimeGroups.reduce((n, g) => n + g.rows.length, 0)
-    : anytimeFlat.kept.length;
+  const anytimeSplit = untimedGroups.map((g) => ({
+    ...g,
+    ...takeSkipped(foldRoutines(g.rows, foldingRoutines, completionDateStr, completedAs), completionDateStr),
+  }));
+  const anytimeFlat = anytimeSplit[0] ?? { kept: [], skipped: [] };
+  const anytimeGroups = anytimeSplit.filter((g) => g.kept.length > 0);
+  /** Entries the strip still draws once its skips have left for the shelf. */
+  const anytimeShown = anytimeSplit.reduce((n, g) => n + g.kept.length, 0);
   const shelf: RowItem[] = hideAnytime
     ? []
-    : [
-        ...(grouped
-          ? untimedGroups.flatMap((g) => g.rows.filter((r) => isRowSkippedOn(r, completionDateStr)))
-          : anytimeFlat.skipped),
-        ...skippedTimed,
-      ];
+    : [...anytimeSplit.flatMap((g) => g.skipped), ...skippedTimed];
+  const anytimeEntry = (e: (typeof anytimeFlat.kept)[number]) =>
+    e.kind === 'row' ? (
+      <TaskRow key={e.row.item.id} row={e.row} />
+    ) : (
+      <RoutineFold key={`routine:${e.routine.id}`} routine={e.routine} rows={e.rows} dateStr={completionDateStr} />
+    );
   const anytimeAdd = (
     <AddRow
       persistent
@@ -1702,9 +1702,7 @@ export function DaySchedule({
             <>
               {anytimeGroups.map((g) => (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                  {g.rows.map((row) => (
-                    <TaskRow key={row.item.id} row={row} />
-                  ))}
+                  {g.kept.map(anytimeEntry)}
                 </GroupSection>
               ))}
               {addHere && anytimeAdd}
@@ -1714,18 +1712,7 @@ export function DaySchedule({
               {/* groupRows returns [] for an empty strip, which renders while dragging. */}
               {/* A routine with two or more steps here folds into one row
                   (lib/routine-fold.ts); its timed steps stay on the grid. */}
-              {anytimeFlat.kept.map((e) =>
-                e.kind === 'row' ? (
-                  <TaskRow key={e.row.item.id} row={e.row} />
-                ) : (
-                  <RoutineFold
-                    key={`routine:${e.routine.id}`}
-                    routine={e.routine}
-                    rows={e.rows}
-                    dateStr={completionDateStr}
-                  />
-                )
-              )}
+              {anytimeFlat.kept.map(anytimeEntry)}
               {anytimeShown === 0 && dragging && (
                 <div className="py-2 text-center text-xs text-muted-foreground/50">
                   Drop here to keep it time-free

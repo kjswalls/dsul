@@ -9,7 +9,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { SkippedShelf, takeSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines } from '@/lib/routine-fold';
+import { foldRoutines, routinesFoldingUnder } from '@/lib/routine-fold';
 import { foldBlocks } from '@/lib/project-fold';
 import { ProjectFold } from '@/components/planner/project-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
@@ -20,7 +20,7 @@ import { toDateStr } from '@/lib/recurrence';
 import { groupRows } from '@/lib/grouping';
 import { inPlannerOrder, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
-import { isRowSkippedOn, orderRows } from '@/lib/sort-rows';
+import { orderRows } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
 import { useViewStore } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
@@ -90,7 +90,9 @@ function DaySection({ date }: { date: Date }) {
   const canReorder = reorderAllowed(sortBy, groupBy);
   const groups = groupRows(flattenDayRows(day), groupBy, { routines, seasons, goals }).map((g) => ({
     ...g,
-    rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, sortBy, dateStr, completedAs),
+    // A flat day is one list where tasks and habits share one order and move
+    // among each other (lib/reorder.ts); a grouping keeps them apart.
+    rows: orderRows(canReorder ? inPlannerOrder(g.rows, groupBy === 'none') : g.rows, sortBy, dateStr, completedAs),
   }));
   // A time block landing on an otherwise empty day still needs the flat
   // list it sits in (groupRows answers [] for no rows).
@@ -99,31 +101,29 @@ function DaySection({ date }: { date: Date }) {
   // Skipped today leaves the day's list for its Skipped line (skipped-shelf.tsx);
   // a folding routine's member stays with its fold.
   const shelf: RowItem[] = [];
+  // A grouping the user picked folds each routine inside the section its
+  // members land in (none when grouped BY routine); only the flat list folds
+  // a project's time block too.
+  const groupedFolding = routinesFoldingUnder(groupBy, foldingRoutines);
   const sections = groups
     .map((g) => {
-      if (g.label) {
-        const rows = g.rows.filter((r) => {
-          if (!isRowSkippedOn(r, dateStr)) return true;
-          shelf.push(r as RowItem);
-          return false;
-        });
-        return { ...g, rows, entries: null };
-      }
       // A project's time block folds its rows here too, empty or not (lib/project-fold.ts).
       const { kept, skipped } = takeSkipped(
-        foldBlocks(
-          foldRoutines(g.rows, foldingRoutines, dateStr, completedAs),
-          projects,
-          day.recurringProjects,
-          dateStr,
-          completedAs
-        ),
+        g.label
+          ? foldRoutines(g.rows, groupedFolding, dateStr, completedAs)
+          : foldBlocks(
+              foldRoutines(g.rows, foldingRoutines, dateStr, completedAs),
+              projects,
+              day.recurringProjects,
+              dateStr,
+              completedAs
+            ),
         dateStr
       );
       shelf.push(...(skipped as RowItem[]));
       return { ...g, entries: kept };
     })
-    .filter((g) => (g.entries ? g.entries.length > 0 || blockAlone : g.rows.length > 0));
+    .filter((g) => g.entries.length > 0 || (!g.label && blockAlone));
 
   return (
     // A settle frame (lib/settle.ts): a day whose list changed length moves
@@ -172,69 +172,61 @@ function DaySection({ date }: { date: Date }) {
           </p>
         ) : (
           <div className="space-y-0 pl-2">
-            {sections.map((g) =>
+            {sections.map((g) => {
+              // Only loose rows are put in order by hand: a folded member's
+              // order is its routine's. A routine folds into one row
+              // (lib/routine-fold.ts), one day open at a time, whatever the
+              // list is grouped by.
+              const entries = g.entries;
+              const body = (
+                <ReorderSection
+                  key={g.key || 'all'}
+                  id={`weeklist:${dateStr}:${g.key || 'all'}`}
+                  rows={entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []))}
+                  dateStr={dateStr}
+                  completedAs={completedAs}
+                  enabled={canReorder}
+                  mixed={!g.label}
+                  className={g.label ? undefined : 'space-y-0'}
+                >
+                  {entries.map((e) =>
+                    e.kind === 'row' ? (
+                      <TaskRow key={e.row.item.id} row={e.row as never} date={date} />
+                    ) : e.kind === 'project' ? (
+                      <ProjectFold
+                        key={`project:${e.project.id}`}
+                        project={e.project}
+                        rows={e.rows}
+                        dateStr={dateStr}
+                        canReorder={canReorder}
+                        completedAs={completedAs}
+                        block={e.block}
+                        date={date}
+                        perDay
+                      />
+                    ) : (
+                      <RoutineFold
+                        key={`routine:${e.routine.id}`}
+                        routine={e.routine}
+                        rows={e.rows}
+                        dateStr={dateStr}
+                        date={date}
+                        perDay
+                      />
+                    )
+                  )}
+                </ReorderSection>
+              );
               // 'none' comes back as one section with an empty label, which is
               // this view's own default look: a flat list under the date heading.
-              g.label ? (
+              return g.label ? (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                  <ReorderSection
-                    id={`weeklist:${dateStr}:${g.key}`}
-                    rows={g.rows}
-                    dateStr={dateStr}
-                    completedAs={completedAs}
-                    enabled={canReorder}
-                  >
-                    {g.rows.map((row) => (
-                      <TaskRow key={row.item.id} row={row as never} date={date} />
-                    ))}
-                  </ReorderSection>
+                  {body}
                 </GroupSection>
               ) : (
-                // Ungrouped, a routine folds into one row (lib/routine-fold.ts),
-                // one day open at a time; only loose rows are put in order here.
-                (() => {
-                  const entries = g.entries ?? [];
-                  return (
-                    <ReorderSection
-                      key={g.key || 'all'}
-                      id={`weeklist:${dateStr}:${g.key || 'all'}`}
-                      rows={entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []))}
-                      dateStr={dateStr}
-                      completedAs={completedAs}
-                      enabled={canReorder}
-                      className="space-y-0"
-                    >
-                      {entries.map((e) =>
-                        e.kind === 'row' ? (
-                          <TaskRow key={e.row.item.id} row={e.row as never} date={date} />
-                        ) : e.kind === 'project' ? (
-                          <ProjectFold
-                            key={`project:${e.project.id}`}
-                            project={e.project}
-                            rows={e.rows}
-                            dateStr={dateStr}
-                            canReorder={canReorder}
-                            completedAs={completedAs}
-                            block={e.block}
-                            date={date}
-                            perDay
-                          />
-                        ) : (
-                          <RoutineFold
-                            key={`routine:${e.routine.id}`}
-                            routine={e.routine}
-                            rows={e.rows}
-                            dateStr={dateStr}
-                            date={date}
-                            perDay
-                          />
-                        )
-                      )}
-                    </ReorderSection>
-                  );
-                })()
-              )
-            )}
+                body
+              );
+            })}
           </div>
         )}
         <SkippedShelf rows={shelf} paused={day.paused} dateStr={dateStr} date={date} className="ml-2 mt-1" />

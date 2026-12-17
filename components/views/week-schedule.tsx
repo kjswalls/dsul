@@ -9,7 +9,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines } from '@/lib/routine-fold';
+import { foldRoutines, routinesFoldingUnder, type FoldEntry } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Task } from '@/lib/planner-types';
 import {
@@ -194,10 +194,11 @@ function WeekScheduleColumn({
 }) {
   const setSelectedDate = usePlannerStore((s) => s.setSelectedDate);
   const routines = usePlannerStore((s) => s.routines);
-  const foldingRoutines = useFoldingRoutines();
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const canvasGroupBy = useCanvasGroupBy();
+  // Under any grouping but by routine, whose sections are the routines.
+  const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const focusedKey = useScheduleFocusStore((s) => s.focusedKey);
   const dragging = !!activeId;
   const { isOver, setNodeRef } = useDroppable({ id: `week:${col.dateStr}:anytime` });
@@ -245,6 +246,20 @@ function WeekScheduleColumn({
       ).map((g) => ({ ...g, rows: sinkCompleted(g.rows, col.dateStr, completedAs) })),
     [col.untimed, col.dateStr, canvasGroupBy, routines, seasons, goals, completedAs]
   );
+  const stripEntry = (e: FoldEntry<RowItem>) =>
+    e.kind === 'row' ? (
+      <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
+    ) : (
+      <RoutineFold
+        key={`routine:${e.routine.id}`}
+        routine={e.routine}
+        rows={e.rows}
+        dateStr={col.dateStr}
+        date={col.date}
+        density="compact"
+        perDay
+      />
+    );
 
   // Per COLUMN, not per week: seven days are seven independent grids, and memoising
   // this one level up would rebuild all seven whenever any one day changed.
@@ -446,28 +461,13 @@ function WeekScheduleColumn({
             {untimedGroups.map((g) =>
               g.label ? (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                  {g.rows.map((row) => (
-                    <TaskRow key={row.item.id} row={row} density="compact" date={col.date} />
-                  ))}
+                  {foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map(stripEntry)}
                 </GroupSection>
               ) : (
-                // A routine folds here too, compact and one day open at a time
-                // (lib/routine-fold.ts); its timed steps stay on the grid.
-                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map((e) =>
-                  e.kind === 'row' ? (
-                    <TaskRow key={e.row.item.id} row={e.row} density="compact" date={col.date} />
-                  ) : (
-                    <RoutineFold
-                      key={`routine:${e.routine.id}`}
-                      routine={e.routine}
-                      rows={e.rows}
-                      dateStr={col.dateStr}
-                      date={col.date}
-                      density="compact"
-                      perDay
-                    />
-                  )
-                )
+                // A routine folds here, compact and one day open at a time
+                // (lib/routine-fold.ts), flat or in a section; its timed steps
+                // stay on the grid.
+                foldRoutines(g.rows, foldingRoutines, col.dateStr, completedAs).map(stripEntry)
               )
             )}
             <SkippedShelf rows={col.skipped} paused={col.paused} dateStr={col.dateStr} date={col.date} className="mt-1 px-1" />
@@ -592,7 +592,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
   // before it can size any of them, which is why this used to be a verbatim
   // second copy of use-day-items' body.
   const days = useDayItemsForDates(weekDays);
-  const foldingRoutines = useFoldingRoutines();
+  const foldingRoutines = routinesFoldingUnder(useCanvasGroupBy(), useFoldingRoutines());
 
   const perDay: ColumnData[] = useMemo(() => {
     const dateStrs = weekDays.map((d) => toDateStr(d, timezone));

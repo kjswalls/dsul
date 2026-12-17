@@ -1,4 +1,4 @@
-import { movePeers, type PeerKind } from '../reorder';
+import { movePeers } from '../reorder';
 import type { ReorderTarget } from '../drag-store';
 import type { DragInput } from './sensors';
 
@@ -15,7 +15,8 @@ import type { DragInput } from './sensors';
 
 interface Section {
   el: HTMLElement;
-  peers: Record<PeerKind, string[]>;
+  /** The lists a row moves within (lib/reorder.ts peersOf). */
+  peers: readonly string[][];
   /**
    * Where a new order is written. Omitted means the items' own `order`
    * (planner-store reorderItems); a routine's fold writes the ROUTINE's
@@ -75,7 +76,7 @@ export function reorderTargetAt(
 ): ReorderTarget | null {
   if (input === 'touch') return null;
   for (const [sectionId, { el, peers }] of sections) {
-    const list = peers.task.includes(activeId) ? peers.task : peers.habit.includes(activeId) ? peers.habit : null;
+    const list = peers.find((l) => l.includes(activeId)) ?? null;
     if (!list) continue;
     if (!moving.every((id) => list.includes(id))) return null;
     const box = el.getBoundingClientRect();

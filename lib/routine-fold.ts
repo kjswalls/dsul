@@ -202,3 +202,16 @@ export function gatherFoldedByBucket<T extends BucketedItem, H extends BucketedI
   };
   return { tasksByBucket: move(tasksByBucket), habitsByBucket: move(habitsByBucket) };
 }
+
+/**
+ * The routines that fold under a grouping the user picked. Every grouping folds
+ * a routine inside each section its members land in (Kirby, 2026-12-17: a
+ * routine's habits stay together whatever the list is grouped or filtered by),
+ * except grouping BY routine, whose sections already are the routines.
+ */
+export function routinesFoldingUnder(groupBy: string, routines: readonly Routine[]): readonly Routine[] {
+  return groupBy === 'routine' ? NO_ROUTINES : routines;
+}
+
+/** One empty list, so a memo keyed on the answer holds still. */
+const NO_ROUTINES: readonly Routine[] = [];

@@ -31,7 +31,7 @@ import { LandingRow } from '@/components/sidebar/braindump';
 import type { Task, HabitItem } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines, foldedItemIds } from '@/lib/routine-fold';
+import { foldRoutines, foldedItemIds, routinesFoldingUnder } from '@/lib/routine-fold';
 import type { Routine } from '@/lib/planner-types';
 import { ProjectFold } from '@/components/planner/project-fold';
 import { PlannerBands } from '@/components/planner/planner-bands';
@@ -135,7 +135,9 @@ export function DayList() {
       : groupRows(rows, canvasGroupBy, { routines, seasons, goals })
   ).map((g) => ({
     ...g,
-    rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, sortBy, dateStr, completedAs),
+    // None, picked on purpose, is one list where tasks and habits share one
+    // order and move among each other (lib/reorder.ts).
+    rows: orderRows(canReorder ? inPlannerOrder(g.rows, ungrouped) : g.rows, sortBy, dateStr, completedAs),
   }));
 
   // Each group's entries, folded, with its skipped loose rows taken out: those
@@ -143,21 +145,20 @@ export function DayList() {
   const shelf: ListRow[] = [];
   const sections = groups
     .map((g) => {
-      // Routines fold in the Habits section of the default look only:
-      // a grouping the user picked (by routine among them) draws its
-      // own sections, and a flat list asked for no structure.
+      // A routine folds wherever its members land: the default look's
+      // Habits section, the flat list, and every section of a grouping the
+      // user picked, except grouping BY routine, whose sections are the
+      // routines (lib/routine-fold.ts's routinesFoldingUnder).
       const folded:
         | ReturnType<typeof foldRoutines<ListRow>>
         | ReturnType<typeof foldProjects<ListRow>> =
-        defaultLook && g.key === 'Habits'
-          ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
-          : defaultLook && g.key === 'Projects'
-            ? // A time block folds whatever Projects says (lib/project-fold.ts).
-              foldProjects(g.rows, projects, dateStr, completedAs, {
-                blocks: day.recurringProjects,
-                foldAll: shows.projects,
-              })
-            : g.rows.map((row) => ({ kind: 'row' as const, row }));
+        defaultLook && g.key === 'Projects'
+          ? // A time block folds whatever Projects says (lib/project-fold.ts).
+            foldProjects(g.rows, projects, dateStr, completedAs, {
+              blocks: day.recurringProjects,
+              foldAll: shows.projects,
+            })
+          : foldRoutines(g.rows, routinesFoldingUnder(canvasGroupBy, foldingRoutines), dateStr, completedAs);
       const { kept, skipped } = takeSkipped<(typeof folded)[number]>(folded, dateStr);
       shelf.push(...skipped);
       return { ...g, entries: kept };
@@ -180,6 +181,7 @@ export function DayList() {
           dateStr={dateStr}
           completedAs={completedAs}
           enabled={canReorder}
+          mixed={ungrouped}
         >
           {entries.map((e) =>
             e.kind === 'row' ? (
