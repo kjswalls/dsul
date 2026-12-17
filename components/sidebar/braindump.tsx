@@ -51,6 +51,7 @@ import { inPlannerOrder, reorderAllowed } from '@/lib/reorder';
 import { ReorderSection } from '@/components/primitives/reorder-section';
 import { isRowCompletedOn, orderRows } from '@/lib/sort-rows';
 import { useSinkHold } from '@/hooks/use-sink-hold';
+import { useDisplayDip } from '@/hooks/use-display-dip';
 import { RELAY } from '@/lib/relay-config';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { pausedShelf } from '@/lib/paused-shelf';
@@ -461,6 +462,9 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
   // The scroll port — QuickAddRow drops it to the bottom after each add so the
   // new row stays visible above the sticky capture row.
   const listRef = useRef<HTMLDivElement>(null);
+  // A Display change redraws the list from faint (hooks/use-display-dip.ts).
+  const dipRef = useRef<HTMLDivElement>(null);
+  useDisplayDip('braindump', dipRef);
   // The Display menu's handle, shared with the shelf under the header: the
   // shelf's text opens the menu through it, and its ✕s park focus on the
   // trigger before the last setting, or a reset, takes the shelf away. A ref
@@ -1022,7 +1026,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
       >
         {/* No bottom padding: the quick-add row below is the list's next row,
             one row's step under the last (as the planner's "Add to …" rows). */}
-        <div className="px-[14px] pt-2" inert={previewing}>
+        <div ref={dipRef} className="px-[14px] pt-2" inert={previewing}>
           {!visible ? (
             <PlannerSkeleton variant="braindump" />
           ) : doingStuff ? (

@@ -10,6 +10,8 @@ import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import { useViewStore } from '@/lib/view-store';
 import { useDragStore } from '@/lib/drag-store';
 import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
+import { useDisplayDip } from '@/hooks/use-display-dip';
+import { useRef } from 'react';
 
 /**
  * The Today tab's view. Mobile ships a clamped subset of the desktop matrix
@@ -32,6 +34,9 @@ export function MobileViewRouter() {
   const previewing = usePlannerPreviewing();
   const visible = settled || previewing;
   const activeId = useDragStore((s) => s.activeId);
+  // A Display change redraws the view from faint (hooks/use-display-dip.ts).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useDisplayDip('canvas', rootRef, { children: true });
 
   const view = (() => {
     if (scope === 'week') return layout === 'schedule' ? <WeekSchedule activeId={activeId} /> : <WeekList />;
@@ -48,6 +53,7 @@ export function MobileViewRouter() {
   // the ones drawn, not the stored ones. `display: contents` keeps this out of layout.
   return (
     <div
+      ref={rootRef}
       data-testid="view-root"
       data-view-scope={scope}
       data-view-layout={layout}
