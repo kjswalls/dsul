@@ -60,7 +60,11 @@ describe('who may move', () => {
   });
   it('peers split by kind, in the order drawn', () => {
     const peers = peersOf([habit('h1'), task('t1'), task('t2', { startTime: '10:00' }), habit('h2'), task('t3')], null);
-    expect(peers).toEqual({ habit: ['h1', 'h2'], task: ['t1', 't3'] });
+    expect(peers).toEqual([['t1', 't3'], ['h1', 'h2']]);
+  });
+  it('one list of both kinds on a flat list', () => {
+    const peers = peersOf([habit('h1'), task('t1'), task('t2', { startTime: '10:00' }), habit('h2')], null, undefined, true);
+    expect(peers).toEqual([['h1', 't1', 'h2']]);
   });
 });
 
@@ -77,6 +81,10 @@ describe('inPlannerOrder', () => {
   it('keeps each kind in the slots it held', () => {
     const rows = [habit('h2', { order: 2 }), habit('h1', { order: 1 }), task('t2', { order: 2 }), task('t1', { order: 1 })];
     expect(ids(inPlannerOrder(rows))).toEqual(['h1', 'h2', 't1', 't2']);
+  });
+  it('interleaves the kinds by order on a flat list', () => {
+    const rows = [habit('h2', { order: 2 }), habit('h0', { order: 0 }), task('t1', { order: 1 }), task('t3', { order: 3 })];
+    expect(ids(inPlannerOrder(rows, true))).toEqual(['h0', 't1', 'h2', 't3']);
   });
   it('a missing order sorts last, as the load does', () => {
     const rows = [habit('none'), habit('one', { order: 1 })];

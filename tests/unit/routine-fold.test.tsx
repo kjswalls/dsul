@@ -327,10 +327,38 @@ describe('Day × List', () => {
     expect(usePlannerStore.getState().habits.find((h) => h.id === 'c2')?.order).toBe(1);
   });
 
-  it('leaves the rows alone under a grouping the user picked', () => {
+  // Kirby, 2026-12-17: a routine's habits stay together whatever the list is
+  // grouped by, None included.
+  it.each(['ungrouped', 'priority', 'project', 'bucket', 'season'] as const)(
+    'still folds the routine when grouped by %s',
+    (groupBy) => {
+      useViewStore.setState({ canvasGroupBy: groupBy });
+      mount(<DayList />);
+      expect(screen.getAllByTestId('routine-fold')).toHaveLength(1);
+    }
+  );
+
+  it('lets a task move between habits on the ungrouped list (Kirby, 2026-12-17)', () => {
+    const dishes = task({ id: 't1', type: 'task', title: 'Do the dishes', timeBucket: 'anytime', order: 3 } as Partial<Task>);
+    const read = habit({ id: 'h2', type: 'habit', title: 'Read', order: 1 } as Partial<HabitItem>);
+    const habits = [{ ...GYM, type: 'habit' } as HabitItem, read];
+    seedStore({ habits, tasks: [dishes], items: [...habits, dishes], routines: [] });
     useViewStore.setState({ canvasGroupBy: 'ungrouped' });
     mount(<DayList />);
+    const row = document.querySelector<HTMLElement>('[data-item-id="t1"]')!;
+    expect(row.getAttribute('data-movable')).toBe('true');
+    fireEvent.keyDown(row, { key: 'ArrowUp', altKey: true });
+    const items = usePlannerStore.getState().items;
+    const orderOf = (id: string) => (items.find((i) => i.id === id) as { order?: number }).order!;
+    expect(orderOf('t1')).toBeLessThan(orderOf('h2'));
+    expect(orderOf('g')).toBeLessThan(orderOf('t1'));
+  });
+
+  it('draws the routine as its own section when grouped by routine', () => {
+    useViewStore.setState({ canvasGroupBy: 'routine' });
+    mount(<DayList />);
     expect(screen.queryByTestId('routine-fold')).toBeNull();
+    expect(document.querySelector('[data-item-id="c1"]')).not.toBeNull();
   });
 });
 
@@ -401,10 +429,28 @@ describe('the other views', () => {
     expect(screen.getAllByTestId('routine-fold').length).toBe(7);
   });
 
-  it('leaves Buckets alone under a grouping the user picked', () => {
+  it('leaves Buckets alone when grouped by routine', () => {
     useViewStore.setState({ canvasGroupBy: 'routine' });
     mount(<DayBuckets activeId={null} />);
     expect(screen.queryByTestId('routine-fold')).toBeNull();
+  });
+
+  it('folds in every view under a grouping the user picked', () => {
+    useViewStore.setState({ canvasGroupBy: 'priority' });
+    mount(<DayBuckets activeId={null} />);
+    expect(screen.getAllByTestId('routine-fold')).toHaveLength(1);
+    cleanup();
+    mount(<DaySchedule activeId={null} />);
+    expect(screen.getAllByTestId('routine-fold')).toHaveLength(1);
+    cleanup();
+    mount(<WeekList />);
+    expect(screen.getAllByTestId('routine-fold').length).toBe(7);
+    cleanup();
+    mount(<WeekBuckets activeId={null} />);
+    expect(screen.getAllByTestId('routine-fold').length).toBe(7);
+    cleanup();
+    mount(<WeekSchedule activeId={null} />);
+    expect(screen.getAllByTestId('routine-fold').length).toBe(7);
   });
 });
 

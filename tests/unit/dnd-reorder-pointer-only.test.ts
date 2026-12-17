@@ -195,7 +195,7 @@ describe('a finger never reorders', () => {
     el.querySelectorAll<HTMLElement>('[data-item-id]').forEach((row, i) => {
       row.getBoundingClientRect = () => ({ left: 0, right: 400, top: i * 40, bottom: i * 40 + 40, width: 400, height: 40 }) as DOMRect;
     });
-    return registerReorderSection('s', { el, peers: { task: ['a', 'b', 'c'], habit: [] } });
+    return registerReorderSection('s', { el, peers: [['a', 'b', 'c'], []] });
   }
 
   it('a cursor dragging c above a gets a reorder', () => {

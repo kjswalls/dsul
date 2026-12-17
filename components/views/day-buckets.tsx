@@ -27,7 +27,7 @@ import { groupRows, type GroupableRow, type RowGroup } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
 import { isRowSkippedOn, sinkCompleted } from '@/lib/sort-rows';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines, foldedItemIds, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { foldRoutines, foldedItemIds, gatherFoldedByBucket, routinesFoldingUnder } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Routine } from '@/lib/planner-types';
 import { reorderAllowed } from '@/lib/reorder';
@@ -213,7 +213,7 @@ function defaultBucketGroups(rows: GroupableRow[], routines: readonly Routine[])
 function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurrent, variant, dateStr, collapsible = true }: DayBucketProps) {
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
-  const foldingRoutines = useFoldingRoutines();
+  const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
   const dragging = !!activeId;
@@ -339,12 +339,10 @@ function DayBucket({ bucket, tasks, habits, recurringProjects, activeId, isCurre
             className="space-y-2"
           >
             {untimedGroups.map((g) => {
-              // Routines fold in Habits in the default look, as on Day × List;
-              // DayBuckets has already gathered each one into its usual time's card.
-              const entries =
-                defaultLook && g.key === 'Habits'
-                  ? foldRoutines(g.rows, foldingRoutines, dateStr, completedAs)
-                  : g.rows.map((row) => ({ kind: 'row' as const, row }));
+              // A routine folds in whichever section its members land in, as
+              // on Day × List; DayBuckets has already gathered each one into
+              // its usual time's card.
+              const entries = foldRoutines(g.rows, foldingRoutines, dateStr, completedAs);
               const loose = entries.flatMap((e) => (e.kind === 'row' ? [e.row] : []));
               return (
                 <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
@@ -457,11 +455,10 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
   const day = useDayItems();
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
-  const foldingRoutines = useFoldingRoutines();
-  // In the default look a routine folds once, in its usual time's card, so
-  // its untimed steps are gathered there from wherever they are filed
-  // (lib/routine-fold.ts). A grouping the user picked draws its own sections.
-  const defaultLook = !(canvasGroupBy !== 'none' && groupBySupport('day', 'buckets', canvasGroupBy).honoured);
+  // A routine folds once, in its usual time's card, so its untimed steps are
+  // gathered there from wherever they are filed (lib/routine-fold.ts). It does
+  // under any grouping but by routine, whose sections are the routines.
+  const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const { selectedDate, navDirection, userTimezone } = usePlannerStore(useShallow((s) => ({ selectedDate: s.selectedDate, navDirection: s.navDirection, userTimezone: s.userTimezone })));
   // Resolved once for all four cards — see the note on DayBucketProps.dateStr.
   const dateStr = toDateStr(
@@ -475,14 +472,12 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
    * skipped row, and a project block's task stays in its block.
    */
   const { tasksByBucket, habitsByBucket, shelf } = useMemo(() => {
-    const gathered = defaultLook
-      ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines)
-      : { tasksByBucket: day.tasksByBucket, habitsByBucket: day.habitsByBucket };
+    const gathered = gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines);
     const untimed: RowItem[] = BUCKET_ORDER.flatMap((b) => [
       ...gathered.habitsByBucket[b].filter((h) => !h.startTime).map((item) => ({ itemType: 'habit' as const, item })),
       ...gathered.tasksByBucket[b].filter((t) => !t.startTime && !t.inProjectBlock).map((item) => ({ itemType: 'task' as const, item })),
     ]);
-    const folded = defaultLook ? foldedItemIds(untimed, foldingRoutines) : new Set<string>();
+    const folded = foldedItemIds(untimed, foldingRoutines);
     const out: RowItem[] = [];
     const leaves = (row: RowItem) => !folded.has(row.item.id) && isRowSkippedOn(row, dateStr);
     const tasksBy = {} as Record<TimeBucket, Task[]>;
@@ -503,7 +498,7 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
       });
     }
     return { tasksByBucket: tasksBy, habitsByBucket: habitsBy, shelf: out };
-  }, [defaultLook, day, foldingRoutines, dateStr]);
+  }, [day, foldingRoutines, dateStr]);
   // No `mounted` flag — useCurrentBucket answers null on the server pass,
   // which is the hydration guard the flag used to duplicate.
   const currentBucket = useCurrentBucket(selectedDate);

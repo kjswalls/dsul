@@ -10,7 +10,7 @@ import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { SkippedShelf, splitSkipped } from '@/components/planner/skipped-shelf';
 import { RoutineFold } from '@/components/planner/routine-fold';
-import { foldRoutines, gatherFoldedByBucket } from '@/lib/routine-fold';
+import { foldRoutines, gatherFoldedByBucket, routinesFoldingUnder, type FoldEntry } from '@/lib/routine-fold';
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
@@ -59,13 +59,13 @@ function WeekBucketCell({
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
-  const foldingRoutines = useFoldingRoutines();
-  // Ungrouped, a routine folds once a day, in its usual time's cell, so its
-  // untimed steps are gathered there (lib/routine-fold.ts), as on Day × Buckets.
-  const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
+  // A routine folds once a day, in its usual time's cell, so its untimed
+  // steps are gathered there (lib/routine-fold.ts), as on Day × Buckets; under
+  // any grouping but by routine, whose sections are the routines.
+  const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const { tasksByBucket, habitsByBucket } = useMemo(
-    () => (foldHere ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines) : day),
-    [foldHere, day, foldingRoutines]
+    () => gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines),
+    [day, foldingRoutines]
   );
   const seasons = usePlannerStore((s) => s.seasons);
   const goals = usePlannerStore((s) => s.goals);
@@ -139,7 +139,7 @@ function WeekBucketCell({
   const { completedAs, rootRef } = useSinkHold(setNodeRef);
   // Skipped today leaves the cell for the column's Skipped line (WeekColumn);
   // a member of a routine folding here stays with its fold.
-  const liveRows = splitSkipped(allRows, completionDateStr, foldHere ? foldingRoutines : null).kept;
+  const liveRows = splitSkipped(allRows, completionDateStr, foldingRoutines).kept;
   const count = countAll - (allRows.length - liveRows.length);
   const isEmpty = liveRows.length === 0 && bucketProjects.length === 0;
   const grouped =
@@ -152,6 +152,21 @@ function WeekBucketCell({
   // The ungrouped render's rows, sunk once and shared with the shut caption's
   // peek so the two agree on order. Still skipped entirely on the grouped path.
   const flatRows = grouped ? null : sinkCompleted(liveRows, completionDateStr, completedAs);
+  // A routine folds in the flat cell and in every section of a grouped one.
+  const renderEntry = (e: FoldEntry<GroupableRow>) =>
+    e.kind === 'row' ? (
+      <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
+    ) : (
+      <RoutineFold
+        key={`routine:${e.routine.id}`}
+        routine={e.routine}
+        rows={e.rows}
+        dateStr={completionDateStr}
+        date={date}
+        density="compact"
+        perDay
+      />
+    );
 
   return (
     <div
@@ -204,26 +219,10 @@ function WeekBucketCell({
             {grouped
               ? grouped.map((g) => (
                   <GroupSection key={g.key} groupKey={g.key} label={g.label} gate={g.gate} variant="canvas">
-                    {g.rows.map((row) => (
-                      <TaskRow key={row.item.id} row={row as never} density="compact" date={date} />
-                    ))}
+                    {foldRoutines(g.rows, foldingRoutines, completionDateStr, completedAs).map(renderEntry)}
                   </GroupSection>
                 ))
-              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs).map((e) =>
-                  e.kind === 'row' ? (
-                    <TaskRow key={e.row.item.id} row={e.row as never} density="compact" date={date} />
-                  ) : (
-                    <RoutineFold
-                      key={`routine:${e.routine.id}`}
-                      routine={e.routine}
-                      rows={e.rows}
-                      dateStr={completionDateStr}
-                      date={date}
-                      density="compact"
-                      perDay
-                    />
-                  )
-                )}
+              : foldRoutines(flatRows!, foldingRoutines, completionDateStr, completedAs).map(renderEntry)}
           </>
         )}
       </BucketCard>
@@ -373,25 +372,22 @@ function WeekColumn({
 function WeekColumnSkipped({ date }: { date: Date }) {
   const day = useDayItems(date);
   const canvasGroupBy = useCanvasGroupBy();
-  const foldingRoutines = useFoldingRoutines();
+  const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const userTimezone = usePlannerStore((s) => s.userTimezone);
-  const foldHere = !(canvasGroupBy !== 'none' && groupBySupport('week', 'buckets', canvasGroupBy).honoured);
   const dateStr = useMemo(
     () => toDateStr(date, userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone),
     [date, userTimezone]
   );
   const rows = useMemo(() => {
-    const { tasksByBucket, habitsByBucket } = foldHere
-      ? gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines)
-      : day;
+    const { tasksByBucket, habitsByBucket } = gatherFoldedByBucket(day.tasksByBucket, day.habitsByBucket, foldingRoutines);
     return BUCKET_ORDER.flatMap((b) => {
       const cell: RowItem[] = [
         ...habitsByBucket[b].map((h) => ({ itemType: 'habit' as const, item: h })),
         ...tasksByBucket[b].filter((t) => !t.inProjectBlock).map((t) => ({ itemType: 'task' as const, item: t })),
       ];
-      return splitSkipped(cell, dateStr, foldHere ? foldingRoutines : null).skipped;
+      return splitSkipped(cell, dateStr, foldingRoutines).skipped;
     });
-  }, [day, foldHere, foldingRoutines, dateStr]);
+  }, [day, foldingRoutines, dateStr]);
   return <SkippedShelf rows={rows} paused={day.paused} dateStr={dateStr} date={date} />;
 }
 

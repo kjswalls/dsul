@@ -3,7 +3,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useDragStore } from '@/lib/drag-store';
 import { registerReorderSection } from '@/lib/dnd/reorder-sections';
-import { peersOf, stepPeers, type PeerKind } from '@/lib/reorder';
+import { peersOf, stepPeers } from '@/lib/reorder';
 import type { CompletedAs, SortableRow } from '@/lib/sort-rows';
 import { usePlannerStore } from '@/lib/planner-store';
 
@@ -38,6 +38,11 @@ interface ReorderSectionProps {
   completedAs?: CompletedAs;
   enabled: boolean;
   /**
+   * Tasks and habits move among each other, one list of peers: a list the
+   * user asked to be flat (lib/reorder.ts peersOf).
+   */
+  mixed?: boolean;
+  /**
    * Writes a new order (a drag's or a Move up/down's). Omitted means the
    * items' own order (reorderItems); a routine's fold passes one that writes
    * the routine's.
@@ -47,7 +52,7 @@ interface ReorderSectionProps {
   children: ReactNode;
 }
 
-export function ReorderSection({ id, rows, dateStr, completedAs, enabled, onReorder, className, children }: ReorderSectionProps) {
+export function ReorderSection({ id, rows, dateStr, completedAs, enabled, mixed = false, onReorder, className, children }: ReorderSectionProps) {
   // Read through a ref so a new callback each render neither re-registers the
   // section nor rebuilds every row's context.
   const writeRef = useRef(onReorder);
@@ -57,8 +62,8 @@ export function ReorderSection({ id, rows, dateStr, completedAs, enabled, onReor
   const hasWriter = !!onReorder;
   const ref = useRef<HTMLDivElement>(null);
   const peers = useMemo(
-    () => (enabled ? peersOf(rows, dateStr, completedAs) : null),
-    [enabled, rows, dateStr, completedAs]
+    () => (enabled ? peersOf(rows, dateStr, completedAs, mixed) : null),
+    [enabled, rows, dateStr, completedAs, mixed]
   );
 
   useLayoutEffect(() => {
@@ -73,7 +78,7 @@ export function ReorderSection({ id, rows, dateStr, completedAs, enabled, onReor
   const value = useMemo<ReorderContextValue | null>(() => {
     if (!peers) return null;
     const listOf = (rowId: string): string[] | null =>
-      (['task', 'habit'] as PeerKind[]).map((k) => peers[k]).find((l) => l.includes(rowId)) ?? null;
+      peers.find((l) => l.includes(rowId)) ?? null;
     return {
       canMove: (rowId) => !!listOf(rowId),
       step: (rowId, dir) => {
