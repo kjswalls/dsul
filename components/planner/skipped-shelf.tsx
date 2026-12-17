@@ -302,10 +302,25 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
  * Row padding and gap are TaskRow's, so the line keeps the list's beat however
  * many chips it holds (a busy routine wraps inside the same row).
  */
-export function SkippedStepsRow({ rows, dateStr, date }: { rows: RowItem[]; dateStr: string; date: Date }) {
+export function SkippedStepsRow({
+  rows,
+  dateStr,
+  date,
+  owner,
+}: {
+  rows: RowItem[];
+  dateStr: string;
+  date: Date;
+  /** The fold's own settle key, so the line glides with its fold's members when one above it leaves. */
+  owner: string;
+}) {
   if (rows.length === 0) return null;
   return (
-    <div data-testid="fold-skipped-row" className="flex w-full items-start gap-3 px-2 py-1.5">
+    <div
+      data-testid="fold-skipped-row"
+      data-settle-key={`skipped-steps:${owner}`}
+      data-settle-role="frame"
+      className="flex w-full items-start gap-3 px-2 py-1.5">
       <span
         aria-label="Skipped"
         title="Skipped"
