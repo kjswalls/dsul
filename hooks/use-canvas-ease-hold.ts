@@ -23,7 +23,12 @@ import { useEffect, type RefObject } from 'react';
  * the slide). Closing, the box is wider than <main> until the column is gone;
  * <main> clips it, so the rows' right ends are uncovered as the column slides
  * away. <main>'s own edge still eases; only the reflow is moved to the start of
- * the ease. It is the whole box and not each `.canvas-container` because the
+ * the ease. Nothing slides <main> to show the wider box meanwhile: focus
+ * coming back to a row as the column closes would have (the row runs past
+ * <main>'s edge, so the browser and useFocusOnlyScroll both brought its start
+ * to the edge), and the rows jumped left by their own inset and crept back as
+ * <main> widened (Kirby's recording, 2026-12-16). useFocusOnlyScroll keeps
+ * <main> at rest while the box is held. It is the whole box and not each `.canvas-container` because the
  * rows' trailing rail answers a container query: held per container, the
  * query still read <main>'s easing width and flipped the rail to its wide
  * form mid-close, which squeezed the held titles to a sliver (Kirby's
@@ -60,7 +65,8 @@ import { useEffect, type RefObject } from 'react';
 /** The properties whose transitions move <main>'s edge. */
 const LAYOUT_PROPERTY = /^(width|min-width|max-width|flex-basis|margin|padding)/;
 
-const HELD_ATTR = 'data-ease-held';
+/** On the canvas box while the hold sizes it (hooks/use-focus-only-scroll.ts reads it). */
+export const HELD_ATTR = 'data-ease-held';
 
 function isLayoutTransition(anim: Animation, main: HTMLElement): anim is CSSTransition {
   if (typeof CSSTransition === 'undefined' || !(anim instanceof CSSTransition)) return false;
