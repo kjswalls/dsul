@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
+import { HELD_ATTR } from '@/hooks/use-canvas-ease-hold';
 
 /**
  * Lets focus scroll a clipping box sideways to show what it focused, and puts
@@ -193,6 +194,22 @@ export function useFocusOnlyScroll(ref: RefObject<HTMLElement | null>) {
       // control comes along no row; back to the control it left, it finds
       // what that control had, as a hold does.
       if (!inside) row = null;
+      // While a column beside the box eases, the canvas box inside it is held
+      // at the width the ease will leave it (useCanvasEaseHold): wider than
+      // the box as a column closes, and the column's slide uncovers the rest.
+      // A slide then, for the row focus comes back to as the item closes, made
+      // the rows jump left and creep back as the box widened (Kirby,
+      // 2026-12-16). Stay at rest until the hold lets go, a press or not;
+      // the resize that follows places the box again.
+      if (box.querySelector(`[${HELD_ATTR}]`)) {
+        if (box.scrollLeft !== 0) box.scrollLeft = 0;
+        placed = 0;
+        width = box.clientWidth;
+        made = null;
+        held = false;
+        last = null;
+        return;
+      }
       if (down.size > 0) return;
       // <main> itself goes inert under the overlaid item panel; an ancestor
       // only while Zen's switch lifts the planner away.
