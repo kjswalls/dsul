@@ -26,6 +26,14 @@ vi.mock('@/lib/item-files-sweep', () => ({ sweepItemFiles: (...args: unknown[]) 
 const sendWakes = vi.fn();
 vi.mock('@/lib/devices/wake', () => ({ sendWakes: (...args: unknown[]) => sendWakes(...args) }));
 
+const retryUnfiled = vi.fn();
+vi.mock('@/lib/feedback-server', () => ({
+  retryUnfiled: (...args: unknown[]) => retryUnfiled(...args),
+  supabaseStore: (service: unknown) => ({ store: service }),
+  fileEnvFromProcess: () => ({ env: true }),
+}));
+const FEEDBACK = { tried: 0, filed: 0 };
+
 const SERVICE = { stand: 'in for the service client' };
 vi.mock('@/lib/supabase-service', () => ({ createServiceClient: () => SERVICE }));
 
@@ -66,6 +74,8 @@ beforeEach(() => {
   runReminderScan.mockResolvedValue(summary());
   runRecipeTick.mockReset();
   runRecipeTick.mockResolvedValue(RECIPES);
+  retryUnfiled.mockReset();
+  retryUnfiled.mockResolvedValue(FEEDBACK);
   sweepItemFiles.mockReset();
   sweepItemFiles.mockResolvedValue(FILES);
   sendWakes.mockReset();
@@ -119,7 +129,7 @@ describe('GET /api/cron/reminders', () => {
     const res = await get(`Bearer ${SECRET}`);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, ...partial, recipes: RECIPES, files: FILES, wakes: WAKES });
+    expect(await res.json()).toEqual({ ok: true, ...partial, recipes: RECIPES, files: FILES, wakes: WAKES, feedback: FEEDBACK });
   });
 
   // A database without migration 032 degrades to silence, not to an alarm
@@ -144,6 +154,7 @@ describe('GET /api/cron/reminders', () => {
       recipes: RECIPES,
       files: FILES,
       wakes: WAKES,
+      feedback: FEEDBACK,
     });
     expect(error).toHaveBeenCalledWith('[cron/reminders] scan failed:', expect.any(ReminderScanError));
   });
@@ -152,7 +163,7 @@ describe('GET /api/cron/reminders', () => {
     runReminderScan.mockRejectedValue(new Error('supabaseUrl is required.'));
     const res = await get(`Bearer ${SECRET}`);
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'supabaseUrl is required.', notes: [], recipes: RECIPES, files: FILES, wakes: WAKES });
+    expect(await res.json()).toEqual({ error: 'supabaseUrl is required.', notes: [], recipes: RECIPES, files: FILES, wakes: WAKES, feedback: FEEDBACK });
   });
 
   // One line per tick, in the function log, whatever the tick held: the
@@ -222,6 +233,7 @@ describe('GET /api/cron/reminders: the recipe tier', () => {
       recipes: { users: 0, runs: 0, notes: ['recipe tier failed'] },
       files: FILES,
       wakes: WAKES,
+      feedback: FEEDBACK,
     });
     expect(log).toHaveBeenNthCalledWith(
       1,
@@ -276,7 +288,7 @@ describe('GET /api/cron/reminders: the files tier', () => {
  * isolated the same way, and logs only when it did something.
  */
 describe('GET /api/cron/reminders: the wake tier', () => {
-  it('runs last with the service client and the tick clock, quiet when there was nothing to do', async () => {
+  it('runs after the files with the service client and the tick clock, quiet when there was nothing to do', async () => {
     const order: string[] = [];
     sweepItemFiles.mockImplementation(async () => (order.push('files'), FILES));
     sendWakes.mockImplementation(async () => (order.push('wakes'), WAKES));
@@ -305,5 +317,31 @@ describe('GET /api/cron/reminders: the wake tier', () => {
     runReminderScan.mockRejectedValue(new ReminderScanError('Gateway Timeout', []));
     await get(`Bearer ${SECRET}`);
     expect(sendWakes).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The feedback tier (lib/feedback-server, migration 094) rides last, isolated the same way. */
+describe('GET /api/cron/reminders: the feedback tier', () => {
+  it('runs last over the service store, quiet when there was nothing to file', async () => {
+    const order: string[] = [];
+    sendWakes.mockImplementation(async () => (order.push('wakes'), WAKES));
+    retryUnfiled.mockImplementation(async () => (order.push('feedback'), FEEDBACK));
+    await get(`Bearer ${SECRET}`);
+    expect(order).toEqual(['wakes', 'feedback']);
+    expect(retryUnfiled.mock.calls[0][0]).toEqual({ store: SERVICE });
+    expect(log.mock.calls.map((c: unknown[]) => String(c[0])).some((l: string) => l.startsWith('[cron/feedback]'))).toBe(false);
+  });
+
+  it('logs a line when it tried something', async () => {
+    retryUnfiled.mockResolvedValue({ tried: 2, filed: 1 });
+    await get(`Bearer ${SECRET}`);
+    expect(log).toHaveBeenCalledWith('[cron/feedback] tried=2 filed=1');
+  });
+
+  it('a feedback tier that throws costs the tick nothing', async () => {
+    retryUnfiled.mockRejectedValue(new Error('boom'));
+    const res = await get(`Bearer ${SECRET}`);
+    expect(res.status).toBe(200);
+    expect((await res.json()).feedback).toEqual(FEEDBACK);
   });
 });

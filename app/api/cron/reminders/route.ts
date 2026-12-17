@@ -5,6 +5,7 @@ import { checkCronAuth } from '@/lib/cron-auth';
 import { runRecipeTick, type RecipeTickSummary } from '@/lib/recipes/server';
 import { sweepItemFiles, type SweepSummary } from '@/lib/item-files-sweep';
 import { sendWakes, type WakeSummary } from '@/lib/devices/wake';
+import { fileEnvFromProcess, retryUnfiled, supabaseStore, type RetrySummary } from '@/lib/feedback-server';
 
 /**
  * GET /api/cron/reminders
@@ -24,8 +25,9 @@ import { sendWakes, type WakeSummary } from '@/lib/devices/wake';
  * memory/plans/mods.md build order 6), in its own try with its own log line:
  * it runs whether the scan succeeded or not, and it never decides the status,
  * so a failing recipe never costs a reminder its monitor. Then the files tier
- * (lib/item-files-sweep.ts), the same way, and last the iPhone wakes
- * (lib/devices/wake.ts, migration 076).
+ * (lib/item-files-sweep.ts), the same way, then the iPhone wakes
+ * (lib/devices/wake.ts, migration 076), and last the bug reports GitHub refused
+ * (lib/feedback-server, migration 094).
  *
  * Auth: Authorization: Bearer <CRON_SECRET>. The caller is Postgres: pg_cron
  * runs public.dsul_tick, which sends the header through pg_net with the secret
@@ -107,6 +109,21 @@ async function wakeTier(now: Date): Promise<WakeSummary> {
   }
 }
 
+/**
+ * The feedback tier (lib/feedback-server, migration 094): bug reports GitHub
+ * refused when they were sent are filed now. Isolated and quiet like the rest.
+ */
+async function feedbackTier(): Promise<RetrySummary> {
+  try {
+    const feedback = await retryUnfiled(supabaseStore(createServiceClient()), fileEnvFromProcess());
+    if (feedback.tried) console.log(`[cron/feedback] tried=${feedback.tried} filed=${feedback.filed}`);
+    return feedback;
+  } catch (err) {
+    console.error('[cron/feedback] tier failed:', err);
+    return { tried: 0, filed: 0 };
+  }
+}
+
 export async function GET(req: NextRequest) {
   const denied = checkCronAuth(req);
   if (denied) return denied.response;
@@ -130,6 +147,7 @@ export async function GET(req: NextRequest) {
     console.log(recipeLine(recipes));
     const files = await filesTier(now);
     const wakes = await wakeTier(now);
+    const feedback = await feedbackTier();
     return NextResponse.json(
       {
         error: err instanceof Error ? err.message : 'Scan failed',
@@ -137,6 +155,7 @@ export async function GET(req: NextRequest) {
         recipes,
         files,
         wakes,
+        feedback,
       },
       { status: 500 },
     );
@@ -150,5 +169,6 @@ export async function GET(req: NextRequest) {
   console.log(recipeLine(recipes));
   const files = await filesTier(now);
   const wakes = await wakeTier(now);
-  return NextResponse.json({ ok: true, ...summary, recipes, files, wakes });
+  const feedback = await feedbackTier();
+  return NextResponse.json({ ok: true, ...summary, recipes, files, wakes, feedback });
 }
