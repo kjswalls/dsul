@@ -3,7 +3,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useDragStore } from '@/lib/drag-store';
 import { registerReorderSection } from '@/lib/dnd/reorder-sections';
-import { peersOf, stepPeers } from '@/lib/reorder';
+import { expandUnits, isFoldKey, peerListsOf, stepPeers, unitsOf, type ReorderEntry } from '@/lib/reorder';
 import type { CompletedAs, SortableRow } from '@/lib/sort-rows';
 import { usePlannerStore } from '@/lib/planner-store';
 
@@ -18,6 +18,9 @@ import { usePlannerStore } from '@/lib/planner-store';
  */
 
 interface ReorderContextValue {
+  /** This list's id: a fold's key is scoped by it (lib/reorder.ts foldKey). */
+  sectionId: string;
+  /** `id`: a row's item id, or a fold's key (lib/reorder.ts foldKey). */
   canMove: (id: string) => boolean;
   /** One step up (-1) or down (+1); null at that end. */
   step: (id: string, dir: -1 | 1) => (() => void) | null;
@@ -32,7 +35,12 @@ export function useReorder(): ReorderContextValue | null {
 interface ReorderSectionProps {
   /** Unique among the lists on screen, e.g. `list:2026-10-24:Tasks`. */
   id: string;
-  rows: readonly SortableRow[];
+  rows?: readonly SortableRow[];
+  /**
+   * The list as drawn, folds included, in place of `rows`: a routine's or a
+   * project's fold then moves among the rows as one (lib/reorder.ts unitsOf).
+   */
+  entries?: readonly ReorderEntry[];
   /** The day the rows are drawn for; null in the braindump. */
   dateStr: string | null;
   completedAs?: CompletedAs;
@@ -52,7 +60,7 @@ interface ReorderSectionProps {
   children: ReactNode;
 }
 
-export function ReorderSection({ id, rows, dateStr, completedAs, enabled, mixed = false, onReorder, className, children }: ReorderSectionProps) {
+export function ReorderSection({ id, rows, entries, dateStr, completedAs, enabled, mixed = false, onReorder, className, children }: ReorderSectionProps) {
   // Read through a ref so a new callback each render neither re-registers the
   // section nor rebuilds every row's context.
   const writeRef = useRef(onReorder);
@@ -61,30 +69,39 @@ export function ReorderSection({ id, rows, dateStr, completedAs, enabled, mixed 
   });
   const hasWriter = !!onReorder;
   const ref = useRef<HTMLDivElement>(null);
-  const peers = useMemo(
-    () => (enabled ? peersOf(rows, dateStr, completedAs, mixed) : null),
-    [enabled, rows, dateStr, completedAs, mixed]
-  );
+  const layout = useMemo(() => {
+    if (!enabled) return null;
+    const list = entries ?? (rows ?? []).map((row) => ({ kind: 'row' as const, row }));
+    const all = unitsOf(list, dateStr, completedAs, id);
+    const units = new Map(all.filter((u) => isFoldKey(u.key)).map((u) => [u.key, u.ids]));
+    return { peers: peerListsOf(all, mixed), units };
+  }, [enabled, entries, rows, dateStr, completedAs, mixed, id]);
+  const peers = layout?.peers ?? null;
+  const units = layout?.units;
 
   useLayoutEffect(() => {
     if (!peers || !ref.current) return;
     return registerReorderSection(id, {
       el: ref.current,
       peers,
+      units,
       commit: hasWriter ? (sequence) => writeRef.current?.(sequence, 'Reorder') : undefined,
     });
-  }, [id, peers, hasWriter]);
+  }, [id, peers, units, hasWriter]);
 
   const value = useMemo<ReorderContextValue | null>(() => {
     if (!peers) return null;
     const listOf = (rowId: string): string[] | null =>
       peers.find((l) => l.includes(rowId)) ?? null;
     return {
+      sectionId: id,
       canMove: (rowId) => !!listOf(rowId),
       step: (rowId, dir) => {
         const list = listOf(rowId);
-        const next = list ? stepPeers(list, rowId, dir) : null;
-        if (!next) return null;
+        const order = list ? stepPeers(list, rowId, dir) : null;
+        if (!order) return null;
+        // A fold's key stands for its members, written as a block.
+        const next = units ? expandUnits(order, units) : order;
         const label = dir < 0 ? 'Move up' : 'Move down';
         return () => {
           const write = writeRef.current;
@@ -93,7 +110,7 @@ export function ReorderSection({ id, rows, dateStr, completedAs, enabled, mixed 
         };
       },
     };
-  }, [peers]);
+  }, [id, peers, units]);
 
   return (
     <ReorderContext.Provider value={value}>

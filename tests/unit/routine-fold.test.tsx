@@ -354,6 +354,22 @@ describe('Day × List', () => {
     expect(orderOf('g')).toBeLessThan(orderOf('t1'));
   });
 
+  it('moves a whole routine fold among the rows (Kirby, 2026-12-17)', () => {
+    const habits = [{ ...GYM, type: 'habit' }, ...CHINESE.map((h) => ({ ...h, type: 'habit' }))] as HabitItem[];
+    seedStore({ habits, items: habits, routines: [DAILY_CHINESE] });
+    mount(<DayList />);
+    const fold = screen.getByTestId('routine-fold');
+    expect(fold.getAttribute('data-movable')).toBe('true');
+    // Its members sort at 1, 2, 5, after Gym at 0: the fold sits below Gym.
+    fireEvent.keyDown(screen.getByTestId('routine-fold-head'), { key: 'ArrowUp', altKey: true });
+    const items = usePlannerStore.getState().items;
+    const orderOf = (id: string) => (items.find((i) => i.id === id) as { order?: number }).order!;
+    expect(Math.max(orderOf('c1'), orderOf('c2'), orderOf('c3'))).toBeLessThan(orderOf('g'));
+    // Among themselves the members keep their order.
+    expect(orderOf('c2')).toBeLessThan(orderOf('c3'));
+    expect(orderOf('c3')).toBeLessThan(orderOf('c1'));
+  });
+
   it('draws the routine as its own section when grouped by routine', () => {
     useViewStore.setState({ canvasGroupBy: 'routine' });
     mount(<DayList />);

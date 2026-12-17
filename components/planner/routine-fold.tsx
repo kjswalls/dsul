@@ -9,6 +9,7 @@ import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { MetaText, RailTooltip, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { foldProgress, placeSubset } from '@/lib/routine-fold';
+import { FoldGrip, useFoldReorder } from '@/components/planner/fold-reorder';
 import { accentColorForName } from '@/lib/accent-colors';
 import { formatClock } from '@/lib/time-text';
 import { isRowSkippedOn } from '@/lib/sort-rows';
@@ -90,6 +91,8 @@ export function RoutineFold({
   const nextMinutes = (next?.item as { duration?: number } | undefined)?.duration;
 
   const toggle = () => setFoldOpen(key, !open);
+  // Put in order among its list's rows by drag or Alt+↑/↓ (fold-reorder.tsx).
+  const { key: reorderKey, movable, isDragging, setNodeRef, headProps, justDragged } = useFoldReorder('routine', routine.id, dateStr);
   // The phone's peek: a still long-hold on the fold's head (mobile overhaul
   // phase 3). Not in a week column, whose compact fold has no room to hold.
   const isMobile = useIsMobile();
@@ -102,7 +105,15 @@ export function RoutineFold({
   const quiet = isMobile && !compact;
 
   return (
-    <div data-testid="routine-fold" data-routine-id={routine.id} data-open={open ? 'true' : 'false'}>
+    <div
+      ref={setNodeRef}
+      data-testid="routine-fold"
+      data-routine-id={routine.id}
+      data-open={open ? 'true' : 'false'}
+      data-reorder-key={reorderKey}
+      data-movable={movable ? 'true' : undefined}
+      className={cn(isDragging && 'drag-source')}
+    >
       <ContainerContextMenu kind="routine" id={routine.id}>
         {/* A click anywhere on the row folds it, for the pointer; the
             keyboard has the two real buttons inside (the name opens, the
@@ -111,12 +122,16 @@ export function RoutineFold({
           data-testid="routine-fold-head"
           data-phone-row={isMobile ? '' : undefined}
           {...peek}
-          onClick={toggle}
+          {...headProps}
+          onClick={() => {
+            if (!justDragged()) toggle();
+          }}
           className={cn(
             'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
             compact ? 'py-1' : 'py-1.5',
           )}
         >
+          {movable && <FoldGrip />}
           {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
               edge is the progress, and hovering it says it in words. */}
           <RailTooltip label="Progress" detail={`${countText} done`}>

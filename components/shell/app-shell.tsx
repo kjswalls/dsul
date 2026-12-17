@@ -76,6 +76,7 @@ import {
   type DropContext,
 } from '@/lib/dnd/handle-drag-end';
 import { commitReorderIn, reorderTargetAt } from '@/lib/dnd/reorder-sections';
+import { isFoldKey } from '@/lib/reorder';
 import { sidebarDropPlan } from '@/lib/dnd/sidebar-drop';
 import { atlasSourceOf, dragItemIdOf, parseAtlasCardDropId } from '@/lib/dnd/atlas-ids';
 import { containerMemberIds, fileIntoContainer } from '@/lib/atlas-file';
@@ -509,6 +510,9 @@ export function AppShell() {
       cueSound('drop');
       return;
     }
+    // A fold is dragged only to be put in order: let go anywhere else, it
+    // springs back (components/planner/fold-reorder.tsx).
+    if (isFoldKey(String(active.id))) return;
     if (!over) {
       // Let go on Atlas's board between cards: the collision rule gave it no
       // target (lib/dnd/collision.ts), so it springs back, and says why.

@@ -19,6 +19,7 @@ import { getItemTypeConfig } from '@/lib/item-registry';
 import { rowScope } from '@/lib/slot-add';
 import { useToday } from '@/lib/collections';
 import { foldProgress } from '@/lib/routine-fold';
+import { FoldGrip, useFoldReorder } from '@/components/planner/fold-reorder';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -81,6 +82,9 @@ export function ProjectFold({
   const skippedRows = rows.filter((r) => isRowSkippedOn(r, dateStr));
   const selectedDate = usePlannerStore((s) => s.selectedDate);
   const toggle = () => setFoldOpen(key, !open);
+  // Put in order among its list's rows by drag or Alt+↑/↓ (fold-reorder.tsx);
+  // a time block is not (lib/reorder.ts unitsOf).
+  const { key: reorderKey, movable, isDragging, setNodeRef, headProps, justDragged } = useFoldReorder('project', project.id, dateStr);
   // Folds itself on the tick that finishes it, as a routine's fold does.
   const wasFinished = useRef(finished);
   useEffect(() => {
@@ -98,22 +102,30 @@ export function ProjectFold({
 
   return (
     <div
+      ref={setNodeRef}
       data-testid="project-fold"
       data-project-id={project.id}
       data-open={open ? 'true' : 'false'}
       data-block={block ? 'true' : undefined}
+      data-reorder-key={reorderKey}
+      data-movable={movable ? 'true' : undefined}
+      className={cn(isDragging && 'drag-source')}
     >
       <ContainerContextMenu kind="project" id={project.id}>
         {/* As the routine fold: a click anywhere on the row folds it; the
             keyboard has the two real buttons inside. */}
         <div
           data-testid="project-fold-head"
-          onClick={toggle}
+          {...headProps}
+          onClick={() => {
+            if (!justDragged()) toggle();
+          }}
           className={cn(
             'group relative flex w-full cursor-pointer items-center gap-3 rounded-[5px] px-2 outline-none hover:bg-accent focus-within:bg-accent',
             compact ? 'py-1' : 'py-1.5',
           )}
         >
+          {movable && <FoldGrip />}
           {/* No count on the row (Kirby's pick A, 2026-12-11): the traced
                   edge is the progress, and hovering it says it in words. */}
               <RailTooltip label="Progress" detail={`${countText} done`}>

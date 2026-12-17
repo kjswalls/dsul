@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  expandUnits,
+  foldKey,
   inPlannerOrder,
+  placeAmongRows,
+  unitsOf,
   isRowMovable,
   movePeers,
   ordersFor,
@@ -130,5 +134,47 @@ describe('ordersFor', () => {
   it('gives a row with no order the next number up', () => {
     const current = new Map<string, number | undefined>([['a', 4], ['b', undefined]]);
     expect(ordersFor(['b', 'a'], current)).toEqual(new Map([['b', 4], ['a', 5]]));
+  });
+});
+
+
+describe('folds among the rows (Kirby, 2026-12-17)', () => {
+  const D = '2026-10-24';
+  it('scopes a fold key by its list, so one routine folded in two sections is two units', () => {
+    expect(foldKey('routine', 'r', D, 'list:a')).not.toBe(foldKey('routine', 'r', D, 'list:b'));
+  });
+  it('a fold is one unit, its members in their own order', () => {
+    const units = unitsOf(
+      [
+        { kind: 'row', row: habit('g', { order: 0 }) },
+        { kind: 'routine', routine: { id: 'r' }, rows: [habit('b', { order: 4 }), habit('a', { order: 2 })] },
+      ],
+      D
+    );
+    expect(units[1]).toMatchObject({ key: foldKey('routine', 'r', D), kind: 'habit', ids: ['a', 'b'], movable: true });
+  });
+  it('a finished fold and a time block do not move', () => {
+    const units = unitsOf(
+      [
+        { kind: 'routine', routine: { id: 'r' }, rows: [habit('a', { completedDates: [D] })] },
+        { kind: 'project', project: { id: 'p' }, rows: [task('t')], block: true },
+      ],
+      D
+    );
+    expect(units.map((u) => u.movable)).toEqual([false, false]);
+  });
+  it('expands a fold to its members in place', () => {
+    const units = new Map([['fold:x', ['a', 'b']]]);
+    expect(expandUnits(['g', 'fold:x', 'h'], units)).toEqual(['g', 'a', 'b', 'h']);
+  });
+  it('places a fold where its first open member sorts', () => {
+    const rows = [habit('g', { order: 0 }), habit('a', { order: 1 }), habit('h', { order: 2 }), habit('b', { order: 3 })];
+    const fold = { kind: 'routine' as const, routine: { id: 'r' }, rows: [rows[3], rows[1]] };
+    const entries = [{ kind: 'row' as const, row: rows[0] }, { kind: 'row' as const, row: rows[2] }, fold];
+    expect(placeAmongRows(rows, entries, D).map((e) => (e.kind === 'row' ? e.row.item.id : 'fold'))).toEqual([
+      'g',
+      'fold',
+      'h',
+    ]);
   });
 });
