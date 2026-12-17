@@ -3,6 +3,7 @@ import {
   HOURLY_LIMIT,
   issueBody,
   issueLabels,
+  isPassingFailure,
   normalizeReport,
   retryUnfiled,
   submitFeedback,
@@ -111,14 +112,14 @@ describe('submitFeedback', () => {
     const store = fakeStore();
     const result = await submitFeedback(store, env(401), report, reporter);
     expect(result).toEqual({ ok: true, filed: false });
-    expect(store.calls).toEqual(['insert', 'failed:r1:1:github_401']);
+    expect(store.calls).toEqual(['insert', 'failed:r1:0:github_401']);
   });
 
   it('keeps the report when there is no token at all', async () => {
     const store = fakeStore();
     const e = { ...env(201), token: undefined };
     expect(await submitFeedback(store, e, report, reporter)).toEqual({ ok: true, filed: false });
-    expect(store.calls).toEqual(['insert', 'failed:r1:1:no_token']);
+    expect(store.calls).toEqual(['insert', 'failed:r1:0:no_token']);
   });
 
   it('runs the old order ahead of 094', async () => {
@@ -191,10 +192,22 @@ describe('retryUnfiled', () => {
     expect(store.calls).toEqual(['claim:a', 'failed:a:2:github_401']);
   });
 
-  it('counts other failures as a try and goes on', async () => {
+  it('never uses up a try on an outage, and stops the batch', async () => {
     const store = fakeStore({ listUnfiled: vi.fn(async () => [row('a', 2), row('b')]) });
     await retryUnfiled(store, env(502));
-    expect(store.calls).toEqual(['claim:a', 'failed:a:3:github_502', 'claim:b', 'failed:b:2:github_502']);
+    expect(store.calls).toEqual(['claim:a', 'failed:a:2:github_502']);
+  });
+
+  it('counts a refusal of the report itself as a try and goes on', async () => {
+    const store = fakeStore({ listUnfiled: vi.fn(async () => [row('a', 2), row('b')]) });
+    await retryUnfiled(store, env(422));
+    expect(store.calls).toEqual(['claim:a', 'failed:a:3:github_422', 'claim:b', 'failed:b:2:github_422']);
+  });
+
+  it('tells passing failures from the report\'s own', () => {
+    for (const e of ['no_token', 'github_unreachable', 'github_401', 'github_403', 'github_404', 'github_429', 'github_502'])
+      expect(isPassingFailure(e)).toBe(true);
+    for (const e of ['github_422', 'github_410', 'github_bad_answer']) expect(isPassingFailure(e)).toBe(false);
   });
 
   it('does nothing without a token, and survives a failed read', async () => {

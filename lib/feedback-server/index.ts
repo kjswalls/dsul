@@ -248,7 +248,7 @@ export async function submitFeedback(
   }
 
   try {
-    if ('error' in filed) await store.markFailed(saved.id, 1, filed.error);
+    if ('error' in filed) await store.markFailed(saved.id, isPassingFailure(filed.error) ? 0 : 1, filed.error);
     else await store.markFiled(saved.id, filed.issueNumber);
   } catch {
     console.error('[feedback] row not updated after filing');
@@ -256,7 +256,17 @@ export async function submitFeedback(
   return 'error' in filed ? { ok: true, filed: false } : { ok: true, filed: true, issueNumber: filed.issueNumber };
 }
 
-const TOKEN_ERRORS = new Set(['github_401', 'github_403', 'no_token']);
+/**
+ * Failures that say nothing about the report: our token, GitHub down or
+ * throttling, the network, a repo the token can't see (404). They never use up a try (an outage must not strand
+ * a report), and they stop the batch, since the next row would meet the same.
+ * Only a refusal of the report itself (a 422, say) counts toward MAX_ATTEMPTS.
+ */
+export function isPassingFailure(error: string): boolean {
+  if (error === 'no_token' || error === 'github_unreachable') return true;
+  const status = Number(error.replace('github_', ''));
+  return status === 401 || status === 403 || status === 404 || status === 408 || status === 429 || status >= 500;
+}
 
 export interface RetrySummary {
   tried: number;
@@ -285,11 +295,9 @@ export async function retryUnfiled(store: FeedbackStore, env: FileEnv): Promise<
     const filed = await fileIssue(row, row.userId, env);
     try {
       if ('error' in filed) {
-        // A refused token is ours to fix, not the report's fault: it never uses
-        // up a try, and the same token would refuse the rest, so stop here.
-        const tokenRefused = TOKEN_ERRORS.has(filed.error);
-        await store.markFailed(row.id, tokenRefused ? row.attempts : row.attempts + 1, filed.error);
-        if (tokenRefused) break;
+        const passing = isPassingFailure(filed.error);
+        await store.markFailed(row.id, passing ? row.attempts : row.attempts + 1, filed.error);
+        if (passing) break;
       } else {
         await store.markFiled(row.id, filed.issueNumber);
         summary.filed += 1;
