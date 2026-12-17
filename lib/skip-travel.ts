@@ -46,11 +46,15 @@ import { prefersReducedMotion } from '@/lib/zen-transition';
 /** The list's glide: every box the change moved, on the settle curve. */
 export const SKIP_TRAVEL_MS = 420;
 /** The row's fade out. */
-const OUT_MS = 220;
-/** The list waits this long, so the row has mostly faded before the gap closes over it. */
-const CLOSE_DELAY_MS = 120;
+const OUT_MS = 160;
+/**
+ * The list waits until the row has fully faded before the gap closes over it.
+ * Started any sooner, the row below rose through the still-fading text and the
+ * two titles overprinted for a moment (Kirby, 2026-12-16).
+ */
+const CLOSE_DELAY_MS = OUT_MS;
 /** The chip (or the folded count) fades up this long after the skip, as the gap finishes closing. */
-const IN_DELAY_MS = 300;
+const IN_DELAY_MS = 340;
 const IN_MS = 280;
 const BLUR = 'blur(2px)';
 /** An unskipped row waits this long for its gap to open, then types in. */
