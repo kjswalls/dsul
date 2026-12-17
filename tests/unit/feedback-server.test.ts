@@ -29,6 +29,10 @@ function fakeStore(over: Partial<FeedbackStore> = {}): FeedbackStore & { calls: 
       calls.push(`failed:${id}:${attempts}:${err}`);
     }),
     recentCount: vi.fn(async () => 0),
+    claim: vi.fn(async (id: string) => {
+      calls.push(`claim:${id}`);
+      return true;
+    }),
     listUnfiled: vi.fn(async () => []),
     ...over,
   };
@@ -150,25 +154,47 @@ describe('submitFeedback', () => {
 describe('retryUnfiled', () => {
   const row = (id: string, attempts = 1): StoredReport => ({ ...report, id, userId: 'u1', attempts });
 
-  it('files what is waiting, older than the settle window', async () => {
+  it('claims each row, then files it', async () => {
     const listUnfiled = vi.fn(async () => [row('a'), row('b')]);
     const store = fakeStore({ listUnfiled });
-    const now = new Date('2026-12-17T10:00:00Z');
-    expect(await retryUnfiled(store, env(201, 5), now)).toEqual({ tried: 2, filed: 2 });
-    expect(listUnfiled).toHaveBeenCalledWith(5, new Date('2026-12-17T09:55:00Z'));
-    expect(store.calls).toEqual(['filed:a:5', 'filed:b:5']);
+    expect(await retryUnfiled(store, env(201, 5))).toEqual({ tried: 2, filed: 2 });
+    expect(listUnfiled).toHaveBeenCalledWith(5);
+    expect(store.calls).toEqual(['claim:a', 'filed:a:5', 'claim:b', 'filed:b:5']);
+  });
+
+  it('never files a row it did not claim', async () => {
+    const e = env(201, 5);
+    const store = fakeStore({
+      listUnfiled: vi.fn(async () => [row('a'), row('b')]),
+      claim: vi.fn(async (id: string) => id === 'b'),
+    });
+    expect(await retryUnfiled(store, e)).toEqual({ tried: 1, filed: 1 });
+    expect(e.fetch).toHaveBeenCalledTimes(1);
+    expect(store.calls).toEqual(['filed:b:5']);
+  });
+
+  it('skips a row whose claim could not be written', async () => {
+    const e = env(201);
+    const store = fakeStore({
+      listUnfiled: vi.fn(async () => [row('a')]),
+      claim: vi.fn(async () => {
+        throw new Error('blip');
+      }),
+    });
+    expect(await retryUnfiled(store, e)).toEqual({ tried: 0, filed: 0 });
+    expect(e.fetch).not.toHaveBeenCalled();
   });
 
   it('stops at a refused token without using up a try', async () => {
     const store = fakeStore({ listUnfiled: vi.fn(async () => [row('a', 2), row('b')]) });
     expect(await retryUnfiled(store, env(401))).toEqual({ tried: 1, filed: 0 });
-    expect(store.calls).toEqual(['failed:a:2:github_401']);
+    expect(store.calls).toEqual(['claim:a', 'failed:a:2:github_401']);
   });
 
   it('counts other failures as a try and goes on', async () => {
     const store = fakeStore({ listUnfiled: vi.fn(async () => [row('a', 2), row('b')]) });
     await retryUnfiled(store, env(502));
-    expect(store.calls).toEqual(['failed:a:3:github_502', 'failed:b:2:github_502']);
+    expect(store.calls).toEqual(['claim:a', 'failed:a:3:github_502', 'claim:b', 'failed:b:2:github_502']);
   });
 
   it('does nothing without a token, and survives a failed read', async () => {

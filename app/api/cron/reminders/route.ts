@@ -113,9 +113,9 @@ async function wakeTier(now: Date): Promise<WakeSummary> {
  * The feedback tier (lib/feedback-server, migration 094): bug reports GitHub
  * refused when they were sent are filed now. Isolated and quiet like the rest.
  */
-async function feedbackTier(now: Date): Promise<RetrySummary> {
+async function feedbackTier(): Promise<RetrySummary> {
   try {
-    const feedback = await retryUnfiled(supabaseStore(createServiceClient()), fileEnvFromProcess(), now);
+    const feedback = await retryUnfiled(supabaseStore(createServiceClient()), fileEnvFromProcess());
     if (feedback.tried) console.log(`[cron/feedback] tried=${feedback.tried} filed=${feedback.filed}`);
     return feedback;
   } catch (err) {
@@ -147,7 +147,7 @@ export async function GET(req: NextRequest) {
     console.log(recipeLine(recipes));
     const files = await filesTier(now);
     const wakes = await wakeTier(now);
-    const feedback = await feedbackTier(now);
+    const feedback = await feedbackTier();
     return NextResponse.json(
       {
         error: err instanceof Error ? err.message : 'Scan failed',
@@ -169,6 +169,6 @@ export async function GET(req: NextRequest) {
   console.log(recipeLine(recipes));
   const files = await filesTier(now);
   const wakes = await wakeTier(now);
-  const feedback = await feedbackTier(now);
+  const feedback = await feedbackTier();
   return NextResponse.json({ ok: true, ...summary, recipes, files, wakes, feedback });
 }

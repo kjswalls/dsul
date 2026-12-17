@@ -16,6 +16,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * `FEEDBACK_GITHUB_REPO` (owner/name) sends issues elsewhere, such as a private
  * repo; it defaults to kjswalls/dsul.
  *
+ * CLAIM, THEN FILE. A public issue filed twice can't be taken back, so each
+ * row is filed at most once: it is claimed (`filing_at`) before GitHub is
+ * asked, by its own request at insert and by the cron with a conditional
+ * update. Only a refusal GitHub actually answered releases the claim. A row
+ * left claimed (the function died, or the issue was filed but the row update
+ * failed) is never retried: it stays in the table, unfiled, for Kirby to read,
+ * rather than risk a duplicate.
+ *
  * AHEAD OF 094. If the new columns are missing, the old order runs (file, then
  * write the legacy row), so a deploy that lands before the migration behaves
  * exactly as before.
@@ -36,8 +44,6 @@ const DEVICE_VALUE_MAX = 60;
 export const HOURLY_LIMIT = 10;
 /** Tries before a row stops being retried (it stays in the table either way). */
 export const MAX_ATTEMPTS = 6;
-/** A row this young may still be in its own request's hands; the cron leaves it be. */
-export const SETTLE_MS = 5 * 60 * 1000;
 /** Rows one cron tick tries to file. */
 export const RETRY_BATCH = 5;
 
@@ -74,10 +80,13 @@ export interface FeedbackStore {
   insert(report: FeedbackReport, reporter: Reporter): Promise<Insert>;
   insertLegacy(issueNumber: number, kind: FeedbackKind, reporter: Reporter): Promise<void>;
   markFiled(id: string, issueNumber: number): Promise<void>;
+  /** Records the refusal and releases the claim, so the cron may try again. */
   markFailed(id: string, attempts: number, error: string): Promise<void>;
+  /** Takes an unclaimed, unfiled row; true only if this call changed it. */
+  claim(id: string): Promise<boolean>;
   recentCount(userId: string, since: Date): Promise<number>;
-  /** Rows still waiting, written before `before` (so a report mid-submit is never filed twice). */
-  listUnfiled(limit: number, before: Date): Promise<StoredReport[]>;
+  /** Unclaimed rows still waiting to be filed, oldest first. */
+  listUnfiled(limit: number): Promise<StoredReport[]>;
 }
 
 export interface FileEnv {
@@ -255,16 +264,23 @@ export interface RetrySummary {
 }
 
 /** The cron's tier: file what GitHub refused before. Never throws. */
-export async function retryUnfiled(store: FeedbackStore, env: FileEnv, now: Date = new Date()): Promise<RetrySummary> {
+export async function retryUnfiled(store: FeedbackStore, env: FileEnv): Promise<RetrySummary> {
   const summary: RetrySummary = { tried: 0, filed: 0 };
   if (!env.token) return summary;
   let rows: StoredReport[];
   try {
-    rows = await store.listUnfiled(RETRY_BATCH, new Date(now.getTime() - SETTLE_MS));
+    rows = await store.listUnfiled(RETRY_BATCH);
   } catch {
     return summary;
   }
   for (const row of rows) {
+    let claimed = false;
+    try {
+      claimed = await store.claim(row.id);
+    } catch {
+      claimed = false;
+    }
+    if (!claimed) continue; // another tick has it, or the read was stale
     summary.tried += 1;
     const filed = await fileIssue(row, row.userId, env);
     try {
@@ -317,6 +333,8 @@ export function supabaseStore(service: SupabaseClient): FeedbackStore {
           steps: report.steps ?? null,
           source: report.source,
           device: report.device ?? null,
+          // Claimed by this request, which files it next.
+          filing_at: new Date().toISOString(),
         })
         .select('id')
         .single();
@@ -340,8 +358,22 @@ export function supabaseStore(service: SupabaseClient): FeedbackStore {
       if (error) throw new Error(error.code);
     },
     async markFailed(id, attempts, lastError) {
-      const { error } = await service.from(TABLE).update({ attempts, last_error: lastError }).eq('id', id);
+      const { error } = await service
+        .from(TABLE)
+        .update({ attempts, last_error: lastError, filing_at: null })
+        .eq('id', id);
       if (error) throw new Error(error.code);
+    },
+    async claim(id) {
+      const { data, error } = await service
+        .from(TABLE)
+        .update({ filing_at: new Date().toISOString() })
+        .eq('id', id)
+        .is('filing_at', null)
+        .is('github_issue_number', null)
+        .select('id');
+      if (error) throw new Error(error.code);
+      return (data ?? []).length === 1;
     },
     async recentCount(userId, since) {
       const { count, error } = await service
@@ -352,14 +384,14 @@ export function supabaseStore(service: SupabaseClient): FeedbackStore {
       if (error) throw new Error(error.code);
       return count ?? 0;
     },
-    async listUnfiled(limit, before) {
+    async listUnfiled(limit) {
       const { data, error } = await service
         .from(TABLE)
         .select('id, supabase_user_id, report_type, title, description, steps, source, device, attempts')
         .is('github_issue_number', null)
         .not('title', 'is', null)
         .lt('attempts', MAX_ATTEMPTS)
-        .lt('created_at', before.toISOString())
+        .is('filing_at', null)
         .order('created_at', { ascending: true })
         .limit(limit);
       if (error) throw new Error(error.code);
