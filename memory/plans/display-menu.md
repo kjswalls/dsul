@@ -2146,3 +2146,17 @@ exploration over a setting's words (it finds the shelf's button, read as the who
 `unified-items.md` (the registry this extends), `organize-console.md` (shares Phase B),
 `overlap-blocks.md` (the pass lanes nest into), `programs-routines.md` (durable hiding, and
 the scope-rail retirement that moved these switches here).
+
+---
+
+## Addendum 2026-12-17: the Display dip
+
+A Display change (any field a surface's menu, shelf ✕, Reset or ⌘K writes) redraws
+that surface's list from faint: `hooks/use-display-dip.ts`, mounted in both view routers
+(canvas) and the braindump. Kirby picked B "Dip" from four options (mock
+https://claude.ai/artifact/XKsKKDateQpjaSbbFsjvgs). 220ms, opacity 0.08 and 3px low up to
+rest, `--ease-fade`, no fill, off under reduced motion. The mock's fade-out half is left out
+because the menu writes on click and stays open, so holding the write would lag the check.
+The opacity fades lime for those 220ms: a third transient exception to the accent rule,
+taken with Kirby's pick. It is read from the stores, so a new Display field joins
+`viewKeys()` there or it will not dip.

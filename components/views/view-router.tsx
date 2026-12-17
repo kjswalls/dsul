@@ -1,7 +1,7 @@
 'use client';
 
 import { useShallow } from 'zustand/react/shallow';
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { WeekBuckets } from '@/components/views/week-buckets';
 import { WeekList } from '@/components/views/week-list';
 import { WeekSchedule } from '@/components/views/week-schedule';
@@ -15,6 +15,7 @@ import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import { useCanvasWide, useViewStore } from '@/lib/view-store';
 import { useDragStore } from '@/lib/drag-store';
 import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
+import { useDisplayDip } from '@/hooks/use-display-dip';
 
 /**
  * Routes the canvas to one of the six scope × layout views. Subscribes to drag
@@ -51,6 +52,9 @@ export const ViewRouter = memo(function ViewRouter() {
   // This router is what draws the desk, so it says so (the phone's router
   // never does, and there openDesk() is a no-op and the ⤢ is not drawn).
   useDeskHost();
+  // A Display change redraws the view from faint (hooks/use-display-dip.ts).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useDisplayDip('canvas', rootRef, { children: true });
 
   const view = (() => {
     if (desk) return <DoStuffDesk activeId={activeId} />;
@@ -75,6 +79,7 @@ export const ViewRouter = memo(function ViewRouter() {
   // wrapper adds a marker without joining the layout.
   return (
     <div
+      ref={rootRef}
       data-testid="view-root"
       data-view-scope={scope}
       data-view-layout={scope === 'atlas' ? atlasLayout : layout}
