@@ -99,7 +99,7 @@ import { celebrateCompletion } from './completion-confetti';
 import { cueSound } from './sounds/cue';
 // Already reached through completion-confetti, so this adds no cycle.
 import { useExtensionsStore } from './extensions-store';
-import { expectPreview, markPreviewPending, previewEditableAt, readPlannerSnapshot, type PlannerSnapshotRead } from './planner-snapshot';
+import { PREVIEW_EDIT_MAX_AGE_MS, expectPreview, markPreviewPending, previewEditableAt, readPlannerSnapshot, type PlannerSnapshotRead } from './planner-snapshot';
 import { guardPreviewWrites, type QueuedRunner } from './preview-write-guard';
 import {
   QUEUED_VERBS,
@@ -2448,7 +2448,31 @@ export const usePlannerStore = create<PlannerStore>()(
         return toDateStr(date ?? get().selectedDate, userTimezone);
       };
 
-      const facetCtx: FacetContext = { dateStr: (date) => resolveDateStr(date) };
+      /** Whether a row ticks per day: a habit, a recurring item, or a step whose parent ticks its steps daily. */
+      const perDay = (row: Item): boolean => {
+        if (row.type === 'habit' || isRecurring(row)) return true;
+        const parentId = parentIdOf(row);
+        const parent = parentId ? get().items.find((i) => i.id === parentId) : undefined;
+        return subtaskTicksPerDay(parent);
+      };
+      const facetCtx: FacetContext = { perDay };
+
+      /**
+       * A Date the action will resolve to `day`, in the timezone as it stands now.
+       * The display pass resolved its Date with the timezone of that moment; the
+       * user's saved zone can land in between, and the same Date would name a
+       * neighbouring day. Noon, then each side of it, finds one that names `day`.
+       */
+      const dateForDay = (date: Date, day: string): Date | null => {
+        if (resolveDateStr(date) === day) return date;
+        for (const hours of [12, 0, 24, -12, 36, -24]) {
+          const [y, m, d] = day.split('-').map(Number);
+          const probe = new Date(y, m - 1, d, 0, 0, 0, 0);
+          probe.setHours(hours);
+          if (resolveDateStr(probe) === day) return probe;
+        }
+        return null;
+      };
 
       /**
        * The guard's door for a queued verb while previewing (lib/preview-intents.ts):
@@ -2463,13 +2487,18 @@ export const usePlannerStore = create<PlannerStore>()(
         const s = get();
         const userId = s.userId;
         if (!s.previewEditable || !userId || !hasRoomForIntent(userId)) return { ran: false };
+        // Inside a batch (a bulk verb or a recipe looping one), each item would
+        // replay as its own entry rather than the batch's one: not queued.
+        if (quietDepth > 0 || batchReceipts !== null) return { ran: false };
         const spec = QUEUED_VERBS[name];
-        const pinned = spec?.pin(args, { selectedDate: s.selectedDate });
-        if (!spec || !pinned) return { ran: false };
-        const id = spec.itemId(pinned);
+        const id = spec?.itemId(args);
         const row = id ? s.items.find((i) => i.id === id) : undefined;
-        if (!id || !row) return { ran: false };
-        const before = spec.facet(row, pinned, facetCtx);
+        if (!spec || !id || !row) return { ran: false };
+        const pinCtx = { perDay, selectedDate: s.selectedDate, dateStr: (d: Date) => resolveDateStr(d) };
+        const pinned = spec.pin(args, row, pinCtx);
+        if (!pinned) return { ran: false };
+        const day = spec.day(pinned, row, pinCtx);
+        const before = spec.facet(row, pinned, day, facetCtx);
 
         let value: unknown;
         const wasSuppressed = isUpdatingUndoRedo;
@@ -2489,14 +2518,18 @@ export const usePlannerStore = create<PlannerStore>()(
 
         const after = get().items.find((i) => i.id === id);
         if (after) {
-          const target = spec.facet(after, pinned, facetCtx);
+          const target = spec.facet(after, pinned, day, facetCtx);
+          // Room was checked above, and a step that joins a queued intent needs none.
           recordIntent(userId, {
-            verb: name,
-            args: pinTarget(name, pinned, before, target),
+            key: `${id}|${spec.family(pinned, day)}`,
             itemId: id,
             title: row.title,
+            day,
+            facetVerb: name,
             before,
             target,
+            steps: [{ verb: name, args: pinTarget(name, pinned, before, target) }],
+            at: Date.now(),
           });
         }
         return { ran: true, value };
@@ -2506,31 +2539,59 @@ export const usePlannerStore = create<PlannerStore>()(
        * Replay what was done to the preview, now that fresh rows have landed for
        * `userId`. Runs right after the landing's set(), in the same task, so the
        * settle measures the replayed rows where the person left them. Each applied
-       * intent is an ordinary action: its own history entry, its writes, its offers.
+       * step is an ordinary action: its own history entry, its writes, its offers.
+       * Never throws: the load has landed, and a replay that failed must not make
+       * it read as a failed load.
        */
       const replayPreviewIntents = (userId: string) => {
-        const intents = takeIntents(userId);
-        if (intents.length === 0) return;
-        let applied = 0;
-        const skipped: ReplaySkip[] = [];
-        for (const intent of intents) {
-          const row = get().items.find((i) => i.id === intent.itemId);
-          const outcome = judgeIntent(intent, row, facetCtx);
-          if (outcome === 'applied') {
-            previewPass = 'replay';
-            try {
-              (get() as unknown as Record<string, (...a: unknown[]) => unknown>)[intent.verb](...intent.args);
-              applied++;
-            } catch (err) {
-              console.error('[preview] replay failed', intent.verb, err);
-            } finally {
-              previewPass = null;
-            }
-          } else if (outcome === 'changed' || outcome === 'gone') {
-            skipped.push({ itemId: intent.itemId, title: intent.title, reason: outcome });
+        try {
+          const intents = takeIntents(userId);
+          if (intents.length === 0) {
+            usePreviewIntents.setState({ lastReplay: null });
+            return;
           }
+          let applied = 0;
+          const skipped: ReplaySkip[] = [];
+          for (const intent of intents) {
+            const row = get().items.find((i) => i.id === intent.itemId);
+            let outcome = judgeIntent(intent, row, facetCtx, { maxAgeMs: PREVIEW_EDIT_MAX_AGE_MS });
+            if (outcome === 'applied') {
+              for (const step of intent.steps) {
+                const spec = QUEUED_VERBS[step.verb];
+                let args = step.args;
+                if (intent.day && spec?.dateArg != null && args[spec.dateArg] instanceof Date) {
+                  const date = dateForDay(args[spec.dateArg] as Date, intent.day);
+                  if (!date) {
+                    outcome = 'changed';
+                    break;
+                  }
+                  args = args.map((a, i) => (i === spec.dateArg ? date : a));
+                }
+                previewPass = 'replay';
+                try {
+                  (get() as unknown as Record<string, (...a: unknown[]) => unknown>)[step.verb](...args);
+                } catch (err) {
+                  console.error('[preview] replay failed', step.verb, err);
+                } finally {
+                  previewPass = null;
+                  // A verb that found nothing to do leaves its label armed (updateTask
+                  // labels before it looks); it must not name the next real action.
+                  pendingActionLabel = null;
+                  pendingActionReceipt = undefined;
+                  pendingActionBatch = undefined;
+                }
+              }
+              if (outcome === 'applied') applied++;
+            }
+            if (outcome === 'changed' || outcome === 'gone' || outcome === 'expired') {
+              skipped.push({ itemId: intent.itemId, title: intent.title, reason: outcome });
+            }
+          }
+          usePreviewIntents.setState({ lastReplay: { userId, at: Date.now(), applied, skipped } });
+        } catch (err) {
+          previewPass = null;
+          console.error('[preview] replay failed', err);
         }
-        usePreviewIntents.setState({ lastReplay: { userId, at: Date.now(), applied, skipped } });
       };
 
       /**

@@ -36,25 +36,41 @@ export type PinnedArgs = readonly unknown[];
 
 export interface QueuedVerbSpec {
   /** The item the verb acts on, or null when the arguments name none. */
-  itemId: (args: PinnedArgs) => string | null;
+  itemId: (args: readonly unknown[]) => string | null;
   /**
    * Fill every default the action would read from the store at call time, so
    * the replay acts on the same day and field the display pass did, whatever
    * the person has looked at since. `null` refuses the call outright (an
    * argument shape this verb is not queued for, e.g. a notes edit).
    */
-  pin: (args: readonly unknown[], ctx: PinContext) => PinnedArgs | null;
-  /** The slice of `row` this verb reads and writes, for the pinned arguments. */
-  facet: (row: Item, args: PinnedArgs, ctx: FacetContext) => Facet;
-}
-
-export interface PinContext {
-  /** The planner's selected date when the verb was called. */
-  selectedDate: Date;
+  pin: (args: readonly unknown[], row: Item, ctx: PinContext) => PinnedArgs | null;
+  /**
+   * The YYYY-MM-DD day the pinned call acts on, resolved at the display pass, or
+   * null when it acts on no day (an edit, a one-off task's status). The facet and
+   * the replay both use THIS string, never the Date again: the timezone can land
+   * between the two passes, and the same Date would then name another day.
+   */
+  day: (args: PinnedArgs, row: Item, ctx: PinContext) => string | null;
+  /** Index of the Date argument the replay re-aims at `day`, if any. */
+  dateArg?: number;
+  /** What the verb is about, for coalescing a chain on one item (see recordIntent). */
+  family: (args: PinnedArgs, day: string | null) => string;
+  /** The slice of `row` this verb reads and writes. */
+  facet: (row: Item, args: PinnedArgs, day: string | null, ctx: FacetContext) => Facet;
 }
 
 export interface FacetContext {
-  /** The YYYY-MM-DD day a Date argument names, in the user's timezone. */
+  /**
+   * Whether `row` ticks per day (a habit, a recurring item, a habit's step) rather
+   * than by its scalar status. The store answers: a step's rule is its parent's.
+   */
+  perDay: (row: Item) => boolean;
+}
+
+export interface PinContext extends FacetContext {
+  /** The planner's selected date when the verb was called. */
+  selectedDate: Date;
+  /** The YYYY-MM-DD day a Date names, in the user's timezone as it stands. */
   dateStr: (date: Date) => string;
 }
 
@@ -69,17 +85,31 @@ export const QUEUED_EDIT_FIELDS: ReadonlySet<string> = new Set(['title']);
 const datesOf = (row: Item, key: 'completedDates' | 'skippedDates'): readonly string[] =>
   ((row as unknown as Record<string, unknown>)[key] as string[] | undefined) ?? [];
 
-/** Completion, skip and count on one day, plus a one-off task's status. */
-function dayFacet(row: Item, dateStr: string): Facet {
+/**
+ * Which row this is, as a write would address it. A type changed elsewhere (the
+ * id is kept) makes the row another thing, and the verb's write a no-op.
+ */
+const kindOf = (row: Item): string => {
+  const r = row as { type: string; customType?: string };
+  return r.type === 'custom' ? `custom:${r.customType ?? ''}` : r.type;
+};
+
+/**
+ * A per-day row's facet is that day's completion, skip and count, and never the
+ * scalar status, which the last toggle on ANY day overwrites. A one-off's facet is
+ * its status.
+ */
+function dayFacet(row: Item, day: string | null, ctx: FacetContext): Facet {
+  const perDay = ctx.perDay(row);
+  if (!perDay) return { kind: kindOf(row), perDay, status: (row as { status?: string }).status ?? null };
   const counts = (row as { dailyCounts?: Record<string, number> }).dailyCounts;
   return {
-    // The day itself: should the timezone change between the two passes, the
-    // same Date names another day, and the facet no longer matches either side.
-    day: dateStr,
-    done: datesOf(row, 'completedDates').includes(dateStr),
-    skipped: datesOf(row, 'skippedDates').includes(dateStr),
-    count: counts?.[dateStr] ?? null,
-    status: (row as { status?: string }).status ?? null,
+    kind: kindOf(row),
+    perDay,
+    day,
+    done: day != null && datesOf(row, 'completedDates').includes(day),
+    skipped: day != null && datesOf(row, 'skippedDates').includes(day),
+    count: day != null ? (counts?.[day] ?? null) : null,
   };
 }
 
@@ -87,7 +117,7 @@ const pinDate = (value: unknown, ctx: PinContext): Date =>
   value instanceof Date ? value : ctx.selectedDate;
 
 function pickFields(row: Item, keys: readonly string[]): Facet {
-  const out: Facet = {};
+  const out: Facet = { kind: kindOf(row) };
   const r = row as unknown as Record<string, unknown>;
   for (const k of keys) out[k] = r[k] ?? null;
   return out;
@@ -101,10 +131,21 @@ function pinEdit(args: readonly unknown[]): PinnedArgs | null {
   return [id, { ...(updates as Record<string, unknown>) }, ...rest];
 }
 
-const editFacet = (row: Item, args: PinnedArgs): Facet =>
-  pickFields(row, Object.keys(args[1] as Record<string, unknown>));
+const editKeys = (args: PinnedArgs) => Object.keys(args[1] as Record<string, unknown>).sort();
 
-const firstId = (args: PinnedArgs): string | null => (typeof args[0] === 'string' ? args[0] : null);
+const EDIT_SPEC: QueuedVerbSpec = {
+  itemId: (args) => (typeof args[0] === 'string' ? args[0] : null),
+  pin: pinEdit,
+  day: () => null,
+  family: (args) => `fields:${editKeys(args).join(',')}`,
+  facet: (row, args) => pickFields(row, editKeys(args)),
+};
+
+const firstId = (args: readonly unknown[]): string | null => (typeof args[0] === 'string' ? args[0] : null);
+const dayAt = (i: number) => (args: PinnedArgs, _row: Item, ctx: PinContext) =>
+  args[i] instanceof Date ? ctx.dateStr(args[i] as Date) : null;
+const dayFamily = (_args: PinnedArgs, day: string | null) => `day:${day ?? 'status'}`;
+const dayFacetOf = (row: Item, _args: PinnedArgs, day: string | null, ctx: FacetContext) => dayFacet(row, day, ctx);
 
 /**
  * The verbs the preview queues, by store action name. DENY BY DEFAULT still
@@ -115,32 +156,46 @@ const firstId = (args: PinnedArgs): string | null => (typeof args[0] === 'string
  * tests/unit/preview-intents.test.ts pins the list.
  */
 export const QUEUED_VERBS: Readonly<Record<string, QueuedVerbSpec>> = {
-  // (id, status?, date?) — a one-off's toggle direction is read from the row,
-  // so the status is pinned to what the display pass made it (see pinTarget).
+  // (id, status?, date?). A per-day row ticks a day: the date is pinned. A
+  // one-off is called with no date on purpose (its event's day is its
+  // startDate, not the selected week's anchor), so a missing date stays missing,
+  // and its toggle direction is pinned as the status it reached (pinTarget).
   toggleTaskStatus: {
     itemId: firstId,
-    pin: (args, ctx) => (typeof args[0] === 'string' ? [args[0], args[1], pinDate(args[2], ctx)] : null),
-    facet: (row, args, ctx) => dayFacet(row, ctx.dateStr(args[2] as Date)),
+    pin: (args, row, ctx) =>
+      typeof args[0] === 'string'
+        ? [args[0], args[1], ctx.perDay(row) ? pinDate(args[2], ctx) : args[2]]
+        : null,
+    day: (args, row, ctx) => (ctx.perDay(row) && args[2] instanceof Date ? ctx.dateStr(args[2]) : null),
+    dateArg: 2,
+    family: dayFamily,
+    facet: dayFacetOf,
   },
-  // (id, status, count?, date?) — explicit status, idempotent per day.
+  // (id, status, count?, date?): explicit status, idempotent per day.
   toggleHabitStatus: {
     itemId: firstId,
-    pin: (args, ctx) =>
+    pin: (args, _row, ctx) =>
       typeof args[0] === 'string' && typeof args[1] === 'string'
         ? [args[0], args[1], args[2], pinDate(args[3], ctx)]
         : null,
-    facet: (row, args, ctx) => dayFacet(row, ctx.dateStr(args[3] as Date)),
+    day: dayAt(3),
+    dateArg: 3,
+    family: dayFamily,
+    facet: dayFacetOf,
   },
-  // (id, skipped, date?) — a habit's skip goes on to toggleHabitStatus inside
-  // the same pass, which is not queued twice (planner-store's nesting rule).
+  // (id, skipped, date?). A habit's skip goes on to toggleHabitStatus inside the
+  // same pass, which is not queued twice (planner-store's nesting rule).
   setItemSkipped: {
     itemId: firstId,
-    pin: (args, ctx) =>
+    pin: (args, _row, ctx) =>
       typeof args[0] === 'string' && typeof args[1] === 'boolean' ? [args[0], args[1], pinDate(args[2], ctx)] : null,
-    facet: (row, args, ctx) => dayFacet(row, ctx.dateStr(args[2] as Date)),
+    day: dayAt(2),
+    dateArg: 2,
+    family: dayFamily,
+    facet: dayFacetOf,
   },
-  updateTask: { itemId: firstId, pin: pinEdit, facet: editFacet },
-  updateHabit: { itemId: firstId, pin: pinEdit, facet: editFacet },
+  updateTask: EDIT_SPEC,
+  updateHabit: EDIT_SPEC,
 };
 
 export const QUEUED_VERB_NAMES: ReadonlySet<string> = new Set(Object.keys(QUEUED_VERBS));
@@ -158,22 +213,42 @@ export function pinTarget(verb: string, args: PinnedArgs, before: Facet, target:
   return [args[0], target.status, args[2]];
 }
 
-export interface PreviewIntent {
+export interface IntentStep {
   verb: string;
   args: PinnedArgs;
+}
+
+/**
+ * One item's change to one facet: the facet as the cache had it before the
+ * first step, as the last step left it, and every step in order. A chain on the
+ * same facet (tick, then untick) is one intent, judged once from its first
+ * `before` to its last `target`: judged step by step, a chain could revert a
+ * change another device made (the phone ticks it, this tab ticked and unticked
+ * it: step one reads as already done, and step two would untick the phone's).
+ */
+export interface PreviewIntent {
+  /** `${itemId}|${family}`: what coalesces. */
+  key: string;
   itemId: string;
   /** For the note when it is dropped. The title as the cache showed it. */
   title: string;
+  /** The day the steps act on (see QueuedVerbSpec.day), or null. */
+  day: string | null;
+  /** The verb whose facet judges the intent; every step shares its family. */
+  facetVerb: string;
   before: Facet;
   target: Facet;
+  steps: IntentStep[];
+  /** When the first step was made (ms). An intent past the edit max age expires. */
+  at: number;
 }
 
-export type ReplayOutcome = 'applied' | 'already' | 'changed' | 'gone';
+export type ReplayOutcome = 'applied' | 'already' | 'changed' | 'gone' | 'expired';
 
 export interface ReplaySkip {
   itemId: string;
   title: string;
-  reason: 'changed' | 'gone';
+  reason: 'changed' | 'gone' | 'expired';
 }
 
 export interface ReplayResult {
@@ -213,13 +288,24 @@ export function facetsEqual(a: Facet, b: Facet): boolean {
 }
 
 /**
- * Queue one intent. Refused (false) past the cap or for another account's
- * queue, and a verb that changed nothing on the cached row is not queued
- * (true: nothing to refuse, nothing to replay).
+ * Queue one step. A step on a facet already queued for the item joins that
+ * intent (its target moves on; a chain that ends where it began is dropped, with
+ * nothing to replay). Refused (false) past the cap; a step that changed nothing
+ * on the cached row is not queued (true: nothing to refuse, nothing to replay).
  */
 export function recordIntent(userId: string, intent: PreviewIntent): boolean {
   const s = usePreviewIntents.getState();
   const intents = s.userId === userId ? s.intents : [];
+  const at = intents.findIndex((i) => i.key === intent.key);
+  if (at >= 0) {
+    const was = intents[at];
+    const merged: PreviewIntent = { ...was, target: intent.target, steps: [...was.steps, ...intent.steps] };
+    const next = facetsEqual(merged.before, merged.target)
+      ? intents.filter((_, i) => i !== at)
+      : intents.map((i, n) => (n === at ? merged : i));
+    usePreviewIntents.setState({ userId, intents: next });
+    return true;
+  }
   if (facetsEqual(intent.before, intent.target)) return true;
   if (intents.length >= MAX_PREVIEW_INTENTS) return false;
   usePreviewIntents.setState({ userId, intents: [...intents, intent] });
@@ -248,12 +334,14 @@ export function clearPreviewIntents(): void {
 export function judgeIntent(
   intent: PreviewIntent,
   row: Item | undefined,
-  facetCtx: FacetContext,
+  ctx: FacetContext,
+  opts: { now?: number; maxAgeMs?: number } = {},
 ): ReplayOutcome {
+  if (opts.maxAgeMs != null && (opts.now ?? Date.now()) - intent.at >= opts.maxAgeMs) return 'expired';
   if (!row) return 'gone';
-  const spec = QUEUED_VERBS[intent.verb];
+  const spec = QUEUED_VERBS[intent.facetVerb];
   if (!spec) return 'gone';
-  const now = spec.facet(row, intent.args, facetCtx);
+  const now = spec.facet(row, intent.steps[0].args, intent.day, ctx);
   if (facetsEqual(now, intent.target)) return 'already';
   if (!facetsEqual(now, intent.before)) return 'changed';
   return 'applied';

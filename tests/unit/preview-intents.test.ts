@@ -180,14 +180,17 @@ describe('the queued verbs', () => {
 });
 
 describe('judging an intent', () => {
-  const ctx = { dateStr: () => DAY_STR };
+  const ctx = { perDay: (row: Item) => row.type === 'habit' || !!(row as { repeatFrequency?: string }).repeatFrequency };
   const intent = {
-    verb: 'toggleHabitStatus',
-    args: ['h1', 'done', undefined, DAY] as const,
+    key: 'h1|day:' + DAY_STR,
     itemId: 'h1',
     title: 'Stretch',
-    before: { day: DAY_STR, done: false, skipped: false, count: null, status: 'pending' },
-    target: { day: DAY_STR, done: true, skipped: false, count: null, status: 'done' },
+    day: DAY_STR,
+    facetVerb: 'toggleHabitStatus',
+    steps: [{ verb: 'toggleHabitStatus', args: ['h1', 'done', undefined, DAY] }],
+    before: { kind: 'habit', perDay: true, day: DAY_STR, done: false, skipped: false, count: null },
+    target: { kind: 'habit', perDay: true, day: DAY_STR, done: true, skipped: false, count: null },
+    at: Date.now(),
   };
 
   it('replays on a row that still reads as the cache did', () => {
@@ -199,8 +202,17 @@ describe('judging an intent', () => {
   it('lets another device win', () => {
     expect(judgeIntent(intent, habit('h1', 'Stretch', { skippedDates: [DAY_STR] } as Partial<Item>), ctx)).toBe('changed');
   });
+  it("ignores a habit's scalar status, which another day's tick moves", () => {
+    expect(judgeIntent(intent, habit('h1', 'Stretch', { status: 'done', completedDates: ['2026-12-16'] } as Partial<Item>), ctx)).toBe('applied');
+  });
+  it('reads a type changed elsewhere as changed', () => {
+    expect(judgeIntent(intent, task('h1', 'Stretch', { repeatFrequency: 'daily' } as Partial<Item>), ctx)).toBe('changed');
+  });
   it('drops an intent for a row that is gone', () => {
     expect(judgeIntent(intent, undefined, ctx)).toBe('gone');
+  });
+  it('expires an intent past the edit max age', () => {
+    expect(judgeIntent({ ...intent, at: 0 }, habit('h1', 'Stretch'), ctx, { maxAgeMs: 1000, now: 5000 })).toBe('expired');
   });
   it('reads null and undefined as the same "not set"', () => {
     expect(facetsEqual({ a: null }, { a: undefined })).toBe(true);
@@ -209,17 +221,13 @@ describe('judging an intent', () => {
     expect(facetsEqual({ a: 1 }, { a: 2 })).toBe(false);
   });
   it("pins a one-off's toggle to the status it reached", () => {
-    expect(pinTarget('toggleTaskStatus', ['t1', undefined, DAY], { status: 'pending' }, { status: 'completed' })).toEqual([
+    expect(pinTarget('toggleTaskStatus', ['t1', undefined, undefined], { status: 'pending' }, { status: 'completed' })).toEqual([
       't1',
       'completed',
-      DAY,
-    ]);
-    // A recurring toggle moves no status, and an explicit one stays as given.
-    expect(pinTarget('toggleTaskStatus', ['t2', undefined, DAY], { status: 'pending' }, { status: 'pending' })).toEqual([
-      't2',
       undefined,
-      DAY,
     ]);
+    // A per-day facet has no status to pin, and an explicit one stays as given.
+    expect(pinTarget('toggleTaskStatus', ['t2', undefined, DAY], { done: false }, { done: true })).toEqual(['t2', undefined, DAY]);
   });
 });
 
@@ -256,6 +264,17 @@ describe('an editable preview', () => {
     await land(loading);
     expect(db.setItemCompletion).toHaveBeenCalledWith('t2', 'task', DAY_STR, true);
     expect(item('t2').completedDates).toEqual([DAY_STR]);
+  });
+
+  it('ticks the day it showed, though the saved timezone lands in between', async () => {
+    const { loading } = await previewing(A);
+    store().toggleHabitStatus('h1', 'done', undefined, DAY);
+    // Fourteen hours ahead: the same Date now names the next day.
+    usePlannerStore.setState({ userTimezone: 'Pacific/Kiritimati' });
+    expect(toDateStr(DAY, 'Pacific/Kiritimati')).not.toBe(DAY_STR);
+    await land(loading);
+    expect(db.setItemCompletion).toHaveBeenCalledWith('h1', 'habit', DAY_STR, true);
+    expect(item('h1').completedDates).toEqual([DAY_STR]);
   });
 
   it('does nothing when the fresh row already has it', async () => {
@@ -305,8 +324,8 @@ describe('an editable preview', () => {
 
   it('refuses an edit to any field but the title, notes above all', async () => {
     const { loading } = await previewing(A);
-    store().updateTask('t1', { notes: 'typed in the first second' } as Partial<Item>);
-    store().updateTask('t1', { title: 'x', notes: 'y' } as Partial<Item>);
+    store().updateTask('t1', { notes: 'typed in the first second' });
+    store().updateTask('t1', { title: 'x', notes: 'y' });
     expect(item('t1').title).toBe('Write tests');
     expect(usePreviewIntents.getState().intents).toEqual([]);
     expect(warn).toHaveBeenCalledWith('[preview] updateTask refused while previewing');
@@ -318,7 +337,7 @@ describe('an editable preview', () => {
     const { loading } = await previewing(A);
     store().toggleTaskStatus('t1');
     expect(item('t1').status).toBe('completed');
-    expect(usePreviewIntents.getState().intents[0].args[1]).toBe('completed');
+    expect(usePreviewIntents.getState().intents[0].steps[0].args).toEqual(['t1', 'completed', undefined]);
     await land(loading);
     expect(vi.mocked(db.updateItem).mock.calls[0][2]).toEqual({ status: 'completed' });
     expect(item('t1').status).toBe('completed');
@@ -327,20 +346,70 @@ describe('an editable preview', () => {
   it("queues a habit's skip once, though it runs on through the habit toggle", async () => {
     const { loading } = await previewing(A);
     store().setItemSkipped('h1', true, DAY);
-    expect(usePreviewIntents.getState().intents.map((i) => i.verb)).toEqual(['setItemSkipped']);
+    expect(usePreviewIntents.getState().intents.flatMap((i) => i.steps.map((st) => st.verb))).toEqual(['setItemSkipped']);
     expect(item('h1').skippedDates).toEqual([DAY_STR]);
     await land(loading);
     expect(db.setItemSkip).toHaveBeenCalledWith('h1', 'habit', DAY_STR, true);
   });
 
-  it('replays a tick then untick in order, ending where the person left it', async () => {
+  it('drops a chain that ends where it began: nothing to replay', async () => {
     const { loading } = await previewing(A);
     store().toggleHabitStatus('h1', 'done', undefined, DAY);
     store().toggleHabitStatus('h1', 'pending', undefined, DAY);
+    expect(usePreviewIntents.getState().intents).toEqual([]);
     await land(loading);
     expect(item('h1').completedDates).toEqual([]);
-    const calls = vi.mocked(db.setItemCompletion).mock.calls.map((c) => c[3]);
-    expect(calls).toEqual([true, false]);
+    expect(dbWrites()).toEqual([]);
+  });
+
+  it("never reverts another device's change through a chain", async () => {
+    // Tick, untick, tick on a one-off: the first two cancel out, leaving one
+    // intent, pending to completed. The phone completed it: already there.
+    let { loading } = await previewing(A);
+    store().toggleTaskStatus('t1');
+    store().toggleTaskStatus('t1');
+    store().toggleTaskStatus('t1');
+    expect(usePreviewIntents.getState().intents).toHaveLength(1);
+    expect(usePreviewIntents.getState().intents[0].steps).toHaveLength(1);
+    await land(loading, [task('t1', 'Write tests', { status: 'completed' } as Partial<Item>)]);
+    expect(item('t1').status).toBe('completed');
+    expect(dbWrites()).toEqual([]);
+
+    // Rename A to B to C, where the phone renamed it to B: theirs stands.
+    store().clearStore();
+    ({ loading } = await previewing(A));
+    store().updateTask('t1', { title: 'B' });
+    store().updateTask('t1', { title: 'C' });
+    await land(loading, [task('t1', 'B')]);
+    expect(item('t1').title).toBe('B');
+    expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([{ itemId: 't1', title: 'Write tests', reason: 'changed' }]);
+  });
+
+  it('replays every step of a chain, in order', async () => {
+    const { loading } = await previewing(A);
+    store().updateTask('t1', { title: 'B' });
+    store().updateTask('t1', { title: 'C' });
+    await land(loading);
+    expect(vi.mocked(db.updateItem).mock.calls.map((c) => (c[2] as { title: string }).title)).toEqual(['B', 'C']);
+    expect(item('t1').title).toBe('C');
+  });
+
+  it('leaves no label armed when a replayed verb finds nothing to do', async () => {
+    // The phone made the task a habit, keeping its id and title: judged changed,
+    // never run. And a label left by a refused display pass names nothing.
+    const { loading } = await previewing(A);
+    store().updateTask('t1', { title: 'Renamed' });
+    await land(loading, [habit('t1', 'Write tests')]);
+    expect(dbWrites()).toEqual([]);
+    store().updateHabit('t1', { title: 'Later edit' });
+    expect(getHistoryInfo().actionLog[0].label).toBe('Edit habit: Write tests');
+  });
+
+  it('clears the last replay at a landing that replayed nothing', async () => {
+    usePreviewIntents.setState({ lastReplay: { userId: A, at: 1, applied: 1, skipped: [] } });
+    const { loading } = await previewing(A);
+    await land(loading);
+    expect(usePreviewIntents.getState().lastReplay).toBeNull();
   });
 
   it('keeps the queue over a failed load and replays it when a later load lands', async () => {
