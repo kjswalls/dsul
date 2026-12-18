@@ -28,7 +28,9 @@ the settle conductor animates the difference.
 It is not:
 
 - **Something you can act on.** Every store write refuses, and nothing on the cached rows
-  takes a pointer, focus, drag or hover. Quick capture is held while the load is in flight;
+  takes a pointer, focus, drag or hover. (Since 2026-12-17 a short list of verbs runs on
+  an editable preview and replays at the landing instead: see
+  [interactive-preview.md](interactive-preview.md).) Quick capture is held while the load is in flight;
   the exits and chrome that touches no row stay live.
 - **Offline mode.** A failed load drops the preview to today's failure state with Retry.
   Cached rows never survive a failure.

@@ -99,8 +99,21 @@ import { celebrateCompletion } from './completion-confetti';
 import { cueSound } from './sounds/cue';
 // Already reached through completion-confetti, so this adds no cycle.
 import { useExtensionsStore } from './extensions-store';
-import { expectPreview, markPreviewPending, readPlannerSnapshot, type PlannerSnapshotData } from './planner-snapshot';
-import { guardPreviewWrites } from './preview-write-guard';
+import { PREVIEW_EDIT_MAX_AGE_MS, expectPreview, markPreviewPending, previewEditableAt, readPlannerSnapshot, type PlannerSnapshotRead } from './planner-snapshot';
+import { guardPreviewWrites, type QueuedRunner } from './preview-write-guard';
+import {
+  QUEUED_VERBS,
+  QUEUED_VERB_NAMES,
+  clearPreviewIntents,
+  hasRoomForIntent,
+  judgeIntent,
+  pinTarget,
+  recordIntent,
+  takeIntents,
+  usePreviewIntents,
+  type FacetContext,
+  type ReplaySkip,
+} from './preview-intents';
 import { raiseModEvent, raiseModEvents, raiseModOnlyEvents, isModEventsSuppressed, type ModEvent } from './mod-events';
 import { uncompletionsBetween } from './mods/undo-events';
 import type { CommitResult, SeedPlan } from './seed-containers';
@@ -219,6 +232,12 @@ interface PlannerStore {
    * set() as the fresh slices, the failure drop, dropPreview, or emptyAccountData. Never persisted.
    */
   isPreview: boolean;
+  /**
+   * Whether this preview takes the queued verbs (lib/preview-intents.ts): its copy
+   * is under a day old and edits are not switched off. Set with the cached slices,
+   * cleared in every set() that clears `isPreview`. Never persisted.
+   */
+  previewEditable: boolean;
   error: string | null;
   /**
    * The account whose most recent load FAILED, or null.
@@ -733,6 +752,7 @@ const emptyPlannerData = () => ({
   // types until their own fetch resolves.
   itemTypesAvailable: true,
   isPreview: false,
+  previewEditable: false,
 });
 
 /**
@@ -1136,6 +1156,15 @@ let pendingActionBatch: number | undefined;
  * Set by each load and each catch-up, dropped with the history on every reset.
  */
 let serverBaseline: ServerBaseline | null = null;
+
+/**
+ * Which pass of a queued preview verb is running (lib/preview-intents.ts).
+ * `display`: on cached rows; the item doors send nothing, no history, no
+ * offers or mod events (the replay raises those), the tick's celebration plays.
+ * `replay`: on fresh rows after the landing; everything as normal except the
+ * celebration, which already played.
+ */
+let previewPass: 'display' | 'replay' | null = null;
 
 /*
  * Batch state (see batchHistory). `batchReceipts` collects the landing receipts
@@ -1636,11 +1665,17 @@ function insertNewRows(
 // landed (lib/handoff-wake.ts), so every hand-off surface, and an undo that puts
 // an assignment back, wakes from this one place. A failed write never wakes.
 // OpenClaw hears its own work (GET /api/agent/events).
+//
+// During a preview's DISPLAY pass (previewPass, lib/preview-intents.ts) every
+// one of them sends nothing: the verb is showing on cached rows, and its write
+// is the replay's, once fresh data has landed.
 const dbUpdateItem: typeof rawUpdateItem = (id, ...rest) =>
-  afterHeldItemCreate(id, () => rawUpdateItem(id, ...rest)).then((result) => {
-    wakeIfHandedOff(id, rest[1]);
-    return result;
-  });
+  previewPass === 'display'
+    ? Promise.resolve()
+    : afterHeldItemCreate(id, () => rawUpdateItem(id, ...rest)).then((result) => {
+        wakeIfHandedOff(id, rest[1]);
+        return result;
+      });
 const dbDeleteItem: typeof rawDeleteItem = (id, ...rest) =>
   afterHeldItemCreate(id, () => rawDeleteItem(id, ...rest));
 const dbRestoreItem: typeof rawRestoreItem = (id, ...rest) =>
@@ -1653,6 +1688,7 @@ const dbSetItemSkip: typeof rawSetItemSkip = (id, ...rest) =>
   afterHeldItemCreate(id, () => rawSetItemSkip(id, ...rest));
 
 function afterHeldItemCreate<T>(id: string, write: () => Promise<T>): Promise<T> {
+  if (previewPass === 'display') return Promise.resolve(undefined as T);
   const held = heldItemCreates.get(id);
   return held ? held.then(write) : write();
 }
@@ -2337,14 +2373,17 @@ export const usePlannerStore = create<PlannerStore>()(
        * one is open. Outside a batch these are exactly the per-item calls.
        */
       const celebrate = () => {
+        if (previewPass === 'replay') return; // it played on the display pass
         if (quietDepth > 0) batchCompleted = true;
         else celebrateCompletion();
       };
       const offerCheckin = (item: Item, dateStr: string) => {
+        if (previewPass === 'display') return; // the replay offers it, on the fresh row
         if (quietDepth > 0) deferredCheckins.push({ item, dateStr });
         else offerCheckinNote(item, dateStr);
       };
       const offerAchievement = (itemId: string) => {
+        if (previewPass === 'display') return;
         if (quietDepth > 0) deferredAchievementIds.push(itemId);
         else offerAchievementFor(itemId);
       };
@@ -2352,7 +2391,7 @@ export const usePlannerStore = create<PlannerStore>()(
       // Checked for suppression HERE, at the raise: a recipe's quiet batch
       // must not queue anything for the flush to send later.
       const emit = (e: ModEvent) => {
-        if (isModEventsSuppressed()) return;
+        if (isModEventsSuppressed() || previewPass === 'display') return;
         if (quietDepth > 0) deferredModEvents.push(e);
         else raiseModEvent(e);
       };
@@ -2409,6 +2448,152 @@ export const usePlannerStore = create<PlannerStore>()(
         return toDateStr(date ?? get().selectedDate, userTimezone);
       };
 
+      /** Whether a row ticks per day: a habit, a recurring item, or a step whose parent ticks its steps daily. */
+      const perDay = (row: Item): boolean => {
+        if (row.type === 'habit' || isRecurring(row)) return true;
+        const parentId = parentIdOf(row);
+        const parent = parentId ? get().items.find((i) => i.id === parentId) : undefined;
+        return subtaskTicksPerDay(parent);
+      };
+      const facetCtx: FacetContext = { perDay };
+
+      /**
+       * A Date the action will resolve to `day`, in the timezone as it stands now.
+       * The display pass resolved its Date with the timezone of that moment; the
+       * user's saved zone can land in between, and the same Date would name a
+       * neighbouring day. Noon, then each side of it, finds one that names `day`.
+       */
+      const dateForDay = (date: Date, day: string): Date | null => {
+        if (resolveDateStr(date) === day) return date;
+        for (const hours of [12, 0, 24, -12, 36, -24]) {
+          const [y, m, d] = day.split('-').map(Number);
+          const probe = new Date(y, m - 1, d, 0, 0, 0, 0);
+          probe.setHours(hours);
+          if (resolveDateStr(probe) === day) return probe;
+        }
+        return null;
+      };
+
+      /**
+       * The guard's door for a queued verb while previewing (lib/preview-intents.ts):
+       * pin the arguments, run the DISPLAY pass on the cached rows, and queue the
+       * intent for the replay. Declines, so the call is refused as before, when the
+       * preview is not editable or the call is not one the verb queues.
+       */
+      const runQueued: QueuedRunner = (name, fn, args) => {
+        // A queued verb that calls another inside its own pass (a habit's skip goes
+        // on to toggleHabitStatus): one intent, the outer one.
+        if (previewPass) return { ran: true, value: fn(...args) };
+        const s = get();
+        const userId = s.userId;
+        if (!s.previewEditable || !userId || !hasRoomForIntent(userId)) return { ran: false };
+        // Inside a batch (a bulk verb or a recipe looping one), each item would
+        // replay as its own entry rather than the batch's one: not queued.
+        if (quietDepth > 0 || batchReceipts !== null) return { ran: false };
+        const spec = QUEUED_VERBS[name];
+        const id = spec?.itemId(args);
+        const row = id ? s.items.find((i) => i.id === id) : undefined;
+        if (!spec || !id || !row) return { ran: false };
+        const pinCtx = { perDay, selectedDate: s.selectedDate, dateStr: (d: Date) => resolveDateStr(d) };
+        const pinned = spec.pin(args, row, pinCtx);
+        if (!pinned) return { ran: false };
+        const day = spec.day(pinned, row, pinCtx);
+        const before = spec.facet(row, pinned, day, facetCtx);
+
+        let value: unknown;
+        const wasSuppressed = isUpdatingUndoRedo;
+        previewPass = 'display';
+        isUpdatingUndoRedo = true;
+        try {
+          value = fn(...pinned);
+        } finally {
+          previewPass = null;
+          isUpdatingUndoRedo = wasSuppressed;
+          // The verb armed a label for a history entry this pass never makes; the
+          // replay arms its own. Left armed, it would name the next real action.
+          pendingActionLabel = null;
+          pendingActionReceipt = undefined;
+          pendingActionBatch = undefined;
+        }
+
+        const after = get().items.find((i) => i.id === id);
+        if (after) {
+          const target = spec.facet(after, pinned, day, facetCtx);
+          // Room was checked above, and a step that joins a queued intent needs none.
+          recordIntent(userId, {
+            key: `${id}|${spec.family(pinned, day)}`,
+            itemId: id,
+            title: row.title,
+            day,
+            facetVerb: name,
+            before,
+            target,
+            steps: [{ verb: name, args: pinTarget(name, pinned, before, target) }],
+            at: Date.now(),
+          });
+        }
+        return { ran: true, value };
+      };
+
+      /**
+       * Replay what was done to the preview, now that fresh rows have landed for
+       * `userId`. Runs right after the landing's set(), in the same task, so the
+       * settle measures the replayed rows where the person left them. Each applied
+       * step is an ordinary action: its own history entry, its writes, its offers.
+       * Never throws: the load has landed, and a replay that failed must not make
+       * it read as a failed load.
+       */
+      const replayPreviewIntents = (userId: string) => {
+        try {
+          const intents = takeIntents(userId);
+          if (intents.length === 0) {
+            usePreviewIntents.setState({ lastReplay: null });
+            return;
+          }
+          let applied = 0;
+          const skipped: ReplaySkip[] = [];
+          for (const intent of intents) {
+            const row = get().items.find((i) => i.id === intent.itemId);
+            let outcome = judgeIntent(intent, row, facetCtx, { maxAgeMs: PREVIEW_EDIT_MAX_AGE_MS });
+            if (outcome === 'applied') {
+              for (const step of intent.steps) {
+                const spec = QUEUED_VERBS[step.verb];
+                let args = step.args;
+                if (intent.day && spec?.dateArg != null && args[spec.dateArg] instanceof Date) {
+                  const date = dateForDay(args[spec.dateArg] as Date, intent.day);
+                  if (!date) {
+                    outcome = 'changed';
+                    break;
+                  }
+                  args = args.map((a, i) => (i === spec.dateArg ? date : a));
+                }
+                previewPass = 'replay';
+                try {
+                  (get() as unknown as Record<string, (...a: unknown[]) => unknown>)[step.verb](...args);
+                } catch (err) {
+                  console.error('[preview] replay failed', step.verb, err);
+                } finally {
+                  previewPass = null;
+                  // A verb that found nothing to do leaves its label armed (updateTask
+                  // labels before it looks); it must not name the next real action.
+                  pendingActionLabel = null;
+                  pendingActionReceipt = undefined;
+                  pendingActionBatch = undefined;
+                }
+              }
+              if (outcome === 'applied') applied++;
+            }
+            if (outcome === 'changed' || outcome === 'gone' || outcome === 'expired') {
+              skipped.push({ itemId: intent.itemId, title: intent.title, reason: outcome });
+            }
+          }
+          usePreviewIntents.setState({ lastReplay: { userId, at: Date.now(), applied, skipped } });
+        } catch (err) {
+          previewPass = null;
+          console.error('[preview] replay failed', err);
+        }
+      };
+
       /**
        * Paint the last session's planner while THIS load is in flight. Fire-and-forget: it can
        * neither delay, fail, nor outlive the load. Never touches userId, isLoading, error,
@@ -2420,7 +2605,7 @@ export const usePlannerStore = create<PlannerStore>()(
        * declined, nothing on disk or thrown, no preview can come after it.
        */
       const offerPreview = (userId: string, generation: number, allowed: () => boolean): void => {
-        let read: Promise<PlannerSnapshotData | null>;
+        let read: Promise<PlannerSnapshotRead | null>;
         let sent: Promise<unknown>;
         try {
           read = readPlannerSnapshot(userId);
@@ -2470,6 +2655,8 @@ export const usePlannerStore = create<PlannerStore>()(
             try {
               set({
                 ...projectItems(snap.items),
+                // Edits only on a copy fresh enough to be worth editing (planner-snapshot.ts).
+                previewEditable: previewEditableAt(snap.baseAt),
                 projects: snap.projects,
                 itemTypes: snap.itemTypes,
                 routines: snap.routines,
@@ -2584,6 +2771,7 @@ export const usePlannerStore = create<PlannerStore>()(
       userId: null,
       isLoading: false,
       isPreview: false,
+      previewEditable: false,
       error: null,
       loadFailedUserId: null,
 
@@ -3042,6 +3230,8 @@ export const usePlannerStore = create<PlannerStore>()(
         actionLog = [];
         prevStateJson = null;
         serverBaseline = null;
+        // Intents queued against the previous account's rows never replay on this one.
+        clearPreviewIntents();
         // WITH the stack, not apart from it — `initializeStore` resets the pair
         // together for the same reason. The subscriber's lazy-baseline branch
         // fires only on `!hasInitializedHistory && historyStack.length === 0`,
@@ -3240,12 +3430,16 @@ export const usePlannerStore = create<PlannerStore>()(
             // In the SAME set() as the fresh slices, so no subscriber ever sees
             // fresh rows marked as cache, or cached rows marked as fresh.
             isPreview: false,
+            previewEditable: false,
             canUndo: false,
             canRedo: false,
             actionLog: [...actionLog].reverse(),
             historyIndex: 0,
           });
           isUpdatingUndoRedo = false;
+          // What the person did to the preview (or to a preview before a failed
+          // load), replayed on the rows that just landed.
+          replayPreviewIntents(userId);
         } catch (err) {
           // Both bow-out conditions from the success path, in the same order
           // and for the same reasons.
@@ -3268,7 +3462,9 @@ export const usePlannerStore = create<PlannerStore>()(
           if (dropped) hydrateCustomTypes([]);
           set({
             ...(dropped ? emptyPlannerData() : null),
+            // The queue is kept: it replays when a later load for this account lands.
             isPreview: false,
+            previewEditable: false,
             isLoading: false,
             error: err instanceof Error ? err.message : 'Failed to load data',
             loadFailedUserId: userId,
@@ -3290,6 +3486,7 @@ export const usePlannerStore = create<PlannerStore>()(
       },
 
       clearStore: () => {
+        clearPreviewIntents();
         historyStack = [];
         historyIndex = -1;
         actionLog = [];
@@ -5809,7 +6006,7 @@ export const usePlannerStore = create<PlannerStore>()(
       // The look-only preview's write barrier: every action off the allowlist refuses while
       // isPreview. Persist merges only the prefs `partialize` names — no functions — so the
       // wrapped actions survive rehydration.
-      return guardPreviewWrites(store, () => get().isPreview);
+      return guardPreviewWrites(store, () => get().isPreview, { names: QUEUED_VERB_NAMES, run: runQueued });
     },
     {
       name: 'planner-storage',
