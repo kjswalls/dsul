@@ -157,7 +157,10 @@ The decider is installed by `PreviewReplayLine` (counted, so two shells decide o
 
 ## The item panel (phase 4)
 
-A row's or block's plain click opens the item (`open` mark). `open` counts only when no
+A row's or block's plain click opens the item (`open` mark). `edit-item` is the one data
+slot ui-store opens at once over a preview that takes edits (`opensOverEditablePreview`;
+every other data slot, and the item on the phone's Ask tab, still defers to the landing),
+and the open panel follows its row onto the fresh data. `open` counts only when no
 control (a button, link, field, `role="button"` that is not dnd-kit's draggable) sits
 between the target and the marked row, so a row's own unmarked keys take no click, and a
 Ctrl/⌘- or Shift-click (multi-select) is refused. The braindump capsule is a

@@ -159,6 +159,35 @@ describe('openDialog while previewing', () => {
     expect(ui().deferredDialog?.type).toBe('edit-item');
   });
 
+  it('opens the item panel at once over a preview that takes edits (phase 4), and nothing else', () => {
+    usePlannerStore.setState({ previewEditable: true });
+    try {
+      openEditFor(task('t-kept', 'Cached title') as unknown as Task, 'task');
+      expect(ui().activeDialog?.type).toBe('edit-item');
+      expect(ui().deferredDialog).toBeNull();
+      ui().closeDialog();
+      ui().openDialog({ type: 'add', tab: 'task' });
+      expect(ui().activeDialog).toBeNull();
+      expect(ui().deferredDialog?.type).toBe('add');
+    } finally {
+      usePlannerStore.setState({ previewEditable: false });
+    }
+  });
+
+  it('still defers the item on the phone Ask tab, even over a preview that takes edits', () => {
+    usePlannerStore.setState({ previewEditable: true });
+    const interceptor = vi.fn(() => true);
+    setEditItemInterceptor(interceptor);
+    try {
+      openEditFor(task('t-kept', 'Cached title') as unknown as Task, 'task');
+      expect(interceptor).not.toHaveBeenCalled();
+      expect(ui().deferredDialog?.type).toBe('edit-item');
+    } finally {
+      setEditItemInterceptor(null);
+      usePlannerStore.setState({ previewEditable: false });
+    }
+  });
+
   it("never hands an item to the phone Ask tab's interceptor: the slot defers it", () => {
     // rail-store installs it while the tab is mounted; its item view autosaves.
     const interceptor = vi.fn(() => true);

@@ -248,6 +248,21 @@ export const PREVIEW_DEFERRED_SLOTS: ReadonlySet<ActiveDialog['type']> = new Set
   'vacation',
 ]);
 
+/**
+ * The one data slot that opens over a preview that takes edits
+ * (memory/plans/interactive-preview.md, phase 4): the docked item panel, which
+ * gates itself to the queued fields and follows the row when fresh data lands.
+ * Not on the phone's Ask tab (its interceptor pushes a view that autosaves from
+ * the row it was handed), and never over a look-only preview.
+ */
+function opensOverEditablePreview(dialog: ActiveDialog): boolean {
+  return (
+    dialog.type === 'edit-item' &&
+    editItemInterceptor === null &&
+    usePlannerStore.getState?.()?.previewEditable === true
+  );
+}
+
 export const isDataDialog = (dialog: ActiveDialog | null | undefined): boolean =>
   !!dialog && PREVIEW_DEFERRED_SLOTS.has(dialog.type);
 
@@ -288,7 +303,7 @@ export const useUIStore = create<UIStore>()((set, get) => ({
   deferredFor: null,
   openDialog: (dialog) => {
     const data = isDataDialog(dialog);
-    if (data && isPlannerPreviewing()) {
+    if (data && isPlannerPreviewing() && !opensOverEditablePreview(dialog)) {
       // A waiting paste is typed text with no other copy; losing a deferred
       // click instead costs far less. Only another pasted list replaces it, as
       // below: an empty bulk-add ("Add many items…") carries nothing to keep.
