@@ -130,3 +130,70 @@ describe('hasRoomForIntent', () => {
     }
   });
 });
+
+describe('a draggable row', () => {
+  let root: HTMLDivElement;
+  let row: HTMLDivElement;
+  let box: HTMLButtonElement;
+  let del: HTMLButtonElement;
+  let uninstall: () => void;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    row = document.createElement('div');
+    row.setAttribute('data-preview-ok', 'drag');
+    box = document.createElement('button');
+    box.setAttribute('data-preview-ok', 'tap');
+    del = document.createElement('button');
+    row.append(box, del);
+    root.append(row);
+    document.body.append(root);
+    uninstall = installPreviewEditGate(root);
+  });
+  afterEach(() => {
+    uninstall();
+    root.remove();
+  });
+
+  const reaches = (el: Element, type: string) => {
+    const hit = vi.fn();
+    el.addEventListener(type, hit);
+    el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    el.removeEventListener(type, hit);
+    return hit.mock.calls.length > 0;
+  };
+
+  it('takes the press that starts a drag, and the hover, but never the click that opens it', () => {
+    expect(reaches(row, 'pointerdown')).toBe(true);
+    expect(reaches(row, 'mouseover')).toBe(true);
+    expect(reaches(row, 'click')).toBe(false);
+    expect(reaches(row, 'contextmenu')).toBe(false);
+  });
+
+  it('lets a marked key inside it click, and an unmarked one (Delete) not', () => {
+    expect(reaches(box, 'click')).toBe(true);
+    expect(reaches(del, 'click')).toBe(false);
+    // Pressed, the unmarked key is the row's press: it may start a drag, not delete.
+    expect(reaches(del, 'pointerdown')).toBe(true);
+  });
+});
+
+describe('a release', () => {
+  it('always gets through, so a drag let go over an unmarked hour cell ends', () => {
+    const root = document.createElement('div');
+    const cell = document.createElement('div');
+    root.append(cell);
+    document.body.append(root);
+    const uninstall = installPreviewEditGate(root);
+    const doc = vi.fn();
+    document.addEventListener('pointerup', doc);
+    try {
+      cell.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      expect(doc).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('pointerup', doc);
+      uninstall();
+      root.remove();
+    }
+  });
+});

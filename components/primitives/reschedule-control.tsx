@@ -49,8 +49,15 @@ export function RescheduleControl({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverAnchor asChild>
+        {/* Works on the cached planner: its pick is a queued move (lib/preview-edit-gate.ts). */}
         <span ref={anchorRef} className="flex">
-          <RowControl icon={CalendarDays} label={label} testId={testId} onClick={() => onOpenChange(!open)} />
+          <RowControl
+            icon={CalendarDays}
+            label={label}
+            testId={testId}
+            onClick={() => onOpenChange(!open)}
+            data-preview-ok="tap"
+          />
         </span>
       </PopoverAnchor>
       <PopoverContent

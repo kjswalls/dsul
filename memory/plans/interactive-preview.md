@@ -77,7 +77,7 @@ landed read as failed. A verb that found nothing to do leaves no label armed.
 |---|---|---|
 | 1 | `toggleTaskStatus`, `toggleHabitStatus`, `setItemSkipped`, `updateTask`/`updateHabit` with `title` only | built |
 | 2 | ticks (row checkbox, schedule block checkbox) and inline rename made reachable; the conflict note | built |
-| 3 | skips (they sit in the hover controls, which phase 2 hides), grid drag (time, day, bucket, to and from Braindump), `reorderItems`, resize; the landing waits for a drag in flight (cap ~10s) | |
+| 3 | skips and the row keys (Next day, Reschedule, Braindump, the count stepper), drag (time, day, bucket, to and from Braindump), `reorderItems`, resize (`updateTask`/`updateHabit` with `startTime`, `duration`, `timeBucket`); the landing waits for a drag or resize in flight | built |
 | 4 | item panel single fields: title, time, duration, project. Never notes | |
 
 **Never queued:** delete and trash, multi-select and bulk verbs, containers, a type
@@ -90,24 +90,51 @@ through the held item doors (the test asserts no db call on the display pass), r
 again on fresh rows means the same thing, and the literal in
 `tests/unit/preview-intents.test.ts` names it.
 
-## What the person can press (phase 2)
+## Where a row sits: one facet (phase 3)
+
+Every verb that moves a row (`scheduleTask`, `assignTaskToBucket`, `unscheduleTask`,
+`moveTaskToDate`, `scheduleHabit`, `assignHabitToBucket`, and an edit of `startTime`,
+`duration` or `timeBucket`) is judged on ONE facet, `PLACE_FIELDS` (day, scheduled,
+bucket, time, length, project block), family `place`. So a drag, a resize and another
+drag are one chain, judged from where the cache had the row to where the last step left
+it; as separate facets, the resize would find its `before` moved by the drag replayed
+ahead of it and call the person's own drag a conflict. An edit mixing the title with a
+place field is refused. `reorderItems` is judged on the `order` of every row in its
+sequence (`FacetContext.rowOf`), keyed on the set of rows. Not queued: group drops,
+pausing (a habit dropped on the braindump), filing on Atlas, a container's own order
+(`commitReorderIn`), and `moveTaskToProjectBlock`, which reads the selected day when it
+runs and so cannot be pinned.
+
+**The landing waits for a gesture.** A drag (drag-store's `startDrag`/`endDrag`) and a
+schedule block's resize hold the landing ([landing-hold.ts](../../lib/landing-hold.ts));
+initializeStore, with the preview up, waits for every hold to go, capped at
+`LANDING_HOLD_CAP_MS` (10s) so a lost release never keeps the fresh data out.
+
+## What the person can press (phases 2 and 3)
 
 An editable preview lifts `inert` from the view root (desktop `ViewRouter`, phone
-`MobileViewRouter`; the braindump and Zen stay inert) and installs one capture-phase gate
+`MobileViewRouter`, and since phase 3 the braindump's list; Zen stays inert) and installs one capture-phase gate
 on it, [preview-edit-gate.ts](../../lib/preview-edit-gate.ts). It stops every press,
 hover and drag start before React, dnd-kit or a swipe sees it, except on an element marked
 `data-preview-ok`:
 
-- `tap`, a checkbox: its click only (keyboard Enter and Space keep their default, which
-  is that click);
-- `rename`, a row title on a pointer device: its double-click only (the clicks before it
+- `tap`, a checkbox or a row key (Next day, Reschedule, Braindump, Skip, Unskip, the
+  count stepper): its click (keyboard Enter and Space keep their default, which is that
+  click);
+- `rename`, a row title on a pointer device: its double-click (the clicks before it
   would open the panel);
+- `drag`, a row or a schedule block (and its resize handles): presses, releases and
+  hovers, so dnd-kit, a resize, a swipe and the hover keys work; never a click (it would
+  open the item) or the right-click menu;
 - `field`, the rename input: everything.
+
+An element answers to every mark on it and its ancestors, so a checkbox in a draggable
+row is `tap` and `drag`. The braindump's list takes the same gate, so its rows drag out.
 
 Keys pass on to the document (Ctrl+K and the rest still work with focus on a checkbox),
 except the ones a row, a menu or a drag sensor acts on (Enter, Space, arrows, ContextMenu,
-F10, F2, Delete, Backspace). `data-preview-edit` on the root hides the hover controls, the
-reorder grip and the block controls, and stops the row's hover wash (globals.css). A new
+F10, F2, Delete, Backspace). Under `data-preview-edit`, a hover key with no mark (Delete)
+is not drawn (globals.css). A new
 control that should work on the cached planner takes a mark, and its verb must be queued.
 
 ## The conflict note (phase 2)
@@ -158,6 +185,13 @@ the note's copy), and is null after a landing that replayed nothing.
 
 - A reload or a closed tab before the landing loses the queue, as it loses anything
   typed into a form.
+- A move is also checked against the gate it passed (`moveGuardOf`: status, repeat,
+  milestone): changed elsewhere since the cache, the move is dropped as changed.
+- A popover opened from a row key (Reschedule) does not close on a click on the
+  canvas, since the gate stops that pointerdown; Escape or a pick closes it.
+- A press with nothing behind it still does nothing: a container's own reorder, a group
+  drop, a habit dropped on the braindump (pause), the phone's long-hold sheet's other
+  actions, and the item panel (phase 4) spring back or are refused by the guard.
 - Over-strict on purpose: a habit whose count for the day changed elsewhere drops a tick
   made here, though the two might have agreed.
 - A replayed tick raises the undo strip ("Complete task: …" is in `SIGNIFICANT_ACTIONS`)

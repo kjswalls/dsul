@@ -1,7 +1,7 @@
 'use client';
 
 import { useShallow } from 'zustand/react/shallow';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { FolderOpen, Moon, ChevronRight, Palmtree } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,9 +26,11 @@ import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import {
   isPlannerLoaded,
   selectPlannerSettled,
+  usePlannerPreviewEditable,
   usePlannerPreviewing,
   usePlannerVisible,
 } from '@/lib/planner-ready';
+import { installPreviewEditGate } from '@/lib/preview-edit-gate';
 import { captureTask, useHeldCount } from '@/lib/held-captures';
 import { TypeChip } from '@/components/planner/slot-composer';
 import { useUIStore, openAddDialog, openBulkAdd } from '@/lib/ui-store';
@@ -649,6 +651,14 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
    * then (lib/held-captures.ts), and a receipt's actions say "Syncing…".
    */
   const previewing = usePlannerPreviewing();
+  // An editable preview: the list's rows tick, rename and drag out to the
+  // canvas, through the same gate as the view (lib/preview-edit-gate.ts).
+  const previewEditable = usePlannerPreviewEditable();
+  useLayoutEffect(() => {
+    const root = dipRef.current;
+    if (!previewEditable || !root) return;
+    return installPreviewEditGate(root);
+  }, [previewEditable]);
   const openTotal = useMemo(() => base.filter((r) => !isRowCompletedOn(r, null)).length, [base]);
   const openShown = useMemo(() => rows.filter((r) => !isRowCompletedOn(r, null)).length, [rows]);
   const narrowed = narrowingClauseCount(braindumpFilters, goalMemberIds) > 0;
@@ -1026,7 +1036,12 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
       >
         {/* No bottom padding: the quick-add row below is the list's next row,
             one row's step under the last (as the planner's "Add to …" rows). */}
-        <div ref={dipRef} className="px-[14px] pt-2" inert={previewing}>
+        <div
+          ref={dipRef}
+          className="px-[14px] pt-2"
+          inert={previewing && !previewEditable}
+          data-preview-edit={previewEditable ? 'true' : undefined}
+        >
           {!visible ? (
             <PlannerSkeleton variant="braindump" />
           ) : doingStuff ? (
