@@ -172,7 +172,9 @@ export function installPreviewEditGate(root: Element, opts: { strict?: boolean }
     // field reached by Tab takes no key, input, paste or drop.
     if (strict && isEditable(e.target) && !marksOf(e.target, root).has('field')) {
       if (STRICT_EVENTS.has(e.type) || e.type === 'keydown' || e.type === 'keyup') {
-        if (e.type === 'keydown' && (e as KeyboardEvent).key === 'Escape') return;
+        // Escape and Tab still leave the field: blocked, Tab would trap focus in it.
+        const key = (e as KeyboardEvent).key;
+        if (e.type === 'keydown' && (key === 'Escape' || key === 'Tab')) return;
         e.stopPropagation();
         e.preventDefault();
         return;

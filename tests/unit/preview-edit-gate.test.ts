@@ -233,8 +233,12 @@ describe('strict (the item panel)', () => {
     expect(send(notes, new Event('paste', { bubbles: true, cancelable: true })).cancelled).toBe(true);
   });
 
-  it('lets Escape out of it, to close the panel', () => {
+  it('lets Escape and Tab out of it, so focus is never trapped', () => {
     expect(send(notes, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })).cancelled).toBe(false);
+    expect(send(notes, new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })).cancelled).toBe(false);
+    expect(
+      send(notes, new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })).cancelled,
+    ).toBe(false);
   });
 
   it('lets the title field type', () => {
