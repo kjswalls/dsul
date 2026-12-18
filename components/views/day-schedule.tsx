@@ -1066,9 +1066,9 @@ export function ScheduleBlock({
     // edge tabs and the z-index raise.
     <div
       data-testid="schedule-block"
-      // Drags, resizes and its keys work while the cached planner shows; a
-      // click does not open it (lib/preview-edit-gate.ts).
-      data-preview-ok="drag"
+      // Drags, resizes, its keys and a click work while the cached planner shows: a
+      // click opens the item, whose panel takes a few fields (lib/preview-edit-gate.ts).
+      data-preview-ok="drag open"
       data-item-id={item.id}
       data-item-kind={itemType}
       data-item-type={typeName}

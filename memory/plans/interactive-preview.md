@@ -78,7 +78,7 @@ landed read as failed. A verb that found nothing to do leaves no label armed.
 | 1 | `toggleTaskStatus`, `toggleHabitStatus`, `setItemSkipped`, `updateTask`/`updateHabit` with `title` only | built |
 | 2 | ticks (row checkbox, schedule block checkbox) and inline rename made reachable; the conflict note | built |
 | 3 | skips and the row keys (Next day, Reschedule, Braindump, the count stepper), drag (time, day, bucket, to and from Braindump), `reorderItems`, resize (`updateTask`/`updateHabit` with `startTime`, `duration`, `timeBucket`); the landing waits for a drag or resize in flight | built |
-| 4 | item panel single fields: title, time, duration, project. Never notes | |
+| 4 | the item panel (and the /item page, the phone's drawer): title, time (bucket and clock time), length, project. Never notes | built |
 
 **Never queued:** delete and trash, multi-select and bulk verbs, containers, a type
 change, the leftovers fold's carry and let-go, AI, recipes, mods, Organize, undo and redo
@@ -154,6 +154,38 @@ Motion (globals.css, "the note on a row"): the row's margin opens (keyframes, si
 owns its inline transition), the line comes in from a slight blur and lift; going, the
 line fades first and the row closes behind it. Ink only, no lime. Reduced motion: no motion.
 The decider is installed by `PreviewReplayLine` (counted, so two shells decide once).
+
+## The item panel (phase 4)
+
+A row's or block's plain click opens the item (`open` mark). `open` counts only when no
+control (a button, link, field, `role="button"` that is not dnd-kit's draggable) sits
+between the target and the marked row, so a row's own unmarked keys take no click, and a
+Ctrl/⌘- or Shift-click (multi-select) is refused. The braindump capsule is a
+`data-row-actions` cluster too, so its Delete is not drawn; its Move to today is `tap`. The
+phone braindump's ⋯ is hidden.
+
+While the cached planner shows, ItemDialogInner gates its own surface (by ref, so the
+modal's late portal and the kept planner's hidden copy can't fool it) in STRICT mode:
+besides the usual gate, a field with no mark takes no caret (its mousedown is cancelled)
+and, reached by Tab, no key, `beforeinput`, paste, cut or drop. Marked: the title
+(`field`), the Time and project chips (`tap`; their pickers are portaled outside the gate),
+the Done tick, Done, and the header keys (back, ✕, Reschedule, ⋯, open as page). ⋯ keeps
+only History and Copy: its verbs, Attach, AI ▸ and Delete (the panel's own confirm, not
+ui-store's) are not drawn, nor is the header's Attach, and the project picker offers no
+"New project". A note under the header says why: "Still syncing. Until it’s done, you can
+change the title and any time, length or project it already has."
+
+The panel autosaves the touched fields in one `updateTask`; a queued edit is judged on one
+facet, so while previewing `commitEdit` sends only the keys that differ from the live row
+(the modal saves every DRAFT_KEY) as parts (`splitEditForPreview`: the place fields as one
+part, every other field alone, so a title is not dropped with a project changed elsewhere).
+`project` joins `QUEUED_EDIT_FIELDS`. A task parked in a project block keeps its project
+while previewing (the release writes stash fields the queue does not take).
+
+Known limits: an unset time or project can't be added (the "+ Add property" seed is
+gated); a row can't be opened from the keyboard (Enter is a row key); IME composition into
+an unmarked field can't be cancelled, so it shows and is refused at save; the chip shows a
+refused project change on a block-parked task until the panel closes.
 
 ## When a preview takes edits
 

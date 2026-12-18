@@ -105,7 +105,7 @@ export interface PinContext extends FacetContext {
  * typed text is the one conflict that hurts, and nobody needs notes in the
  * first two seconds (Kirby, 2026-12-17).
  */
-export const QUEUED_EDIT_FIELDS: ReadonlySet<string> = new Set(['title', 'startTime', 'duration', 'timeBucket']);
+export const QUEUED_EDIT_FIELDS: ReadonlySet<string> = new Set(['title', 'project', 'startTime', 'duration', 'timeBucket']);
 
 /**
  * Where a row sits: its day, bucket, clock time and length. Every verb that
@@ -179,6 +179,25 @@ function pinEdit(args: readonly unknown[]): PinnedArgs | null {
   const place = keys.filter((k) => PLACE_SET.has(k)).length;
   if (place > 0 && place < keys.length) return null;
   return [id, { ...(updates as Record<string, unknown>) }, ...rest];
+}
+
+/**
+ * One edit as the queue takes it: where the row sits as one part, and every
+ * other field as a part of its own, since a queued edit is judged on one facet
+ * (pinEdit refuses a mix) and a title should not be dropped because the
+ * project beside it changed elsewhere. The item panel's autosave sends whatever
+ * was touched in one write; while the cached planner shows it sends these parts
+ * instead (components/planner/item-dialog.tsx).
+ */
+export function splitEditForPreview<T extends object>(updates: T): T[] {
+  const place: Record<string, unknown> = {};
+  const parts: Record<string, unknown>[] = [];
+  for (const [k, v] of Object.entries(updates)) {
+    if (PLACE_SET.has(k)) place[k] = v;
+    else parts.push({ [k]: v });
+  }
+  if (Object.keys(place).length > 0) parts.push(place);
+  return parts as T[];
 }
 
 const editKeys = (args: PinnedArgs) => Object.keys(args[1] as Record<string, unknown>).sort();

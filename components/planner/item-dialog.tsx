@@ -5,11 +5,15 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { usePlannerPreviewEditable } from '@/lib/planner-ready';
+import { installPreviewEditGate } from '@/lib/preview-edit-gate';
+import { splitEditForPreview } from '@/lib/preview-intents';
 import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -539,6 +543,28 @@ export function habitUpdatesFromDraft(d: ItemDraft, keys: readonly string[]): Pa
  * second pass is lib/item-edit.ts planTimeEdit, which the iPhone's route turns
  * into one patch (timeEditPatch).
  */
+/**
+ * One autosave's write. While the cached planner shows, a write is queued and
+ * judged on one facet (lib/preview-intents.ts), so the touched fields go as
+ * their parts: a title and a length typed in one autosave are two edits, not
+ * one the queue refuses.
+ */
+function sendEdit<T extends object>(
+  store: { isPreview: boolean },
+  live: object,
+  write: (updates: T) => void,
+  updates: T
+): void {
+  if (!store.isPreview) return write(updates);
+  // The modal saves every draft key (DRAFT_KEYS), notes and start date among
+  // them, and the queue refuses those: only what actually changed goes.
+  const was = live as Record<string, unknown>;
+  const changed = Object.fromEntries(
+    Object.entries(updates).filter(([k, v]) => !Object.is(v, was[k]) && !(v == null && was[k] == null)),
+  ) as T;
+  for (const part of splitEditForPreview(changed)) write(part);
+}
+
 export function commitEdit(item: Item, d: ItemDraft, keys: readonly string[]): void {
   if (!d.title.trim()) return;
   // The live items, read before the first pass, and the actions the store holds now.
@@ -556,6 +582,10 @@ export function commitEdit(item: Item, d: ItemDraft, keys: readonly string[]): v
     // save moved itself wins over the stash. Such a time goes with the live part of day beside it,
     // which tells updateTask it is not the stash's (even when it equals the stash), so it is filed
     // where it falls in this same write and the second pass moves nothing.
+    // While the cached planner shows, a task parked in a project's block keeps
+    // its project: the release writes stash fields the queue does not take, so
+    // half of it would land (memory/plans/interactive-preview.md, limits).
+    if ('project' in updates && store.isPreview && live.inProjectBlock) delete updates.project;
     if ('project' in updates) {
       for (const [key, value] of Object.entries(projectBlockRelease(live, updates.project))) {
         const k = key as keyof Task;
@@ -564,7 +594,7 @@ export function commitEdit(item: Item, d: ItemDraft, keys: readonly string[]): v
         else if (k === 'startTime' && updates.startTime) updates.timeBucket = live.timeBucket;
       }
     }
-    if (Object.keys(updates).length > 0) store.updateTask(item.id, updates);
+    if (Object.keys(updates).length > 0) sendEdit(store, live, (u) => store.updateTask(item.id, u), updates);
 
     // Scheduling is a second pass through scheduleTask/unscheduleTask — they
     // own isScheduled and the project-block/previous-slot clears — and only
@@ -578,7 +608,7 @@ export function commitEdit(item: Item, d: ItemDraft, keys: readonly string[]): v
     const live = found && found.type === 'habit' ? found : item;
 
     const updates = habitUpdatesFromDraft(d, keys);
-    if (Object.keys(updates).length > 0) store.updateHabit(item.id, updates);
+    if (Object.keys(updates).length > 0) sendEdit(store, live, (u) => store.updateHabit(item.id, u), updates);
 
     // Same second pass, with the same equality guard (scheduleHabit writes
     // unconditionally).
@@ -912,7 +942,10 @@ function ItemDialogInner({
     addRoutine,
     addSeason,
     addGoal,
-  } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal })));
+    // While the cached copy shows, nothing new can be created (addProject is
+    // refused), so the chip offers no "New project" and a create bails.
+    isPreview,
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal, isPreview: s.isPreview })));
   const away = useAwayStore((s) => s.periods);
   const { toBraindump } = useBraindumpArrows();
   /**
@@ -1374,7 +1407,7 @@ function ItemDialogInner({
   };
 
   const handleDeleteConfirm = () => {
-    if (!state || state.mode !== 'edit' || !editItem) return;
+    if (!state || state.mode !== 'edit' || !editItem || isPreview) return;
     if (editItem.type === 'habit') deleteHabit(editItem.id);
     else deleteTask(editItem.id);
     setShowDeleteConfirm(false);
@@ -1711,7 +1744,7 @@ function ItemDialogInner({
      */
     const createContainer = (): boolean => {
       const name = d.newContainer.name.trim();
-      if (!name) return false;
+      if (!name || isPreview) return false;
       const held = heldByTrash(
         trashedNames.projects,
         name,
@@ -1765,6 +1798,8 @@ function ItemDialogInner({
     };
 
     const containerControl = (
+      // Changes while the cached planner shows (phase 4, the gate in ItemDialogInner).
+      <span data-preview-ok="tap" className="contents">
       <PropertyChip
         icon={Plus}
         // A bare "+" in the deck's icon row would read as "add property".
@@ -1860,13 +1895,15 @@ function ItemDialogInner({
                   {d.container === c.name && <Check className="ml-auto size-3.5 shrink-0" />}
                 </ChipOption>
               ))}
-              <ChipOption
-                tone="primary"
-                onSelect={() => patch({ newContainer: { ...d.newContainer, show: true } })}
-              >
-                <Plus className="size-3.5" />
-                {config.form.newContainerLabel}
-              </ChipOption>
+              {!isPreview && (
+                <ChipOption
+                  tone="primary"
+                  onSelect={() => patch({ newContainer: { ...d.newContainer, show: true } })}
+                >
+                  <Plus className="size-3.5" />
+                  {config.form.newContainerLabel}
+                </ChipOption>
+              )}
               {config.containerRequired && (
                 <p
                   className="text-muted-foreground px-2 pt-1 pb-1.5 text-(length:--text-xs) leading-snug"
@@ -1880,6 +1917,7 @@ function ItemDialogInner({
           )
         }
       </PropertyChip>
+      </span>
     );
 
     /* Routine membership. Multi-valued, so this is check-rows rather than
@@ -2338,6 +2376,8 @@ function ItemDialogInner({
     );
 
     const timeChip = showTime && (
+      // Changes while the cached planner shows (phase 4, the gate in ItemDialogInner).
+      <span data-preview-ok="tap" className="contents">
       <PropertyChip
         icon={Clock}
         label="Time"
@@ -2432,6 +2472,7 @@ function ItemDialogInner({
           </>
         )}
       </PropertyChip>
+      </span>
     );
 
     const timesPerDayChip = config.counters.dailyCounts && (
@@ -2961,6 +3002,21 @@ function ItemDialogInner({
     return () => flush.current();
   }, [autosaves, editItem?.id]);
 
+  // While the cached planner shows (memory/plans/interactive-preview.md, phase
+  // 4), the item takes its title, time, length and project and nothing else:
+  // every other control is stopped by the gate (strict: a field with no mark
+  // takes no caret and no text), and the note under the header says why.
+  // Notes above all: text typed there could be lost to the other device.
+  const previewEditable = usePlannerPreviewEditable();
+  const previewGated = previewEditable && mode === 'edit' && !!editItem;
+  // The surface's own element, by ref: the modal's portal mounts a commit
+  // later, and a document lookup could find a hidden copy (the kept planner).
+  const [surfaceEl, setSurfaceEl] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!previewGated || !open || !surfaceEl) return;
+    return installPreviewEditGate(surfaceEl, { strict: true });
+  }, [previewGated, open, surfaceEl]);
+
   useEffect(() => {
     if (!autosaves) return;
     const onHide = () => flush.current();
@@ -3175,6 +3231,7 @@ function ItemDialogInner({
         onOpenChange(false);
       }}
       data-testid="item-dialog-submit"
+      data-preview-ok="tap"
       variant="outline"
       size="sm"
       className="h-7 px-3 text-xs"
@@ -3424,6 +3481,10 @@ function ItemDialogInner({
   const pickedHistory = useRef(false);
   // Everything that is not a "not now" verb, then Delete, last and in red.
   // Reset streak is not here: it lives with the streak (StreakChip).
+  // While the cached planner shows, ⋯ keeps only what writes nothing (History,
+  // Copy): Delete's own confirm, the verbs, Attach and AI would each look like
+  // they worked and then do nothing, or (Attach, AI) act outside the queue.
+  if (isPreview) menuVerbs.length = 0;
   const moreMenu = mode === 'edit' && editItem && (
         <Popover open={historyOpen} onOpenChange={(o) => setHistoryFor(o ? editItem.id : null)}>
         <DropdownMenu>
@@ -3470,7 +3531,7 @@ function ItemDialogInner({
                 {v.label}
               </DropdownMenuItem>
             ))}
-            {attachInMenu && filesAvailable !== false && (
+            {attachInMenu && filesAvailable !== false && !isPreview && (
               <DropdownMenuItem data-testid="item-dialog-attach" onSelect={attachPicker.open}>
                 <Paperclip className="size-3.5" />
                 Attach a file
@@ -3478,18 +3539,24 @@ function ItemDialogInner({
             )}
             {/* The right-click menu's own AI ▸ and Copy ▸, drawn as dropdown rows. */}
             <DropdownRows>
-              <AskSection item={editItem} todayStr={paneToday} tz={activationTz} page={false} />
+              {!isPreview && (
+                <AskSection item={editItem} todayStr={paneToday} tz={activationTz} page={false} />
+              )}
               <CopyRows item={editItem} />
             </DropdownRows>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid="item-dialog-delete"
-              variant="destructive"
-              onSelect={() => setShowDeleteConfirm(true)}
-            >
-              <Trash2 className="size-3.5" />
-              {`Delete ${activeConfig.label.toLowerCase()}`}
-            </DropdownMenuItem>
+            {!isPreview && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  data-testid="item-dialog-delete"
+                  variant="destructive"
+                  onSelect={() => setShowDeleteConfirm(true)}
+                >
+                  <Trash2 className="size-3.5" />
+                  {`Delete ${activeConfig.label.toLowerCase()}`}
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <PopoverContent
@@ -3510,9 +3577,11 @@ function ItemDialogInner({
   );
 
   const headerActions = (
-    <div className="ml-auto flex items-center gap-0.5">
+    <div className="ml-auto flex items-center gap-0.5" data-preview-ok="tap">
       {!phonePage && rescheduleMenu}
-      {withDetailSections && mode === 'edit' && editItem && !attachInMenu && <AttachFileButton itemId={editItem.id} />}
+      {withDetailSections && mode === 'edit' && editItem && !attachInMenu && !isPreview && (
+        <AttachFileButton itemId={editItem.id} />
+      )}
       {attachInMenu && attachPicker.input}
       {!actionsInRail && !phonePage && openPageButton}
       {!actionsInRail && !phonePage && moreMenu}
@@ -3661,6 +3730,8 @@ function ItemDialogInner({
     <Input
       id={titleId}
       data-testid="item-dialog-title-input"
+      // Types while the cached planner shows (the gate above).
+      data-preview-ok="field"
       placeholder={activeConfig.form.titlePlaceholder}
       value={activeDraft.title}
       onChange={(e) => patchDraft(activeTypeName, { title: e.target.value })}
@@ -3842,6 +3913,8 @@ function ItemDialogInner({
   // the header's grid: centred under ‹, the title then starting under the type.
   const tickBoxAt = (size: string) =>
     railTick && editItem ? (
+      // Ticks while the cached planner shows (a queued verb).
+      <span data-preview-ok="tap" className="contents">
       <RailDoneCheck
         className={size}
         done={isDoneOn(editItem, railTick.dateStr)}
@@ -3856,6 +3929,7 @@ function ItemDialogInner({
           if (ITEM_VERBS.tick.eligible(live, ctx)) ITEM_VERBS.tick.run(live, ctx);
         }}
       />
+      </span>
     ) : null;
   const tickBox = tickBoxAt('size-[18px]');
 
@@ -3966,6 +4040,7 @@ function ItemDialogInner({
           panelLabel={`${activeConfig.label} details`}
           rail={!!railChrome && presentation === 'panel'}
           instant={instant}
+          ref={setSurfaceEl}
           data-testid="item-dialog"
           data-mode={mode}
           data-item-type={activeTypeName}
@@ -4022,6 +4097,9 @@ function ItemDialogInner({
               each flushing and closing the item first. Outside the body, so
               it stays put while the item scrolls under it. */}
           {railChrome && presentation === 'panel' && (
+            // Its keys (back, close, reschedule, ⋯) work while the cached
+            // planner shows: the store still refuses what is not queued.
+            <div data-preview-ok="tap" className="contents">
             <RailHeader
               back={
                 railChrome.backLabel
@@ -4076,8 +4154,15 @@ function ItemDialogInner({
               }}
               closeTestId="item-dialog-close"
             />
+            </div>
           )}
           <PanelBody panel={presentation === 'panel'} rail={!!railChrome}>
+          {previewGated && (
+            // Why most of the item is still for a moment (the gate above).
+            <p data-testid="item-preview-note" className="text-muted-foreground mb-3 text-xs">
+              {`Still syncing. Until it’s done, you can change the title and any time, length or ${CONTAINER_KINDS.project.label.toLowerCase()} it already has.`}
+            </p>
+          )}
           {/* The visible heading is the title field itself; Radix still needs a
               real title and description in the a11y tree. The panel doesn't —
               it labels itself, and DialogTitle outside a Dialog would throw. */}

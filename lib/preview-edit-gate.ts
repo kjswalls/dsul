@@ -18,7 +18,9 @@
  *   drag    a row, a block, a resize handle: presses and hovers, so dnd-kit,
  *           a resize and the hover keys work; never the click, which would open
  *           the item, nor the right-click menu.
- *   field   the rename field: everything, so it types, selects and commits.
+ *   open    a row or a block: its click, which opens the item (phase 4: the
+ *           panel takes a few fields while the cached planner shows).
+ *   field   the rename field, a panel field: everything, so it types and commits.
  *
  * Keys are the one place the gate is narrow on purpose. Focus can now sit inside
  * the view (a checkbox takes it on click), and a key stopped here never reaches
@@ -26,7 +28,7 @@
  * a sensor acts on are stopped; the rest pass through to the document.
  */
 
-export type PreviewOkMark = 'tap' | 'rename' | 'drag' | 'field';
+export type PreviewOkMark = 'tap' | 'rename' | 'drag' | 'open' | 'field';
 
 /** What a `drag` mark lets through: a press, its release, the hover around it. */
 const DRAG_EVENTS: ReadonlySet<string> = new Set([
@@ -63,6 +65,18 @@ export const GATED_EVENTS = [
   'keyup',
 ] as const;
 
+/** Strict mode's extra events, on a field with no mark. */
+const STRICT_ONLY = ['beforeinput', 'paste', 'cut', 'drop'] as const;
+const STRICT_EVENTS: ReadonlySet<string> = new Set([...STRICT_ONLY, 'mousedown', 'pointerdown', 'touchstart']);
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) return !['button', 'checkbox', 'radio', 'submit', 'reset'].includes(target.type);
+  return false;
+}
+
 /** Always let through: see installPreviewEditGate. */
 const RELEASES: ReadonlySet<string> = new Set(['pointerup', 'mouseup', 'touchend']);
 
@@ -90,19 +104,45 @@ const ROW_KEYS = new Set([
   'Backspace',
 ]);
 
-const MARKS: ReadonlySet<string> = new Set(['tap', 'rename', 'drag', 'field']);
+const MARKS: ReadonlySet<string> = new Set(['tap', 'rename', 'drag', 'open', 'field']);
 
-/** Every mark on `target` and its ancestors up to `root`. */
+/**
+ * A control of its own: a click on it is its own act, never the row's open.
+ * dnd-kit gives a draggable `role="button"` with `aria-roledescription=
+ * "draggable"`: that is the row or block pane itself, not a control inside it.
+ */
+const CONTROL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"]';
+const DRAGGABLE = '[aria-roledescription="draggable"]';
+
+/**
+ * Every mark on `target` and its ancestors up to `root`. `open` is the one
+ * exception: it counts only when no control sits between the target and the
+ * marked row, so a row's own unmarked keys (a braindump Delete, a ⋯ that opens
+ * a sheet) do not take its click.
+ */
 function marksOf(target: EventTarget | null, root: Element): Set<PreviewOkMark> {
   const out = new Set<PreviewOkMark>();
   let el: Element | null = target instanceof Element ? target : null;
+  let underControl = false;
   while (el && el !== root) {
     const mark = el.getAttribute('data-preview-ok');
-    if (mark) for (const m of mark.split(/\s+/)) if (MARKS.has(m)) out.add(m as PreviewOkMark);
+    if (mark) {
+      for (const m of mark.split(/\s+/)) {
+        if (!MARKS.has(m) || (m === 'open' && underControl)) continue;
+        out.add(m as PreviewOkMark);
+      }
+    }
+    if (el.matches(CONTROL) && !el.matches(DRAGGABLE)) underControl = true;
     el = el.parentElement;
   }
   return el === root ? out : new Set();
 }
+
+/** A click with a modifier selects (Ctrl/⌘, Shift) rather than opens. */
+const modified = (e: Event): boolean => {
+  const m = e as MouseEvent;
+  return !!(m.metaKey || m.ctrlKey || m.shiftKey || m.altKey);
+};
 
 /** Whether `type` may pass on an element marked `mark`. Pure, for the tests. */
 export function previewEventAllowed(type: string, mark: PreviewOkMark | null): boolean {
@@ -110,6 +150,7 @@ export function previewEventAllowed(type: string, mark: PreviewOkMark | null): b
   if (mark === 'tap') return type === 'click';
   if (mark === 'rename') return type === 'dblclick';
   if (mark === 'drag') return DRAG_EVENTS.has(type);
+  if (mark === 'open') return type === 'click';
   return false;
 }
 
@@ -123,14 +164,30 @@ const allowedBy = (type: string, marks: Set<PreviewOkMark>): boolean => {
  * uninstall. Capture phase, so it runs before React's root listener sees the
  * event bubble and before any element's own handler.
  */
-export function installPreviewEditGate(root: Element): () => void {
+export function installPreviewEditGate(root: Element, opts: { strict?: boolean } = {}): () => void {
+  const strict = opts.strict === true;
   const onEvent = (e: Event) => {
+    // STRICT (the item panel): a field with no mark takes no focus and no text.
+    // Its mousedown is cancelled, so a click never puts the caret in it, and a
+    // field reached by Tab takes no key, input, paste or drop.
+    if (strict && isEditable(e.target) && !marksOf(e.target, root).has('field')) {
+      if (STRICT_EVENTS.has(e.type) || e.type === 'keydown' || e.type === 'keyup') {
+        if (e.type === 'keydown' && (e as KeyboardEvent).key === 'Escape') return;
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+    }
     // A release opens nothing by itself (the click does), and a drag in flight
     // ends on the document's pointerup wherever it is let go: over an hour cell
     // or a bucket body, which carry no mark. Stopped there, the drag would stay
     // up with no button held.
     if (RELEASES.has(e.type)) return;
     const marks = marksOf(e.target, root);
+    // `open` lets a plain click through; Ctrl/⌘- and Shift-click build a
+    // multi-selection whose verbs the store refuses.
+    if (e.type === 'click' && marks.has('open') && modified(e) && !marks.has('tap') && !marks.has('field'))
+      marks.delete('open');
     if (allowedBy(e.type, marks)) return;
     if (e.type === 'keydown' || e.type === 'keyup') {
       // A key on a tap mark (Enter or Space on a focused checkbox) keeps its
@@ -143,8 +200,9 @@ export function installPreviewEditGate(root: Element): () => void {
     e.stopPropagation();
     if (CANCELLED.has(e.type)) e.preventDefault();
   };
-  for (const type of GATED_EVENTS) root.addEventListener(type, onEvent, true);
+  const types = strict ? [...GATED_EVENTS, ...STRICT_ONLY] : [...GATED_EVENTS];
+  for (const type of types) root.addEventListener(type, onEvent, true);
   return () => {
-    for (const type of GATED_EVENTS) root.removeEventListener(type, onEvent, true);
+    for (const type of types) root.removeEventListener(type, onEvent, true);
   };
 }

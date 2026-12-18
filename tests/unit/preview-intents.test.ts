@@ -189,7 +189,7 @@ describe('the queued verbs', () => {
       ].sort()
     );
     for (const name of QUEUED_VERB_NAMES) expect(PREVIEW_ALLOWED_ACTIONS.has(name), name).toBe(false);
-    expect([...QUEUED_EDIT_FIELDS]).toEqual(['title', 'startTime', 'duration', 'timeBucket']);
+    expect([...QUEUED_EDIT_FIELDS]).toEqual(['title', 'project', 'startTime', 'duration', 'timeBucket']);
   });
 });
 
@@ -620,5 +620,32 @@ describe('the landing waits for a gesture on the cached rows', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the item panel on the cached planner (phase 4)', () => {
+  it('splits one autosave into the parts the queue judges', async () => {
+    const { splitEditForPreview } = await import('@/lib/preview-intents');
+    expect(splitEditForPreview({ title: 'x', duration: 30, startTime: '09:00', project: 'Home' })).toEqual([
+      { title: 'x' },
+      { project: 'Home' },
+      { duration: 30, startTime: '09:00' },
+    ]);
+    expect(splitEditForPreview({ duration: 30 })).toEqual([{ duration: 30 }]);
+  });
+
+  it('queues a project change and keeps one made elsewhere', async () => {
+    let { loading } = await previewing(A);
+    store().updateTask('t1', { project: 'Home' });
+    expect(item('t1').project).toBe('Home');
+    await land(loading);
+    expect(vi.mocked(db.updateItem).mock.calls[0][2]).toEqual({ project: 'Home' });
+
+    store().clearStore();
+    ({ loading } = await previewing(A));
+    store().updateTask('t1', { project: 'Home' });
+    await land(loading, [task('t1', 'Write tests', { project: 'Work' } as Partial<Item>), habit('h1', 'Stretch')]);
+    expect(item('t1').project).toBe('Work');
+    expect(dbWrites()).toEqual([]);
   });
 });
