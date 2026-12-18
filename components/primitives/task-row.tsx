@@ -639,9 +639,9 @@ const TaskRowBody = memo(function TaskRowBody({
         style={style}
         {...attributes}
         {...listeners}
-        // Drags, hovers and its keys work while the cached planner shows; a
-        // click does not open it (lib/preview-edit-gate.ts).
-        data-preview-ok="drag"
+        // Drags, hovers, its keys and a click work while the cached planner shows:
+        // a click opens the item, whose panel takes a few fields (lib/preview-edit-gate.ts).
+        data-preview-ok="drag open"
         suppressHydrationWarning
         // One testid for both kinds — the Phase 6 selector policy. Disambiguate
         // with data-item-kind / data-item-type rather than a second testid, so a
@@ -1172,6 +1172,9 @@ const TaskRowBody = memo(function TaskRowBody({
               row's py-1.5 above, like DAY_DOTS_HIT in pills.tsx. */}
           {inBraindump && !isMobile && (
             <span
+              // While the cached planner shows, its unmarked keys (Delete) are
+              // not drawn: the same rule as the day rows' cluster (globals.css).
+              data-row-actions=""
               className={cn(
                 '-my-1.5 flex flex-shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
                 picking && 'opacity-100'
@@ -1188,6 +1191,7 @@ const TaskRowBody = memo(function TaskRowBody({
                     label="Move to today"
                     detail={formatTargetDay(todayStr)}
                     testId="item-today-button"
+                    data-preview-ok="tap"
                     onClick={() => moveTaskToDate(item.id, todayStr)}
                   />
                 )}

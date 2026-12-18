@@ -197,3 +197,96 @@ describe('a release', () => {
     }
   });
 });
+
+describe('strict (the item panel)', () => {
+  let root: HTMLDivElement;
+  let notes: HTMLTextAreaElement;
+  let title: HTMLInputElement;
+  let uninstall: () => void;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    notes = document.createElement('textarea');
+    title = document.createElement('input');
+    title.setAttribute('data-preview-ok', 'field');
+    root.append(notes, title);
+    document.body.append(root);
+    uninstall = installPreviewEditGate(root, { strict: true });
+  });
+  afterEach(() => {
+    uninstall();
+    root.remove();
+  });
+
+  const send = (el: Element, ev: Event) => {
+    const hit = vi.fn();
+    el.addEventListener(ev.type, hit);
+    const notCancelled = el.dispatchEvent(ev);
+    el.removeEventListener(ev.type, hit);
+    return { reached: hit.mock.calls.length > 0, cancelled: !notCancelled };
+  };
+
+  it('gives an unmarked field (notes) no caret, no keys and no text', () => {
+    expect(send(notes, new MouseEvent('mousedown', { bubbles: true, cancelable: true })).cancelled).toBe(true);
+    expect(send(notes, new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })).cancelled).toBe(true);
+    expect(send(notes, new InputEvent('beforeinput', { bubbles: true, cancelable: true })).cancelled).toBe(true);
+    expect(send(notes, new Event('paste', { bubbles: true, cancelable: true })).cancelled).toBe(true);
+  });
+
+  it('lets Escape and Tab out of it, so focus is never trapped', () => {
+    expect(send(notes, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })).cancelled).toBe(false);
+    expect(send(notes, new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })).cancelled).toBe(false);
+    expect(
+      send(notes, new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })).cancelled,
+    ).toBe(false);
+  });
+
+  it('lets the title field type', () => {
+    expect(send(title, new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })).reached).toBe(true);
+    expect(send(title, new InputEvent('beforeinput', { bubbles: true, cancelable: true })).cancelled).toBe(false);
+  });
+});
+
+describe('the open mark', () => {
+  it("lets a row's click open the item", () => {
+    expect(previewEventAllowed('click', 'open')).toBe(true);
+    expect(previewEventAllowed('contextmenu', 'open')).toBe(false);
+  });
+
+  function openRow() {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <div data-preview-ok="drag open" id="row">
+        <div role="button" aria-roledescription="draggable" id="pane"><span id="title">Write</span></div>
+        <button id="del"><svg id="icon"></svg></button>
+      </div>`;
+    document.body.appendChild(root);
+    const uninstall = installPreviewEditGate(root);
+    const clicked: string[] = [];
+    root.addEventListener('click', (e) => clicked.push((e.target as Element).id));
+    const click = (id: string, init: MouseEventInit = {}) =>
+      root.querySelector(`#${id}`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }));
+    return { root, uninstall, clicked, click };
+  }
+
+  it('opens from the row and its draggable pane, never from a control inside it', () => {
+    const { root, uninstall, clicked, click } = openRow();
+    click('title');
+    click('pane');
+    click('del');
+    click('icon');
+    expect(clicked).toEqual(['title', 'pane']);
+    uninstall();
+    root.remove();
+  });
+
+  it('refuses a Ctrl, ⌘ or Shift click, which would select', () => {
+    const { root, uninstall, clicked, click } = openRow();
+    click('title', { ctrlKey: true });
+    click('title', { metaKey: true });
+    click('title', { shiftKey: true });
+    expect(clicked).toEqual([]);
+    uninstall();
+    root.remove();
+  });
+});

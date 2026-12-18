@@ -4350,13 +4350,11 @@ button[data-ai-chip]:focus-visible {
    memory/plans/interactive-preview.md. While the cached planner takes ticks and
    edits (`data-preview-edit` on the view root and the braindump list,
    lib/preview-edit-gate.ts), a hover key that does not work yet (Delete: no
-   data-preview-ok) is not drawn, and a row's pointer says drag, not open. */
+   data-preview-ok) is not drawn. */
 [data-preview-edit='true'] [data-row-actions] button:not([data-preview-ok]),
-[data-preview-edit='true'] [data-testid='block-controls'] button:not([data-preview-ok]) {
+[data-preview-edit='true'] [data-testid='block-controls'] button:not([data-preview-ok]),
+[data-preview-edit='true'] [data-testid='item-actions-button'] {
   display: none;
-}
-[data-preview-edit='true'] [data-testid='item-card'][data-preview-ok~='drag'] {
-  cursor: grab;
 }
 
 /* ── Planner preview: the note on a row ──────────────────────────────────
