@@ -180,7 +180,7 @@ test.describe('instant planner: the look-only preview and its settle', () => {
     }
   });
 
-  test('reload paints the last session look-only, then settles onto fresh data', async ({
+  test('reload paints the last session, takes a tick and a rename, then settles onto fresh data', async ({
     page,
   }) => {
     const f = fixtures('reload');
@@ -211,34 +211,45 @@ test.describe('instant planner: the look-only preview and its settle', () => {
       await expect(itemCard(page, betaId)).toHaveCount(0);
       await expect(page.getByTestId('planner-sync-line')).toBeVisible();
 
-      // A click aimed at the cached row does nothing — and sends nothing.
+      // The cached rows take a tick and a rename (memory/plans/interactive-preview.md):
+      // both show at once, and nothing is sent until the fresh data lands.
       const writes: string[] = [];
       page.on('request', (request) => {
         if (isItemWrite(request)) writes.push(`${request.method()} ${request.url()}`);
       });
-      const box = await completeButton(page, alphaId).boundingBox();
-      expect(box, "Alpha's checkbox has no box on the preview").not.toBeNull();
-      await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-      await expectCompleted(page, alphaId, false);
+      await expect(root).toHaveAttribute('data-preview-edit', 'true');
+      await completeButton(page, alphaId).click();
+      await expectCompleted(page, alphaId, true);
+      // Alpha was renamed elsewhere after this browser cached it, so this rename
+      // is the one that will not be kept.
+      await itemCard(page, alphaId).locator('[data-row-title]').dblclick();
+      const rename = page.getByTestId('item-rename-input');
+      await rename.fill(f.title('alpha_mine'));
+      await rename.press('Enter');
+      await expect(itemCard(page, alphaId)).toContainText(f.title('alpha_mine'));
 
       // A create shortcut is unavailable, not deferred: no dialog now or later.
       await page.keyboard.press('n');
       await expect(page.getByTestId('item-dialog')).toHaveCount(0);
+      expect(writes, 'an item write left the cached planner before it landed').toEqual([]);
 
       load.release();
       await waitForAppReady(page);
 
       await expect(root).not.toHaveAttribute('data-preview');
+      await expect(root).not.toHaveAttribute('data-preview-edit');
       await expect(page.getByTestId('planner-sync-line')).toHaveCount(0);
+      // The other device's title wins, and the row says why.
       await expect(itemCard(page, alphaId)).toContainText(alphaEdited);
+      await expect(itemCard(page, alphaId).getByTestId('row-replay-note')).toContainText('Your rename wasn’t kept');
       await expect(itemCard(page, betaId)).toBeVisible();
       await expect(itemCard(page, betaId)).toContainText(beta);
 
-      // The preview's click and keypress left no trace once the data was real.
-      await expectCompleted(page, alphaId, false);
+      // The tick did not conflict (only the title changed elsewhere), so it
+      // replayed onto the fresh row and saved.
+      await expectCompleted(page, alphaId, true);
+      await expect.poll(() => storedItemStatus(alphaId)).toBe('completed');
       await expect(page.getByTestId('item-dialog')).toHaveCount(0);
-      expect(await storedItemStatus(alphaId)).toBe('pending');
-      expect(writes, 'an item write left the look-only preview').toEqual([]);
 
       // The positive control for the reduced-motion test's zero: with motion
       // allowed, a renamed row and a new one DO settle through the conductor.

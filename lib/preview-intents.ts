@@ -245,10 +245,29 @@ export interface PreviewIntent {
 
 export type ReplayOutcome = 'applied' | 'already' | 'changed' | 'gone' | 'expired';
 
+/** What an intent did, in the person's words (the note names it). */
+export type IntentWhat = 'tick' | 'untick' | 'skip' | 'unskip' | 'rename' | 'change';
+
 export interface ReplaySkip {
   itemId: string;
   title: string;
   reason: 'changed' | 'gone' | 'expired';
+  what: IntentWhat;
+}
+
+/** Read what an intent did off its facets: the note says "your tick", not "your change", where it can. */
+export function describeIntent(intent: Pick<PreviewIntent, 'before' | 'target'>): IntentWhat {
+  const { before, target } = intent;
+  if ('title' in target && target.title !== before.title) return 'rename';
+  if (target.perDay === true) {
+    if (target.done !== before.done) return target.done ? 'tick' : 'untick';
+    if (target.skipped !== before.skipped) return target.skipped ? 'skip' : 'unskip';
+    return 'change';
+  }
+  if ('status' in target && target.status !== before.status) {
+    return target.status === 'completed' || target.status === 'done' ? 'tick' : 'untick';
+  }
+  return 'change';
 }
 
 export interface ReplayResult {
@@ -312,9 +331,11 @@ export function recordIntent(userId: string, intent: PreviewIntent): boolean {
   return true;
 }
 
-export function hasRoomForIntent(userId: string): boolean {
+export function hasRoomForIntent(userId: string, key?: string): boolean {
   const s = usePreviewIntents.getState();
-  return s.userId !== userId || s.intents.length < MAX_PREVIEW_INTENTS;
+  if (s.userId !== userId || s.intents.length < MAX_PREVIEW_INTENTS) return true;
+  // A step that joins a queued intent (an untick after a tick) takes no room.
+  return key !== undefined && s.intents.some((i) => i.key === key);
 }
 
 /** Take the queue for `userId`, emptying it. Another account's queue is dropped. */

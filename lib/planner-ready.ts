@@ -82,6 +82,14 @@ export function usePlannerPreviewing(): boolean {
   return usePlannerStore((s) => s.isPreview);
 }
 
+/**
+ * The preview takes ticks and renames (memory/plans/interactive-preview.md):
+ * previewing, from a copy young enough to edit, with the kill switch on.
+ */
+export function usePlannerPreviewEditable(): boolean {
+  return usePlannerStore((s) => s.isPreview && s.previewEditable);
+}
+
 export function usePlannerLoaded(): boolean {
   return usePlannerStore(selectPlannerLoaded);
 }

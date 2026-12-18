@@ -75,9 +75,9 @@ landed read as failed. A verb that found nothing to do leaves no label armed.
 
 | Phase | Verbs | State |
 |---|---|---|
-| 1 | `toggleTaskStatus`, `toggleHabitStatus`, `setItemSkipped`, `updateTask`/`updateHabit` with `title` only | built, rows still inert |
-| 2 | the same, made reachable: ticks, skips, inline rename lift `inert` on their controls; the settle skips rows the person touched; the conflict note | mock first |
-| 3 | grid drag (time, day, bucket, to and from Braindump), `reorderItems`, resize; the landing waits for a drag in flight (cap ~10s) | |
+| 1 | `toggleTaskStatus`, `toggleHabitStatus`, `setItemSkipped`, `updateTask`/`updateHabit` with `title` only | built |
+| 2 | ticks (row checkbox, schedule block checkbox) and inline rename made reachable; the conflict note | built |
+| 3 | skips (they sit in the hover controls, which phase 2 hides), grid drag (time, day, bucket, to and from Braindump), `reorderItems`, resize; the landing waits for a drag in flight (cap ~10s) | |
 | 4 | item panel single fields: title, time, duration, project. Never notes | |
 
 **Never queued:** delete and trash, multi-select and bulk verbs, containers, a type
@@ -89,6 +89,44 @@ To queue a verb: its whole effect is captured by its facet, every write it makes
 through the held item doors (the test asserts no db call on the display pass), running it
 again on fresh rows means the same thing, and the literal in
 `tests/unit/preview-intents.test.ts` names it.
+
+## What the person can press (phase 2)
+
+An editable preview lifts `inert` from the view root (desktop `ViewRouter`, phone
+`MobileViewRouter`; the braindump and Zen stay inert) and installs one capture-phase gate
+on it, [preview-edit-gate.ts](../../lib/preview-edit-gate.ts). It stops every press,
+hover and drag start before React, dnd-kit or a swipe sees it, except on an element marked
+`data-preview-ok`:
+
+- `tap`, a checkbox: its click only (keyboard Enter and Space keep their default, which
+  is that click);
+- `rename`, a row title on a pointer device: its double-click only (the clicks before it
+  would open the panel);
+- `field`, the rename input: everything.
+
+Keys pass on to the document (Ctrl+K and the rest still work with focus on a checkbox),
+except the ones a row, a menu or a drag sensor acts on (Enter, Space, arrows, ContextMenu,
+F10, F2, Delete, Backspace). `data-preview-edit` on the root hides the hover controls, the
+reorder grip and the block controls, and stops the row's hover wash (globals.css). A new
+control that should work on the cached planner takes a mark, and its verb must be queued.
+
+## The conflict note (phase 2)
+
+Kirby's pick, 2026-12-17: A1, a muted line under the row's title (the row opens by one
+line, "with nice elegant animations for in and out"), and B, a line under the header,
+for anything a row cannot carry. [preview-replay-notes.ts](../../lib/preview-replay-notes.ts)
+decides once per replay, after the landing's settle is over plus `AFTER_SETTLE_MS` (so the
+growing row is never taken for a follow-up commit and glided): each skipped intent whose row
+is wholly on screen in the view goes to that row (by settle key, so an item drawn twice says
+it once), and the rest (deleted, off screen, a schedule block, the skipped strip) go to the
+line. Row notes last `ROW_NOTE_MS` (6s), the line `LINE_NOTE_MS` (8s) or until its ✕;
+"Show" opens the one item it names. Copy: "Your tick wasn’t kept: it changed on another
+device", the line naming the item.
+
+Motion (globals.css, "the note on a row"): the row's margin opens (keyframes, since dnd-kit
+owns its inline transition), the line comes in from a slight blur and lift; going, the
+line fades first and the row closes behind it. Ink only, no lime. Reduced motion: no motion.
+The decider is installed by `PreviewReplayLine` (counted, so two shells decide once).
 
 ## When a preview takes edits
 
@@ -113,8 +151,8 @@ refused as before.
 drops another account's. A **failed load keeps it**: the cached rows go (as before), and
 the queue replays when a later load for the account lands (Retry). An intent older than
 the edit max age (a day) expires instead, reported as `expired`. A reload loses it.
-`lastReplay` holds the last landing's `{ applied, skipped[] }` for the sync line's note
-(phase 2), and is null after a landing that replayed nothing.
+`lastReplay` holds the last landing's `{ applied, skipped[] }` (each skip with `what`, for
+the note's copy), and is null after a landing that replayed nothing.
 
 ## Known limits
 
@@ -123,7 +161,7 @@ the edit max age (a day) expires instead, reported as `expired`. A reload loses 
 - Over-strict on purpose: a habit whose count for the day changed elsewhere drops a tick
   made here, though the two might have agreed.
 - A replayed tick raises the undo strip ("Complete task: …" is in `SIGNIFICANT_ACTIONS`)
-  a second or two after the tick, and with several intents only the last raises it.
-  Phase 2 decides whether that is right.
+  a second or two after the tick, and with several intents only the last raises it. Kept:
+  it is the first moment the tick can be undone.
 - The tick's celebration plays on the display pass; if the replay is then dropped, the
-  person saw confetti for a tick that did not stick. The phase 2 note is the answer.
+  person saw confetti for a tick that did not stick. The note says so.

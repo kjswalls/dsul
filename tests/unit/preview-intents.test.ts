@@ -292,7 +292,7 @@ describe('an editable preview', () => {
     expect(dbWrites()).toEqual([]);
     expect(item('h1').completedDates).toEqual([]);
     expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([
-      { itemId: 'h1', title: 'Stretch', reason: 'changed' },
+      { itemId: 'h1', title: 'Stretch', reason: 'changed', what: 'tick' },
     ]);
   });
 
@@ -302,7 +302,7 @@ describe('an editable preview', () => {
     await land(loading, [habit('h1', 'Stretch')]);
     expect(dbWrites()).toEqual([]);
     expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([
-      { itemId: 't1', title: 'Write tests', reason: 'gone' },
+      { itemId: 't1', title: 'Write tests', reason: 'gone', what: 'rename' },
     ]);
   });
 
@@ -382,7 +382,7 @@ describe('an editable preview', () => {
     store().updateTask('t1', { title: 'C' });
     await land(loading, [task('t1', 'B')]);
     expect(item('t1').title).toBe('B');
-    expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([{ itemId: 't1', title: 'Write tests', reason: 'changed' }]);
+    expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([{ itemId: 't1', title: 'Write tests', reason: 'changed', what: 'rename' }]);
   });
 
   it('replays every step of a chain, in order', async () => {
