@@ -9,9 +9,10 @@ import { phoneView } from '@/lib/phone-today';
 import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import { useViewStore } from '@/lib/view-store';
 import { useDragStore } from '@/lib/drag-store';
-import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
+import { usePlannerPreviewEditable, usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
+import { installPreviewEditGate } from '@/lib/preview-edit-gate';
 import { useDisplayDip } from '@/hooks/use-display-dip';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * The Today tab's view. Mobile ships a clamped subset of the desktop matrix
@@ -37,6 +38,13 @@ export function MobileViewRouter() {
   // A Display change redraws the view from faint (hooks/use-display-dip.ts).
   const rootRef = useRef<HTMLDivElement>(null);
   useDisplayDip('canvas', rootRef, { children: true });
+  // Ticks on the cached rows, as the desktop ViewRouter (lib/preview-edit-gate.ts).
+  const editable = usePlannerPreviewEditable();
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!editable || !root) return;
+    return installPreviewEditGate(root);
+  }, [editable]);
 
   const view = (() => {
     if (scope === 'week') return layout === 'schedule' ? <WeekSchedule activeId={activeId} /> : <WeekList />;
@@ -63,8 +71,9 @@ export function MobileViewRouter() {
       // inert mark the look-only state.
       data-loaded={settled ? 'true' : 'false'}
       data-preview={previewing ? 'true' : undefined}
+      data-preview-edit={editable ? 'true' : undefined}
       data-settle-scope="canvas"
-      inert={previewing}
+      inert={previewing && !editable}
       style={{ display: 'contents' }}
     >
       {visible ? view : <PlannerSkeleton variant={layout} scope={scope} />}

@@ -105,6 +105,7 @@ import {
   QUEUED_VERBS,
   QUEUED_VERB_NAMES,
   clearPreviewIntents,
+  describeIntent,
   hasRoomForIntent,
   judgeIntent,
   pinTarget,
@@ -2486,7 +2487,7 @@ export const usePlannerStore = create<PlannerStore>()(
         if (previewPass) return { ran: true, value: fn(...args) };
         const s = get();
         const userId = s.userId;
-        if (!s.previewEditable || !userId || !hasRoomForIntent(userId)) return { ran: false };
+        if (!s.previewEditable || !userId) return { ran: false };
         // Inside a batch (a bulk verb or a recipe looping one), each item would
         // replay as its own entry rather than the batch's one: not queued.
         if (quietDepth > 0 || batchReceipts !== null) return { ran: false };
@@ -2498,6 +2499,8 @@ export const usePlannerStore = create<PlannerStore>()(
         const pinned = spec.pin(args, row, pinCtx);
         if (!pinned) return { ran: false };
         const day = spec.day(pinned, row, pinCtx);
+        const key = `${id}|${spec.family(pinned, day)}`;
+        if (!hasRoomForIntent(userId, key)) return { ran: false };
         const before = spec.facet(row, pinned, day, facetCtx);
 
         let value: unknown;
@@ -2519,9 +2522,9 @@ export const usePlannerStore = create<PlannerStore>()(
         const after = get().items.find((i) => i.id === id);
         if (after) {
           const target = spec.facet(after, pinned, day, facetCtx);
-          // Room was checked above, and a step that joins a queued intent needs none.
+          // Room was checked above (a step that joins a queued intent needs none).
           recordIntent(userId, {
-            key: `${id}|${spec.family(pinned, day)}`,
+            key,
             itemId: id,
             title: row.title,
             day,
@@ -2584,7 +2587,7 @@ export const usePlannerStore = create<PlannerStore>()(
               if (outcome === 'applied') applied++;
             }
             if (outcome === 'changed' || outcome === 'gone' || outcome === 'expired') {
-              skipped.push({ itemId: intent.itemId, title: intent.title, reason: outcome });
+              skipped.push({ itemId: intent.itemId, title: intent.title, reason: outcome, what: describeIntent(intent) });
             }
           }
           usePreviewIntents.setState({ lastReplay: { userId, at: Date.now(), applied, skipped } });

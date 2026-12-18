@@ -42,6 +42,8 @@ export function RowRenameInput({ itemId, title, className }: { itemId: string; t
     <input
       ref={ref}
       data-testid="item-rename-input"
+      // Types and commits while the cached planner shows (lib/preview-edit-gate.ts).
+      data-preview-ok="field"
       aria-label="Rename"
       value={value}
       onChange={(e) => setValue(e.target.value)}

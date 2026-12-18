@@ -33,6 +33,7 @@ import { useScheduleSheet } from '@/lib/schedule-sheet-store';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
 import { SwipeRow } from '@/components/mobile/swipe-row';
+import { RowReplayNote, useRowReplayNote } from '@/components/primitives/row-replay-note';
 import { isRecurring, isCompletedOnDate, isSkippedOnDate, toDateStr } from '@/lib/recurrence';
 import { suppressionLabel, suppressionReason } from '@/lib/active';
 import { setHoveredItemRef } from '@/lib/hovered-item';
@@ -231,6 +232,9 @@ const TaskRowBody = memo(function TaskRowBody({
    * the row.
    */
   const settleKey = `${inBraindump ? '' : dateStr}|${item.id}`;
+  // An edit made on the cached planner that the fresh data did not keep: a
+  // line under the title for a few seconds (components/primitives/row-replay-note.tsx).
+  const replayNote = useRowReplayNote(item.id, settleKey);
 
   /**
    * Is this row's work set aside on the day it is rendered for?
@@ -648,6 +652,7 @@ const TaskRowBody = memo(function TaskRowBody({
         data-item-type={typeName}
         data-settle-key={settleKey}
         data-row-variant="default"
+        data-replay-note={replayNote?.phase}
         // Selected == in the multi-select set; drives the persistent highlight and
         // marks the current / open row.
         data-selected={isMultiSelected ? 'true' : 'false'}
@@ -741,6 +746,8 @@ const TaskRowBody = memo(function TaskRowBody({
             increments — handleHabitToggle counts up and lands on done at target. */}
         <button
           data-testid="item-complete-button"
+          // Ticks while the cached planner shows (lib/preview-edit-gate.ts).
+          data-preview-ok="tap"
           // Read by the `rows: 'text'` layout slot, which draws the tick as
           // [ ] / [~] / [x] (app/globals.css) — CSS cannot see `completed`.
           data-checked={completed ? 'true' : multiPartial ? 'partial' : 'false'}
@@ -803,6 +810,8 @@ const TaskRowBody = memo(function TaskRowBody({
               // Also where tests/e2e/helpers/dnd.ts presses to drag the row: the
               // row's centre is under the hover cluster, which stops pointerdown.
               data-row-title={suppressed || (completed && !suppressCompletedLook) ? 'muted' : 'open'}
+              // Double-click renames while the cached planner shows, too.
+              data-preview-ok={isMobile ? undefined : 'rename'}
               // Double-click renames in place. The two clicks before it have
               // already opened the panel, which follows the new title live.
               // Pointer only: on touch a double tap is the browser's zoom.
@@ -991,6 +1000,9 @@ const TaskRowBody = memo(function TaskRowBody({
           {!inBraindump && !isMobile && !renaming && (
             <span
               ref={clusterRef}
+              // Hidden while the cached planner takes edits (globals.css): none of
+              // these are allowed yet.
+              data-row-actions=""
               className={cn(
                 'pointer-events-none absolute inset-y-0 right-full mr-2 flex items-center group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
                 picking && 'pointer-events-auto'
@@ -1094,7 +1106,9 @@ const TaskRowBody = memo(function TaskRowBody({
           {!inBraindump && isMobile && multiTarget > 0 && (
             // -my-1: the 28px keys sit in the row's 20px line, so a stepper
             // row is as tall as its neighbours (the phone's 40pt rows).
-            <RowControlGroup className="-my-1">
+            // Counts on the cached planner too, as the checkbox does
+            // (lib/preview-edit-gate.ts).
+            <RowControlGroup className="-my-1" data-preview-ok="tap">
               <RowControl
                 icon={Minus}
                 label="Decrease count"
@@ -1286,6 +1300,7 @@ const TaskRowBody = memo(function TaskRowBody({
             </>
           )}
         </div>
+        {replayNote && <RowReplayNote text={replayNote.text} phase={replayNote.phase} />}
       </div>
     </ItemContextMenu>
   );

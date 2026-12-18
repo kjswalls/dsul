@@ -4346,6 +4346,130 @@ button[data-ai-chip]:focus-visible {
   animation-delay: 1500ms;
 }
 
+/* ── Planner preview: edits on the cached rows ────────────────────────────
+   memory/plans/interactive-preview.md. While the cached planner takes ticks and
+   renames (`data-preview-edit` on the view root, lib/preview-edit-gate.ts), the
+   hover controls none of which work yet are not drawn, and a row does not wash
+   on hover: only its checkbox and its title answer. */
+[data-preview-edit='true'] [data-row-actions],
+[data-preview-edit='true'] [data-testid='reorder-grip'],
+[data-preview-edit='true'] [data-testid='block-controls'] {
+  display: none;
+}
+[data-preview-edit='true'] [data-testid='item-card'] {
+  cursor: default;
+}
+[data-preview-edit='true'] [data-testid='item-card'][data-row-variant='default']:not([data-selected='true']):hover {
+  background-color: transparent;
+}
+
+/* ── Planner preview: the note on a row ──────────────────────────────────
+   components/primitives/row-replay-note.tsx, lib/preview-replay-notes.ts. An
+   edit made on the cached planner that the fresh data did not keep says so in a
+   muted line under the row's title (Kirby's A1, 2026-12-17). The row opens by
+   one line (its margin, so its own box, wash and hit area stay as they are),
+   then the line comes in, soft and a touch above its rest; going, the line
+   fades first and the row closes behind it. Ink only, never lime, and the only
+   opacity is the line's own. Keyframes, not transitions: dnd-kit writes the
+   row's inline transition. Reduced motion: it appears and goes, no motion. */
+@keyframes replay-note-open {
+  from {
+    margin-bottom: 0;
+  }
+  to {
+    margin-bottom: var(--replay-note-h);
+  }
+}
+@keyframes replay-note-close {
+  from {
+    margin-bottom: var(--replay-note-h);
+  }
+  to {
+    margin-bottom: 0;
+  }
+}
+@keyframes replay-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes replay-note-out {
+  from {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-2px);
+    filter: blur(1.5px);
+  }
+}
+[data-replay-note] {
+  --replay-note-h: 16px;
+}
+[data-replay-note='in'] {
+  margin-bottom: var(--replay-note-h);
+}
+.row-replay-note {
+  position: absolute;
+  /* Under the title: the row's left padding, the 16px checkbox and its 12px gap. */
+  top: calc(100% - 4px);
+  left: calc(0.5rem + 28px);
+  right: 0.5rem;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.row-replay-note[data-phase='out'] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion='true']) [data-replay-note='in'] {
+    animation: replay-note-open 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  :root:not([data-reduce-motion='true']) [data-replay-note='out'] {
+    animation: replay-note-close 260ms cubic-bezier(0.4, 0, 0.2, 1) 160ms both;
+  }
+  :root:not([data-reduce-motion='true']) .row-replay-note[data-phase='in'] {
+    animation: replay-note-in 340ms cubic-bezier(0.2, 0.7, 0.2, 1) 90ms both;
+  }
+  :root:not([data-reduce-motion='true']) .row-replay-note[data-phase='out'] {
+    animation: replay-note-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+}
+
+/* ── Planner preview: the line under the header ──────────────────────────
+   components/shell/preview-replay-line.tsx: what the rows could not say (a
+   deleted item, a row off screen), in one sentence under the sync line's
+   place, for about eight seconds. Same in and out as the row note. */
+.preview-replay-line {
+  pointer-events: auto;
+}
+.preview-replay-line[data-phase='out'] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion='true']) .preview-replay-line[data-phase='in'] {
+    animation: replay-note-in 340ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  :root:not([data-reduce-motion='true']) .preview-replay-line[data-phase='out'] {
+    animation: replay-note-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+}
+
 /* ── Planner preview: sync line ──────────────────────────────────────────
    components/shell/planner-sync-line.tsx — the look-only preview's steady
    signal (lib/planner-snapshot.ts). Neutral ink, never lime, and the only

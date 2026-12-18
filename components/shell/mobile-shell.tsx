@@ -22,6 +22,7 @@ import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
 import { browserStores, countVisit } from '@/lib/phone-web';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
+import { PreviewReplayLine } from '@/components/shell/preview-replay-line';
 import {
   chatOffered,
   setupPageShown,
@@ -292,6 +293,9 @@ export const MobileShell = memo(function MobileShell() {
             'absolute inset-x-6 z-[5]',
             activeTab === 'today' ? 'top-[calc(var(--m-content-top)-6px)]' : 'top-0'
           )}
+        />
+        <PreviewReplayLine
+          className={cn('absolute inset-x-0 z-[6]', activeTab === 'today' ? 'top-[calc(var(--m-content-top)+4px)]' : 'top-2')}
         />
 
         {/* Keyed on activeTab → a soft cross-fade on tab change (auto-disabled

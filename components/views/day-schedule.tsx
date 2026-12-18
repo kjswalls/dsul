@@ -959,6 +959,8 @@ export function ScheduleBlock({
 
   const checkbox = isTask ? (
     <button
+      // Ticks while the cached planner shows (lib/preview-edit-gate.ts).
+      data-preview-ok="tap"
       onClick={(e) => {
         e.stopPropagation();
         animateItemCheck(e.currentTarget, done);

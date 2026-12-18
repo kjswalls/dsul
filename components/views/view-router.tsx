@@ -1,7 +1,7 @@
 'use client';
 
 import { useShallow } from 'zustand/react/shallow';
-import { memo, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { WeekBuckets } from '@/components/views/week-buckets';
 import { WeekList } from '@/components/views/week-list';
 import { WeekSchedule } from '@/components/views/week-schedule';
@@ -14,7 +14,8 @@ import { useDeskHost, useDoStuffStore } from '@/lib/do-stuff';
 import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import { useCanvasWide, useViewStore } from '@/lib/view-store';
 import { useDragStore } from '@/lib/drag-store';
-import { usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
+import { usePlannerPreviewEditable, usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
+import { installPreviewEditGate } from '@/lib/preview-edit-gate';
 import { useDisplayDip } from '@/hooks/use-display-dip';
 
 /**
@@ -43,6 +44,9 @@ export const ViewRouter = memo(function ViewRouter() {
   const activeId = useDragStore((s) => s.activeId);
   const settled = usePlannerSettled();
   const previewing = usePlannerPreviewing();
+  // An editable preview takes ticks and renames on the cached rows: inert comes
+  // off and the gate (lib/preview-edit-gate.ts) lets only those presses through.
+  const editable = usePlannerPreviewEditable();
   const visible = settled || previewing;
   const wide = useCanvasWide();
   const { scope, layout, atlasLayout } = useViewStore(useShallow((s) => ({ scope: s.scope, layout: s.layout, atlasLayout: s.atlasLayout })));
@@ -55,6 +59,12 @@ export const ViewRouter = memo(function ViewRouter() {
   // A Display change redraws the view from faint (hooks/use-display-dip.ts).
   const rootRef = useRef<HTMLDivElement>(null);
   useDisplayDip('canvas', rootRef, { children: true });
+  // Layout effect: on before the first editable paint, so no press lands between.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!editable || !root) return;
+    return installPreviewEditGate(root);
+  }, [editable]);
 
   const view = (() => {
     if (desk) return <DoStuffDesk activeId={activeId} />;
@@ -95,10 +105,13 @@ export const ViewRouter = memo(function ViewRouter() {
       // The look-only state: the real view, painted from the cache, refusing
       // every pointer and focus (`inert`) until the fresh data replaces it.
       // Store writes are refused underneath regardless (lib/preview-write-guard.ts);
-      // inert is so nothing on screen is a silent no-op.
+      // inert is so nothing on screen is a silent no-op. An editable preview
+      // lifts inert for the gate above, and `data-preview-edit` hides the hover
+      // controls the gate would refuse anyway (globals.css).
       data-preview={previewing ? 'true' : undefined}
+      data-preview-edit={editable ? 'true' : undefined}
       data-settle-scope="canvas"
-      inert={previewing}
+      inert={previewing && !editable}
       style={{ display: 'contents' }}
     >
       {visible ? (

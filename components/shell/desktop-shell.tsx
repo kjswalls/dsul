@@ -25,6 +25,7 @@ import { PageTabs, Ribbon } from '@/components/shell/page-tabs';
 import { DayTabs } from '@/components/shell/day-tabs';
 import { PageCount, StatusBar } from '@/components/shell/status-bar';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
+import { PreviewReplayLine } from '@/components/shell/preview-replay-line';
 import { HelpMenu } from '@/components/shell/help-menu';
 import { RightRail } from '@/components/ai/rail/right-rail';
 import { AskSetup } from '@/components/ai/rail/ask-setup';
@@ -222,6 +223,9 @@ export const DesktopShell = memo(function DesktopShell() {
             the canvas's top edge, clipped by this panel's rounded corners.
             Absolute, so it takes no row from the header below. */}
         <PlannerSyncLine className="absolute inset-x-0 top-0 z-[5]" />
+        {/* An edit made on the cached planner that was not kept, when no row on
+            screen can say so (preview-replay-line.tsx). */}
+        <PreviewReplayLine className="absolute inset-x-0 top-2 z-[6]" />
 
         {/* The hover-peek trigger used to be a 12px strip here, on this panel's
             left edge. <Sidebar/>'s expand zone now covers those same pixels and
