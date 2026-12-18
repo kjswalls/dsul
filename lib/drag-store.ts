@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import type { DragInput } from './dnd/sensors';
+import { holdLanding } from './landing-hold';
 
 /**
  * Where a drag would REORDER if released now (lib/dnd/reorder-sections.ts):
@@ -40,11 +41,23 @@ interface DragStore {
   endDrag: () => void;
 }
 
+let releaseLanding: (() => void) | null = null;
+
 export const useDragStore = create<DragStore>((set) => ({
   activeId: null,
   input: null,
   reorder: null,
   setReorder: (reorder) => set({ reorder }),
-  startDrag: (id, input) => set({ activeId: id, input, reorder: null }),
-  endDrag: () => set({ activeId: null, input: null, reorder: null }),
+  startDrag: (id, input) => {
+    // A drag holds a fresh load's landing until it ends (lib/landing-hold.ts),
+    // so cached rows are never swapped under the hand that holds one.
+    releaseLanding?.();
+    releaseLanding = holdLanding();
+    set({ activeId: id, input, reorder: null });
+  },
+  endDrag: () => {
+    releaseLanding?.();
+    releaseLanding = null;
+    set({ activeId: null, input: null, reorder: null });
+  },
 }));

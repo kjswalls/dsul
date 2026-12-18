@@ -5,6 +5,7 @@ import { GhostFold } from '@/components/planner/ghost-fold';
 import { HomeScreenHint } from '@/components/mobile/home-screen-hint';
 import { PlannerBands } from '@/components/planner/planner-bands';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { holdLanding } from '@/lib/landing-hold';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
 import { Redo2, SkipForward, Undo2 } from 'lucide-react';
@@ -683,6 +684,7 @@ export function ScheduleBlock({
     rafRef.current = requestAnimationFrame(autoScrollTick);
   };
 
+  const landingHoldRef = useRef<(() => void) | null>(null);
   const onResizeDown = (edge: 'top' | 'bottom', e: React.PointerEvent) => {
     // A finger never resizes. The hit zone is 12px tall (9px out, 3px in) and
     // its grip is smaller still — a target no fingertip can aim at, but that a
@@ -717,6 +719,9 @@ export function ScheduleBlock({
     setActiveEdge(edge);
     setResizing(true);
     rafRef.current = requestAnimationFrame(autoScrollTick);
+    // A resize holds a fresh load's landing until it ends (lib/landing-hold.ts).
+    landingHoldRef.current?.();
+    landingHoldRef.current = holdLanding();
   };
   const onResizeMove = (e: React.PointerEvent) => {
     if (!resizeRef.current) return;
@@ -724,6 +729,8 @@ export function ScheduleBlock({
     applyResize();
   };
   const onResizeUp = () => {
+    landingHoldRef.current?.();
+    landingHoldRef.current = null;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -751,9 +758,11 @@ export function ScheduleBlock({
     }
   };
 
-  // Stop the auto-scroll loop if the block unmounts mid-resize.
+  // Stop the auto-scroll loop if the block unmounts mid-resize, and let the
+  // landing go.
   useEffect(() => () => {
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    landingHoldRef.current?.();
   }, []);
 
   // The rail span sits on the item's TRUE extent; the pane is nudged down and
@@ -1003,6 +1012,7 @@ export function ScheduleBlock({
           detail={formatTargetDay(nextDay)}
           testId="item-tomorrow-button"
           onClick={() => moveTaskToDate(item.id, nextDay)}
+          data-preview-ok="tap"
         />
       )}
       {canReschedule && (
@@ -1022,6 +1032,7 @@ export function ScheduleBlock({
           label="Move to Braindump"
           testId="item-unschedule-button"
           onClick={() => unscheduleTask(item.id)}
+          data-preview-ok="tap"
         />
       )}
     </RowControlGroup>
@@ -1055,6 +1066,9 @@ export function ScheduleBlock({
     // edge tabs and the z-index raise.
     <div
       data-testid="schedule-block"
+      // Drags, resizes and its keys work while the cached planner shows; a
+      // click does not open it (lib/preview-edit-gate.ts).
+      data-preview-ok="drag"
       data-item-id={item.id}
       data-item-kind={itemType}
       data-item-type={typeName}
@@ -1412,6 +1426,10 @@ export function ScheduleBlock({
             onPointerDown={(e) => onResizeDown('top', e)}
             onPointerMove={onResizeMove}
             onPointerUp={onResizeUp}
+            // A lost capture (window blur, an OS gesture) ends it too, so the
+            // landing it holds is let go (lib/landing-hold.ts).
+            onPointerCancel={onResizeUp}
+            onLostPointerCapture={onResizeUp}
             onClick={(e) => e.stopPropagation()}
             className="sched-resize pointer-events-auto absolute -top-[9px] z-[3] h-3 cursor-ns-resize"
             style={
@@ -1427,6 +1445,10 @@ export function ScheduleBlock({
             onPointerDown={(e) => onResizeDown('bottom', e)}
             onPointerMove={onResizeMove}
             onPointerUp={onResizeUp}
+            // A lost capture (window blur, an OS gesture) ends it too, so the
+            // landing it holds is let go (lib/landing-hold.ts).
+            onPointerCancel={onResizeUp}
+            onLostPointerCapture={onResizeUp}
             onClick={(e) => e.stopPropagation()}
             className="sched-resize pointer-events-auto absolute -bottom-[9px] z-[3] h-3 cursor-ns-resize"
             style={

@@ -283,6 +283,8 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
           title="Unskip"
           aria-label={`Unskip ${item.title}`}
           data-testid="item-unskip-button"
+          // Unskips on the cached planner too (lib/preview-edit-gate.ts).
+          data-preview-ok="tap"
           onClick={() => setItemSkipped(item.id, false, date)}
           className="text-muted-foreground/80 hover:text-foreground hover-wash border-muted-foreground/25 focus-visible:ring-ring inline-grid w-[22px] shrink-0 place-items-center rounded-r-[5px] border-l focus-visible:ring-2 focus-visible:outline-none"
         >

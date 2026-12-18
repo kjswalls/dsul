@@ -65,6 +65,31 @@ export interface FacetContext {
    * than by its scalar status. The store answers: a step's rule is its parent's.
    */
   perDay: (row: Item) => boolean;
+  /**
+   * Another row as the store holds it now, for a verb whose facet spans several
+   * rows (a reorder: the order of every row it puts in sequence).
+   */
+  rowOf: (id: string) => Item | undefined;
+  /** Whether the item is a goal's milestone (its startDate is a target date). */
+  isMilestone: (id: string) => boolean;
+}
+
+/**
+ * What decides whether a row may be MOVED at all (lib/row-moves.ts: never a
+ * finished, recurring or milestone row to the next day or the braindump). The
+ * place facet does not hold these, so a move is also checked against them: if
+ * another device changed one since the cache (finished it, made it repeat, made
+ * it a milestone), the move is dropped as changed rather than replayed past the
+ * gate it was allowed under.
+ */
+export function moveGuardOf(row: Item, ctx: FacetContext): Facet {
+  const r = row as { status?: string; repeatFrequency?: string };
+  return {
+    kind: kindOf(row),
+    status: r.status ?? null,
+    repeat: r.repeatFrequency && r.repeatFrequency !== 'none' ? r.repeatFrequency : null,
+    milestone: ctx.isMilestone(row.id),
+  };
 }
 
 export interface PinContext extends FacetContext {
@@ -80,7 +105,18 @@ export interface PinContext extends FacetContext {
  * typed text is the one conflict that hurts, and nobody needs notes in the
  * first two seconds (Kirby, 2026-12-17).
  */
-export const QUEUED_EDIT_FIELDS: ReadonlySet<string> = new Set(['title']);
+export const QUEUED_EDIT_FIELDS: ReadonlySet<string> = new Set(['title', 'startTime', 'duration', 'timeBucket']);
+
+/**
+ * Where a row sits: its day, bucket, clock time and length. Every verb that
+ * moves a row (a drag, the row's Next day and Braindump keys, a resize) is
+ * about this ONE facet, so a drag then a resize then another drag is one chain,
+ * judged from where the cache had the row to where the last step left it.
+ * Judged as separate facets, the resize would find its `before` moved by the
+ * drag replayed ahead of it and report a conflict that is the person's own.
+ */
+export const PLACE_FIELDS = ['startDate', 'isScheduled', 'timeBucket', 'startTime', 'duration', 'inProjectBlock'] as const;
+const PLACE_SET: ReadonlySet<string> = new Set(PLACE_FIELDS);
 
 const datesOf = (row: Item, key: 'completedDates' | 'skippedDates'): readonly string[] =>
   ((row as unknown as Record<string, unknown>)[key] as string[] | undefined) ?? [];
@@ -123,25 +159,77 @@ function pickFields(row: Item, keys: readonly string[]): Facet {
   return out;
 }
 
+/** The day part of a stored startDate (legacy rows hold a full ISO string). */
+const dayPart = (v: unknown): unknown => (typeof v === 'string' ? v.slice(0, 10) : v);
+
+function placeFacet(row: Item): Facet {
+  const out = pickFields(row, PLACE_FIELDS);
+  out.startDate = dayPart(out.startDate);
+  out.isScheduled = out.isScheduled === true;
+  out.inProjectBlock = out.inProjectBlock === true;
+  return out;
+}
+
 function pinEdit(args: readonly unknown[]): PinnedArgs | null {
   const [id, updates, ...rest] = args;
   if (typeof id !== 'string' || !updates || typeof updates !== 'object') return null;
   const keys = Object.keys(updates);
   if (keys.length === 0 || keys.some((k) => !QUEUED_EDIT_FIELDS.has(k))) return null;
+  // One facet per edit: a title with a time would be two things to judge.
+  const place = keys.filter((k) => PLACE_SET.has(k)).length;
+  if (place > 0 && place < keys.length) return null;
   return [id, { ...(updates as Record<string, unknown>) }, ...rest];
 }
 
 const editKeys = (args: PinnedArgs) => Object.keys(args[1] as Record<string, unknown>).sort();
+const isPlaceEdit = (args: PinnedArgs) => editKeys(args).every((k) => PLACE_SET.has(k));
 
 const EDIT_SPEC: QueuedVerbSpec = {
   itemId: (args) => (typeof args[0] === 'string' ? args[0] : null),
   pin: pinEdit,
   day: () => null,
-  family: (args) => `fields:${editKeys(args).join(',')}`,
-  facet: (row, args) => pickFields(row, editKeys(args)),
+  family: (args) => (isPlaceEdit(args) ? 'place' : `fields:${editKeys(args).join(',')}`),
+  facet: (row, args) => (isPlaceEdit(args) ? placeFacet(row) : pickFields(row, editKeys(args))),
 };
 
 const firstId = (args: readonly unknown[]): string | null => (typeof args[0] === 'string' ? args[0] : null);
+
+/** A verb that moves one row: pinned as called, judged on PLACE. */
+const PLACE_SPEC: QueuedVerbSpec = {
+  itemId: firstId,
+  pin: (args) => (typeof args[0] === 'string' ? [...args] : null),
+  day: () => null,
+  family: () => 'place',
+  facet: (row) => placeFacet(row),
+};
+
+const sequenceOf = (args: readonly unknown[]): string[] | null =>
+  Array.isArray(args[0]) && args[0].length > 0 && args[0].every((id) => typeof id === 'string')
+    ? (args[0] as string[])
+    : null;
+
+/**
+ * reorderItems(sequence, label?): the order of every row in the sequence. Keyed
+ * on the set of rows, so two reorders of one list are one chain; the item it
+ * names (for "gone" and the note) is the set's first id.
+ */
+const REORDER_SPEC: QueuedVerbSpec = {
+  // The same row for every reorder of one list, whatever order it was passed
+  // in, so the key (`${itemId}|${family}`) joins them into one chain.
+  itemId: (args) => sequenceOf(args)?.slice().sort()[0] ?? null,
+  pin: (args) => {
+    const seq = sequenceOf(args);
+    return seq ? [[...seq], args[1]] : null;
+  },
+  day: () => null,
+  family: (args) => `order:${[...(args[0] as string[])].sort().join(',')}`,
+  facet: (_row, args, _day, ctx) => ({
+    orders: (args[0] as string[])
+      .slice()
+      .sort()
+      .map((id) => (ctx.rowOf(id) as { order?: number } | undefined)?.order ?? null),
+  }),
+};
 const dayAt = (i: number) => (args: PinnedArgs, _row: Item, ctx: PinContext) =>
   args[i] instanceof Date ? ctx.dateStr(args[i] as Date) : null;
 const dayFamily = (_args: PinnedArgs, day: string | null) => `day:${day ?? 'status'}`;
@@ -196,6 +284,17 @@ export const QUEUED_VERBS: Readonly<Record<string, QueuedVerbSpec>> = {
   },
   updateTask: EDIT_SPEC,
   updateHabit: EDIT_SPEC,
+  // Phase 3: a drag's drop, the row's Next day / Reschedule / Braindump keys, a
+  // resize (updateTask/updateHabit with startTime, duration, timeBucket) and a
+  // reorder. Group drops, pausing, a project block (it reads the selected day
+  // at call time, so it could not be pinned) and filing into a container stay refused.
+  scheduleTask: PLACE_SPEC,
+  assignTaskToBucket: PLACE_SPEC,
+  unscheduleTask: PLACE_SPEC,
+  moveTaskToDate: PLACE_SPEC,
+  scheduleHabit: PLACE_SPEC,
+  assignHabitToBucket: PLACE_SPEC,
+  reorderItems: REORDER_SPEC,
 };
 
 export const QUEUED_VERB_NAMES: ReadonlySet<string> = new Set(Object.keys(QUEUED_VERBS));
@@ -241,12 +340,18 @@ export interface PreviewIntent {
   steps: IntentStep[];
   /** When the first step was made (ms). An intent past the edit max age expires. */
   at: number;
+  /**
+   * A move's moveGuardOf, as the CACHE had the row (before any step on the
+   * item ran its display pass). Judged against the fresh row as it LANDED,
+   * before anything was replayed onto it.
+   */
+  guard?: Facet;
 }
 
 export type ReplayOutcome = 'applied' | 'already' | 'changed' | 'gone' | 'expired';
 
 /** What an intent did, in the person's words (the note names it). */
-export type IntentWhat = 'tick' | 'untick' | 'skip' | 'unskip' | 'rename' | 'change';
+export type IntentWhat = 'tick' | 'untick' | 'skip' | 'unskip' | 'rename' | 'move' | 'resize' | 'reorder' | 'change';
 
 export interface ReplaySkip {
   itemId: string;
@@ -259,6 +364,11 @@ export interface ReplaySkip {
 export function describeIntent(intent: Pick<PreviewIntent, 'before' | 'target'>): IntentWhat {
   const { before, target } = intent;
   if ('title' in target && target.title !== before.title) return 'rename';
+  if ('orders' in target) return 'reorder';
+  if ('timeBucket' in target && 'startDate' in target) {
+    const moved = PLACE_FIELDS.some((k) => k !== 'duration' && !facetsEqual({ v: before[k] }, { v: target[k] }));
+    return moved ? 'move' : 'resize';
+  }
   if (target.perDay === true) {
     if (target.done !== before.done) return target.done ? 'tick' : 'untick';
     if (target.skipped !== before.skipped) return target.skipped ? 'skip' : 'unskip';

@@ -4348,19 +4348,15 @@ button[data-ai-chip]:focus-visible {
 
 /* ── Planner preview: edits on the cached rows ────────────────────────────
    memory/plans/interactive-preview.md. While the cached planner takes ticks and
-   renames (`data-preview-edit` on the view root, lib/preview-edit-gate.ts), the
-   hover controls none of which work yet are not drawn, and a row does not wash
-   on hover: only its checkbox and its title answer. */
-[data-preview-edit='true'] [data-row-actions],
-[data-preview-edit='true'] [data-testid='reorder-grip'],
-[data-preview-edit='true'] [data-testid='block-controls'] {
+   edits (`data-preview-edit` on the view root and the braindump list,
+   lib/preview-edit-gate.ts), a hover key that does not work yet (Delete: no
+   data-preview-ok) is not drawn, and a row's pointer says drag, not open. */
+[data-preview-edit='true'] [data-row-actions] button:not([data-preview-ok]),
+[data-preview-edit='true'] [data-testid='block-controls'] button:not([data-preview-ok]) {
   display: none;
 }
-[data-preview-edit='true'] [data-testid='item-card'] {
-  cursor: default;
-}
-[data-preview-edit='true'] [data-testid='item-card'][data-row-variant='default']:not([data-selected='true']):hover {
-  background-color: transparent;
+[data-preview-edit='true'] [data-testid='item-card'][data-preview-ok~='drag'] {
+  cursor: grab;
 }
 
 /* ── Planner preview: the note on a row ──────────────────────────────────

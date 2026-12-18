@@ -101,17 +101,21 @@ import { cueSound } from './sounds/cue';
 import { useExtensionsStore } from './extensions-store';
 import { PREVIEW_EDIT_MAX_AGE_MS, expectPreview, markPreviewPending, previewEditableAt, readPlannerSnapshot, type PlannerSnapshotRead } from './planner-snapshot';
 import { guardPreviewWrites, type QueuedRunner } from './preview-write-guard';
+import { isLandingHeld, landingFree } from './landing-hold';
 import {
   QUEUED_VERBS,
   QUEUED_VERB_NAMES,
   clearPreviewIntents,
   describeIntent,
+  facetsEqual,
   hasRoomForIntent,
+  moveGuardOf,
   judgeIntent,
   pinTarget,
   recordIntent,
   takeIntents,
   usePreviewIntents,
+  type Facet,
   type FacetContext,
   type ReplaySkip,
 } from './preview-intents';
@@ -2456,7 +2460,11 @@ export const usePlannerStore = create<PlannerStore>()(
         const parent = parentId ? get().items.find((i) => i.id === parentId) : undefined;
         return subtaskTicksPerDay(parent);
       };
-      const facetCtx: FacetContext = { perDay };
+      const facetCtx: FacetContext = {
+        perDay,
+        rowOf: (id) => get().items.find((i) => i.id === id),
+        isMilestone: (id) => milestoneItemIds(get().goals).has(id),
+      };
 
       /**
        * A Date the action will resolve to `day`, in the timezone as it stands now.
@@ -2495,13 +2503,18 @@ export const usePlannerStore = create<PlannerStore>()(
         const id = spec?.itemId(args);
         const row = id ? s.items.find((i) => i.id === id) : undefined;
         if (!spec || !id || !row) return { ran: false };
-        const pinCtx = { perDay, selectedDate: s.selectedDate, dateStr: (d: Date) => resolveDateStr(d) };
+        const pinCtx = { ...facetCtx, selectedDate: s.selectedDate, dateStr: (d: Date) => resolveDateStr(d) };
         const pinned = spec.pin(args, row, pinCtx);
         if (!pinned) return { ran: false };
         const day = spec.day(pinned, row, pinCtx);
         const key = `${id}|${spec.family(pinned, day)}`;
         if (!hasRoomForIntent(userId, key)) return { ran: false };
         const before = spec.facet(row, pinned, day, facetCtx);
+        // The row as the CACHE had it, for a move's gate (moveGuardOf): from the
+        // item's first intent, before any step's display pass changed it.
+        const guard =
+          usePreviewIntents.getState().intents.find((i) => i.itemId === id && i.guard)?.guard ??
+          moveGuardOf(row, facetCtx);
 
         let value: unknown;
         const wasSuppressed = isUpdatingUndoRedo;
@@ -2533,6 +2546,7 @@ export const usePlannerStore = create<PlannerStore>()(
             target,
             steps: [{ verb: name, args: pinTarget(name, pinned, before, target) }],
             at: Date.now(),
+            guard,
           });
         }
         return { ran: true, value };
@@ -2555,9 +2569,26 @@ export const usePlannerStore = create<PlannerStore>()(
           }
           let applied = 0;
           const skipped: ReplaySkip[] = [];
+          // Each moved row's gate as it LANDED, before anything is replayed onto
+          // it: the person's own tick, replayed first, is not a change elsewhere.
+          const landedGuards = new Map<string, Facet>();
+          for (const intent of intents) {
+            const row = get().items.find((i) => i.id === intent.itemId);
+            if (row && !landedGuards.has(row.id)) landedGuards.set(row.id, moveGuardOf(row, facetCtx));
+          }
           for (const intent of intents) {
             const row = get().items.find((i) => i.id === intent.itemId);
             let outcome = judgeIntent(intent, row, facetCtx, { maxAgeMs: PREVIEW_EDIT_MAX_AGE_MS });
+            // A move another device made ineligible (finished, repeating, a
+            // milestone) since the cache: the gate it passed no longer holds.
+            if (
+              outcome === 'applied' &&
+              intent.key.endsWith('|place') &&
+              intent.guard &&
+              !facetsEqual(landedGuards.get(intent.itemId) ?? {}, intent.guard)
+            ) {
+              outcome = 'changed';
+            }
             if (outcome === 'applied') {
               for (const step of intent.steps) {
                 const spec = QUEUED_VERBS[step.verb];
@@ -3355,6 +3386,10 @@ export const usePlannerStore = create<PlannerStore>()(
             seasons: seasonsResult,
             goals: goalsResult,
           } = await dataPromise;
+          // A drag or a resize on the cached rows finishes first, so its move
+          // is queued and replayed rather than the rows swapped under the hand
+          // (lib/landing-hold.ts; capped, so a lost release never keeps it out).
+          if (get().isPreview && isLandingHeld()) await landingFree();
           // A SLOWER RESPONSE FOR A PREVIOUS ACCOUNT MUST NEVER LAND ON THE
           // CURRENT ONE — the rule supabase-provider's `hydrateSettings`
           // already follows across its own await, and the one place on this

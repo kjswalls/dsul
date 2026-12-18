@@ -212,3 +212,11 @@ describe('a replay that landed while nothing listened', () => {
     }
   });
 });
+
+describe('copy for moves', () => {
+  it('says a move, a resize and a new order plainly', () => {
+    expect(rowNoteText(skip({ what: 'move' }))).toBe('Your move wasn’t kept: it changed on another device');
+    expect(lineNoteText([skip({ what: 'resize' })])).toBe('Your resize of “Call bank” wasn’t kept: it changed on another device');
+    expect(rowNoteText(skip({ what: 'reorder' }))).toBe('Your new order wasn’t kept: the list changed on another device');
+  });
+});

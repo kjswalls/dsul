@@ -567,6 +567,7 @@ const TaskRowBody = memo(function TaskRowBody({
               variant="ghost"
               size="sm"
               data-testid="item-unskip-button"
+              data-preview-ok="tap"
               // Touch keeps the worded button: there is no hover to answer an
               // icon's tooltip, and the row's own tap opens the edit dialog, so
               // the only control on the strip needs a label and a thumb-sized
@@ -592,6 +593,7 @@ const TaskRowBody = memo(function TaskRowBody({
               testId="item-unskip-button"
               className="-my-0.5"
               onClick={() => setSkipped(false)}
+              data-preview-ok="tap"
             />
           )}
         </div>
@@ -637,6 +639,9 @@ const TaskRowBody = memo(function TaskRowBody({
         style={style}
         {...attributes}
         {...listeners}
+        // Drags, hovers and its keys work while the cached planner shows; a
+        // click does not open it (lib/preview-edit-gate.ts).
+        data-preview-ok="drag"
         suppressHydrationWarning
         // One testid for both kinds — the Phase 6 selector policy. Disambiguate
         // with data-item-kind / data-item-type rather than a second testid, so a
@@ -1000,8 +1005,8 @@ const TaskRowBody = memo(function TaskRowBody({
           {!inBraindump && !isMobile && !renaming && (
             <span
               ref={clusterRef}
-              // Hidden while the cached planner takes edits (globals.css): none of
-              // these are allowed yet.
+              // While the cached planner takes edits, a key with no
+              // data-preview-ok (Delete) is hidden (globals.css).
               data-row-actions=""
               className={cn(
                 'pointer-events-none absolute inset-y-0 right-full mr-2 flex items-center group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
@@ -1041,6 +1046,7 @@ const TaskRowBody = memo(function TaskRowBody({
                       testId="item-stepper-dec"
                       disabled={habitEffectiveCount <= 0}
                       onClick={handleHabitDecrement}
+                      data-preview-ok="tap"
                     />
                     <RowControl
                       icon={Plus}
@@ -1048,6 +1054,7 @@ const TaskRowBody = memo(function TaskRowBody({
                       testId="item-stepper-inc"
                       disabled={habitEffectiveCount >= multiTarget}
                       onClick={handleHabitIncrement}
+                      data-preview-ok="tap"
                     />
                     <RowControlDivider />
                   </>
@@ -1064,6 +1071,7 @@ const TaskRowBody = memo(function TaskRowBody({
                     detail={formatTargetDay(nextDay)}
                     testId="item-tomorrow-button"
                     onClick={() => moveTaskToDate(item.id, nextDay)}
+                    data-preview-ok="tap"
                   />
                 )}
                 {canReschedule && (
@@ -1083,6 +1091,7 @@ const TaskRowBody = memo(function TaskRowBody({
                     label="Move to Braindump"
                     testId="item-unschedule-button"
                     onClick={() => unscheduleTask(item.id)}
+                    data-preview-ok="tap"
                   />
                 )}
                 {skippable && !completed && (
@@ -1091,6 +1100,7 @@ const TaskRowBody = memo(function TaskRowBody({
                     label="Skip today"
                     testId="item-skip-button"
                     onClick={() => setSkipped(true)}
+                    data-preview-ok="tap"
                   />
                 )}
                 <RowControl icon={Trash2} label="Delete" testId="item-delete-button" destructive onClick={handleDelete} />

@@ -68,13 +68,18 @@ const NOUN: Record<IntentWhat, string> = {
   skip: 'skip',
   unskip: 'unskip',
   rename: 'rename',
+  move: 'move',
+  resize: 'resize',
+  reorder: 'new order',
   change: 'change',
 };
 
 function why(skip: ReplaySkip): string {
   if (skip.reason === 'gone') return 'it was deleted on another device';
   if (skip.reason === 'expired') return 'it waited too long to save';
-  return skip.what === 'rename' ? 'it was renamed on another device' : 'it changed on another device';
+  if (skip.what === 'rename') return 'it was renamed on another device';
+  if (skip.what === 'reorder') return 'the list changed on another device';
+  return 'it changed on another device';
 }
 
 /** The row's own note: the row is right there, so it names no title. */
@@ -86,7 +91,7 @@ export function rowNoteText(skip: ReplaySkip): string {
 export function lineNoteText(skips: readonly ReplaySkip[]): string {
   if (skips.length === 1) {
     const s = skips[0];
-    const on = s.what === 'rename' ? 'of' : 'on';
+    const on = s.what === 'rename' || s.what === 'move' || s.what === 'resize' ? 'of' : 'on';
     return `Your ${NOUN[s.what]} ${on} “${s.title}” wasn’t kept: ${why(s)}`;
   }
   const gone = skips.every((s) => s.reason === 'gone');

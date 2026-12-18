@@ -63,6 +63,7 @@ import {
   __resetPreviewIntentsForTests,
 } from '@/lib/preview-intents';
 import { PREVIEW_ALLOWED_ACTIONS } from '@/lib/preview-write-guard';
+import { LANDING_HOLD_CAP_MS, __resetLandingHoldsForTests, holdLanding } from '@/lib/landing-hold';
 import { toDateStr } from '@/lib/recurrence';
 import type { Item } from '@/lib/planner-types';
 
@@ -172,15 +173,28 @@ describe('the queued verbs', () => {
     // A literal: queuing a verb is a decision that its facet captures its whole
     // effect and every write it makes goes through the held item doors.
     expect([...QUEUED_VERB_NAMES].sort()).toEqual(
-      ['setItemSkipped', 'toggleHabitStatus', 'toggleTaskStatus', 'updateHabit', 'updateTask'].sort()
+      [
+        'setItemSkipped',
+        'toggleHabitStatus',
+        'toggleTaskStatus',
+        'updateHabit',
+        'updateTask',
+        'scheduleTask',
+        'assignTaskToBucket',
+        'unscheduleTask',
+        'moveTaskToDate',
+        'scheduleHabit',
+        'assignHabitToBucket',
+        'reorderItems',
+      ].sort()
     );
     for (const name of QUEUED_VERB_NAMES) expect(PREVIEW_ALLOWED_ACTIONS.has(name), name).toBe(false);
-    expect([...QUEUED_EDIT_FIELDS]).toEqual(['title']);
+    expect([...QUEUED_EDIT_FIELDS]).toEqual(['title', 'startTime', 'duration', 'timeBucket']);
   });
 });
 
 describe('judging an intent', () => {
-  const ctx = { perDay: (row: Item) => row.type === 'habit' || !!(row as { repeatFrequency?: string }).repeatFrequency };
+  const ctx = { perDay: (row: Item) => row.type === 'habit' || !!(row as { repeatFrequency?: string }).repeatFrequency, rowOf: () => undefined, isMilestone: () => false };
   const intent = {
     key: 'h1|day:' + DAY_STR,
     itemId: 'h1',
@@ -465,5 +479,146 @@ describe('a look-only preview', () => {
     expect(usePreviewIntents.getState().intents).toEqual([]);
     expect(warn).toHaveBeenCalledWith('[preview] toggleHabitStatus refused while previewing');
     await land(loading);
+  });
+});
+
+describe('moving rows on the cached planner (phase 3)', () => {
+  const placed = (extra: Partial<Item> = {}) =>
+    rows().map((r) =>
+      r.id === 't1'
+        ? task('t1', 'Write tests', { isScheduled: true, startDate: '2026-12-17', timeBucket: 'morning', startTime: '09:00', duration: 30, ...extra } as Partial<Item>)
+        : r
+    );
+  const CACHED_PLACED = () => CACHED(placed());
+
+  it('replays a drop where the person left it, and sends nothing before', async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().scheduleTask('t1', 'afternoon', '14:00', '2026-12-18');
+    expect(item('t1').startTime).toBe('14:00');
+    expect(dbWrites()).toEqual([]);
+    await land(loading, placed());
+    expect(item('t1').startTime).toBe('14:00');
+    expect(item('t1').startDate).toBe('2026-12-18');
+    expect(db.updateItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('judges a drag, a resize and another drag as one chain, ending where the person left it', async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().scheduleTask('t1', 'afternoon', '14:00');
+    store().updateTask('t1', { duration: 60 });
+    store().scheduleTask('t1', 'evening', '19:00');
+    expect(usePreviewIntents.getState().intents).toHaveLength(1);
+    await land(loading, placed());
+    expect(item('t1').startTime).toBe('19:00');
+    expect(item('t1').duration).toBe(60);
+    expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([]);
+  });
+
+  it('keeps a move made on another device, and says the move was not kept', async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().moveTaskToDate('t1', '2026-12-19');
+    await land(loading, placed({ startTime: '11:00' } as Partial<Item>));
+    expect(item('t1').startDate).toBe('2026-12-17');
+    expect(item('t1').startTime).toBe('11:00');
+    expect(dbWrites()).toEqual([]);
+    expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([
+      { itemId: 't1', title: 'Write tests', reason: 'changed', what: 'move' },
+    ]);
+  });
+
+  it('names a resize as a resize', async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().updateTask('t1', { duration: 45 });
+    await land(loading, placed({ duration: 15 } as Partial<Item>));
+    expect(usePreviewIntents.getState().lastReplay?.skipped[0]?.what).toBe('resize');
+  });
+
+  it('refuses an edit that mixes the title with where the row sits', async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().updateTask('t1', { title: 'x', duration: 60 });
+    expect(item('t1').title).toBe('Write tests');
+    expect(usePreviewIntents.getState().intents).toEqual([]);
+    await land(loading, placed());
+  });
+
+  it("drops a Next day another device made ineligible (it finished the task), though its place didn't change", async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().moveTaskToDate('t1', '2026-12-18');
+    await land(loading, placed({ status: 'completed' } as Partial<Item>));
+    expect(item('t1').startDate).toBe('2026-12-17');
+    expect(dbWrites()).toEqual([]);
+    expect(usePreviewIntents.getState().lastReplay?.skipped[0]).toMatchObject({ reason: 'changed', what: 'move' });
+  });
+
+  it('does not take its own tick, replayed first, for a change elsewhere', async () => {
+    const { loading } = await previewing(A, CACHED_PLACED());
+    store().toggleTaskStatus('t1');
+    store().updateTask('t1', { duration: 60 });
+    await land(loading, placed());
+    expect(item('t1').status).toBe('completed');
+    expect(item('t1').duration).toBe(60);
+    expect(usePreviewIntents.getState().lastReplay?.skipped).toEqual([]);
+  });
+
+  it('joins two reorders of one list into one chain', async () => {
+    const three = () => [task('a', 'A', { order: 0 }), task('b', 'B', { order: 1 }), task('c', 'C', { order: 2 })];
+    const { loading } = await previewing(A, CACHED(three()));
+    store().reorderItems(['b', 'a', 'c']);
+    store().reorderItems(['a', 'b', 'c']);
+    expect(usePreviewIntents.getState().intents).toEqual([]);
+    await land(loading, three());
+    expect(dbWrites()).toEqual([]);
+  });
+
+  it('replays a reorder, and keeps an order changed elsewhere', async () => {
+    const two = () => [task('a', 'A', { order: 0 }), task('b', 'B', { order: 1 })];
+    let { loading } = await previewing(A, CACHED(two()));
+    store().reorderItems(['b', 'a']);
+    expect((item('b') as { order?: number }).order).toBeLessThan((item('a') as { order?: number }).order!);
+    expect(dbWrites()).toEqual([]);
+    await land(loading, two());
+    expect((item('b') as { order?: number }).order).toBeLessThan((item('a') as { order?: number }).order!);
+    expect(db.updateItem).toHaveBeenCalled();
+
+    store().clearStore();
+    ({ loading } = await previewing(A, CACHED(two())));
+    store().reorderItems(['b', 'a']);
+    await land(loading, [task('a', 'A', { order: 5 }), task('b', 'B', { order: 9 })]);
+    expect((item('a') as { order?: number }).order).toBe(5);
+    expect(dbWrites()).toEqual([]);
+    expect(usePreviewIntents.getState().lastReplay?.skipped[0]?.what).toBe('reorder');
+  });
+});
+
+describe('the landing waits for a gesture on the cached rows', () => {
+  afterEach(() => __resetLandingHoldsForTests());
+
+  it('lands once the drag ends, with the drop queued and replayed', async () => {
+    const { loading } = await previewing(A);
+    const release = holdLanding();
+    pendingLoads.shift()!.resolve(bundle(rows()));
+    await flush();
+    expect(store().isPreview).toBe(true);
+    store().scheduleTask('t1', 'evening', '19:00', '2026-12-17');
+    release();
+    await loading;
+    await flush();
+    expect(store().isPreview).toBe(false);
+    expect(item('t1').startTime).toBe('19:00');
+    expect(db.updateItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('lands anyway after the cap, so a lost release never keeps the data out', async () => {
+    vi.useFakeTimers();
+    try {
+      const { loading } = await previewing(A);
+      holdLanding();
+      pendingLoads.shift()!.resolve(bundle(rows()));
+      await vi.advanceTimersByTimeAsync(LANDING_HOLD_CAP_MS + 10);
+      await loading;
+      expect(store().isPreview).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
