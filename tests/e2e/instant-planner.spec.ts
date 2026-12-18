@@ -228,6 +228,13 @@ test.describe('instant planner: the look-only preview and its settle', () => {
       await rename.press('Enter');
       await expect(itemCard(page, alphaId)).toContainText(f.title('alpha_mine'));
 
+      // The double-click's first click opened the item, as it does once loaded:
+      // while previewing, its panel says only a few fields can change.
+      const panel = page.getByTestId('item-dialog');
+      await expect(panel.getByTestId('item-preview-note')).toBeVisible();
+      await panel.getByTestId('item-dialog-close').click();
+      await expect(panel).toHaveCount(0);
+
       // A create shortcut is unavailable, not deferred: no dialog now or later.
       await page.keyboard.press('n');
       await expect(page.getByTestId('item-dialog')).toHaveCount(0);
