@@ -45,8 +45,8 @@ import Testing
         let planner = makePlanner()
         let roadmap = try named(planner, "Draft Q4 roadmap")
         let keys = planner.footKeyModels(for: roadmap, on: planner.today)
-        #expect(keys.map(\.id) == [FootKeys.tomorrow, FootKeys.braindump, FootKeys.pickDay, FootKeys.skip])
-        #expect(keys.map(\.word) == ["Tomorrow", "Braindump", "Pick a day", "Skip"])
+        #expect(keys.map(\.id) == [FootKeys.braindump, FootKeys.tomorrow, FootKeys.pickDay, FootKeys.skip])
+        #expect(keys.map(\.word) == ["Braindump", "Tomorrow", "Pick a day", "Skip"])
         #expect(keys.prefix(3).allSatisfy { $0.enabled })
     }
 

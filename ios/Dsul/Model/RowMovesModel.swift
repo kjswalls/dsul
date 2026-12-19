@@ -152,7 +152,8 @@ extension SamplePlanner {
     }
 
     /// The four foot keys for `item` on `day`, always four and in one order
-    /// (Tomorrow, Braindump, Pick a day, Skip), each enabled only where its
+    /// (Braindump, Tomorrow, Pick a day, Skip, Kirby 2026-12-19: the swipes'
+    /// order, Braindump right of Tomorrow), each enabled only where its
     /// move writes (the gates the swipes and the peek ask). Tomorrow says the
     /// bar's word ("Today", "Next day" where the carry lands there); Skip
     /// turns to Unskip on a day already skipped, where that is offered.
@@ -170,10 +171,10 @@ extension SamplePlanner {
                                    enabled: !skipped && offers(.skip, item, ctx))
         }
         return [
-            FootKeyModel(id: FootKeys.tomorrow, word: tomorrowWord, systemImage: Self.moveSymbol(.nextDay),
-                         enabled: carries),
             FootKeyModel(id: FootKeys.braindump, word: "Braindump", systemImage: Self.moveSymbol(.braindump),
                          enabled: offers(.braindump, item, ctx)),
+            FootKeyModel(id: FootKeys.tomorrow, word: tomorrowWord, systemImage: Self.moveSymbol(.nextDay),
+                         enabled: carries),
             FootKeyModel(id: FootKeys.pickDay, word: "Pick a day", systemImage: Self.moveSymbol(.pickDay),
                          enabled: footPicksDay(item, ctx)),
             skipKey,
