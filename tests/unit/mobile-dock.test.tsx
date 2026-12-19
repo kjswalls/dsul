@@ -552,3 +552,65 @@ describe('the toast anchor', () => {
     );
   });
 });
+
+describe('the fold on scroll', () => {
+  /** A view's scroller under the shell, as the shell's [data-m-under] holds it. */
+  function scroller() {
+    const under = document.createElement('div');
+    under.setAttribute('data-m-under', '');
+    const list = document.createElement('div');
+    under.appendChild(list);
+    document.body.appendChild(under);
+    const to = (y: number) =>
+      act(() => {
+        list.scrollTop = y;
+        list.dispatchEvent(new Event('scroll'));
+      });
+    return { to, remove: () => under.remove() };
+  }
+  const dock = () => screen.getByTestId('mobile-dock');
+
+  it('folds as Today scrolls down, and opens as it scrolls back up', () => {
+    render(<MobileBottomDock />);
+    const s = scroller();
+    s.to(40);
+    s.to(120);
+    expect(dock()).toHaveAttribute('data-folded');
+    expect(screen.getByTestId('mobile-field-fold')).toHaveAttribute('inert');
+    s.to(100);
+    expect(dock()).not.toHaveAttribute('data-folded');
+    s.remove();
+  });
+
+  it('never folds over text in the field', () => {
+    render(<MobileBottomDock />);
+    fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'half a thought' } });
+    const s = scroller();
+    s.to(40);
+    s.to(160);
+    expect(dock()).not.toHaveAttribute('data-folded');
+    s.remove();
+  });
+
+  it('opens the field with the caret in it from the folded row’s + key', () => {
+    render(<MobileBottomDock />);
+    const s = scroller();
+    s.to(40);
+    s.to(160);
+    expect(dock()).toHaveAttribute('data-folded');
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    expect(dock()).not.toHaveAttribute('data-folded');
+    expect(document.activeElement).toBe(screen.getByTestId('omnibar-input'));
+    s.remove();
+  });
+
+  it('does not fold off Today', () => {
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileBottomDock />);
+    const s = scroller();
+    s.to(40);
+    s.to(160);
+    expect(dock()).not.toHaveAttribute('data-folded');
+    s.remove();
+  });
+});

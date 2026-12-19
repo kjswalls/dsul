@@ -533,7 +533,7 @@ export function ChatComposer({
             // Keep the caret (and the keyboard) where it is.
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => fileRef.current?.click()}
-            className="flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground disabled:text-muted-foreground"
+            className="flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground disabled:text-muted-foreground"
           >
             <Plus className="size-[18px]" strokeWidth={2} aria-hidden />
           </button>
@@ -586,7 +586,7 @@ export function ChatComposer({
                chat tab has. */
             <Button
               size="icon"
-              className="size-9 shrink-0 rounded-[var(--m-field-key-radius,9px)]"
+              className="size-[var(--m-field-key,36px)] shrink-0 rounded-[var(--m-field-key-radius,9px)]"
               onClick={stop}
               aria-label="Stop generating"
               data-testid="chat-stop"
@@ -605,7 +605,7 @@ export function ChatComposer({
               // Desktop's raised keycap (.key-main: a paper face on a lime
               // skirt), squared to nest in the field's corners, as the
               // omnibar's ↵ on the other tabs.
-              className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+              className="key key-main mb-0.5 flex h-[calc(var(--m-field-key,36px)-2px)] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
             >
               <span aria-hidden>↵</span>
             </button>
@@ -622,7 +622,7 @@ export function ChatComposer({
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => (dictation.listening ? dictation.stop() : dictation.start(input))}
                 className={cn(
-                  'flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)]',
+                  'flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)]',
                   dictation.listening ? 'bg-foreground text-background' : 'bg-surface-3 text-foreground'
                 )}
               >
