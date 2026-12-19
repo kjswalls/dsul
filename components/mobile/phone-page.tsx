@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 
@@ -23,10 +23,12 @@ import { cn } from '@/lib/utils';
  * key and Safari's edge swipe walk the same stack (routine -> habit -> back);
  * a page reached from outside goes home (lib/phone-pages.ts).
  *
- * `foot` floats at the bottom (the item page's V2 keys); the page scrolls
- * under it and keeps room at its end so the last row clears it. In a Safari
- * tab it sits 16pt above Safari's floating bar (--m-foot-bottom, phase 7);
- * installed, 16pt above the screen's edge.
+ * `foot` floats at the bottom (the item page's moves) on the same frosted
+ * tray as the tab bar; the page scrolls under it and keeps room at its end so
+ * the last row clears it. Scrolling down folds it (`data-folded`, Kirby's F2,
+ * 2026-12-19) and scrolling up, or reaching either end, opens it again. In a
+ * Safari tab it sits 16pt above Safari's floating bar (--m-foot-bottom, phase
+ * 7); installed, 16pt above the screen's edge.
  */
 export function PhonePage({
   children,
@@ -58,6 +60,8 @@ export function PhonePage({
   // In a Safari tab the foot keys sit above Safari's floating bar (phase 7).
   const groundRef = useRef<HTMLDivElement>(null);
   useSafariBarLift(groundRef);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const footFolded = useFootFold(scrollRef, !!foot);
   return (
     <div
       ref={groundRef}
@@ -67,6 +71,7 @@ export function PhonePage({
       style={{ ['--canvas' as string]: 'var(--background)' }}
     >
       <div
+        ref={scrollRef}
         data-phone-page-scroll=""
         className={cn(
           'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-[var(--m-content-top)]',
@@ -101,12 +106,45 @@ export function PhonePage({
       {tabs && <PhoneTabs floating />}
 
       {foot && (
-        <div data-phone-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-[var(--m-inset)] pb-[var(--m-foot-bottom)]">
-          <div className="pointer-events-auto">{foot}</div>
+        <div
+          data-phone-foot=""
+          data-folded={footFolded ? '' : undefined}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 isolate px-[var(--m-inset)] pb-[var(--m-foot-bottom)]"
+        >
+          <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
+          <div className="pointer-events-auto relative z-10">{foot}</div>
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * Whether the page's foot is folded: its own scroller moved down past a few
+ * px. Up a little, back near the top, or at the very end (nothing more to read
+ * under the keys) opens it. The same thresholds as the tab bar's fold
+ * (mobile-bottom-dock.tsx useBarFold), so the two move alike.
+ */
+function useFootFold(scrollRef: RefObject<HTMLDivElement | null>, enabled: boolean) {
+  const [on, setOn] = useState(false);
+  if (!enabled && on) setOn(false);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!enabled || !el) return;
+    let prev = el.scrollTop;
+    const onScroll = () => {
+      const y = el.scrollTop;
+      const was = prev;
+      prev = y;
+      if (y === was) return;
+      if (y < 12 || y + el.clientHeight >= el.scrollHeight - 4) return setOn(false);
+      if (y - was > 4) setOn(true);
+      else if (was - y > 8) setOn(false);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [enabled, scrollRef]);
+  return on;
 }
 
 /**
@@ -167,30 +205,30 @@ export interface FootKey {
 }
 
 /**
- * V2 foot keys: frosted K5 keys in a row, icon over word, 16pt in from the
- * screen's sides and bottom. The outer keys' bottom corners follow the
- * device's (--m-device-corner, the screen radius less the inset), so the
- * curves run parallel to the glass.
+ * The foot's moves, bare on the frosted tray (Kirby's pick F2, 2026-12-19,
+ * replacing the V2 frosted keys): icon over word across the full width, no
+ * key faces, a hairline above. Folded (the page scrolled down, `data-folded`
+ * on the foot) the words drop and the icons gather into a small row in the
+ * middle, like the folded tab row. A press lights the tab bar's plate.
  */
 export function PhoneFootKeys({ keys, label }: { keys: FootKey[]; label: string }) {
-  const last = keys.length - 1;
   return (
-    <div role="toolbar" aria-label={label} data-testid="phone-foot-keys" className="flex gap-2">
-      {keys.map((k, i) => (
+    <div role="toolbar" aria-label={label} data-testid="phone-foot-keys" className="m-foot-row">
+      <span aria-hidden className="m-foot-rule" />
+      {keys.map((k) => (
         <button
           key={k.id}
           type="button"
           data-testid={`phone-foot-${k.id}`}
+          aria-label={k.label}
           disabled={k.disabled}
           onClick={k.onPress}
-          className="m-frost-key flex h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-foreground disabled:pointer-events-none disabled:text-muted-foreground/50"
-          style={{
-            borderBottomLeftRadius: i === 0 ? 'var(--m-device-corner)' : undefined,
-            borderBottomRightRadius: i === last ? 'var(--m-device-corner)' : undefined,
-          }}
+          className="m-foot-key flex min-w-0 flex-1 flex-col items-center justify-center text-foreground disabled:pointer-events-none disabled:text-muted-foreground/50"
         >
           {k.icon}
-          <span className="max-w-full truncate px-1 text-[11px] leading-[13px] font-medium">{k.label}</span>
+          <span aria-hidden className="m-foot-word max-w-full truncate px-1 text-[11px] leading-[13px] font-medium">
+            {k.label}
+          </span>
         </button>
       ))}
     </div>

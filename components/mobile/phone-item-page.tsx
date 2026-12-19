@@ -24,14 +24,14 @@ const ItemDialog = dynamic(
 
 /**
  * An item as a page on the phone (mobile overhaul phase 4, mock #d-r19 "An
- * item as a page" with V2 foot keys): the desktop item panel's own body laid
+ * item as a page", foot moves bare on frost, F2): the desktop item panel's own body laid
  * into the phone frame (`presentation="inline"` with `phonePage`): the kind
  * chip, the serif title with its box, the property chips, notes, subtasks and
  * attachments, editing in place with the panel's autosave. Its ⋯ menu is the
  * top-right K5 key.
  *
  * The foot keys are the row's sorting moves (lib/phone-moves.ts, the same
- * item verbs the swipes and the peek run): Tomorrow, Braindump, Pick a day,
+ * item verbs the swipes and the peek run): Braindump, Tomorrow, Pick a day,
  * Skip. A move the item cannot take is a dimmed key, so the row of four never
  * shifts under the thumb.
  *
@@ -85,18 +85,6 @@ function ItemFootKeys({ item }: { item: Item }) {
   const ctx = phoneVerbContext(item, null);
   const keys: FootKey[] = [
     {
-      id: 'tomorrow',
-      label: 'Tomorrow',
-      icon: <ArrowRight className={ICON} strokeWidth={1.75} aria-hidden />,
-      disabled: !canTomorrow(item, ctx),
-      onPress: () => {
-        const it = live();
-        if (!it) return;
-        const c = phoneVerbContext(it, null);
-        if (canTomorrow(it, c)) moveToTomorrow(it, c);
-      },
-    },
-    {
       id: 'braindump',
       label: 'Braindump',
       icon: <Inbox className={ICON} strokeWidth={1.75} aria-hidden />,
@@ -106,6 +94,18 @@ function ItemFootKeys({ item }: { item: Item }) {
         if (!it) return;
         const c = phoneVerbContext(it, null);
         if (canBraindump(it, c)) ITEM_VERBS.braindump.run(it, c);
+      },
+    },
+    {
+      id: 'tomorrow',
+      label: 'Tomorrow',
+      icon: <ArrowRight className={ICON} strokeWidth={1.75} aria-hidden />,
+      disabled: !canTomorrow(item, ctx),
+      onPress: () => {
+        const it = live();
+        if (!it) return;
+        const c = phoneVerbContext(it, null);
+        if (canTomorrow(it, c)) moveToTomorrow(it, c);
       },
     },
     {
