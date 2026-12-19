@@ -1437,6 +1437,70 @@
     0 2px 6px rgb(0 0 0 / 6%);
 }
 
+/* The item page's foot moves, bare on the frosted tray (Kirby's F2,
+   2026-12-19, components/mobile/phone-page.tsx PhoneFootKeys). At rest the
+   four spread across the width, icon over word, under a hairline; folded
+   (`[data-folded]` on the foot, the page scrolled down) the words drop and the
+   row narrows to a small group in the middle, as the tab row folds. */
+.m-foot-row {
+  position: relative;
+  display: flex;
+  margin-inline: auto;
+  max-width: 100%;
+  transition: max-width 0.34s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.m-foot-rule {
+  position: absolute;
+  inset-inline: 12px;
+  top: -6px;
+  height: 0.5px;
+  background: var(--m-key-hair);
+  transition: opacity 0.2s;
+}
+.m-foot-key {
+  height: 52px;
+  gap: 4px;
+  border-radius: 12px;
+  -webkit-touch-callout: none;
+  transition:
+    height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    gap 0.32s,
+    background-color 0.15s;
+}
+.m-foot-key:active {
+  background-color: var(--m-plate);
+}
+.m-foot-word {
+  display: block;
+  max-height: 13px;
+  overflow: hidden;
+  transition:
+    opacity 0.2s,
+    max-height 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+[data-folded] .m-foot-row {
+  max-width: 200px;
+}
+[data-folded] .m-foot-rule {
+  opacity: 0;
+}
+[data-folded] .m-foot-key {
+  height: 40px;
+  gap: 0;
+}
+[data-folded] .m-foot-word {
+  opacity: 0;
+  max-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-foot-row,
+  .m-foot-rule,
+  .m-foot-key,
+  .m-foot-word {
+    transition: none;
+  }
+}
+
 /* The phone's item and container pages (mobile overhaul phase 4,
    components/mobile/phone-page.tsx). A container's member lists read as the
    desktop rail's do: the week table's seven columns of dots and their letters
