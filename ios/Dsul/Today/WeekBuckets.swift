@@ -33,7 +33,7 @@ struct WeekBuckets: View {
                 // land on it, not on an estimate of where it would be.
                 VStack(alignment: .leading, spacing: 6) {
                     if !planner.hasLoaded {
-                        PlannerLoadingRow()
+                        PlannerLoadingRow(slowText: "Still fetching your week\u{2026}")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
                     } else {

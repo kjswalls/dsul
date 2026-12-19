@@ -98,7 +98,7 @@ describe('DetailPageLoading', () => {
     act(() => vi.advanceTimersByTime(4999));
     expect(screen.queryByText('Still waiting for this to load…')).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText('Still waiting for this to load…')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Still waiting for this to load…' })).toBeInTheDocument();
     expect(screen.getByText('Try reloading? That usually fixes things.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to planner' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
@@ -114,7 +114,7 @@ describe('DetailPageLoading', () => {
     vi.useFakeTimers();
     draw(null);
     act(() => vi.advanceTimersByTime(5000));
-    expect(screen.getByText("Can't confirm it's you")).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Can't confirm it's you" })).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /Sign in/ });
     expect(link).toHaveAttribute('href', '/login?redirect=%2Fitem%2Fx');
     expect(link.className).toContain('key-main');

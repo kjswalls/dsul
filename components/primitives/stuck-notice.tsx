@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Button, ButtonKey } from '@/components/ui/button';
 
@@ -69,53 +70,65 @@ export function StuckNotice({
     return () => window.removeEventListener('keydown', onKey);
   }, [stuck, signedOut, signInHref]);
 
+  const titleId = useId();
+  const title = signedOut ? "Can't confirm it's you" : 'Still waiting for this to load…';
+  // The card goes to <body>: a page's skeleton can sit under an ancestor that
+  // clips it or stacks it (the planner canvas's overflow and its eased hold),
+  // and a fixed card there would be cut off or drawn under the columns. The
+  // live region stays where the notice was mounted, so the words are still
+  // announced the moment they appear.
   return (
     <div role="status" aria-live="polite" data-testid={testId}>
-      {stuck && (
-        <div
-          data-stuck-card=""
-          className="bg-background/60 fixed inset-0 z-40 grid place-items-center p-6 backdrop-blur-[2px]"
-        >
-          <div className="stuck-card-rise flex flex-col items-center">
-            <Critter />
-            <div className="bg-card border-border flex w-full max-w-[340px] flex-col items-center gap-3 rounded-2xl border px-6 pt-6 pb-5 text-center shadow-[var(--shadow-elev-panel)]">
-              <p className="text-foreground text-[17px] leading-snug font-medium">
-                {signedOut ? "Can't confirm it's you" : 'Still waiting for this to load…'}
-              </p>
-              <p className="text-muted-foreground max-w-[260px] text-xs leading-relaxed">
-                {signedOut
-                  ? "Your sign-in may have lapsed. Sign in again and you'll land right back here."
-                  : 'Try reloading? That usually fixes things.'}
-              </p>
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                {signedOut ? (
-                  <>
-                    <Button asChild variant="key">
-                      <Link href={signInHref}>
-                        Sign in
+      {stuck && <span className="sr-only">{title}</span>}
+      {stuck &&
+        createPortal(
+          <div
+            data-stuck-card=""
+            role="dialog"
+            aria-labelledby={titleId}
+            className="bg-background/60 fixed inset-0 z-40 grid place-items-center p-6 backdrop-blur-[2px]"
+          >
+            <div className="stuck-card-rise flex flex-col items-center">
+              <Critter />
+              <div className="bg-card border-border flex w-full max-w-[340px] flex-col items-center gap-3 rounded-2xl border px-6 pt-6 pb-5 text-center shadow-[var(--shadow-elev-panel)]">
+                <p id={titleId} className="text-foreground text-[17px] leading-snug font-medium">
+                  {title}
+                </p>
+                <p className="text-muted-foreground max-w-[260px] text-xs leading-relaxed">
+                  {signedOut
+                    ? "Your sign-in may have lapsed. Sign in again and you'll land right back here."
+                    : 'Try reloading? That usually fixes things.'}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  {signedOut ? (
+                    <>
+                      <Button asChild variant="key">
+                        <Link href={signInHref}>
+                          Sign in
+                          <ButtonKey />
+                        </Link>
+                      </Button>
+                      <Button variant="words" onClick={() => window.location.reload()}>
+                        Reload
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="key" onClick={() => window.location.reload()}>
+                        Reload
                         <ButtonKey />
-                      </Link>
-                    </Button>
-                    <Button variant="words" onClick={() => window.location.reload()}>
-                      Reload
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button variant="key" onClick={() => window.location.reload()}>
-                      Reload
-                      <ButtonKey />
-                    </Button>
-                    <Button asChild variant="words">
-                      <Link href="/">Back to planner</Link>
-                    </Button>
-                  </>
-                )}
+                      </Button>
+                      <Button asChild variant="words">
+                        <Link href="/">Back to planner</Link>
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -139,9 +152,16 @@ function Critter() {
       {CRITTER.flatMap((row, y) =>
         [...row].map((c, x) =>
           c === '.' ? null : (
-            <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={c === 'E' ? 'var(--lime-ink)' : 'var(--lime-solid)'} />
-          )
-        )
+            <rect
+              key={`${x}-${y}`}
+              x={x}
+              y={y}
+              width={1}
+              height={1}
+              fill={c === 'E' ? 'var(--lime-ink)' : 'var(--lime-solid)'}
+            />
+          ),
+        ),
       )}
     </svg>
   );

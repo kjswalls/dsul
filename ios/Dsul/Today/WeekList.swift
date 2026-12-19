@@ -32,7 +32,7 @@ struct WeekList: View {
             List {
                 if !planner.hasLoaded {
                     Section {
-                        PlannerLoadingRow()
+                        PlannerLoadingRow(slowText: "Still fetching your week\u{2026}")
                     }
                 } else {
                     ForEach(week) { day in

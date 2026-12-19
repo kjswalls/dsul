@@ -210,7 +210,7 @@ struct OrganizeList: View {
                 // PlannerLoadingRow reads the error off the planner itself,
                 // the same `loadError` the model's `.failed` came from.
                 Section {
-                    PlannerLoadingRow(loadingText: OrganizeModel.loadingText)
+                    PlannerLoadingRow(loadingText: OrganizeModel.loadingText, slowText: "Still fetching your planner\u{2026}")
                 }
             case .list(let page):
                 let current: OrganizeTrackStop = page.kinds.contains { OrganizeTrackStop.kind($0) == stop } ? stop : .all

@@ -1,4 +1,9 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import type { ViewScope } from '@/lib/view-store';
+import { usePlannerStore } from '@/lib/planner-store';
+import { StuckNotice } from '@/components/primitives/stuck-notice';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import { cn } from '@/lib/utils';
 
@@ -192,6 +197,55 @@ function Bars({ variant, scope }: { variant: SkeletonVariant; scope: ViewScope }
   );
 }
 
+/** When the canvas's skeleton says the load is slow, then offers a way out. */
+export const SLOW_AFTER_MS = 3000;
+export const PLANNER_STUCK_AFTER_MS = 12000;
+
+const SLOW_LINE: Record<ViewScope, string> = {
+  day: 'Still fetching your day…',
+  week: 'Still fetching your week…',
+  atlas: 'Still fetching your map…',
+};
+
+/**
+ * The canvas skeleton's words for a load that is not quick (round 1 of the
+ * first-load screen, Kirby's pick B, 2026-12-18): nothing for three seconds,
+ * then one quiet line under the bars, then at twelve the stuck card that
+ * Settings and the detail pages raise (stuck-notice.tsx), Reload and all.
+ *
+ * Under the bars and in flow, never above them: the bars stand where the
+ * view's rows will, and a line that pushed them down would make the land a
+ * jump. Outside `[data-skeleton-bars]`, so the breathe never dims it.
+ */
+function SlowLoadNote({ scope }: { scope: ViewScope }) {
+  const [slow, setSlow] = useState(false);
+  const userId = usePlannerStore((s) => s.userId);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div className="mt-6 flex flex-col gap-3">
+      <p
+        data-testid="planner-slow-line"
+        aria-hidden={!slow}
+        className={cn(
+          'text-muted-foreground text-xs transition-opacity duration-500',
+          slow ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        {SLOW_LINE[scope]}
+      </p>
+      <StuckNotice
+        userId={userId}
+        signInHref="/login"
+        afterMs={PLANNER_STUCK_AFTER_MS}
+        testId="planner-stuck"
+      />
+    </div>
+  );
+}
+
 export function PlannerSkeleton({
   variant,
   scope = 'day',
@@ -228,6 +282,7 @@ export function PlannerSkeleton({
       <div data-skeleton-bars aria-hidden="true" className={viewRhythm(variant, scope) || undefined}>
         <Bars variant={variant} scope={scope} />
       </div>
+      {!isBraindump && <SlowLoadNote scope={scope} />}
     </div>
   );
 }
