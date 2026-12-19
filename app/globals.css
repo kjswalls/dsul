@@ -1532,6 +1532,9 @@
   opacity: 0;
   translate: 0 14px;
 }
+[data-folded] .m-field-clip {
+  overflow: hidden;
+}
 
 /* The phone bar's tabs: 12pt under the field (the Claude app's gap), 4pt
    folded, where the row is all there is. */
