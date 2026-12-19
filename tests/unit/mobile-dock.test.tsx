@@ -612,6 +612,8 @@ describe('the fold on scroll', () => {
   });
 
   it('folds as the page itself scrolls, where Today scrolls the page', () => {
+    // Long after any field took focus (lib/phone-page-scroll.ts pageScrollIsUsers).
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1e9);
     document.documentElement.setAttribute('data-m-page-scroll', '');
     render(<MobileBottomDock />);
     const page = (y: number) =>
@@ -626,6 +628,7 @@ describe('the fold on scroll', () => {
     expect(dock()).not.toHaveAttribute('data-folded');
     document.documentElement.removeAttribute('data-m-page-scroll');
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    now.mockRestore();
   });
 
   it('ignores the page’s scroll while Today scrolls a box', () => {

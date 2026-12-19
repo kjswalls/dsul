@@ -38,7 +38,9 @@ export function pageScrollsAt(el: Element | null | undefined): boolean {
  */
 export function scrollPortOf(el: Element | null | undefined): HTMLElement | null {
   const viewport = el?.closest<HTMLElement>(VIEWPORT) ?? null;
-  if (viewport && pageScrollsAt(viewport)) {
+  // Only the view's outer ScrollArea stops scrolling (app/globals.css); one
+  // nested in it keeps its own box.
+  if (viewport && pageScrollsAt(viewport) && !viewport.parentElement?.closest(VIEWPORT)) {
     return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
   }
   return viewport;
@@ -65,16 +67,22 @@ export function portRect(port: Element): { top: number; bottom: number; left: nu
   return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: port.clientHeight };
 }
 
+/** When a field last took focus (focusin, captured once per page). */
+let focusedAt = -Infinity;
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', () => (focusedAt = performance.now()), { capture: true, passive: true } as AddEventListenerOptions);
+}
+
 /**
- * Whether a scroll of the page right now is the user's: not while a sheet
- * (vaul's drawers pin <body> and move the page to 0 on open, back on close)
- * or a field's focus (iOS scrolls the page to show a field in a pinned bar)
- * moves it.
+ * Whether a scroll of the page right now is the user's: not while a sheet is
+ * open (vaul's drawers pin <body> and move the page to 0 on open, back on
+ * close), nor just after a field took focus (iOS scrolls the page to show a
+ * field in a pinned bar). A field that keeps focus with the keyboard down (a
+ * hardware keyboard, Android's Back) does not stop the user's own scrolls.
  */
 export function pageScrollIsUsers(): boolean {
   if (document.querySelector('[data-vaul-drawer]')) return false;
-  const a = document.activeElement;
-  return !(a instanceof HTMLElement && a.matches('input, textarea, [contenteditable="true"]'));
+  return performance.now() - focusedAt > 600;
 }
 
 function subscribePageScroll(onChange: () => void): () => void {

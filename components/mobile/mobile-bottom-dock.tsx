@@ -32,6 +32,7 @@ import {
 } from '@/lib/open-chat';
 import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
+import { usePeekStore } from '@/lib/peek-store';
 import { PAGE_SCROLL_ATTR, pageScrollIsUsers } from '@/lib/phone-page-scroll';
 import { cn } from '@/lib/utils';
 import { OrganizeGlyph, SearchGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
@@ -143,7 +144,10 @@ export function MobileBottomDock() {
   // watches.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
   const dialogOpen = useUIStore((s) => s.activeDialog != null);
-  const foldable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost;
+  // Not under a peek either: where the page scrolls, a pan on the peek's
+  // backdrop could move the page beneath it.
+  const peeking = usePeekStore((s) => s.target !== null);
+  const foldable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost && !peeking;
   const folded = useBarFold(dockRef, foldable);
 
   useToastAnchor(dockRef);
@@ -265,6 +269,9 @@ function useBarFold(dockRef: React.RefObject<HTMLDivElement | null>, foldable: b
   if (!foldable && on) setOn(false);
   useEffect(() => {
     if (!foldable) return;
+    // Fresh each time it may fold again: a place remembered from before the
+    // braindump or the keyboard is not a scroll the user made.
+    last.current = new WeakMap();
     const onScroll = (e: Event) => {
       const el = e.target;
       let y: number;

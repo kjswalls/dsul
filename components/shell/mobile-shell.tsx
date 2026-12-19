@@ -91,7 +91,12 @@ function useBrowserTabOnTouch(): boolean {
     () =>
       !isStandaloneHere() &&
       typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches,
+      window.matchMedia('(pointer: coarse)').matches &&
+      // The page's column clips sideways with overflow: clip; a browser
+      // without it (iOS 15) would turn every box into a scroller that never
+      // scrolls and lose the sticky heads, so it keeps the box.
+      typeof CSS !== 'undefined' &&
+      CSS.supports('overflow-x', 'clip'),
     () => false
   );
 }

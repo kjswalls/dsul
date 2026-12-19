@@ -50,9 +50,12 @@ test.describe('Today scrolls the page in a browser tab @mobile', () => {
       });
     expect(await viewportScrolls()).toBe(false);
 
-    await page.evaluate(() => window.scrollTo(0, 60));
+    // A real wheel, not only scrollTo: scrollTo moves even a locked root.
+    await page.mouse.move(195, 420);
+    await page.mouse.wheel(0, 60);
     await page.waitForTimeout(50);
-    await page.evaluate(() => window.scrollTo(0, 240));
+    await page.mouse.wheel(0, 180);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
     await expect(page.getByTestId('mobile-dock')).toHaveAttribute('data-folded', '');
 
     // Pinned: the bar's bottom edge is where it was before the page moved.

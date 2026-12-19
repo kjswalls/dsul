@@ -49,7 +49,7 @@ describe('the phone view’s scroll port', () => {
     expect(scrollPortOf(document.createElement('div'))).toBe(null);
   });
 
-  it('takes no page scroll as the user’s while a sheet is open or a field has the caret', () => {
+  it('takes no page scroll as the user’s while a sheet is open or just after a field took focus', () => {
     expect(pageScrollIsUsers()).toBe(true);
     const sheet = document.createElement('div');
     sheet.setAttribute('data-vaul-drawer', '');
@@ -60,5 +60,16 @@ describe('the phone view’s scroll port', () => {
     document.body.appendChild(field);
     field.focus();
     expect(pageScrollIsUsers()).toBe(false);
+  });
+
+  it('sends a ScrollArea nested in the view to its own box', () => {
+    document.documentElement.setAttribute('data-m-page-scroll', '');
+    const { row } = view();
+    const inner = document.createElement('div');
+    inner.setAttribute('data-slot', 'scroll-area-viewport');
+    const deep = document.createElement('div');
+    inner.appendChild(deep);
+    row.appendChild(inner);
+    expect(scrollPortOf(deep)).toBe(inner);
   });
 });
