@@ -128,8 +128,9 @@ test.describe('the right-click that opens a menu', () => {
     const today = getTodayStr();
     // Morning, not evening: the row has to sit with less than the menu's height
     // on BOTH sides of it. Since the bucket cards gained their own add rows
-    // (#709) and an Anytime card above Morning, an evening row sits ~630px down
-    // a 720px viewport, where the 440px menu simply flips up above the pointer.
+    // (#709), an evening row under the Anytime, Morning and Afternoon cards sits
+    // ~630px down a 720px viewport, where the 440px menu simply flips up above
+    // the pointer.
     // A morning row sits near the middle; putTargetUnderPointer checks it.
     const id = await createTestTask(page, { title, startDate: today, isScheduled: true, timeBucket: 'morning' });
 
