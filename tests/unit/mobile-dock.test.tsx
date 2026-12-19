@@ -582,6 +582,13 @@ describe('the fold on scroll', () => {
     s.remove();
   });
 
+  it('does not clip the field at rest, where the results panel opens upward out of it', () => {
+    render(<MobileBottomDock />);
+    const fold = screen.getByTestId('mobile-field-fold');
+    expect(fold.firstElementChild).not.toHaveClass('overflow-hidden');
+    expect(fold.firstElementChild).toHaveClass('m-field-clip');
+  });
+
   it('never folds over text in the field', () => {
     render(<MobileBottomDock />);
     fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'half a thought' } });

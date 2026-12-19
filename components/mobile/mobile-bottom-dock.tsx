@@ -206,7 +206,9 @@ export function MobileBottomDock() {
           inert={folded.on}
           className="m-field-fold min-w-0"
         >
-          <div className="min-h-0 overflow-hidden">
+          {/* Clips only while folded: at rest the omnibar's results panel
+              opens upward out of the field and must not be cut off. */}
+          <div className="m-field-clip min-h-0">
           {chatBar ? (
             <AskDockComposer />
           ) : (
