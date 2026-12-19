@@ -1,0 +1,56 @@
+/**
+ * The phone bar's tab glyphs (slim tab bar, mock rounds 1 to 4,
+ * /mnt/project-files/mobile-overhaul/tabs-slim-r3/): line icons that fill in
+ * while their tab is on screen, each with its own small move as it fills.
+ * Ask is not here: it is the AI's mark (components/ai/ask-mark.tsx), which
+ * is already solid tiles, and its ripple is styled onto that mark's tiles.
+ *
+ * Every part carries a role the stylesheet keys on (app/globals.css, "The
+ * phone bar's tabs"): `fill` parts are outline at rest and solid when on,
+ * `rays` thicken, and the tab's own move runs on `[data-tab-go]`.
+ * Decorative: the key names itself.
+ */
+
+const SVG = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+  focusable: false,
+};
+
+export function TodayGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="today">
+      <g data-part="rays">
+        <path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+      </g>
+      <circle data-part="fill core" cx="12" cy="12" r="4.3" />
+    </svg>
+  );
+}
+
+export function OrganizeGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="organize">
+      <g data-part="tiles">
+        <rect data-part="fill tile" x="3" y="3" width="7.5" height="7.5" rx="2" />
+        <rect data-part="fill tile" x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+        <rect data-part="fill tile" x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+        <rect data-part="fill tile" x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+      </g>
+    </svg>
+  );
+}
+
+export function SearchGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="search">
+      <circle data-part="fill" cx="11" cy="11" r="7" />
+      <path data-part="handle" d="m20 20-3.6-3.6" />
+    </svg>
+  );
+}

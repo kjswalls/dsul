@@ -1895,7 +1895,7 @@ export function Omnibar({
               <span
                 aria-hidden
                 data-testid="omnibar-launcher-tile"
-                className="pointer-events-none flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
+                className="pointer-events-none flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
               >
                 <Search className="size-[18px]" />
               </span>
@@ -2221,7 +2221,7 @@ export function Omnibar({
                 }}
                 // Desktop's raised keycap (.key-main: a paper face on a lime
                 // skirt), squared to nest in the field's corners.
-                className="key key-main mb-0.5 flex h-[34px] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+                className="key key-main mb-0.5 flex h-[calc(var(--m-field-key,36px)-2px)] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
               >
                 <span aria-hidden>↵</span>
               </button>

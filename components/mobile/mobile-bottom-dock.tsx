@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
-import { LayoutGrid, Plus, Search, Sun } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { AnswererLabel, BoundComposer } from '@/components/ai/bound-composer';
 import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-card';
 import { useNeedsYouCount } from '@/components/ai/needs-you/needs-you-badge';
 import { Omnibar } from '@/components/sidebar/omnibar';
-import { RelayField } from '@/components/primitives/relay-field';
 import { DockNoticesMobile } from '@/components/sidebar/dock-notices';
 import { UndoStrip } from '@/components/notices/undo-strip';
 import { useToastAnchor } from '@/hooks/use-toast-anchor';
@@ -17,7 +17,6 @@ import { useShellVar } from '@/hooks/use-shell-var';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { ORGANIZE_PAGE, useOpenConsole } from '@/lib/console-door';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
-import { RELAY } from '@/lib/relay-config';
 import {
   chatOffered,
   setupPageShown,
@@ -31,10 +30,10 @@ import {
   useChatHostCard,
   usePhoneComposerBinding,
 } from '@/lib/open-chat';
-import { usePlannerStore } from '@/lib/planner-store';
 import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
+import { OrganizeGlyph, SearchGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
 
 /** Copy shown when Organize is switched off; the key stays, inert, and says so. */
 const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
@@ -45,19 +44,24 @@ const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
  * same as the iPhone app's. It floats over Today's view, which scrolls under
  * it:
  *
- *   1. The field: the dock's omnibar as a slim 50pt field with 16pt corners,
+ *   1. The field: the dock's omnibar as a slim 44pt field with 16pt corners,
  *      a plain grey + key on the left and, while there is text, the ↵ keycap
  *      on a lime skirt on the right. On the Ask tab the field is Ask's
  *      composer instead, with who answers under it.
- *   2. Four label-less icon tabs: Today, Ask, Organize, Search. The one on
- *      screen sits on a soft plate. Ask is drawn only while a model answers
- *      (or one needs fixing); with no model connected the bar has three tabs,
- *      centered, and nothing on it mentions AI.
+ *   2. Four label-less icon tabs, 12pt under the field (the Claude app's
+ *      gap): Today, Ask, Organize, Search. The one on screen is a filled
+ *      white glyph on a soft plate that slides between tabs. Ask is drawn
+ *      only while a model answers (or one needs fixing); with no model
+ *      connected the bar has three tabs, centered, and nothing on it
+ *      mentions AI.
  *
- * Behind both, from the bottom edge up: the frosted tray (rows blur behind
- * the field and the tabs with no gap) and the sunrise (the relay field rising
- * 96pt behind the tabs, under heavy frost). The Braindump count moved to the
- * top-left key (components/mobile/mobile-header.tsx).
+ * Scrolling Today down folds the bar (Kirby's pick, 2026-12-19, slim tab bar
+ * round 2, "C without the capsule"): the field slides away and a ring + key
+ * slides into the front of the tab row, so adding stays one tap; scrolling
+ * back up, reaching the top, or that key brings the field back. Behind it,
+ * the frosted tray from the bottom edge up (rows blur behind the field and
+ * the tabs with no gap), shorter while folded. The Braindump count moved to
+ * the top-left key (components/mobile/mobile-header.tsx).
  *
  * The app's notice strip, the undo strip and the catch-up card stay above
  * the field on every tab, the one address they had in the old dock.
@@ -136,8 +140,15 @@ export function MobileBottomDock() {
   // safe-area inset and the chat composer's wrapping. The ref sits on the
   // OUTERMOST box so every one of those is inside what the ResizeObserver
   // watches.
+  const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
+  const dialogOpen = useUIStore((s) => s.activeDialog != null);
+  const foldable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost;
+  const folded = useBarFold(dockRef, foldable);
+
   useToastAnchor(dockRef);
-  useShellVar(dockRef, '--m-dock-h');
+  // Held while folded: the views end their column at this height, and a
+  // column that shrank as the bar folded would move the scroll it folded on.
+  useShellVar(dockRef, '--m-dock-h', folded.on);
 
   // A pull up from the bar opens the Braindump drawer (mobile overhaul phase
   // 3), on Today only. Not from a field holding text, where a vertical drag
@@ -162,10 +173,10 @@ export function MobileBottomDock() {
       data-testid="mobile-dock"
       // Floats over the view; `isolate` so the tray and the sunrise behind the
       // bar (z-0) sit under its rows (z-10) without leaving the dock.
+      data-folded={folded.on ? '' : undefined}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
     >
       <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
-      <Sunrise />
 
       <div {...pullUp} data-testid="mobile-bar-pull" className="pointer-events-auto relative z-10">
         {/* The notice and undo strips, above the bar on every tab, chat
@@ -189,8 +200,13 @@ export function MobileBottomDock() {
           // Focus handoff target for a row that dismisses itself under the
           // keyboard (lib/undo-strip-store.ts has the pattern).
           data-dock-surface
-          className="min-w-0"
+          data-testid="mobile-field-fold"
+          // Folded, the field's row closes to nothing (app/globals.css,
+          // .m-field-fold) and takes no focus or taps.
+          inert={folded.on}
+          className="m-field-fold min-w-0"
         >
+          <div className="min-h-0 overflow-hidden">
           {chatBar ? (
             <AskDockComposer />
           ) : (
@@ -207,16 +223,62 @@ export function MobileBottomDock() {
               capsule={{ leading: <PlusKey />, enterKey: true }}
             />
           )}
+          </div>
         </div>
         {/* Who answers, under the bar on the Ask tab at every view: the
             capsule says "Ask" and a conversation's box says "Reply…", so this
             is the phone's one sign of it. */}
         {chatBar && <AnswererLabel className="mt-1 pl-[22px]" />}
 
-        <IconTabs activeTab={activeTab} showAsk={canChat || caps.askFix} setupShown={setupPageShown(caps)} />
+        <IconTabs
+          activeTab={activeTab}
+          showAsk={canChat || caps.askFix}
+          setupShown={setupPageShown(caps)}
+          folded={folded.on}
+          onAdd={() => {
+            // Open the field inside this tap, so focusing its input still
+            // raises the keyboard on iOS.
+            flushSync(() => folded.open());
+            dockRef.current?.querySelector<HTMLInputElement>('[data-testid="omnibar-input"]')?.focus();
+          }}
+        />
       </div>
     </div>
   );
+}
+
+/**
+ * Whether the bar is folded: Today scrolled down. Any view's scroller under
+ * the shell (`[data-m-under]`, whichever layout is drawn) is heard through
+ * one capture listener, since scroll does not bubble. Down past a few px
+ * folds; up a little, or back near the top, opens. Never while the field
+ * holds text or the caret (a fold must never take what you were typing), and
+ * never off Today. `open()` is the + key's.
+ */
+function useBarFold(dockRef: React.RefObject<HTMLDivElement | null>, foldable: boolean) {
+  const [on, setOn] = useState(false);
+  const last = useRef(new WeakMap<EventTarget, number>());
+  if (!foldable && on) setOn(false);
+  useEffect(() => {
+    if (!foldable) return;
+    const onScroll = (e: Event) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement) || !el.closest('[data-m-under]')) return;
+      const y = el.scrollTop;
+      const prev = last.current.get(el);
+      last.current.set(el, y);
+      // A horizontal scroll (a swiped row, a lane strip) leaves scrollTop.
+      if (prev === undefined || prev === y) return;
+      if (y < 12) return setOn(false);
+      const field = dockRef.current?.querySelector<HTMLInputElement>('[data-testid="omnibar-input"]');
+      if (field && (field.value !== '' || document.activeElement === field)) return;
+      if (y - prev > 4) setOn(true);
+      else if (prev - y > 8) setOn(false);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, [foldable, dockRef]);
+  return { on, open: () => setOn(false) };
 }
 
 /**
@@ -230,41 +292,10 @@ function PlusKey() {
     <span
       aria-hidden
       data-testid="mobile-plus-key"
-      className="pointer-events-none flex size-9 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
+      className="pointer-events-none flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
     >
       <Plus className="size-[18px]" strokeWidth={2} />
     </span>
-  );
-}
-
-/**
- * The sunrise: the relay field (the dock's and the day-done aurora's squares,
- * components/primitives/relay-field.tsx) rising from the bottom edge behind
- * the tabs, under heavy frost. It breathes slowly and never flares; under
- * reduced motion the field holds one still frame, as it does everywhere.
- */
-function Sunrise() {
-  // dsul's own animations switch holds the still frame too, not only the OS's.
-  const animationsEnabled = usePlannerStore((s) => s.animationsEnabled);
-  if (!RELAY.dock) return null;
-  return (
-    <div aria-hidden className="m-sunrise pointer-events-none absolute inset-x-0 bottom-0 z-0 overflow-hidden">
-      <RelayField
-        className="absolute inset-0"
-        lightPalette="night"
-        focalY={1.05}
-        pitch={20}
-        period={7}
-        idleIntensity={0.7}
-        idleIntensityLight={0.85}
-        // It runs the whole time the shell is up, under a 13px backdrop blur that
-        // re-blurs on every repaint: a 7s breath needs no more than 20fps.
-        // Offscreen and hidden tabs already stop it (relay-field.tsx).
-        maxFps={20}
-        still={!animationsEnabled}
-      />
-      <span className="m-sunrise-frost absolute inset-0" />
-    </div>
   );
 }
 
@@ -304,10 +335,15 @@ function IconTabs({
   activeTab,
   showAsk,
   setupShown,
+  folded = false,
+  onAdd,
 }: {
   activeTab: 'today' | 'chat';
   showAsk: boolean;
   setupShown: boolean;
+  /** The dock's bar is folded: the + key stands at the front of the row. */
+  folded?: boolean;
+  onAdd?: () => void;
 }) {
   const setActiveTab = useMobileNavStore((s) => s.setActiveTab);
   const organizeOn = useOrganizeEnabled();
@@ -341,23 +377,63 @@ function IconTabs({
   const { canChat } = useAICapabilities();
   const { open: waiting } = useNeedsYouCount();
   const covered = organizeOpen || searchOpen;
+  const selected = searchOpen
+    ? 'search'
+    : organizeOpen
+      ? 'organize'
+      : activeTab === 'chat'
+        ? 'chat'
+        : 'today';
+
+  // The plate: one soft tile under the tab on screen, sliding between tabs
+  // (with a small overshoot) rather than jumping. Placed by measurement, so
+  // the three-tab and four-tab rows and the folded row's + key need no sums;
+  // it appears in place the first time, then moves.
+  const navRef = useRef<HTMLElement>(null);
+  const plateRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const plate = plateRef.current;
+    if (!nav || !plate) return;
+    const place = () => {
+      const key = nav.querySelector<HTMLElement>(`[data-testid="mobile-tab-${selected}"]`);
+      if (!key) return;
+      plate.style.width = `${key.offsetWidth}px`;
+      plate.style.height = `${key.offsetHeight}px`;
+      plate.style.transform = `translate(${key.offsetLeft}px, ${key.offsetTop}px)`;
+    };
+    place();
+    // Not sliding on the first frame: arrival is in place.
+    requestAnimationFrame(() => plate.setAttribute('data-ready', ''));
+    const ro = new ResizeObserver(place);
+    ro.observe(nav);
+    // The + key's slide moves every tab across: follow it to its end.
+    nav.addEventListener('transitionend', place);
+    return () => {
+      ro.disconnect();
+      nav.removeEventListener('transitionend', place);
+    };
+  }, [selected, showAsk, folded]);
 
   return (
     <nav
+      ref={navRef}
       aria-label="Surfaces"
       data-tour="mode-card"
       data-testid="mobile-tab-pill"
       data-tabs={showAsk ? 4 : 3}
       data-surface={braindumpOpen && activeTab === 'today' ? 'braindump' : activeTab}
       className={cn(
-        'mt-2.5 flex items-center',
-        showAsk ? 'justify-around px-3.5' : 'justify-center gap-[34px]'
+        'm-tabs relative flex items-center',
+        showAsk || folded ? 'justify-around px-3' : 'justify-center gap-[34px]'
       )}
     >
+      <span ref={plateRef} aria-hidden data-testid="mobile-tab-plate" className="m-tab-plate" />
+      {onAdd && <AddKey shown={folded} onAdd={onAdd} />}
       <TabKey
         id="today"
         label="Today"
-        icon={<Sun className="size-[22px]" strokeWidth={1.75} />}
+        icon={<TodayGlyph className="size-5" />}
         selected={activeTab === 'today' && !covered}
         onClick={() => toTab('today')}
       />
@@ -365,7 +441,7 @@ function IconTabs({
         <TabKey
           id="chat"
           label={setupShown ? 'Fix AI' : 'Ask'}
-          icon={<AskGlyph className="size-[22px]" />}
+          icon={<AskGlyph className="size-[19px]" />}
           count={canChat ? waiting : 0}
           selected={activeTab === 'chat' && !covered}
           onClick={() => toTab('chat')}
@@ -374,7 +450,7 @@ function IconTabs({
       <TabKey
         id="organize"
         label="Organize"
-        icon={<LayoutGrid className="size-[22px]" strokeWidth={1.75} />}
+        icon={<OrganizeGlyph className="size-5" />}
         selected={organizeOpen}
         disabled={!organizeOn}
         description={organizeOn ? undefined : ORGANIZE_OFF}
@@ -387,7 +463,7 @@ function IconTabs({
       <TabKey
         id="search"
         label="Search and commands"
-        icon={<Search className="size-[22px]" strokeWidth={1.75} />}
+        icon={<SearchGlyph className="size-5" />}
         selected={searchOpen}
         onClick={() => {
           if (searchOpen) return;
@@ -396,6 +472,42 @@ function IconTabs({
         }}
       />
     </nav>
+  );
+}
+
+/**
+ * The folded bar's + key, at the front of the tab row (Kirby's pick,
+ * 2026-12-19: P5, a hairline ring, where the field has P1's grey key). It
+ * slides in as the bar folds. A tap opens the field with the caret in it, and
+ * the aurora runs once round the ring (A4's sweep, quick) while the key
+ * slides back out: held in the row for the sweep, then gone.
+ */
+function AddKey({ shown, onAdd }: { shown: boolean; onAdd: () => void }) {
+  const [sweeping, setSweeping] = useState(false);
+  useEffect(() => {
+    if (!sweeping) return;
+    const t = window.setTimeout(() => setSweeping(false), 380);
+    return () => window.clearTimeout(t);
+  }, [sweeping]);
+  const visible = shown || sweeping;
+  return (
+    <span className="m-add-slot" data-shown={visible ? '' : undefined}>
+      <button
+        type="button"
+        data-testid="mobile-tab-add"
+        aria-label="Add"
+        tabIndex={visible ? 0 : -1}
+        aria-hidden={visible ? undefined : true}
+        data-sweep={sweeping ? '' : undefined}
+        onClick={() => {
+          setSweeping(true);
+          onAdd();
+        }}
+        className="m-add-key flex size-8 items-center justify-center rounded-[10px] text-foreground"
+      >
+        <Plus className="size-[18px]" strokeWidth={2} />
+      </button>
+    </span>
   );
 }
 
@@ -420,11 +532,28 @@ function TabKey({
   count?: number;
   onClick: () => void;
 }) {
+  // The tab's own move as it fills in (app/globals.css, "The phone bar's
+  // tabs"): only when it becomes the one on screen, never on first paint.
+  const [go, setGo] = useState(false);
+  const was = useRef(selected);
+  useEffect(() => {
+    if (selected && !was.current) setGo(true);
+    was.current = selected;
+  }, [selected]);
+  useEffect(() => {
+    if (!go) return;
+    // The longest move (Search's swing) is 700ms; Ask's last tile starts late.
+    const t = window.setTimeout(() => setGo(false), 760);
+    return () => window.clearTimeout(t);
+  }, [go]);
   return (
     <button
       type="button"
       data-testid={`mobile-tab-${id}`}
       data-tour={`tab-${id}`}
+      data-tab={id}
+      data-on={selected ? '' : undefined}
+      data-tab-go={go ? '' : undefined}
       aria-label={label}
       aria-current={selected ? 'page' : undefined}
       aria-description={description}
@@ -432,12 +561,12 @@ function TabKey({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-11 w-[62px] flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]',
-        selected ? 'bg-[var(--m-plate)] text-foreground' : 'text-muted-foreground hover:text-foreground',
+        'm-tab relative z-[1] flex h-[38px] w-14 flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]',
+        selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
         disabled && 'opacity-50'
       )}
     >
-      <span className="relative">
+      <span className="relative" data-tab-move="">
         {icon}
         {count > 0 && (
           <span

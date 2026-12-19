@@ -1260,9 +1260,11 @@
      (the phone's type ramp, above). */
   --m-row-text: var(--text-sm);
   --m-row-leading: var(--text-sm--line-height);
-  --m-field-h: 50px;
+  --m-field-h: 44px;
   --m-field-radius: 16px;
-  --m-field-pad: 7px;
+  --m-field-pad: 6px;
+  /* A key inside the field (the + and the ↵ keycap): the field less its pad. */
+  --m-field-key: calc(var(--m-field-h) - 2 * var(--m-field-pad));
   /* A key inside the field sits one even step in from its edge, so the
      corners nest: 16 - 7. */
   --m-field-key-radius: calc(var(--m-field-radius) - var(--m-field-pad));
@@ -1514,21 +1516,199 @@
   mask: linear-gradient(to top, #000 0 calc(100% - 28px), transparent);
 }
 
-/* The sunrise: the relay field rising 96pt from the bottom edge behind the
-   tabs, solid for its lowest 35% and gone by the top, under heavy frost.
-   Frost, never an opacity, so the field's lime keeps its own strength. */
-.m-sunrise {
-  height: 96px;
-  -webkit-mask: linear-gradient(to top, #000 0 35%, transparent);
-  mask: linear-gradient(to top, #000 0 35%, transparent);
+/* The phone bar's fold (components/mobile/mobile-bottom-dock.tsx): scrolling
+   Today down closes the field's row to nothing and the tabs come up under it.
+   A grid row, so the field keeps its own height while it closes. */
+.m-field-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    opacity 0.2s,
+    translate 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
-.m-sunrise-frost {
-  background-color: color-mix(in oklab, var(--background) 72%, transparent);
-  backdrop-filter: blur(13px) saturate(1.2);
-  -webkit-backdrop-filter: blur(13px) saturate(1.2);
+[data-folded] .m-field-fold {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  translate: 0 14px;
 }
-.dark .m-sunrise-frost {
-  background-color: color-mix(in oklab, var(--background) 64%, transparent);
+
+/* The phone bar's tabs: 12pt under the field (the Claude app's gap), 4pt
+   folded, where the row is all there is. */
+.m-tabs {
+  margin-top: 12px;
+  transition: margin-top 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+[data-folded] .m-tabs {
+  margin-top: 4px;
+}
+/* The plate under the tab on screen, placed by script and sliding between
+   tabs with a small overshoot once it has arrived. */
+.m-tab-plate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 12px;
+  background: var(--m-plate);
+  pointer-events: none;
+}
+.m-tab-plate[data-ready] {
+  transition:
+    transform 0.38s cubic-bezier(0.34, 1.35, 0.5, 1),
+    width 0.2s,
+    height 0.2s;
+}
+/* The glyphs fill in on the tab on screen: outline at rest, solid white when
+   on (tab-glyphs.tsx names the parts). Ask's mark is solid already. */
+.m-tab svg * {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    fill-opacity 0.18s,
+    stroke-width 0.18s;
+}
+.m-tab [data-part~='fill'] {
+  fill: currentColor;
+  fill-opacity: 0;
+}
+.m-tab[data-on] [data-part~='fill'] {
+  fill-opacity: 1;
+}
+.m-tab[data-on] [data-part~='rays'] {
+  stroke-width: 2.1;
+}
+.m-tab[data-on] [data-part~='handle'] {
+  stroke-width: 2.4;
+}
+/* Each tab's own move as it becomes the one on screen (Kirby, 2026-12-19,
+   round 3): Today's rays turn and its core swells, Ask's three tiles ripple
+   small to big, Organize's tiles take a quarter turn, Search's lens swings
+   as if scanning. Once per arrival, never at rest, none under reduced motion. */
+.m-tab[data-tab-go] [data-part~='rays'] {
+  animation: m-tab-turn 0.6s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.m-tab[data-tab-go] [data-part~='core'] {
+  animation: m-tab-swell 0.5s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.m-tab[data-tab-go] [data-ask-mark] rect {
+  animation: m-tab-ripple 0.46s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+}
+.m-tab[data-tab-go] [data-ask-mark] rect:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.m-tab[data-tab-go] [data-ask-mark] rect:nth-child(3) {
+  animation-delay: 0.16s;
+}
+.m-tab[data-tab-go] [data-part~='tiles'] {
+  animation: m-tab-quarter 0.6s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.m-tab[data-tab-go] [data-part~='tile'] {
+  animation: m-tab-tile 0.6s ease;
+}
+.m-tab[data-tab-go] [data-tab-glyph='search'] {
+  transform-origin: 45% 45%;
+  animation: m-tab-swing 0.7s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+@keyframes m-tab-turn {
+  from { transform: rotate(-50deg); }
+}
+@keyframes m-tab-swell {
+  0% { transform: scale(0.5); }
+  60% { transform: scale(1.18); }
+}
+@keyframes m-tab-ripple {
+  0% { transform: scale(0.4); }
+  55% { transform: scale(1.25); }
+}
+@keyframes m-tab-quarter {
+  from { transform: rotate(-90deg) scale(0.85); }
+}
+@keyframes m-tab-tile {
+  40% { transform: scale(0.8); }
+}
+@keyframes m-tab-swing {
+  25% { transform: rotate(-22deg) scale(1.08); }
+  55% { transform: rotate(14deg); }
+  80% { transform: rotate(-5deg); }
+}
+/* The folded bar's + key (P5, a hairline ring), sliding in at the front of
+   the tab row. Tapped, the aurora runs once round the ring (A4's sweep):
+   the theme's accent into its partner, on the line, never a fill. */
+.m-add-slot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    width 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    opacity 0.2s;
+}
+.m-add-slot[data-shown] {
+  width: 44px;
+  opacity: 1;
+}
+@property --m-sweep {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.m-add-key {
+  /* The aurora's two ends, as the drafted-steps label draws them. */
+  --m-sweep-a: var(--success-text);
+  --m-sweep-b: oklch(0.64 0.1 195);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--background), var(--background)) padding-box,
+    linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
+}
+.m-add-key[data-sweep] {
+  background:
+    linear-gradient(var(--background), var(--background)) padding-box,
+    conic-gradient(
+        from var(--m-sweep),
+        transparent 0deg,
+        var(--m-sweep-a) 40deg,
+        var(--m-sweep-b) 110deg,
+        transparent 160deg
+      )
+      border-box,
+    linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
+  animation: m-add-sweep 0.38s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.dark .m-add-key {
+  --m-sweep-a: var(--lime-solid);
+  --m-sweep-b: oklch(0.84 0.12 190);
+}
+@keyframes m-add-sweep {
+  from { --m-sweep: -160deg; }
+  to { --m-sweep: 200deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-field-fold,
+  .m-tabs,
+  .m-tab-plate[data-ready],
+  .m-add-slot {
+    transition: none;
+  }
+  .m-tab[data-tab-go] *,
+  .m-tab[data-tab-go] [data-tab-glyph],
+  .m-add-key[data-sweep] {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] .m-field-fold,
+[data-reduce-motion='true'] .m-tabs,
+[data-reduce-motion='true'] .m-tab-plate[data-ready],
+[data-reduce-motion='true'] .m-add-slot {
+  transition: none;
+}
+[data-reduce-motion='true'] .m-tab[data-tab-go] *,
+[data-reduce-motion='true'] .m-tab[data-tab-go] [data-tab-glyph],
+[data-reduce-motion='true'] .m-add-key[data-sweep] {
+  animation: none;
 }
 
 /* H1b: the phone's Settings page (components/settings/phone-settings.tsx).
