@@ -109,6 +109,8 @@ struct ItemDetail: View {
     @State private var confirming = false
     /// The streak chip's popover is up.
     @State private var showingStreak = false
+    /// The page's foot moves folded (the page scrolled down, F2).
+    @State private var footFolded = false
     /// The day the last step was ticked on, while the offer to tick the
     /// habit there is up.
     @State private var finishDay: DayString? = nil
@@ -221,6 +223,7 @@ struct ItemDetail: View {
             // A drag down the content takes the keyboard with the finger,
             // which ends the edit and sends it.
             .scrollDismissesKeyboard(.interactively)
+            .foldsFootKeys($footFolded)
             // The field that takes focus stays in view: the notes by their
             // end, where the caret is.
             .onChange(of: focus) { _, field in
@@ -272,7 +275,8 @@ struct ItemDetail: View {
                                         },
                                         pageFoot: {
                                             if !leaving && focus == nil {
-                                                FootKeyRow(keys: planner.footKeyModels(for: item, on: planner.actingDay(day))) { key in
+                                                FootKeyRow(keys: planner.footKeyModels(for: item, on: planner.actingDay(day)),
+                                                           folded: footFolded) { key in
                                                     runFoot(key)
                                                 }
                                             }
