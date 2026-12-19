@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>dsul scroll test</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0f1014;color:#e3e5ea;font:15px/1.4 -apple-system,system-ui,sans-serif}
+body.box{height:100dvh;overflow:hidden}
+.box #list{position:fixed;inset:0;overflow-y:auto}
+#list{padding:70px 20px 200px}
+.it{display:flex;align-items:center;gap:14px;height:40px}
+.it i{width:19px;height:19px;border-radius:5px;border:1.5px solid #3a3d45;flex:none}
+.top{position:fixed;top:0;left:0;right:0;z-index:5;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:#0f1014e6;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;gap:8px;align-items:center}
+.top a{color:#e3e5ea;text-decoration:none;padding:8px 12px;border-radius:10px;background:#1f2026;font-size:14px}
+.top a.on{background:#c6f432;color:#111}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 16px calc(env(safe-area-inset-bottom) + 10px);background:linear-gradient(to top,#0f1014f2 70%,#0f101400);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.field{height:44px;border-radius:16px;background:#1f2026;display:flex;align-items:center;padding:0 6px;gap:10px;color:#7d818b;transition:height .3s,opacity .2s;overflow:hidden}
+.field b{width:32px;height:32px;border-radius:10px;background:#2c2e35;display:grid;place-items:center;color:#fff;font-weight:400;font-size:20px}
+.tabs{display:flex;justify-content:space-around;margin-top:12px;color:#8b8f99;font-size:20px;transition:margin .3s}
+.tabs span{width:56px;height:38px;display:grid;place-items:center;border-radius:12px}
+.tabs .on{background:#232429;color:#fff}
+.folded .field{height:0;opacity:0}.folded .tabs{margin-top:0}
+.note{color:#8b8f99;font-size:13px;margin:0 0 14px}
+</style>
+</head>
+<body>
+<div class="top"><a href="?mode=page" id="mp">Page scrolls</a><a href="?mode=box" id="mb">Box scrolls (today)</a></div>
+<div id="list"><p class="note" id="say"></p></div>
+<div class="bar" id="bar"><div class="field"><b>+</b>Get it out of your head</div><div class="tabs"><span class="on">☀</span><span>◈</span><span>▦</span><span>⌕</span></div></div>
+<script>
+{
+const box=new URLSearchParams(location.search).get('mode')==='box';
+document.body.classList.toggle('box',box);
+document.getElementById(box?'mb':'mp').classList.add('on');
+document.getElementById('say').textContent=box?'Box scrolls: how dsul scrolls today. Scroll down: Edge\'s bar should stay full size.':'Page scrolls: the proposed change. Scroll down: does Edge\'s bar shrink?';
+const L=document.getElementById('list');
+L.insertAdjacentHTML('beforeend',Array.from({length:60},(_,i)=>`<div class="it"><i></i>Sample item ${i+1}</div>`).join(''));
+const sc=box?L:window,top=()=>box?L.scrollTop:window.scrollY;let last=0;const bar=document.getElementById('bar');
+sc.addEventListener('scroll',()=>{const y=top(),d=y-last;last=y;if(y<12)bar.classList.remove('folded');else if(d>4)bar.classList.add('folded');else if(d<-8)bar.classList.remove('folded')},{passive:true});
+}
+</script>
+</body>
+</html>
