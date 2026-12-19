@@ -32,26 +32,45 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// Bar D's four (or three) label-less icon tabs, the current one on a soft
-/// plate (mock #d-r17). A tap on the current tab calls `onReselect`, which
-/// takes that tab back to its start, as the system tab bar did.
+/// Bar D's four (or three) label-less icon tabs (slim tab bar, Kirby's picks
+/// 2026-12-19, phone web's IconTabs): grey outline glyphs, the current one a
+/// filled white glyph on a soft plate that slides across with a small
+/// overshoot. Each tab has its own move as it becomes current: Today's rays
+/// turn, Ask's sparkles ripple layer by layer, Organize's tiles turn, Search's
+/// lens swings. None under Reduce Motion. A tap on the current tab calls
+/// `onReselect`, which takes that tab back to its start, as the system tab
+/// bar did. Folded (`onAdd` set), the + key stands at the front of the row.
 struct ShellTabs: View {
     var tabs: [AppTab]
     @Binding var selection: AppTab
     var onReselect: (AppTab) -> Void
+    /// The bar is folded: a ring + key at the front opens the field.
+    var onAdd: (() -> Void)? = nil
 
     @Namespace private var plate
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Bumped per tab as it becomes current, to run its move once.
+    @State private var moves: [AppTab: Int] = [:]
 
     var body: some View {
-        HStack(spacing: tabs.count < 4 ? 34 : 0) {
+        HStack(spacing: tabs.count < 4 && onAdd == nil ? 34 : 0) {
+            if let onAdd {
+                AddRingKey(action: onAdd)
+                    .frame(maxWidth: .infinity)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
+            }
             ForEach(tabs) { tab in
                 button(tab)
-                    .frame(maxWidth: tabs.count < 4 ? nil : .infinity)
+                    .frame(maxWidth: tabs.count < 4 && onAdd == nil ? nil : .infinity)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .sensoryFeedback(.selection, trigger: selection)
+        .onChange(of: selection) { _, tab in
+            guard !reduceMotion else { return }
+            moves[tab, default: 0] += 1
+        }
     }
 
     private func button(_ tab: AppTab) -> some View {
@@ -60,12 +79,10 @@ struct ShellTabs: View {
             if current {
                 onReselect(tab)
             } else {
-                withAnimation(.snappy(duration: 0.25)) { selection = tab }
+                withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72)) { selection = tab }
             }
         } label: {
-            Image(systemName: tab.systemImage)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(current ? Color.primary : Color.secondary)
+            glyph(tab, current: current)
                 .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
                 .background {
                     if current {
@@ -85,9 +102,109 @@ struct ShellTabs: View {
             Label(tab.title, systemImage: tab.systemImage)
         }
     }
+
+    /// The tab's glyph: outline and grey at rest, filled and white when
+    /// current, with its own move on each arrival.
+    @ViewBuilder
+    private func glyph(_ tab: AppTab, current: Bool) -> some View {
+        let trigger = moves[tab, default: 0]
+        let image = Image(systemName: tab.systemImage)
+            .symbolVariant(current ? .fill : .none)
+            .font(.system(size: 18, weight: current ? .semibold : .regular))
+            .foregroundStyle(current ? Color.primary : Color.secondary)
+            .contentTransition(.symbolEffect(.replace))
+        switch tab {
+        case .today:
+            image.symbolEffect(.rotate.byLayer, options: .nonRepeating, value: trigger)
+        case .ask:
+            image.symbolEffect(.bounce.byLayer, options: .nonRepeating, value: trigger)
+        case .organize:
+            image.symbolEffect(.rotate.clockwise, options: .nonRepeating, value: trigger)
+        case .search:
+            image.symbolEffect(.wiggle.counterClockwise, options: .nonRepeating, value: trigger)
+        }
+    }
 }
 
-/// Bar D's field: 50pt tall with 16pt continuous corners, floating over the
+/// The folded bar's + key (Kirby's pick, 2026-12-19: P5, a hairline ring,
+/// where the field keeps its grey key; phone web's AddKey). A tap opens the
+/// field with the caret in it and runs the aurora once round the ring, lime
+/// into teal on the line, never a fill (A4's sweep, quick).
+private struct AddRingKey: View {
+    var action: () -> Void
+    @State private var sweep: Double = -160
+    @State private var sweeping = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Button {
+            if !reduceMotion {
+                sweep = -160
+                sweeping = true
+                withAnimation(.easeInOut(duration: 0.38)) { sweep = 200 } completion: { sweeping = false }
+            }
+            action()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 32, height: 32)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
+                .overlay {
+                    if sweeping {
+                        AngularGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .accentColor, location: 0.11),
+                            .init(color: ShellColors.auroraPair, location: 0.3),
+                            .init(color: .clear, location: 0.45),
+                        ], center: .center)
+                        .rotationEffect(.degrees(sweep))
+                        .mask(shape.strokeBorder(lineWidth: 1))
+                        .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.92))
+        .accessibilityLabel("Capture a thought")
+        .accessibilityHint("Opens the field")
+    }
+}
+
+/// Folds bar D as a Today view scrolls (phone web's useBarFold): down a few
+/// points folds, up a little or back near the top opens. Apply to each Today
+/// layout's own scroll view; RootView decides whether a fold may show (never
+/// while the field holds text or the caret, never off Today).
+struct FoldsShellBar: ViewModifier {
+    @Environment(SamplePlanner.self) private var planner
+
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { old, y in
+            let folded: Bool
+            if y < 12 {
+                folded = false
+            } else if y - old > 4 {
+                folded = true
+            } else if old - y > 8 {
+                folded = false
+            } else {
+                return
+            }
+            guard folded != planner.barFolded else { return }
+            withAnimation(.snappy(duration: 0.32)) { planner.barFolded = folded }
+        }
+    }
+}
+
+extension View {
+    func foldsShellBar() -> some View { modifier(FoldsShellBar()) }
+}
+
+/// Bar D's field: 44pt tall with 16pt continuous corners, floating over the
 /// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with 9pt
 /// corners; on the right, once something is typed, the square ↵ keycap on its
 /// lime skirt. A real field, so typing happens in place and the bar rides up
@@ -136,7 +253,7 @@ struct ShellField: View {
                 Image(systemName: mode == .search ? "magnifyingglass" : "plus")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(mode == .ask && !attachEnabled ? Color.secondary : Color.primary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
                     .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
                         .fill(ShellColors.well))
                     .contentShape(Rectangle())
@@ -178,7 +295,7 @@ struct ShellField: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 17))
                             .foregroundStyle(Color.secondary)
-                            .frame(width: 36, height: 36)
+                            .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -187,7 +304,7 @@ struct ShellField: View {
             }
         }
         .padding(.horizontal, ShellMetrics.fieldInset)
-        // The field is 50pt; past the largest non-accessibility size its
+        // The field is 44pt; past the largest non-accessibility size its
         // text would clip, so it stops growing there.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(height: ShellMetrics.fieldHeight)
@@ -272,7 +389,7 @@ struct StopKey: View {
             Image(systemName: "stop.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.primary)
-                .frame(width: 40, height: 34)
+                .frame(width: 40, height: ShellMetrics.fieldKey - 2)
                 .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
                     .fill(ShellColors.well))
                 .contentShape(Rectangle())
@@ -295,7 +412,7 @@ struct ReturnKeycap: View {
             Image(systemName: "return")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.primary)
-                .frame(width: 40, height: 34)
+                .frame(width: 40, height: ShellMetrics.fieldKey - 2)
                 .background {
                     ZStack {
                         shape.fill(Color.accentColor).offset(y: 2)

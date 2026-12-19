@@ -146,7 +146,7 @@ struct MicKey: View {
             Image(systemName: listening ? "stop.fill" : "mic")
                 .font(.system(size: listening ? 13 : 17, weight: .semibold))
                 .foregroundStyle(listening ? Color(uiColor: .systemBackground) : Color.primary)
-                .frame(width: 36, height: 36)
+                .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
                 .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
                     .fill(listening ? AnyShapeStyle(Color.primary) : AnyShapeStyle(ShellColors.well)))
                 .contentShape(Rectangle())

@@ -21,17 +21,19 @@ enum ShellMetrics {
     static let tabsBottom: CGFloat = 22
     /// The field above the keyboard while typing.
     static let fieldAboveKeyboard: CGFloat = 8
-    /// The field: 50pt tall, 16pt corners; a key inside sits 7pt in, so its
-    /// corners are 9 (16 - 7) and nest with the field's.
-    static let fieldHeight: CGFloat = 50
+    /// The field: 44pt tall, 16pt corners; a key inside sits 6pt in, so it
+    /// is 32pt and its corners are 10 (16 - 6) and nest with the field's
+    /// (slim tab bar, Kirby 2026-12-19; phone web's --m-field-*).
+    static let fieldHeight: CGFloat = 44
     static let fieldCorner: CGFloat = 16
-    static let fieldInset: CGFloat = 7
-    static let innerKeyCorner: CGFloat = 9
-    /// Field to tabs.
-    static let fieldToTabs: CGFloat = 10
-    /// A tab's plate: 62 by 40, 12pt corners.
-    static let tabWidth: CGFloat = 62
-    static let tabHeight: CGFloat = 40
+    static let fieldInset: CGFloat = 6
+    static let innerKeyCorner: CGFloat = 10
+    static let fieldKey: CGFloat = fieldHeight - 2 * fieldInset
+    /// Field to tabs: 12pt, the Claude app's gap.
+    static let fieldToTabs: CGFloat = 12
+    /// A tab's plate: 56 by 38, 12pt corners.
+    static let tabWidth: CGFloat = 56
+    static let tabHeight: CGFloat = 38
     static let tabCorner: CGFloat = 12
 
     /// Snug list rows (Kirby's S1 in the size audit, 2026-12-15; phone web's
@@ -40,15 +42,14 @@ enum ShellMetrics {
     static let snugRowHeight: CGFloat = 38
     static let snugRowInset: CGFloat = 4
 
-    /// The frosted tray's height: the field's top sits at 122, and the tray
-    /// is solid to 114 (just under the field's top), then fades to clear by
-    /// 142, so above the field it only just shows (Kirby, 2026-12-16: don't
-    /// wash out the end of the view). Phone web's .m-tray.
-    static let trayHeight: CGFloat = 142
-    static let traySolid: CGFloat = 114 / 142
-    /// The sunrise: 96pt tall, solid to 35%, then fading to clear.
-    static let sunriseHeight: CGFloat = 96
-    static let sunriseSolid: CGFloat = 0.35
+    /// The frosted tray's height: the field's top sits at 116, and the tray
+    /// is solid to 108 (just under the field's top), then fades to clear by
+    /// 136, so above the field it only just shows (Kirby, 2026-12-16: don't
+    /// wash out the end of the view). Phone web's .m-tray. Folded, it rides
+    /// down with the tabs.
+    static let trayHeight: CGFloat = 136
+    static let traySolid: CGFloat = 108 / 136
+    static let foldedTrayHeight: CGFloat = 80
 
     /// How far the shell's foot reaches up from the screen's bottom edge: the
     /// tabs, and the field over them when this tab has one.
@@ -84,6 +85,9 @@ enum ShellColors {
     static let face = dynamic(light: (255, 255, 255, 1), dark: (31, 32, 36, 1))
     /// The + key and a tab's plate (`--wl`).
     static let well = dynamic(light: (239, 239, 236, 1), dark: (42, 43, 48, 1))
+    /// The aurora's teal end, the accent's partner (web's --ask-icon-pair:
+    /// oklch(0.64 0.1 195) light, oklch(0.84 0.12 190) dark).
+    static let auroraPair = dynamic(light: (0, 153, 150, 1), dark: (88, 217, 207, 1))
     /// A K5 key's colour, under its frost (`--key`).
     static let key = dynamic(light: (255, 255, 255, 1), dark: (90, 91, 96, 1))
     /// A K5 key's skirt (`--kb`).

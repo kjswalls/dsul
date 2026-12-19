@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The phone shell (mobile overhaul phase 1): Today, Ask, Organize and Search
 /// under bar D, a slim field floating over label-less icon tabs, with the
-/// frosted tray and the sunrise behind them (ShellBackdrop). The field
+/// frosted tray behind them (ShellBackdrop); Today scrolled down folds the
+/// field away into a + key in the tab row (slim tab bar). The field
 /// captures on Today and Organize (what's typed goes to the braindump), is
 /// the query on Search, and asks on Ask. Ask shows only while the planner
 /// says chat is available (phase 5); otherwise three tabs, centered. The
@@ -132,7 +133,7 @@ struct RootView: View {
             Group {
                 pages
                 if !fieldFocused && !itemPageOnTop {
-                    ShellBackdrop()
+                    ShellBackdrop(folded: barFoldShown)
                         .transition(.opacity)
                 }
                 if !itemPageOnTop {
@@ -197,6 +198,8 @@ struct RootView: View {
             planner.markHintShown(candidate)
         }
         .onChange(of: tab, initial: true) { oldTab, newTab in
+            // A fold belongs to the Today scroll that made it.
+            if oldTab != newTab { planner.barFolded = false }
             if newTab == .organize && oldTab != .organize { organizeOpener = oldTab }
             shownHint = nil
             // An Undo is for the screen the move was made on.
@@ -461,7 +464,7 @@ struct RootView: View {
                 BraindumpDrawerView(height: drawerHeight)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
-            if let fieldMode {
+            if let fieldMode, !barFoldShown {
                 ShellField(mode: fieldMode, text: fieldText(fieldMode),
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
                            onSubmit: { submit(fieldMode) },
@@ -478,7 +481,8 @@ struct RootView: View {
                     })
             }
             if !fieldFocused {
-                ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect)
+                ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect,
+                          onAdd: foldedAdd)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -488,6 +492,28 @@ struct RootView: View {
         // by a field on a page covers the bar, as it covered the system tab
         // bar, rather than lifting the field and tabs over that page's field.
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
+    }
+
+    /// Bar D folded (slim tab bar): Today scrolled down, nothing typed, no
+    /// caret, the drawer shut. The field slides away and the + key stands in
+    /// the tab row. The pages' bottom padding stays the unfolded one, so the
+    /// view's end doesn't move under the scroll that folded it.
+    private var barFoldShown: Bool {
+        planner.barFolded && tab == .today && fieldMode == .capture
+            && captureText.isEmpty && !fieldFocused && planner.drawer == .closed
+    }
+
+    /// The tab row's + key, only while folded. Typed out of the bar's body:
+    /// the inline ternary there was more than the type checker would take.
+    private var foldedAdd: (() -> Void)? {
+        guard barFoldShown else { return nil }
+        return { openFoldedField() }
+    }
+
+    /// The folded row's + key: the field comes back with the caret in it.
+    private func openFoldedField() {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = false }
+        fieldFocused = true
     }
 
     /// + opens the capture sheet, today's capture; on Search the magnifier
