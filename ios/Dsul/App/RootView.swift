@@ -482,7 +482,7 @@ struct RootView: View {
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect,
-                          onAdd: barFoldShown ? openFoldedField : nil)
+                          onAdd: foldedAdd)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -501,6 +501,13 @@ struct RootView: View {
     private var barFoldShown: Bool {
         planner.barFolded && tab == .today && fieldMode == .capture
             && captureText.isEmpty && !fieldFocused && planner.drawer == .closed
+    }
+
+    /// The tab row's + key, only while folded. Typed out of the bar's body:
+    /// the inline ternary there was more than the type checker would take.
+    private var foldedAdd: (() -> Void)? {
+        guard barFoldShown else { return nil }
+        return { openFoldedField() }
     }
 
     /// The folded row's + key: the field comes back with the caret in it.
