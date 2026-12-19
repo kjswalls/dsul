@@ -319,11 +319,14 @@ describe('accessibility', () => {
         <PlannerSkeleton variant="braindump" />
       </>
     );
-    const statuses = screen.getAllByRole('status');
+    // The skeleton roots; the canvas's stuck notice (planner-slow-load.test)
+    // keeps a live region of its own inside, empty until 12s.
+    const statuses = screen.getAllByTestId('planner-skeleton');
     expect(statuses).toHaveLength(2);
     const names = statuses.map((s) => s.textContent);
     expect(names[0]).not.toBe(names[1]);
     for (const s of statuses) {
+      expect(s).toHaveAttribute('role', 'status');
       expect(s).toHaveAttribute('aria-busy', 'true');
       expect(s.querySelector('[data-skeleton-bars]')).toHaveAttribute('aria-hidden', 'true');
     }
@@ -331,7 +334,7 @@ describe('accessibility', () => {
 
   it('names the week as the week', () => {
     render(<PlannerSkeleton variant="buckets" scope="week" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading your week…');
+    expect(screen.getByTestId('planner-skeleton')).toHaveTextContent('Loading your week…');
   });
 });
 

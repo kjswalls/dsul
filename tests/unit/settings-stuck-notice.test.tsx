@@ -79,7 +79,7 @@ describe('settings stuck notice', () => {
     expect(screen.queryByText('Still waiting for this to load…')).toBeNull();
 
     act(() => vi.advanceTimersByTime(5000));
-    expect(screen.getByText('Still waiting for this to load…')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Still waiting for this to load…' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to planner' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
 

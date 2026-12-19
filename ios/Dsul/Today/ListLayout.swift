@@ -349,33 +349,94 @@ struct LiveRefresh: ViewModifier {
     }
 }
 
-/// A signed-in planner before its first fetch lands: a spinner beside the
-/// tab's own words (Today's "Loading your day…", Organize's "Loading…"), or
-/// why the fetch failed and a way to try again.
+/// A signed-in planner before its first fetch lands: quiet grey rows where
+/// the day's rows will be (the web's PlannerSkeleton,
+/// components/primitives/planner-skeleton.tsx), then, as there, "Still
+/// fetching…" at 3s and at 12s "Taking longer than usual" with Try again.
+/// Or why the fetch failed and a way to try again. `loadingText` names the
+/// wait for VoiceOver (Today's "Loading your day…", Organize's "Loading…").
+/// Bars are a neutral fill, never the lime accent, and the breathe is off
+/// under Reduce Motion.
 struct PlannerLoadingRow: View {
     var loadingText: String = "Loading your day\u{2026}"
+    var slowText: String = "Still fetching your day\u{2026}"
 
     @Environment(SamplePlanner.self) private var planner
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var waited: TimeInterval = 0
+    @State private var breathe = false
+
+    private static let widths: [CGFloat] = [0.62, 0.48, 0.71, 0.39]
 
     var body: some View {
         if let error = planner.loadError {
             VStack(alignment: .leading, spacing: 8) {
                 Text(error)
                     .foregroundStyle(.secondary)
-                Button("Try again") {
-                    let live = self.planner
-                    Task { await live.refresh() }
-                }
-                // A list row's button takes the tint, the lime accent, which
-                // is a mark, never text.
-                .tint(Color.primary)
+                tryAgain
             }
         } else {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text(loadingText)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(Self.widths.indices, id: \.self) { i in
+                        HStack(spacing: 12) {
+                            Circle().frame(width: 16, height: 16)
+                            GeometryReader { geo in
+                                Capsule().frame(width: geo.size.width * Self.widths[i], height: 11)
+                                    .frame(maxHeight: .infinity, alignment: .center)
+                            }
+                            .frame(height: 16)
+                        }
+                    }
+                }
+                .foregroundStyle(Color.secondary.opacity(0.18))
+                .opacity(breathe ? 0.6 : 1)
+                .accessibilityHidden(true)
+
+                if waited >= 12 {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Taking longer than usual")
+                        Text("Your planner hasn\u{2019}t come through yet. Trying again usually fixes it.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        tryAgain
+                    }
+                } else if waited >= 3 {
+                    Text(slowText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .transition(.opacity)
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(loadingText)
+            .animation(.easeInOut(duration: 0.5), value: waited)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                    breathe = true
+                }
+            }
+            .task {
+                // Two steps, each a sleep, so a row that leaves early simply
+                // stops (the task is cancelled with the view).
+                try? await Task.sleep(for: .seconds(3))
+                if Task.isCancelled { return }
+                waited = 3
+                try? await Task.sleep(for: .seconds(9))
+                if !Task.isCancelled { waited = 12 }
             }
         }
+    }
+
+    private var tryAgain: some View {
+        Button("Try again") {
+            let live = self.planner
+            Task { await live.refresh() }
+        }
+        // A list row's button takes the tint, the lime accent, which
+        // is a mark, never text.
+        .tint(Color.primary)
     }
 }
