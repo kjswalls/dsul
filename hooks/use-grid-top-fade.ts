@@ -2,6 +2,8 @@
 
 import { useEffect, type RefObject } from 'react';
 
+import { pageScrollsAt, usePageScrollOn } from '@/lib/phone-page-scroll';
+
 /**
  * The schedule's top fade (Kirby's pick, 2026-11-20): once the hour grid has
  * slid under the top of the scroll port, the port's top edge fades over 24px
@@ -21,10 +23,15 @@ export function useGridTopFade(
   /** Changes when the grid remounts (the day view keys its content by date). */
   resetKey: string
 ) {
+  // A flip between page and box scrolling (the keyboard, the braindump sheet)
+  // changes which port scrolls, so the fade is set up again.
+  const pageOn = usePageScrollOn();
   useEffect(() => {
     const root = innerRef.current?.closest<HTMLElement>('[data-slot="scroll-area"]');
     const port = root?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
-    if (!root || !port) return;
+    // When the phone page scrolls (lib/phone-page-scroll.ts) the grid passes
+    // under the header's own fade, and this port no longer scrolls.
+    if (!root || !port || pageScrollsAt(port)) return;
     root.style.setProperty('--grid-fade-top', `${capPx}px`);
 
     let frame = 0;
@@ -48,5 +55,5 @@ export function useGridTopFade(
       window.removeEventListener('resize', onScroll);
       root.removeAttribute('data-grid-fade');
     };
-  }, [innerRef, gridRef, capPx, resetKey]);
+  }, [innerRef, gridRef, capPx, resetKey, pageOn]);
 }

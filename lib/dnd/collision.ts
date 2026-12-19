@@ -1,4 +1,5 @@
 import { closestCenter, pointerWithin, type ClientRect, type CollisionDetection } from '@dnd-kit/core';
+import { portRect, scrollPortOf } from '@/lib/phone-page-scroll';
 
 /**
  * A `list:{date}` target the POINTER is inside wins outright.
@@ -24,8 +25,10 @@ function listDayUnderPointer(args: Parameters<CollisionDetection>[0]) {
     // A day scrolled out of its list's viewport still has its full rect, and
     // the part of it under the header capsule is not a place anyone can see
     // they are dropping on.
-    const port = container.node?.current?.closest?.('[data-slot="scroll-area-viewport"]');
-    const v = port?.getBoundingClientRect();
+    // The phone's page can be the scroller instead (lib/phone-page-scroll.ts).
+    const node = container.node?.current;
+    const port = node && typeof node.closest === 'function' ? scrollPortOf(node) : null;
+    const v = port ? portRect(port) : undefined;
     if (!v || (p.y >= v.top && p.y <= v.bottom && p.x >= v.left && p.x <= v.right)) {
       return [{ id: container.id, data: { droppableContainer: container, value: 0 } }];
     }

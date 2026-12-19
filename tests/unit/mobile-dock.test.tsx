@@ -611,6 +611,38 @@ describe('the fold on scroll', () => {
     s.remove();
   });
 
+  it('folds as the page itself scrolls, where Today scrolls the page', () => {
+    // Long after any field took focus (lib/phone-page-scroll.ts pageScrollIsUsers).
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1e9);
+    document.documentElement.setAttribute('data-m-page-scroll', '');
+    render(<MobileBottomDock />);
+    const page = (y: number) =>
+      act(() => {
+        Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+        document.dispatchEvent(new Event('scroll'));
+      });
+    page(40);
+    page(160);
+    expect(dock()).toHaveAttribute('data-folded');
+    page(140);
+    expect(dock()).not.toHaveAttribute('data-folded');
+    document.documentElement.removeAttribute('data-m-page-scroll');
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    now.mockRestore();
+  });
+
+  it('ignores the page’s scroll while Today scrolls a box', () => {
+    render(<MobileBottomDock />);
+    for (const y of [40, 160]) {
+      act(() => {
+        Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+        document.dispatchEvent(new Event('scroll'));
+      });
+    }
+    expect(dock()).not.toHaveAttribute('data-folded');
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+  });
+
   it('does not fold off Today', () => {
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileBottomDock />);

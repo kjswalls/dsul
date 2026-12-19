@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
@@ -36,6 +36,9 @@ import { useRailStore } from '@/lib/rail-store';
 import { rowSwipeActive, closeAllRowSwipes } from '@/lib/row-swipe';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { cn } from '@/lib/utils';
+import { PAGE_SCROLL_ATTR, pageScrollIsUsers } from '@/lib/phone-page-scroll';
+import { phoneView } from '@/lib/phone-today';
+import { isStandaloneHere } from '@/lib/reminders/reach';
 
 /**
  * The shell's height while a soft keyboard is up.
@@ -73,6 +76,76 @@ function useKeyboardSafeHeight(): number | null {
   }, []);
 
   return height;
+}
+
+/**
+ * A browser tab on a touch screen: the one place the page scrolls instead of
+ * the box (lib/phone-page-scroll.ts). Not installed (no browser bar to
+ * shrink), and not a narrow desktop window or the desktop app, which have no
+ * bar that folds and would trade the box for a page scrollbar. False on the
+ * server, so the first paint is the box.
+ */
+function useBrowserTabOnTouch(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () =>
+      !isStandaloneHere() &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches &&
+      // The page's column clips sideways with overflow: clip; a browser
+      // without it (iOS 15) would turn every box into a scroller that never
+      // scrolls and lose the sticky heads, so it keeps the box.
+      typeof CSS !== 'undefined' &&
+      CSS.supports('overflow-x', 'clip'),
+    () => false
+  );
+}
+const noSubscribe = () => () => {};
+
+/**
+ * Today scrolls the page instead of a box (lib/phone-page-scroll.ts): stamps
+ * <html> while `on`, and carries where the view stood across a switch either
+ * way (the keyboard coming up, the braindump sheet opening), so the rows stay
+ * where they were. A new view (another tab, layout or scope) starts at its
+ * top, as a fresh box would. A page scroll a sheet or a field's focus made
+ * is not where the view stood (pageScrollIsUsers).
+ */
+function usePageScroll(on: boolean, view: string) {
+  const lastY = useRef(0);
+  const lastView = useRef(view);
+  useEffect(() => {
+    const onScroll = (e: Event) => {
+      const el = e.target;
+      if (el === document) {
+        if (document.documentElement.hasAttribute(PAGE_SCROLL_ATTR) && pageScrollIsUsers()) {
+          lastY.current = window.scrollY;
+        }
+      } else if (
+        el instanceof HTMLElement &&
+        !document.documentElement.hasAttribute(PAGE_SCROLL_ATTR) &&
+        el.matches('[data-m-view] [data-slot="scroll-area-viewport"]')
+      ) {
+        lastY.current = el.scrollTop;
+      }
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true });
+  }, []);
+  useLayoutEffect(() => {
+    if (lastView.current !== view) {
+      lastView.current = view;
+      lastY.current = 0;
+    }
+    const y = Math.max(0, lastY.current);
+    if (on) {
+      document.documentElement.setAttribute(PAGE_SCROLL_ATTR, '');
+      window.scrollTo(0, y);
+    } else {
+      const port = document.querySelector<HTMLElement>('[data-m-view] [data-slot="scroll-area-viewport"]');
+      if (port) port.scrollTop = y;
+    }
+    return () => document.documentElement.removeAttribute(PAGE_SCROLL_ATTR);
+  }, [on, view]);
 }
 
 /**
@@ -126,6 +199,7 @@ export const MobileShell = memo(function MobileShell() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const openDialog = useUIStore((s) => s.openDialog);
   const shellHeight = useKeyboardSafeHeight();
+  const browserTab = useBrowserTabOnTouch();
   // In a Safari tab, bar D sits above Safari's floating bar (phase 7).
   const groundRef = useRef<HTMLDivElement>(null);
   useSafariBarLift(groundRef);
@@ -160,6 +234,21 @@ export const MobileShell = memo(function MobileShell() {
       useMobileNavStore.getState().setActiveTab('today');
     }
   }, [known, offered, storedTab]);
+
+  // In a browser tab, Today scrolls the page so Edge and Safari can shrink
+  // their bars (lib/phone-page-scroll.ts). Touch only, not installed, not with the
+  // keyboard up or the braindump sheet open, and not on Week × Schedule.
+  const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
+  const storedScope = useViewStore((s) => s.scope);
+  const storedLayout = useViewStore((s) => s.layout);
+  const drawn = phoneView(storedScope, storedLayout);
+  const pageScroll =
+    browserTab &&
+    activeTab === 'today' &&
+    shellHeight === null &&
+    !braindumpOpen &&
+    !(drawn.scope === 'week' && drawn.layout === 'schedule');
+  usePageScroll(pageScroll, `${activeTab}:${drawn.scope}:${drawn.layout}`);
 
   // Close any open row swipe-actions, and a peek, when switching tabs.
   useEffect(() => {
@@ -233,7 +322,9 @@ export const MobileShell = memo(function MobileShell() {
       // Compact rows (app/globals.css), the layout capsule's menu's choice.
       data-density={density}
       style={{
-        height: shellHeight ? `${shellHeight}px` : '100dvh',
+        // When the page scrolls the shell grows with the view instead
+        // (app/globals.css, [data-m-page-scroll]).
+        height: pageScroll ? undefined : shellHeight ? `${shellHeight}px` : '100dvh',
         // `--canvas` means "the surface the views are painted on", and with the
         // panel gone that surface IS the paper backdrop here. It is not a
         // cosmetic alias: a dozen marks under this tree paint a 1px halo or an
@@ -290,12 +381,12 @@ export const MobileShell = memo(function MobileShell() {
             tab below, so a tab change neither remounts it nor fades it. */}
         <PlannerSyncLine
           className={cn(
-            'absolute inset-x-6 z-[5]',
+            'm-pin absolute inset-x-6 z-[5]',
             activeTab === 'today' ? 'top-[calc(var(--m-content-top)-6px)]' : 'top-0'
           )}
         />
         <PreviewReplayLine
-          className={cn('absolute inset-x-0 z-[6]', activeTab === 'today' ? 'top-[calc(var(--m-content-top)+4px)]' : 'top-2')}
+          className={cn('m-pin absolute inset-x-0 z-[6]', activeTab === 'today' ? 'top-[calc(var(--m-content-top)+4px)]' : 'top-2')}
         />
 
         {/* Keyed on activeTab → a soft cross-fade on tab change (auto-disabled
@@ -308,6 +399,8 @@ export const MobileShell = memo(function MobileShell() {
             mounts Ask. */}
         <div
           key={activeTab}
+          // The view's own column, which the page scrolls in a browser tab.
+          data-m-view=""
           className={cn(
             'flex min-h-0 flex-1 flex-col overflow-hidden',
             (activeTab !== 'chat' || setupShown) && 'animate-in fade-in-0 duration-200'

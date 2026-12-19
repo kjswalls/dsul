@@ -128,42 +128,18 @@ struct ShellTabs: View {
 
 /// The folded bar's + key (Kirby's pick, 2026-12-19: P5, a hairline ring,
 /// where the field keeps its grey key; phone web's AddKey). A tap opens the
-/// field with the caret in it and runs the aurora once round the ring, lime
-/// into teal on the line, never a fill (A4's sweep, quick).
+/// field with the caret in it. No aurora on it: that light means AI activity.
 private struct AddRingKey: View {
     var action: () -> Void
-    @State private var sweep: Double = -160
-    @State private var sweeping = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        Button {
-            if !reduceMotion {
-                sweep = -160
-                sweeping = true
-                withAnimation(.easeInOut(duration: 0.38)) { sweep = 200 } completion: { sweeping = false }
-            }
-            action()
-        } label: {
+        Button(action: action) {
             Image(systemName: "plus")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Color.primary)
                 .frame(width: 32, height: 32)
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
-                .overlay {
-                    if sweeping {
-                        AngularGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .accentColor, location: 0.11),
-                            .init(color: ShellColors.auroraPair, location: 0.3),
-                            .init(color: .clear, location: 0.45),
-                        ], center: .center)
-                        .rotationEffect(.degrees(sweep))
-                        .mask(shape.strokeBorder(lineWidth: 1))
-                        .allowsHitTesting(false)
-                    }
-                }
                 .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
                 .contentShape(Rectangle())
         }

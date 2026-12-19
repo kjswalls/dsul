@@ -66,7 +66,7 @@ export function PeekOverlay() {
     <div
       data-testid="peek-overlay"
       data-peek-kind={target.kind}
-      className="absolute inset-0 z-[45]"
+      className="m-pin absolute inset-0 z-[45]"
     >
       {/* The blurred day: tapping it closes the peek. */}
       <button
@@ -75,8 +75,9 @@ export function PeekOverlay() {
         data-testid="peek-backdrop"
         onClick={close}
         // The fade is the backdrop's own, never the layer's: the card's ticked
-        // boxes are lime, and lime is never faded through a parent.
-        className="absolute inset-0 bg-[color-mix(in_oklab,var(--background)_30%,transparent)] backdrop-blur-[14px] animate-in fade-in-0 duration-150 motion-reduce:animate-none"
+        // boxes are lime, and lime is never faded through a parent. No pan on
+        // it: where Today scrolls the page, that would move the page beneath.
+        className="absolute inset-0 touch-none bg-[color-mix(in_oklab,var(--background)_30%,transparent)] backdrop-blur-[14px] animate-in fade-in-0 duration-150 motion-reduce:animate-none"
       />
       <div className="pointer-events-none absolute inset-x-[22px] top-[calc(var(--m-keys-top,54px)+12px)] flex flex-col gap-3">
         {target.kind === 'item' ? <ItemPeek target={target} /> : <RoutinePeek target={target} />}

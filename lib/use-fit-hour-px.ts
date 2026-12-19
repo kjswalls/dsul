@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { HOUR_PX } from '@/lib/schedule-constants';
+import { portRect, scrollPortOf } from '@/lib/phone-page-scroll';
 
 /**
  * Adaptive hour height for the schedule grids. Shrinks each hour row so the
@@ -41,13 +42,16 @@ export function useFitHourPx(rowCount: number, freeze = false) {
   const measure = useCallback(() => {
     const anchor = anchorRef.current;
     if (freezeRef.current || !anchor || rowCount <= 0) return;
-    const viewport = anchor.closest('[data-slot="scroll-area-viewport"]') as HTMLElement | null;
-    if (!viewport || !viewport.clientHeight) return;
+    // The ScrollArea's viewport, or the document when the phone page scrolls
+    // (lib/phone-page-scroll.ts): either way, what shows is the port's box.
+    const port = scrollPortOf(anchor);
+    if (!port) return;
+    const box = portRect(port);
+    if (!box.height) return;
     // Anchor top relative to the scroll CONTENT (scroll-independent), so the
     // measurement holds even if the grid is currently scrolled.
-    const anchorTop =
-      anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
-    const available = viewport.clientHeight - anchorTop - BOTTOM_RESERVE;
+    const anchorTop = anchor.getBoundingClientRect().top - box.top + port.scrollTop;
+    const available = box.height - anchorTop - BOTTOM_RESERVE;
     const next = Math.max(MIN_HOUR_PX, Math.min(HOUR_PX, Math.floor(available / rowCount)));
     setHourPx((prev) => (prev === next ? prev : next));
   }, [rowCount]);
@@ -63,7 +67,13 @@ export function useFitHourPx(rowCount: number, freeze = false) {
     const ro = new ResizeObserver(() => measure());
     ro.observe(viewport);
     if (viewport.firstElementChild) ro.observe(viewport.firstElementChild);
-    return () => ro.disconnect();
+    // When the phone page scrolls, the viewport grows with its content and
+    // only the window's own size says how much shows.
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [measure]);
 
   return { hourPx, anchorRef };
@@ -144,7 +154,7 @@ export function useResizeScrollCompensation(
     const prevStart = prevStartRef.current;
     prevStartRef.current = gridStartHour;
     if (!active || prevStart === gridStartHour) return;
-    const viewport = anchorRef.current?.closest('[data-slot="scroll-area-viewport"]') as HTMLElement | null;
-    if (viewport) viewport.scrollTop += (prevStart - gridStartHour) * hourPx;
+    const port = scrollPortOf(anchorRef.current);
+    if (port) port.scrollTop += (prevStart - gridStartHour) * hourPx;
   }, [gridStartHour, hourPx, active, anchorRef]);
 }

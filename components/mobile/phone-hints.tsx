@@ -106,7 +106,7 @@ export function PhoneHints() {
       data-hint={showing}
       role="status"
       onClick={() => setShowing(null)}
-      className="absolute inset-x-[22px] bottom-[calc(var(--m-dock-h,132px)+12px)] z-40 flex items-center gap-2.5 rounded-[14px] bg-foreground px-3.5 py-[11px] text-left text-[14px] text-background shadow-[0_8px_22px_rgb(0_0_0/18%)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
+      className="m-pin absolute inset-x-[22px] bottom-[calc(var(--m-dock-h,132px)+12px)] z-40 flex items-center gap-2.5 rounded-[14px] bg-foreground px-3.5 py-[11px] text-left text-[14px] text-background shadow-[0_8px_22px_rgb(0_0_0/18%)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
     >
       <span className="min-w-0 flex-1">{PHONE_HINT_COPY[showing]}</span>
       <button type="button" className="flex-none text-[13px] text-background/60">
