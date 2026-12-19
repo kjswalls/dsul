@@ -22,7 +22,6 @@ import { AgentExchangeView, AgentRouteLine } from '@/components/ai/agent-exchang
 import { agentPlaceholder, useBoxAnswersAgent } from '@/lib/agent-question';
 import { useAgentExchange } from '@/hooks/use-agent-exchange';
 import { usePlannerStore } from '@/lib/planner-store';
-import { getItemEventsAvailable } from '@/lib/db';
 import { buildStream, fileEntries, noteEntries, type StreamRow } from '@/lib/item-timeline';
 import { useItemFiles, useItemFilesStore } from '@/lib/item-files-store';
 import { useItemNotes, useItemNotesStore } from '@/lib/item-notes-store';
@@ -33,7 +32,6 @@ import {
   TimelineChangeLine,
   TimelineDayLine,
   TimelineRunLine,
-  useItemEvents,
 } from '@/components/planner/item-timeline';
 
 /** One empty transcript, so a selector for an item nobody has chatted about is stable. */
@@ -153,10 +151,10 @@ export function ItemConversation({
   const inputRef = useRef<HTMLInputElement>(null);
   const prevCount = useRef(0);
   const inline = mode === 'inline';
-  // The desktop rail draws the chat alone; its changes are in ⋯ › History
-  // (the item panel beta, 2026-11-06). Every other shape keeps one stream.
+  // The desktop rail draws the chat alone. Changes are drawn in no shape's
+  // stream: they live in the History well under the item (Kirby's pick L3,
+  // 2026-12-19); files and notes still sit between the messages.
   const chatOnly = mode === 'pinned';
-  const events = useItemEvents(item, canChat && !chatOnly);
   // Runs of changes opened, by the run's key (its oldest line's, which a new
   // change never moves).
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
@@ -180,14 +178,14 @@ export function ItemConversation({
   const noteRows = useMemo(() => noteEntries(notes ?? [], notePlacedAt), [notes, notePlacedAt]);
   const slots = useMemo(
     () =>
-      buildStream(getItemEventsAvailable() && !chatOnly ? (events ?? []) : [], messages, {
+      buildStream([], messages, {
         filter: 'all',
         now: new Date(),
         unfolded,
         files,
         notes: noteRows,
       }),
-    [events, messages, unfolded, files, noteRows, chatOnly]
+    [messages, unfolded, files, noteRows]
   );
   const anyChange = slots.some((rows) => rows.some((r) => r.kind !== 'day'));
 

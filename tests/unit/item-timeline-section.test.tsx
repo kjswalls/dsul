@@ -47,10 +47,12 @@ vi.mock('@/lib/supabase', () => ({
 
 import { ItemTimeline } from '@/components/planner/item-timeline';
 import { ItemConversation } from '@/components/ai/item-conversation';
+import { HistoryWell } from '@/components/planner/item-history';
 import { useConversationsStore, clearChatState } from '@/lib/conversations-store';
 import { useItemFilesStore } from '@/lib/item-files-store';
 import { clearItemNotesState } from '@/lib/item-notes-store';
 import { useRailStore } from '@/lib/rail-store';
+import { useViewStore } from '@/lib/view-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { seedAI, CONNECTED_MODEL, NOTHING_CONNECTED } from './helpers/ai-fixtures';
 import type { TaskItem } from '@/lib/planner-types';
@@ -76,6 +78,7 @@ afterEach(() => {
   notesDb.rows = null;
   clearItemNotesState();
   useRailStore.getState().reset();
+  useViewStore.setState({ openRoutineFolds: [] } as never);
   usePlannerStore.setState({ items: [] } as never);
   useItemFilesStore.setState({ available: null, byItem: {}, uploading: {}, placedAt: {}, thumbs: {}, thumbFails: {} });
 });
@@ -191,7 +194,7 @@ describe('the timeline inside the conversation', () => {
     expect(fetchItemEvents).not.toHaveBeenCalled();
   });
 
-  it('is one stream elsewhere: each change sits between the messages by time', async () => {
+  it('keeps changes out of every other shape too: they live in the History well', async () => {
     unseed = seedAI(CONNECTED_MODEL);
     fetchItemEvents.mockResolvedValue(events);
     withThread();
@@ -199,13 +202,50 @@ describe('the timeline inside the conversation', () => {
     render(<ItemConversation item={ITEM} mode="inline" />);
     await act(async () => {});
     const section = screen.getByTestId('item-thread');
-    expect(section).toHaveTextContent('Timeline');
-    expect(screen.queryByTestId('item-timeline-filter')).toBeNull();
     const text = section.textContent ?? '';
-    const order = ['You added it', 'hi', 'hello', 'AI renamed it'].map((t) => text.indexOf(t));
-    expect(order.every((at) => at >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(screen.getAllByTestId('item-timeline-change')).toHaveLength(2);
+    expect(text).toContain('hi');
+    expect(text).not.toContain('You added it');
+    expect(screen.queryAllByTestId('item-timeline-change')).toHaveLength(0);
+    expect(fetchItemEvents).not.toHaveBeenCalled();
+  });
+});
+
+describe('the History well', () => {
+  const withEdit = [
+    ...events,
+    { id: 'e3', itemId: 'i1', itemType: 'task', action: 'update', payload: { priority: 'high' }, createdAt: today(11).toISOString() },
+  ];
+
+  it('folds to one line: the word, a bead a day for two weeks, and the count', async () => {
+    fetchItemEvents.mockResolvedValue(withEdit);
+    render(<HistoryWell item={ITEM} />);
+    await act(async () => {});
+    const toggle = screen.getByTestId('item-history-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('History');
+    expect(toggle).toHaveAccessibleName('History, 3 changes in the last two weeks');
+    const beads = screen.getByTestId('item-history-beads').children;
+    expect(beads).toHaveLength(14);
+    expect(beads[13]).toHaveAttribute('data-count', '3');
+    expect(screen.queryAllByTestId('item-history-row')).toHaveLength(0);
+  });
+
+  it('opens in place to what happened, your own small edits behind Show all edits', async () => {
+    fetchItemEvents.mockResolvedValue(withEdit);
+    render(<HistoryWell item={ITEM} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByTestId('item-history-toggle'));
+    expect(screen.getByTestId('item-history-toggle')).toHaveAttribute('aria-expanded', 'true');
+    const shown = screen.getAllByTestId('item-history-row').length;
+    fireEvent.click(screen.getByTestId('item-history-all'));
+    expect(screen.getAllByTestId('item-history-row').length).toBeGreaterThan(shown);
+  });
+
+  it('draws nothing for an item with no history', async () => {
+    fetchItemEvents.mockResolvedValue([]);
+    render(<HistoryWell item={ITEM} />);
+    await act(async () => {});
+    expect(screen.queryByTestId('item-history')).toBeNull();
   });
 });
 

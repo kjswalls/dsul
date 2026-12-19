@@ -942,11 +942,11 @@ describe('the edit pane: type switch and row controls', () => {
     return Array.from(document.querySelectorAll('[role="menuitem"][data-testid]')).map((b) => b.getAttribute('data-testid'));
   };
 
-  it('gives a habit Reschedule: Skip today, Pause and Pause until, with History, Copy ▸ and Delete under ⋯', () => {
+  it('gives a habit Reschedule: Skip today, Pause and Pause until, with Copy ▸ and Delete under ⋯ (History is its own well)', () => {
     seed({ items: [habitItem({ project: 'Onboarding' })] });
     panel(habitItem({ project: 'Onboarding' }));
     expect(controls()).toEqual(['item-dialog-skip', 'item-dialog-pause', 'item-dialog-pause-until']);
-    expect(more()).toEqual(['item-dialog-history', 'item-menu-copy', 'item-dialog-delete']);
+    expect(more()).toEqual(['item-menu-copy', 'item-dialog-delete']);
   });
 
   it('gives a one-off task on the grid Tomorrow and Pick a day instead of Skip', () => {
@@ -961,7 +961,7 @@ describe('the edit pane: type switch and row controls', () => {
       'item-dialog-pause',
       'item-dialog-pause-until',
     ]);
-    expect(more()).toEqual(['item-dialog-history', 'item-menu-copy', 'item-dialog-delete']);
+    expect(more()).toEqual(['item-menu-copy', 'item-dialog-delete']);
   });
 
   it('offers Unskip under ⋯ for a habit skipped today, from the right-click menu’s verb', () => {
