@@ -66,7 +66,7 @@ export function PeekOverlay() {
     <div
       data-testid="peek-overlay"
       data-peek-kind={target.kind}
-      className="absolute inset-0 z-[45]"
+      className="m-pin absolute inset-0 z-[45]"
     >
       {/* The blurred day: tapping it closes the peek. */}
       <button

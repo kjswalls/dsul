@@ -141,7 +141,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
       }}
       // Floats over the view. The header itself takes no taps, so a row
       // under its empty middle band is still a row; each control opts back in.
-      className="pointer-events-none absolute inset-x-0 top-0 z-30"
+      className="m-pin pointer-events-none absolute inset-x-0 top-0 z-30"
     >
       <span aria-hidden className="m-top-fade pointer-events-none absolute inset-x-0 top-0" />
 

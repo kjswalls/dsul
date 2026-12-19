@@ -1327,6 +1327,35 @@
   --week-head-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
 }
 
+/* In a browser tab, Today scrolls the PAGE so Edge and Safari can shrink
+   their own bars (lib/phone-page-scroll.ts; the shell stamps the attribute
+   only then). The shell and the view's column grow to their content, the
+   view's ScrollArea stops scrolling, and the floating layers (`.m-pin`: the
+   header, the bar, the hints, the peek, the sync lines) are pinned to the
+   screen instead of the shell. */
+html[data-m-page-scroll] .mobile-ground {
+  min-height: 100dvh;
+}
+html[data-m-page-scroll] .mobile-ground :is([data-m-under], [data-m-view]) {
+  flex: none;
+  overflow: visible;
+  min-height: 100dvh;
+}
+html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:not([data-slot='scroll-area'] [data-slot='scroll-area']) {
+  flex: none;
+  height: auto;
+  min-height: 100dvh;
+}
+/* Radix writes the viewport's overflow inline, so only !important moves it. */
+html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:not([data-slot='scroll-area'] [data-slot='scroll-area']) > [data-slot='scroll-area-viewport'] {
+  overflow: visible !important;
+  height: auto;
+  min-height: 100dvh;
+}
+html[data-m-page-scroll] .mobile-ground .m-pin {
+  position: fixed;
+}
+
 /* A phone row is held for its peek and its drag (mobile overhaul phase 3),
    so Safari's own long-press callout and text selection must never fire on
    it: they would preview a link or select the title under the finger. */

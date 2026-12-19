@@ -38,7 +38,10 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
     const measure = () => {
       frame = 0;
       const under = safariBarUnder({
-        surfaceBottom: el.getBoundingClientRect().bottom,
+        // The shell is a screen tall, or the whole page when the phone page
+        // scrolls (lib/phone-page-scroll.ts); the bar is pinned to the
+        // window's foot either way.
+        surfaceBottom: Math.min(el.getBoundingClientRect().bottom, window.innerHeight),
         viewportTop: vv.offsetTop,
         viewportHeight: vv.height,
         scale: vv.scale,
