@@ -70,7 +70,29 @@ async function putTargetUnderPointer(page: Page, title: Locator) {
   const { panel, row } = await measureMenu(page, title, at);
   // Taller than the room on either side of the pointer: it can neither open
   // down from the row nor flip up from it, so Radix shifts it onto the floor.
-  expect(panel.height, 'the menu fits above the row; it would flip clear of the pointer').toBeGreaterThan(at.y);
+  const diag = await title.evaluate((el) => {
+    const r = (e: Element) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
+    const scrollers: unknown[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (/(auto|scroll)/.test(cs.overflowY) || n.hasAttribute('data-radix-scroll-area-viewport'))
+        scrollers.push({ tag: n.tagName, cls: n.className.toString().slice(0, 80), rect: r(n), st: n.scrollTop, sh: n.scrollHeight, ch: n.clientHeight });
+    }
+    const root = document.querySelector('[data-testid="view-root"]');
+    const kids: unknown[] = [];
+    const walk = (n: Element, d: number) => {
+      if (d > 7) return;
+      for (const c of Array.from(n.children)) {
+        const b = c.getBoundingClientRect();
+        if (b.height > 4) kids.push(`${'.'.repeat(d)}${c.tagName}#${c.getAttribute('data-testid') ?? ''}[${Math.round(b.top)},${Math.round(b.bottom)}] ${(c.textContent ?? '').slice(0, 30)}`);
+        walk(c, d + 1);
+      }
+    };
+    if (root) walk(root, 0);
+    return { vh: innerHeight, scrollers, kids: kids.slice(0, 120) };
+  });
+  console.log('DIAG ' + JSON.stringify({ at, panel, row, diag }));
+  expect(panel.height, 'DIAG ' + JSON.stringify({ at, panel, row, diag })).toBeGreaterThan(at.y);
   const { width, height } = page.viewportSize()!;
   await page.setViewportSize({ width, height: Math.round(height - (row.y + row.height / 2 - at.y)) });
 
