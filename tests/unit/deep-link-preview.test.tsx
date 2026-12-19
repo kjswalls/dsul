@@ -9,7 +9,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
  * "Open as page", Back) lands on /item or /goal while the store still holds
  * the CACHED rows. Both pages edit in place — the item page's inline editor
  * autosaves — so neither may find its entity until the planner has settled.
- * Until then each reads "Loading…", exactly as during a cold load.
+ * Until then each reads "Loading…" (named from the cached row, look-only), as during a cold load.
  *
  * The container pages make the same promise in container-page.test.tsx.
  */
@@ -102,7 +102,7 @@ describe('/item/[id] during the preview', () => {
     seedPreview();
     render(<ItemPage />);
 
-    expect(heading()).toBe('Loading…');
+    expect(heading()).toMatch(/^Loading/); // named from the cached row (remembered-entity.ts), still not editable
     expect(screen.queryByTestId('item-page-editor')).toBeNull();
     expect(screen.queryByTestId('item-editor-stub')).toBeNull();
 
@@ -121,7 +121,7 @@ describe('/goal/[id] during the preview', () => {
     seedPreview();
     render(<GoalPage />);
 
-    expect(heading()).toBe('Loading…');
+    expect(heading()).toMatch(/^Loading/); // named from the cached row (remembered-entity.ts), still not editable
     expect(screen.queryByTestId('goal-summary-stub')).toBeNull();
 
     settle();

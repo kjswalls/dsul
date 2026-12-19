@@ -20,6 +20,7 @@ import { GOALS_OFF, goalEndedNote } from '@/lib/organize-copy';
 import { accentColorForName } from '@/lib/accent-colors';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { PhoneOrDesktopFrame } from '@/components/mobile/phone-page';
+import { DetailPageLoading } from '@/components/primitives/detail-page-loading';
 import { PhoneContainerPage } from '@/components/mobile/phone-container-page';
 
 /**
@@ -97,19 +98,26 @@ export default function GoalPage() {
     );
   }
 
+  if (!goal && !settled) {
+    return (
+      <DetailPageLoading
+        shape="container"
+        entity={{ kind: 'goal', id }}
+        userId={userId}
+        signInHref={`/login?redirect=${encodeURIComponent(`/goal/${id ?? ''}`)}`}
+      />
+    );
+  }
+
   if (!goal) {
     // Same reasoning as the item page: initializeStore stamps userId BEFORE the
     // fetches resolve, so "signed in" alone is not "loaded" — without the
     // settled check a valid deep link flashes not-found for the whole fetch.
     return framed(
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
-        <h1 className="text-foreground text-lg font-semibold">
-          {settled ? 'Goal not found' : 'Loading…'}
-        </h1>
+        <h1 className="text-foreground text-lg font-semibold">Goal not found</h1>
         <p className="text-muted-foreground text-sm">
-          {settled
-            ? 'It may have been deleted, or the link is from another account.'
-            : 'If nothing loads, you may need to sign in.'}
+          It may have been deleted, or the link is from another account.
         </p>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">

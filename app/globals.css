@@ -4346,6 +4346,101 @@ button[data-ai-chip]:focus-visible {
   animation-delay: 1500ms;
 }
 
+/* ── Detail page skeleton ─────────────────────────────────────────────────
+   components/primitives/detail-page-loading.tsx — an item, container, goal or
+   chat page before its entity is found. Held invisible 250ms so a quick load
+   never flashes, then a slow light sweep across the bars. The sweep is one
+   gradient pinned to the viewport (background-attachment: fixed), so it runs
+   across every bar as one band of light instead of each bar on its own. No
+   lime anywhere in it; the remembered title is plain text and never sweeps. */
+@keyframes detail-skeleton-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes detail-bar-sweep {
+  from {
+    background-position: 120vw 0;
+  }
+  to {
+    background-position: -60vw 0;
+  }
+}
+.detail-skeleton {
+  animation: detail-skeleton-in 200ms var(--ease-out-soft, ease-out) 250ms both;
+}
+.detail-skeleton .detail-bar {
+  background-image: linear-gradient(
+    100deg,
+    transparent 0,
+    color-mix(in oklab, var(--background) 55%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 60vw 100%;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  animation: detail-bar-sweep 1.8s linear 450ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-skeleton {
+    animation: detail-skeleton-in 1ms steps(1) 250ms both;
+  }
+  .detail-skeleton .detail-bar {
+    animation: none;
+    background-image: none;
+  }
+}
+[data-reduce-motion='true'] .detail-skeleton {
+  animation: detail-skeleton-in 1ms steps(1) 250ms both;
+}
+[data-reduce-motion='true'] .detail-skeleton .detail-bar {
+  animation: none;
+  background-image: none;
+}
+
+/* ── Stuck card ───────────────────────────────────────────────────────────
+   components/primitives/stuck-notice.tsx — the card a loading page raises
+   after five seconds, with a lime critter peeking over its edge. Lime is on
+   the critter and the key's skirt, so neither motion touches opacity: the card
+   rises on a transform and the critter bobs on one. Both stop under reduced
+   motion, by the OS setting and by the app's own. */
+@keyframes stuck-card-rise {
+  from {
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes stuck-critter-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+.stuck-card-rise {
+  animation: stuck-card-rise 280ms var(--ease-out-soft, ease-out) both;
+}
+.stuck-critter {
+  animation: stuck-critter-bob 2.6s ease-in-out 400ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stuck-card-rise,
+  .stuck-critter {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] .stuck-card-rise,
+[data-reduce-motion='true'] .stuck-critter {
+  animation: none;
+}
+
 /* ── Planner preview: edits on the cached rows ────────────────────────────
    memory/plans/interactive-preview.md. While the cached planner takes ticks and
    edits (`data-preview-edit` on the view root and the braindump list,
