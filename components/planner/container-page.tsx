@@ -161,8 +161,8 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
     return (
       <DetailPageLoading
         shape="container"
+        entity={{ kind, id }}
         userId={userId}
-        line={`This ${NOUN[kind].toLowerCase()} hasn't come through yet.`}
         signInHref={`/login?redirect=${encodeURIComponent(`/${kind}/${id ?? ''}`)}`}
       />
     );

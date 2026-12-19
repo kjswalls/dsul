@@ -196,12 +196,10 @@ function SettingsSkeleton({ userId }: { userId: string | null }) {
           </div>
         </div>
 
-      {/* The old screen's escape hatch, kept and demoted (stuck-notice.tsx).
-          Drawn as one settings card row, the same shape as every row the page
-          is about to show, so the stuck state reads as part of the page. */}
+      {/* The old screen's escape hatch, kept and demoted: the stuck card
+          (stuck-notice.tsx), after five seconds. */}
       <StuckNotice
         userId={userId}
-        line="Your settings haven't come through yet."
         signInHref="/login?redirect=/settings"
         testId="settings-stuck"
       />

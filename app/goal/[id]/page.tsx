@@ -102,8 +102,8 @@ export default function GoalPage() {
     return (
       <DetailPageLoading
         shape="container"
+        entity={{ kind: 'goal', id }}
         userId={userId}
-        line="This goal hasn't come through yet."
         signInHref={`/login?redirect=${encodeURIComponent(`/goal/${id ?? ''}`)}`}
       />
     );

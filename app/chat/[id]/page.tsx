@@ -48,7 +48,6 @@ export default function ChatPage() {
         shape="chat"
         phoneFrame={false}
         userId={owner}
-        line="This conversation hasn't come through yet."
         signInHref={`/login?redirect=${encodeURIComponent(`/chat/${raw}`)}`}
       />
     );

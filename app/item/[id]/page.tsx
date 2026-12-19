@@ -85,8 +85,8 @@ export default function ItemPage() {
       return (
         <DetailPageLoading
           shape="item"
+          entity={{ kind: 'item', id }}
           userId={userId}
-          line="This item hasn't come through yet."
           signInHref={`/login?redirect=${encodeURIComponent(`/item/${id ?? ''}`)}`}
           testId="phone-item-page-missing"
         />
