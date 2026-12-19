@@ -8,16 +8,19 @@
  * scrolls one way only, components/shell/mobile-shell.tsx stamps
  * `data-m-page-scroll` on <html> and app/globals.css lets the view's column
  * grow to its content: the document scrolls, and the header, the bar and the
- * overlays are pinned to the screen (`[data-m-pin]`) instead.
+ * overlays are pinned to the screen (`.m-pin`) instead.
  *
  * Never installed (no browser bar to shrink, and the fixed box keeps the page
- * from bouncing past its ends), never while the keyboard is up or the
+ * from bouncing past its ends), never without touch (a narrow desktop window
+ * or the desktop app keeps its box), never while the keyboard is up or the
  * braindump sheet is open, and never for Week × Schedule, whose grid also
  * scrolls sideways (a box cannot scroll on one axis and not the other).
  *
  * Code that scrolls a view, or measures what of it shows, asks here for its
  * scroll port instead of taking the ScrollArea's viewport for granted.
  */
+
+import { useSyncExternalStore } from 'react';
 
 export const PAGE_SCROLL_ATTR = 'data-m-page-scroll';
 
@@ -46,16 +49,45 @@ export function isDocumentPort(port: Element | null | undefined): boolean {
   return !!port && typeof document !== 'undefined' && (port === document.scrollingElement || port === document.documentElement);
 }
 
-/** What of a port shows on screen: the window for the document, else its box. */
+/**
+ * What of a port shows on screen: its box, or for the document the screen
+ * with the browser's bars out (the small viewport, <html>'s clientHeight).
+ * That height holds still while Safari or Edge folds its bar on scroll, which
+ * is the scroll this whole mode exists for, so nothing fitted to it (Day ×
+ * Schedule's hour height) jumps under the finger.
+ */
 export function portRect(port: Element): { top: number; bottom: number; left: number; right: number; height: number } {
   if (isDocumentPort(port)) {
-    return { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight, height: window.innerHeight };
+    const h = document.documentElement.clientHeight || window.innerHeight;
+    return { top: 0, left: 0, right: window.innerWidth, bottom: h, height: h };
   }
   const r = port.getBoundingClientRect();
   return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: port.clientHeight };
 }
 
-/** Where a port's scroll events land: the window for the document (they never fire on <html>). */
-export function scrollEventsOf(port: HTMLElement): HTMLElement | Window {
-  return isDocumentPort(port) ? window : port;
+/**
+ * Whether a scroll of the page right now is the user's: not while a sheet
+ * (vaul's drawers pin <body> and move the page to 0 on open, back on close)
+ * or a field's focus (iOS scrolls the page to show a field in a pinned bar)
+ * moves it.
+ */
+export function pageScrollIsUsers(): boolean {
+  if (document.querySelector('[data-vaul-drawer]')) return false;
+  const a = document.activeElement;
+  return !(a instanceof HTMLElement && a.matches('input, textarea, [contenteditable="true"]'));
+}
+
+function subscribePageScroll(onChange: () => void): () => void {
+  const mo = new MutationObserver(onChange);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: [PAGE_SCROLL_ATTR] });
+  return () => mo.disconnect();
+}
+
+/** Whether Today scrolls the page right now, for an effect that must re-run when it flips. */
+export function usePageScrollOn(): boolean {
+  return useSyncExternalStore(
+    subscribePageScroll,
+    () => document.documentElement.hasAttribute(PAGE_SCROLL_ATTR),
+    () => false
+  );
 }

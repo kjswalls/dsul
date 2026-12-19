@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { isDocumentPort, pageScrollsAt, portRect, scrollEventsOf, scrollPortOf } from '@/lib/phone-page-scroll';
+import { isDocumentPort, pageScrollIsUsers, pageScrollsAt, portRect, scrollPortOf } from '@/lib/phone-page-scroll';
 
 /** A phone view's ScrollArea, as the shell's [data-m-view] holds it. */
 function view() {
@@ -25,7 +25,6 @@ describe('the phone view’s scroll port', () => {
     const { viewport, row } = view();
     expect(pageScrollsAt(row)).toBe(false);
     expect(scrollPortOf(row)).toBe(viewport);
-    expect(scrollEventsOf(viewport)).toBe(viewport);
   });
 
   it('is the document while the page scrolls', () => {
@@ -33,7 +32,6 @@ describe('the phone view’s scroll port', () => {
     document.documentElement.setAttribute('data-m-page-scroll', '');
     const port = scrollPortOf(row);
     expect(isDocumentPort(port)).toBe(true);
-    expect(scrollEventsOf(port!)).toBe(window);
     expect(portRect(port!)).toMatchObject({ top: 0, bottom: window.innerHeight, height: window.innerHeight });
   });
 
@@ -49,5 +47,18 @@ describe('the phone view’s scroll port', () => {
 
   it('has none for an element in no ScrollArea', () => {
     expect(scrollPortOf(document.createElement('div'))).toBe(null);
+  });
+
+  it('takes no page scroll as the user’s while a sheet is open or a field has the caret', () => {
+    expect(pageScrollIsUsers()).toBe(true);
+    const sheet = document.createElement('div');
+    sheet.setAttribute('data-vaul-drawer', '');
+    document.body.appendChild(sheet);
+    expect(pageScrollIsUsers()).toBe(false);
+    sheet.remove();
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    expect(pageScrollIsUsers()).toBe(false);
   });
 });

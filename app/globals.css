@@ -1336,9 +1336,13 @@
 html[data-m-page-scroll] .mobile-ground {
   min-height: 100dvh;
 }
+/* `clip`, not `visible`, across: the X axis stays cut as the box cut it (a
+   day's slide-in or a wide row must never let the page pan sideways), and
+   clip makes no scroll container, so sticky lane caps stick to the page. */
 html[data-m-page-scroll] .mobile-ground :is([data-m-under], [data-m-view]) {
   flex: none;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
   min-height: 100dvh;
 }
 html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:not([data-slot='scroll-area'] [data-slot='scroll-area']) {
@@ -1348,7 +1352,8 @@ html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:
 }
 /* Radix writes the viewport's overflow inline, so only !important moves it. */
 html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:not([data-slot='scroll-area'] [data-slot='scroll-area']) > [data-slot='scroll-area-viewport'] {
-  overflow: visible !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
   height: auto;
   min-height: 100dvh;
 }
@@ -1665,8 +1670,7 @@ html[data-m-page-scroll] .mobile-ground .m-pin {
   80% { transform: rotate(-5deg); }
 }
 /* The folded bar's + key (P5, a hairline ring), sliding in at the front of
-   the tab row. Tapped, the aurora runs once round the ring (A4's sweep):
-   the theme's accent into its partner, on the line, never a fill. */
+   the tab row. Plain: the aurora is kept for AI activity (Kirby, 2026-12-19). */
 .m-add-slot {
   display: grid;
   place-items: center;
@@ -1682,41 +1686,11 @@ html[data-m-page-scroll] .mobile-ground .m-pin {
   width: 44px;
   opacity: 1;
 }
-@property --m-sweep {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
 .m-add-key {
-  /* The aurora's two ends, as the drafted-steps label draws them. */
-  --m-sweep-a: var(--success-text);
-  --m-sweep-b: oklch(0.64 0.1 195);
   border: 1px solid transparent;
   background:
     linear-gradient(var(--background), var(--background)) padding-box,
     linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
-}
-.m-add-key[data-sweep] {
-  background:
-    linear-gradient(var(--background), var(--background)) padding-box,
-    conic-gradient(
-        from var(--m-sweep),
-        transparent 0deg,
-        var(--m-sweep-a) 40deg,
-        var(--m-sweep-b) 110deg,
-        transparent 160deg
-      )
-      border-box,
-    linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
-  animation: m-add-sweep 0.38s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.dark .m-add-key {
-  --m-sweep-a: var(--lime-solid);
-  --m-sweep-b: oklch(0.84 0.12 190);
-}
-@keyframes m-add-sweep {
-  from { --m-sweep: -160deg; }
-  to { --m-sweep: 200deg; }
 }
 @media (prefers-reduced-motion: reduce) {
   .m-field-fold,
@@ -1726,8 +1700,7 @@ html[data-m-page-scroll] .mobile-ground .m-pin {
     transition: none;
   }
   .m-tab[data-tab-go] *,
-  .m-tab[data-tab-go] [data-tab-glyph],
-  .m-add-key[data-sweep] {
+  .m-tab[data-tab-go] [data-tab-glyph] {
     animation: none;
   }
 }
@@ -1738,8 +1711,7 @@ html[data-m-page-scroll] .mobile-ground .m-pin {
   transition: none;
 }
 [data-reduce-motion='true'] .m-tab[data-tab-go] *,
-[data-reduce-motion='true'] .m-tab[data-tab-go] [data-tab-glyph],
-[data-reduce-motion='true'] .m-add-key[data-sweep] {
+[data-reduce-motion='true'] .m-tab[data-tab-go] [data-tab-glyph] {
   animation: none;
 }
 

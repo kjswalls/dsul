@@ -2,7 +2,7 @@
 
 import { useEffect, type RefObject } from 'react';
 
-import { pageScrollsAt } from '@/lib/phone-page-scroll';
+import { pageScrollsAt, usePageScrollOn } from '@/lib/phone-page-scroll';
 
 /**
  * The schedule's top fade (Kirby's pick, 2026-11-20): once the hour grid has
@@ -23,6 +23,9 @@ export function useGridTopFade(
   /** Changes when the grid remounts (the day view keys its content by date). */
   resetKey: string
 ) {
+  // A flip between page and box scrolling (the keyboard, the braindump sheet)
+  // changes which port scrolls, so the fade is set up again.
+  const pageOn = usePageScrollOn();
   useEffect(() => {
     const root = innerRef.current?.closest<HTMLElement>('[data-slot="scroll-area"]');
     const port = root?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
@@ -52,5 +55,5 @@ export function useGridTopFade(
       window.removeEventListener('resize', onScroll);
       root.removeAttribute('data-grid-fade');
     };
-  }, [innerRef, gridRef, capPx, resetKey]);
+  }, [innerRef, gridRef, capPx, resetKey, pageOn]);
 }

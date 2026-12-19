@@ -36,7 +36,7 @@ import { useRailStore } from '@/lib/rail-store';
 import { rowSwipeActive, closeAllRowSwipes } from '@/lib/row-swipe';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { cn } from '@/lib/utils';
-import { PAGE_SCROLL_ATTR } from '@/lib/phone-page-scroll';
+import { PAGE_SCROLL_ATTR, pageScrollIsUsers } from '@/lib/phone-page-scroll';
 import { phoneView } from '@/lib/phone-today';
 import { isStandaloneHere } from '@/lib/reminders/reach';
 
@@ -78,12 +78,21 @@ function useKeyboardSafeHeight(): number | null {
   return height;
 }
 
-/** Installed from the Home Screen. True on the server, so the first paint is the box. */
-function useInstalled(): boolean {
+/**
+ * A browser tab on a touch screen: the one place the page scrolls instead of
+ * the box (lib/phone-page-scroll.ts). Not installed (no browser bar to
+ * shrink), and not a narrow desktop window or the desktop app, which have no
+ * bar that folds and would trade the box for a page scrollbar. False on the
+ * server, so the first paint is the box.
+ */
+function useBrowserTabOnTouch(): boolean {
   return useSyncExternalStore(
     noSubscribe,
-    () => isStandaloneHere(),
-    () => true
+    () =>
+      !isStandaloneHere() &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches,
+    () => false
   );
 }
 const noSubscribe = () => () => {};
@@ -92,17 +101,20 @@ const noSubscribe = () => () => {};
  * Today scrolls the page instead of a box (lib/phone-page-scroll.ts): stamps
  * <html> while `on`, and carries where the view stood across a switch either
  * way (the keyboard coming up, the braindump sheet opening), so the rows stay
- * where they were. A tab change starts the new view at its top, as a fresh
- * box would.
+ * where they were. A new view (another tab, layout or scope) starts at its
+ * top, as a fresh box would. A page scroll a sheet or a field's focus made
+ * is not where the view stood (pageScrollIsUsers).
  */
-function usePageScroll(on: boolean, tab: string) {
+function usePageScroll(on: boolean, view: string) {
   const lastY = useRef(0);
-  const lastTab = useRef(tab);
+  const lastView = useRef(view);
   useEffect(() => {
     const onScroll = (e: Event) => {
       const el = e.target;
       if (el === document) {
-        if (document.documentElement.hasAttribute(PAGE_SCROLL_ATTR)) lastY.current = window.scrollY;
+        if (document.documentElement.hasAttribute(PAGE_SCROLL_ATTR) && pageScrollIsUsers()) {
+          lastY.current = window.scrollY;
+        }
       } else if (
         el instanceof HTMLElement &&
         !document.documentElement.hasAttribute(PAGE_SCROLL_ATTR) &&
@@ -115,8 +127,8 @@ function usePageScroll(on: boolean, tab: string) {
     return () => document.removeEventListener('scroll', onScroll, { capture: true });
   }, []);
   useLayoutEffect(() => {
-    if (lastTab.current !== tab) {
-      lastTab.current = tab;
+    if (lastView.current !== view) {
+      lastView.current = view;
       lastY.current = 0;
     }
     const y = Math.max(0, lastY.current);
@@ -128,7 +140,7 @@ function usePageScroll(on: boolean, tab: string) {
       if (port) port.scrollTop = y;
     }
     return () => document.documentElement.removeAttribute(PAGE_SCROLL_ATTR);
-  }, [on, tab]);
+  }, [on, view]);
 }
 
 /**
@@ -182,7 +194,7 @@ export const MobileShell = memo(function MobileShell() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const openDialog = useUIStore((s) => s.openDialog);
   const shellHeight = useKeyboardSafeHeight();
-  const installed = useInstalled();
+  const browserTab = useBrowserTabOnTouch();
   // In a Safari tab, bar D sits above Safari's floating bar (phase 7).
   const groundRef = useRef<HTMLDivElement>(null);
   useSafariBarLift(groundRef);
@@ -219,19 +231,19 @@ export const MobileShell = memo(function MobileShell() {
   }, [known, offered, storedTab]);
 
   // In a browser tab, Today scrolls the page so Edge and Safari can shrink
-  // their bars (lib/phone-page-scroll.ts). Not installed, not with the
+  // their bars (lib/phone-page-scroll.ts). Touch only, not installed, not with the
   // keyboard up or the braindump sheet open, and not on Week × Schedule.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
   const storedScope = useViewStore((s) => s.scope);
   const storedLayout = useViewStore((s) => s.layout);
   const drawn = phoneView(storedScope, storedLayout);
   const pageScroll =
-    !installed &&
+    browserTab &&
     activeTab === 'today' &&
     shellHeight === null &&
     !braindumpOpen &&
     !(drawn.scope === 'week' && drawn.layout === 'schedule');
-  usePageScroll(pageScroll, activeTab);
+  usePageScroll(pageScroll, `${activeTab}:${drawn.scope}:${drawn.layout}`);
 
   // Close any open row swipe-actions, and a peek, when switching tabs.
   useEffect(() => {

@@ -85,9 +85,6 @@ enum ShellColors {
     static let face = dynamic(light: (255, 255, 255, 1), dark: (31, 32, 36, 1))
     /// The + key and a tab's plate (`--wl`).
     static let well = dynamic(light: (239, 239, 236, 1), dark: (42, 43, 48, 1))
-    /// The aurora's teal end, the accent's partner (web's --ask-icon-pair:
-    /// oklch(0.64 0.1 195) light, oklch(0.84 0.12 190) dark).
-    static let auroraPair = dynamic(light: (0, 153, 150, 1), dark: (88, 217, 207, 1))
     /// A K5 key's colour, under its frost (`--key`).
     static let key = dynamic(light: (255, 255, 255, 1), dark: (90, 91, 96, 1))
     /// A K5 key's skirt (`--kb`).

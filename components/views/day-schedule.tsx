@@ -10,6 +10,7 @@ import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
 import { Redo2, SkipForward, Undo2 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { portRect, scrollPortOf } from '@/lib/phone-page-scroll';
 import { GroupSection } from '@/components/primitives/group-section';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { RoutineFold } from '@/components/planner/routine-fold';
@@ -665,7 +666,9 @@ export function ScheduleBlock({
       rafRef.current = null;
       return;
     }
-    const rect = r.viewport.getBoundingClientRect();
+    // The ScrollArea's viewport, or the page when the phone page scrolls
+    // (lib/phone-page-scroll.ts): what shows of it is the edge to scroll at.
+    const rect = portRect(r.viewport);
     // Week × Schedule pins its column heads over the grid, so the grid's
     // visible top is the heads' bottom, not the viewport's: measured from the
     // viewport, a top edge dragged upward vanished under the heads well before
@@ -702,9 +705,7 @@ export function ScheduleBlock({
     e.stopPropagation();
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    const viewport = (e.currentTarget as HTMLElement).closest(
-      '[data-slot="scroll-area-viewport"]'
-    ) as HTMLElement | null;
+    const viewport = scrollPortOf(e.currentTarget as HTMLElement);
     resizeRef.current = {
       edge,
       startMin: entry.startMin,

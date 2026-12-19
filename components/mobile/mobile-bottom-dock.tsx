@@ -32,7 +32,7 @@ import {
 } from '@/lib/open-chat';
 import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
-import { PAGE_SCROLL_ATTR } from '@/lib/phone-page-scroll';
+import { PAGE_SCROLL_ATTR, pageScrollIsUsers } from '@/lib/phone-page-scroll';
 import { cn } from '@/lib/utils';
 import { OrganizeGlyph, SearchGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
 
@@ -271,7 +271,7 @@ function useBarFold(dockRef: React.RefObject<HTMLDivElement | null>, foldable: b
       let key: EventTarget;
       if (el === document) {
         // In a browser tab Today scrolls the page itself (lib/phone-page-scroll.ts).
-        if (!document.documentElement.hasAttribute(PAGE_SCROLL_ATTR)) return;
+        if (!document.documentElement.hasAttribute(PAGE_SCROLL_ATTR) || !pageScrollIsUsers()) return;
         y = window.scrollY;
         key = document;
       } else {
@@ -492,31 +492,19 @@ function IconTabs({
 /**
  * The folded bar's + key, at the front of the tab row (Kirby's pick,
  * 2026-12-19: P5, a hairline ring, where the field has P1's grey key). It
- * slides in as the bar folds. A tap opens the field with the caret in it, and
- * the aurora runs once round the ring (A4's sweep, quick) while the key
- * slides back out: held in the row for the sweep, then gone.
+ * slides in as the bar folds; a tap opens the field with the caret in it.
+ * No aurora on it: that light means AI activity.
  */
 function AddKey({ shown, onAdd }: { shown: boolean; onAdd: () => void }) {
-  const [sweeping, setSweeping] = useState(false);
-  useEffect(() => {
-    if (!sweeping) return;
-    const t = window.setTimeout(() => setSweeping(false), 380);
-    return () => window.clearTimeout(t);
-  }, [sweeping]);
-  const visible = shown || sweeping;
   return (
-    <span className="m-add-slot" data-shown={visible ? '' : undefined}>
+    <span className="m-add-slot" data-shown={shown ? '' : undefined}>
       <button
         type="button"
         data-testid="mobile-tab-add"
         aria-label="Add"
-        tabIndex={visible ? 0 : -1}
-        aria-hidden={visible ? undefined : true}
-        data-sweep={sweeping ? '' : undefined}
-        onClick={() => {
-          setSweeping(true);
-          onAdd();
-        }}
+        tabIndex={shown ? 0 : -1}
+        aria-hidden={shown ? undefined : true}
+        onClick={onAdd}
         className="m-add-key flex size-8 items-center justify-center rounded-[10px] text-foreground"
       >
         <Plus className="size-[18px]" strokeWidth={2} />
