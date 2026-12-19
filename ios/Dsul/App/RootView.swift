@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The phone shell (mobile overhaul phase 1): Today, Ask, Organize and Search
 /// under bar D, a slim field floating over label-less icon tabs, with the
-/// frosted tray and the sunrise behind them (ShellBackdrop). The field
+/// frosted tray behind them (ShellBackdrop); Today scrolled down folds the
+/// field away into a + key in the tab row (slim tab bar). The field
 /// captures on Today and Organize (what's typed goes to the braindump), is
 /// the query on Search, and asks on Ask. Ask shows only while the planner
 /// says chat is available (phase 5); otherwise three tabs, centered. The
