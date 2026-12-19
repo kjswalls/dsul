@@ -76,12 +76,12 @@ describe('settings stuck notice', () => {
     usePlannerStore.setState({ userId: A });
     render(<SettingsPage />);
     expect(screen.getByTestId('settings-page')).toHaveAttribute('data-settings-state', 'loading');
-    expect(screen.queryByText('Taking longer than usual')).toBeNull();
+    expect(screen.queryByText('Still waiting for this to load…')).toBeNull();
 
     act(() => vi.advanceTimersByTime(5000));
-    expect(screen.getByText('Taking longer than usual')).toBeInTheDocument();
+    expect(screen.getByText('Still waiting for this to load…')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to planner' })).toHaveAttribute('href', '/');
-    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Reload/ }));
     expect(reload).toHaveBeenCalledTimes(1);
@@ -92,6 +92,6 @@ describe('settings stuck notice', () => {
   it('offers Sign in when no account was adopted', () => {
     render(<SettingsPage />);
     act(() => vi.advanceTimersByTime(5000));
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?redirect=/settings');
+    expect(screen.getByRole('link', { name: /Sign in/ })).toHaveAttribute('href', '/login?redirect=/settings');
   });
 });

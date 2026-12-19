@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DetailPageLoading } from '@/components/primitives/detail-page-loading';
 import { usePlannerStore } from '@/lib/planner-store';
 import { usePlannerSettled } from '@/lib/planner-ready';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
@@ -156,18 +157,27 @@ export function ContainerPage({ kind, id }: { kind: PageKind; id: string | undef
     );
   }
 
+  if (!container && !settled) {
+    return (
+      <DetailPageLoading
+        shape="container"
+        entity={{ kind, id }}
+        userId={userId}
+        signInHref={`/login?redirect=${encodeURIComponent(`/${kind}/${id ?? ''}`)}`}
+      />
+    );
+  }
+
   if (!container) {
     // userId is stamped before the fetches resolve, so "signed in" is not
     // "loaded" — without the settled check a valid link flashes not-found.
     return (
       <Shell>
         <h1 className="text-foreground text-lg font-semibold" data-testid="container-page-missing">
-          {settled ? `${NOUN[kind]} not found` : 'Loading…'}
+          {`${NOUN[kind]} not found`}
         </h1>
         <p className="text-muted-foreground text-sm">
-          {settled
-            ? 'It may have been deleted, or the link is from another account.'
-            : 'If nothing loads, you may need to sign in.'}
+          It may have been deleted, or the link is from another account.
         </p>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">

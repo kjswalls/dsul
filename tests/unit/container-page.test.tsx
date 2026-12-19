@@ -134,7 +134,9 @@ describe('the routine page', () => {
   it('says Loading while the fetch is in flight, and not found after', () => {
     seed({ isLoading: true });
     render(<ContainerPage kind="routine" id="nope" />);
-    expect(screen.getByTestId('container-page-missing').textContent).toBe('Loading…');
+    expect(screen.getByTestId('detail-page-loading').dataset.detailShape).toBe('container');
+    expect(screen.queryByTestId('container-page-missing')).toBeNull();
+    expect(screen.queryByText(/If nothing loads/)).toBeNull();
     cleanup();
     seed();
     render(<ContainerPage kind="routine" id="nope" />);
@@ -146,11 +148,11 @@ describe('the routine page', () => {
     // store, but only as cache, and the pause and state toggles here write at once.
     seed({ isLoading: true, isPreview: true });
     render(<ContainerPage kind="routine" id="r1" />);
-    expect(screen.getByTestId('container-page-missing').textContent).toBe('Loading…');
+    expect(screen.getByTestId('detail-page-loading')).toBeTruthy();
     expect(screen.queryByTestId('container-page-summary')).toBeNull();
 
     act(() => usePlannerStore.setState({ isLoading: false, isPreview: false }));
-    expect(screen.queryByTestId('container-page-missing')).toBeNull();
+    expect(screen.queryByTestId('detail-page-loading')).toBeNull();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Mornings');
   });
 });

@@ -17,6 +17,7 @@ import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { PhoneOrDesktopFrame } from '@/components/mobile/phone-page';
+import { DetailPageLoading } from '@/components/primitives/detail-page-loading';
 import { PhoneItemPage } from '@/components/mobile/phone-item-page';
 
 /**
@@ -80,15 +81,22 @@ export default function ItemPage() {
     // "signed in" alone doesn't mean "loaded" — without the isLoading check a
     // valid deep link flashes the not-found copy for the whole fetch.
     const settled = !!userId && !isLoading;
+    if (!settled) {
+      return (
+        <DetailPageLoading
+          shape="item"
+          entity={{ kind: 'item', id }}
+          userId={userId}
+          signInHref={`/login?redirect=${encodeURIComponent(`/item/${id ?? ''}`)}`}
+          testId="phone-item-page-missing"
+        />
+      );
+    }
     const message = (
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
-        <h1 className="text-foreground text-lg font-semibold">
-          {settled ? 'Item not found' : 'Loading…'}
-        </h1>
+        <h1 className="text-foreground text-lg font-semibold">Item not found</h1>
         <p className="text-muted-foreground text-sm">
-          {settled
-            ? 'It may have been deleted, or the link is from another account.'
-            : 'If nothing loads, you may need to sign in.'}
+          It may have been deleted, or the link is from another account.
         </p>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">

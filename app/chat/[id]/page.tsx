@@ -5,6 +5,7 @@ import { useDetailId } from '@/lib/use-detail-id';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DetailPageLoading } from '@/components/primitives/detail-page-loading';
 import { ConversationView } from '@/components/ai/ask/conversation-view';
 import { useAICapabilities, useAIConnectionStore } from '@/lib/ai-connection-store';
 import { resolveConversationId, useConversationsStore } from '@/lib/conversations-store';
@@ -41,19 +42,27 @@ export default function ChatPage() {
     void useConversationsStore.getState().openThread(id);
   }, [valid, canChat, owner, id]);
 
-  if (!valid || !known || !canChat) {
-    const settled = known || !valid;
+  if (valid && !known) {
+    return (
+      <DetailPageLoading
+        shape="chat"
+        phoneFrame={false}
+        userId={owner}
+        signInHref={`/login?redirect=${encodeURIComponent(`/chat/${raw}`)}`}
+      />
+    );
+  }
+
+  if (!valid || !canChat) {
     return (
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
         <h1 className="text-foreground text-lg font-semibold">
-          {!settled ? 'Loading…' : !valid ? 'Conversation not found' : 'AI is off'}
+          {!valid ? 'Conversation not found' : 'AI is off'}
         </h1>
         <p className="text-muted-foreground text-sm">
-          {!settled
-            ? 'If nothing loads, you may need to sign in.'
-            : !valid
-              ? 'The link may be incomplete.'
-              : 'Conversations open while a model or OpenClaw is connected. Connect one in Settings → AI.'}
+          {!valid
+            ? 'The link may be incomplete.'
+            : 'Conversations open while a model or OpenClaw is connected. Connect one in Settings → AI.'}
         </p>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">
