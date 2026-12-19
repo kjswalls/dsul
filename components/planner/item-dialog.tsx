@@ -33,7 +33,6 @@ import {
   Play as PlayIcon,
   AlignLeft,
   ChevronDown,
-  History as HistoryIcon,
   Maximize2,
   Minus,
   MoreHorizontal,
@@ -93,9 +92,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { RailTooltip } from '@/components/primitives/pills';
-import { ItemHistory } from '@/components/planner/item-history';
 import { IconPicker } from '@/components/primitives/icon-picker';
 import { AddIconButton } from '@/components/primitives/add-icon-button';
 import { PrepStatus } from '@/components/ai/ai-work-badge';
@@ -3473,22 +3470,13 @@ function ItemDialogInner({
   // A counted habit's tick counts one at a time; taking one back is here.
   if (editItem && paneTarget > 0 && occursToday && paneCount > 0)
     menuVerbs.unshift({ id: 'stepper-dec', icon: Minus, label: 'Take one off', run: () => stepCount(paneCount - 1) });
-  // History (the item panel beta round, Kirby's pick H6): what changed on the
-  // item, in a popover hung from ⋯ rather than drawn in the panel. The menu
-  // closes first, and keeps its focus return out of the popover's way.
-  const [historyFor, setHistoryFor] = useState<string | null>(null);
-  const historyOpen = !!editItem && historyFor === editItem.id;
-  const pickedHistory = useRef(false);
   // Everything that is not a "not now" verb, then Delete, last and in red.
   // Reset streak is not here: it lives with the streak (StreakChip).
-  // While the cached planner shows, ⋯ keeps only what writes nothing (History,
-  // Copy): Delete's own confirm, the verbs, Attach and AI would each look like
+  // While the cached planner shows, ⋯ keeps only what writes nothing (Copy): Delete's own confirm, the verbs, Attach and AI would each look like
   // they worked and then do nothing, or (Attach, AI) act outside the queue.
   if (isPreview) menuVerbs.length = 0;
   const moreMenu = mode === 'edit' && editItem && (
-        <Popover open={historyOpen} onOpenChange={(o) => setHistoryFor(o ? editItem.id : null)}>
         <DropdownMenu>
-          <PopoverAnchor asChild>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
@@ -3504,27 +3492,7 @@ function ItemDialogInner({
               <span className="sr-only">More actions</span>
             </Button>
           </DropdownMenuTrigger>
-          </PopoverAnchor>
-          <DropdownMenuContent
-            align="end"
-            className="w-52"
-            onCloseAutoFocus={(e) => {
-              if (pickedHistory.current) {
-                pickedHistory.current = false;
-                e.preventDefault();
-                setHistoryFor(editItem.id);
-              }
-            }}
-          >
-            <DropdownMenuItem
-              data-testid="item-dialog-history"
-              onSelect={() => {
-                pickedHistory.current = true;
-              }}
-            >
-              <HistoryIcon className="size-3.5" />
-              History
-            </DropdownMenuItem>
+          <DropdownMenuContent align="end" className="w-52">
             {menuVerbs.map((v) => (
               <DropdownMenuItem key={v.id} data-testid={`item-dialog-${v.id}`} onSelect={v.run}>
                 <v.icon className="size-3.5" />
@@ -3559,21 +3527,6 @@ function ItemDialogInner({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <PopoverContent
-          align="end"
-          sideOffset={8}
-          className="w-[324px] overflow-hidden rounded-[14px] p-0"
-          data-sub-input
-          // Focus lands on the list, not its ✕: a ring on the close button
-          // would be the first thing the popover shows.
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-item-history]')?.focus();
-          }}
-        >
-          <ItemHistory item={editItem} onClose={() => setHistoryFor(null)} />
-        </PopoverContent>
-        </Popover>
   );
 
   const headerActions = (
@@ -4332,9 +4285,6 @@ function ItemDialogInner({
                   conversationElsewhere={foldable}
                   agentStatusElsewhere
                   asksElsewhere={foldable}
-                  // The desktop panel's changes live in ⋯ › History (the item
-                  // panel beta, 2026-11-06), never in the panel itself.
-                  activityChanges={!(presentation === 'panel' && !isMobile)}
                   // The phone stays quiet with no model (mobile overhaul): its
                   // item page offers no unlit AI setup chip.
                   offerSetup={!phonePage}

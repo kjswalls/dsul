@@ -907,7 +907,9 @@ describe('the item panel', () => {
     const block = screen.getByTestId('agent-block');
     expect(within(block).getByText('AI')).toBeInTheDocument();
     expect(within(block).queryByText(/beacon/i)).toBeNull();
-    expect(await screen.findByText('assigned it to AI')).toBeInTheDocument();
+    // Changes live in the History well (Kirby's pick L3): open it to read them.
+    fireEvent.click(await screen.findByTestId('item-history-toggle'));
+    expect(await screen.findByText('Assigned to AI')).toBeInTheDocument();
   });
 });
 
