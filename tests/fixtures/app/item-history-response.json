@@ -1,0 +1,49 @@
+{
+  "rows": [
+    {
+      "key": "e5",
+      "at": "2026-12-17T18:30:00.123Z",
+      "icon": "done",
+      "text": "Marked done",
+      "by": null,
+      "actor": "you",
+      "happened": true
+    },
+    {
+      "key": "e4",
+      "at": "2026-12-17T17:00:00.000Z",
+      "icon": "edit",
+      "text": "Renamed “Call the dentist”",
+      "by": "AI",
+      "actor": "ai",
+      "happened": true
+    },
+    {
+      "key": "e3",
+      "at": "2026-12-16T16:00:00.000Z",
+      "icon": "edit",
+      "text": "Edited the notes",
+      "by": null,
+      "actor": "you",
+      "happened": false
+    },
+    {
+      "key": "e2",
+      "at": "2026-12-15T15:00:00.000Z",
+      "icon": "moved",
+      "text": "Moved to Fri, Dec 18",
+      "by": null,
+      "actor": "you",
+      "happened": true
+    },
+    {
+      "key": "e1",
+      "at": "2026-12-10T09:00:00.000Z",
+      "icon": "added",
+      "text": "Added",
+      "by": null,
+      "actor": "you",
+      "happened": true
+    }
+  ]
+}
