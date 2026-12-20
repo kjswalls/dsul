@@ -640,6 +640,7 @@ export function ItemMemberList({
               <div
                 aria-hidden
                 data-testid={`${testPrefix}-member-drop-line`}
+                data-part-line
                 className="bg-primary pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full"
                 style={{ top: dropLineY }}
               >

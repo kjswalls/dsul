@@ -1,6 +1,7 @@
 import { expandUnits, movePeers } from '../reorder';
 import type { ReorderTarget } from '../drag-store';
 import type { DragInput } from './sensors';
+import { restingRect } from './part-rows';
 
 /**
  * The lists that can be reordered by drag, as mounted right now, and the hit
@@ -46,7 +47,7 @@ export function registerReorderSection(id: string, section: Section): () => void
 }
 
 /** A unit's element: a row by its item id, a fold by its key (`data-reorder-key`). */
-function rowIn(el: HTMLElement, id: string): HTMLElement | null {
+export function rowIn(el: HTMLElement, id: string): HTMLElement | null {
   const q = CSS.escape(id);
   return el.querySelector<HTMLElement>(`[data-item-id="${q}"], [data-reorder-key="${q}"]`);
 }
@@ -95,15 +96,17 @@ export function reorderTargetAt(
       .filter((r): r is { id: string; el: HTMLElement } => !!r.el);
     if (rows.length === 0) return null;
     const before = rows.find((r) => {
-      const b = r.el.getBoundingClientRect();
+      // Where the row rests: a row slid aside to open the gap (part-rows.ts)
+      // must not move the landing it is showing.
+      const b = restingRect(r.el);
       return point.y < b.top + b.height / 2;
     });
     const order = movePeers(list, moving, before?.id ?? null);
     if (!order) return null;
-    const edge = before ? before.el.getBoundingClientRect().top : rows[rows.length - 1].el.getBoundingClientRect().bottom;
+    const edge = before ? restingRect(before.el).top : restingRect(rows[rows.length - 1].el).bottom;
     // The items it writes: a fold's members as a block, in its place.
     const sequence = units ? expandUnits(order, units) : order;
-    return { sectionId, sequence, lineY: edge - box.top };
+    return { sectionId, sequence, lineY: edge - box.top, moving, before: before?.id ?? null };
   }
   return null;
 }

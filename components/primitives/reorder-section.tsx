@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useDragStore } from '@/lib/drag-store';
-import { registerReorderSection } from '@/lib/dnd/reorder-sections';
+import { registerReorderSection, rowIn } from '@/lib/dnd/reorder-sections';
+import { partRows, restRows } from '@/lib/dnd/part-rows';
 import { expandUnits, isFoldKey, peerListsOf, stepPeers, unitsOf, type ReorderEntry } from '@/lib/reorder';
 import type { CompletedAs, SortableRow } from '@/lib/sort-rows';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -89,6 +90,39 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
     });
   }, [id, peers, units, hasWriter]);
 
+  // Rows part where a drag would land (lib/dnd/part-rows.ts): a store
+  // subscription, not a render, so no row re-renders as the pointer moves.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!peers || !el) return;
+    const apply = (s: ReturnType<typeof useDragStore.getState>) => {
+      const t = s.reorder;
+      const key = t?.sectionId === id && t.moving?.length === 1 ? t.moving[0] : null;
+      const list = key ? peers.find((l) => l.includes(key)) : undefined;
+      if (!t || !key || !list) {
+        // Still dragging: the rows slide home. Dropped: they snap, and the
+        // new order draws them where they belong.
+        restRows(el, s.activeId !== null);
+        return;
+      }
+      const found = list.map((k) => ({ k, row: rowIn(el, k) })).filter((r): r is { k: string; row: HTMLElement } => !!r.row);
+      const from = found.findIndex((r) => r.k === key);
+      const at = t.before == null ? found.length : found.findIndex((r) => r.k === t.before);
+      if (from < 0 || at < 0) {
+        restRows(el, true);
+        return;
+      }
+      partRows(el, found.map((r) => r.row), from, at);
+    };
+    const unsub = useDragStore.subscribe((s, prev) => {
+      if (s.reorder !== prev.reorder || s.activeId !== prev.activeId) apply(s);
+    });
+    return () => {
+      unsub();
+      restRows(el, false);
+    };
+  }, [id, peers]);
+
   const value = useMemo<ReorderContextValue | null>(() => {
     if (!peers) return null;
     const listOf = (rowId: string): string[] | null =>
@@ -130,6 +164,7 @@ function InsertionLine({ sectionId }: { sectionId: string }) {
     <div
       aria-hidden
       data-testid="reorder-line"
+      data-part-line
       className="pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full bg-primary"
       style={{ top: lineY }}
     >

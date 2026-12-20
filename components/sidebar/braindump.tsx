@@ -286,7 +286,9 @@ export function LandingRow({ title, reveal, testId = 'braindump-landing' }: { ti
       ref={ref}
       data-testid={testId}
       aria-hidden
-      className="drop-line flex w-full items-center gap-2 px-2 pb-1.5 pt-2"
+      // Opens like the rows parting for a reorder (globals.css .drop-slot-open):
+      // the rows below slide down as the slot grows.
+      className="drop-line drop-slot-open flex w-full items-center gap-2 px-2 pb-1.5 pt-2"
     >
       <span className="drop-ghost h-3.5 w-3.5 flex-shrink-0 rounded-[4px] border border-muted-foreground" />
       <span className="drop-ghost flex-1 truncate text-sm">{title}</span>

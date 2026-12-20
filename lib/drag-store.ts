@@ -14,6 +14,10 @@ export interface ReorderTarget {
   sectionId: string;
   sequence: string[];
   lineY: number;
+  /** The rows being moved (one, or a selection moving as a block). */
+  moving?: readonly string[];
+  /** The peer the moving rows land before; null at the end of the list. */
+  before?: string | null;
 }
 
 /**
