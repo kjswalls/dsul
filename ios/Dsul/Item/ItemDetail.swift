@@ -109,6 +109,13 @@ struct ItemDetail: View {
     @State private var confirming = false
     /// The streak chip's popover is up.
     @State private var showingStreak = false
+    /// The item's History rows (`SamplePlanner.fetchItemHistory`), newest
+    /// first; empty until read, and for the sample, so the chip stays hidden.
+    @State private var history: [HistoryRow] = []
+    /// History has been read once on this page.
+    @State private var historyRead = false
+    /// The History chip's popover is up.
+    @State private var showingHistory = false
     /// The page's foot moves folded (the page scrolled down, F2).
     @State private var footFolded = false
     /// The day the last step was ticked on, while the offer to tick the
@@ -151,6 +158,15 @@ struct ItemDetail: View {
             } else if !isRoot {
                 onGone()
             }
+        }
+        // History, read on arrival and again a moment after the item
+        // changes (a tick, a move, a rename), once the write has landed; a
+        // newer change cancels the wait.
+        .task(id: live) {
+            if historyRead { try? await Task.sleep(for: .seconds(1.5)) }
+            guard !Task.isCancelled, let rows = await planner.fetchItemHistory(id), !Task.isCancelled else { return }
+            historyRead = true
+            history = rows
         }
         .onChange(of: liveChildren, initial: true) { _, now in
             // A delete takes the subtasks with the item: keep the last ones
@@ -556,7 +572,7 @@ struct ItemDetail: View {
         // time the page draws, so a toggle's check follows the write.
         let routines = ItemSheetModel.routineChoices(planner.routines, item: item.id)
         let seasons = ItemSheetModel.seasonChoices(planner.seasons, item: item.id)
-        if showsStreak || !chips.isEmpty || !unset.isEmpty {
+        if showsStreak || !chips.isEmpty || !unset.isEmpty || !history.isEmpty {
             let flow = ChipFlow()
             flow {
                 if showsStreak {
@@ -565,6 +581,9 @@ struct ItemDetail: View {
                 ForEach(chips) { chip in
                     chipControl(chip, item, offered: offered, dates: dates, projects: projects,
                                 routines: routines, seasons: seasons, canEdit: canEdit)
+                }
+                if !history.isEmpty {
+                    historyChip()
                 }
                 if !unset.isEmpty {
                     AddPropertyMenu(kinds: unset,
@@ -704,6 +723,23 @@ struct ItemDetail: View {
             StreakPopover(streak: streak, dots: dots, lit: lit, spoken: spoken,
                           resetLabel: resetOffered ? verbLabel(.resetStreak, item, ctx) : nil,
                           onReset: { resetStreak() })
+        }
+    }
+
+    /// What changed on the item (Kirby's pick M2): a clock and the count, as a
+    /// button that opens the two-week strip and the rows (`ItemHistoryPopover`).
+    private func historyChip() -> some View {
+        Button {
+            showingHistory = true
+        } label: {
+            ItemHistoryChipLabel(count: history.count)
+                .chipHit()
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(Text(historyChipSpoken(history.count)))
+        .accessibilityHint(Text("Shows what changed"))
+        .popover(isPresented: $showingHistory) {
+            ItemHistoryPopover(rows: history, timeFormat: planner.settings.timeFormat)
         }
     }
 

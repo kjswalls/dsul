@@ -1944,6 +1944,14 @@ final class SamplePlanner {
         return try await sync.fetchTrash()
     }
 
+    /// The item's History rows, newest first, for the item page's History
+    /// chip (Kirby's pick M2), or nil when there is no server to ask (the
+    /// sample) or the read failed: the chip then stays hidden.
+    func fetchItemHistory(_ id: UUID) async -> [HistoryRow]? {
+        guard let sync else { return nil }
+        return try? await sync.fetchItemHistory(id).rows
+    }
+
     /// Restores `row` (PlannerSync's `restoreFromTrash`). Answers whether the
     /// page lets the row go: true once it is back (a fetch is already on its
     /// way), and true for a 404, which says in the banner that it is no

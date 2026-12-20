@@ -676,6 +676,19 @@ Schedule is the design's PR 10; until then Schedule draws Day.
     Week; on the phone it opens the day in Day, since a selected day in
     place would only move a mark.
 
+## Item History chip (2026-12-20)
+Kirby's pick M2 (the web's HistoryChip, components/planner/item-history.tsx)
+on the item page and sheet: one more chip after the property chips, a clock
+and the count, opening a popover with the two-week bead strip pinned on top,
+the rows scrolling under it and "Show all edits" pinned at the foot
+(`Item/ItemHistoryChip.swift`). The rows come from
+`GET /api/app/items/<id>/history` (lib/app-history.ts), built by the web's own
+`buildHistory` and served FLAT with instants, so the words never drift; the
+phone groups them by its own day and draws the strip (DsulCore
+`ItemHistory.swift`, fixture tests/fixtures/app/item-history-response.json).
+Read on arrival and 1.5s after each change to the item; hidden for the sample,
+on a failed read and for an item with no history.
+
 ## Calm Today (2026-12-15)
 The owner found Today busy on the phone and picked mock "C1 Quiet rows" plus
 C3's leftovers line (shared folder `mobile-overhaul/calm-r1/`; the web's rules

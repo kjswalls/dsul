@@ -938,6 +938,14 @@ final class PlannerSync {
         return try await api.fetchTrash()
     }
 
+    /// GET /api/app/items/<id>/history, for the item page's History chip,
+    /// which holds the rows itself: they never reach the planner. Throws
+    /// `signedOut` once the sync has stopped.
+    func fetchItemHistory(_ id: UUID) async throws -> ItemHistoryAnswer {
+        guard !stopped else { throw APIError.signedOut }
+        return try await api.fetchItemHistory(id)
+    }
+
     /// POST /api/app/trash/restore for `row`. The generation moves when it is
     /// sent and again when its answer arrives, so a fetch out across either
     /// comes back raced and is made again (`fetchOnce`); one that lands

@@ -541,6 +541,19 @@ final class APIClient {
         }
     }
 
+    /// GET /api/app/items/<id>/history: the item's History, the web chip's
+    /// rows, newest first (DsulCore `ItemHistoryAnswer`). An answer with no
+    /// `rows` list is `badResponse`, so the chip stays hidden rather than
+    /// saying nothing happened.
+    func fetchItemHistory(_ id: UUID) async throws -> ItemHistoryAnswer {
+        let result = try await send("GET", ItemHistoryRoutes.path(id), body: nil)
+        do {
+            return try JSONDecoder().decode(ItemHistoryAnswer.self, from: result.data)
+        } catch {
+            throw APIError.badResponse
+        }
+    }
+
     /// POST /api/app/trash/restore: one row of the bin back where it belongs
     /// (DsulCore `TrashRestoreBody`, `{"id":…,"kind":…}`). Any 2xx is
     /// restored, a row already live included. A refusal is answered rather
