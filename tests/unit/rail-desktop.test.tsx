@@ -1199,6 +1199,35 @@ describe("the item's pinned conversation", () => {
       expect(copy.compareDocumentPosition(del) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it('offers the right-click menu’s carry, Reschedule ▸ and Move to Braindump under Reschedule', () => {
+      renderShell();
+      openRow(DATED);
+      fireEvent.pointerDown(within(dialog()).getByTestId('item-dialog-reschedule'), {
+        button: 0,
+        ctrlKey: false,
+        pointerType: 'mouse',
+      });
+      const carry = screen.getByTestId('item-dialog-tomorrow');
+      const pick = screen.getByTestId('item-dialog-pick-day');
+      const bd = screen.getByTestId('item-dialog-unschedule');
+      expect(pick).toHaveTextContent('Reschedule');
+      expect(carry.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(pick.compareDocumentPosition(bd) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('lets a braindump item be scheduled from the Reschedule button', () => {
+      renderShell();
+      openRow(PLANTS);
+      fireEvent.pointerDown(within(dialog()).getByTestId('item-dialog-reschedule'), {
+        button: 0,
+        ctrlKey: false,
+        pointerType: 'mouse',
+      });
+      expect(screen.getByTestId('item-dialog-pick-day')).toHaveTextContent('Schedule');
+      expect(screen.queryByTestId('item-dialog-tomorrow')).toBeNull();
+      expect(screen.queryByTestId('item-dialog-unschedule')).toBeNull();
+    });
+
     it('folds for a send about this item from anywhere, and not for another item’s', () => {
       renderShell();
       openRow(DATED);
