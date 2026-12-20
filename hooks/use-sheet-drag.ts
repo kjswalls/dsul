@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 import { useDragStore } from '@/lib/drag-store';
+import { HOLD_MS } from '@/lib/mobile-gestures';
+import { usePeekStore } from '@/lib/peek-store';
 
 export type SheetDetent = 'half' | 'full';
 
@@ -51,12 +53,16 @@ export function useSheetDrag(
     live.current = { detent, stops, onDetent, onClose };
   });
 
-  // A settled rest is the component's top class from here on.
+  // A settled rest is the component's top class from here on. Cleared with
+  // no transition (and a reflow before the class's own comes back), or the
+  // transform would animate back to 0 while the top jumps.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.transition = '';
+    el.style.transition = 'none';
     el.style.transform = '';
+    void el.offsetHeight;
+    el.style.transition = '';
   }, [ref, detent]);
 
   useEffect(() => {
@@ -66,6 +72,7 @@ export function useSheetDrag(
     type Gesture = {
       x: number;
       y: number;
+      t0: number;
       mode: 'undecided' | 'sheet' | 'native';
       handle: boolean;
       scroller: HTMLElement | null;
@@ -78,6 +85,19 @@ export function useSheetDrag(
     };
     let g: Gesture | null = null;
     let settleTimer = 0;
+    let settleDone: ((ev: TransitionEvent) => void) | null = null;
+    const cancelSettle = () => {
+      window.clearTimeout(settleTimer);
+      if (settleDone) el.removeEventListener('transitionend', settleDone);
+      settleDone = null;
+    };
+    /** Where the inline transform has the sheet now (mid-settle, say). */
+    const shown = () => {
+      const t = getComputedStyle(el).transform;
+      if (!t || t === 'none') return 0;
+      const m = new DOMMatrixReadOnly(t);
+      return m.m42;
+    };
 
     const scrollerOf = (t: EventTarget | null): HTMLElement | null => {
       let node = t instanceof Element ? (t as HTMLElement) : null;
@@ -90,6 +110,8 @@ export function useSheetDrag(
     };
 
     const onStart = (e: TouchEvent) => {
+      // A second finger joins: the sheet's drag goes on with the first.
+      if (g?.mode === 'sheet') return;
       if (e.touches.length !== 1) {
         g = null;
         return;
@@ -98,9 +120,12 @@ export function useSheetDrag(
       if (!s) return;
       const t = e.touches[0];
       const rest = live.current.detent === 'full' ? s.full : s.half;
+      // Caught mid-settle: the drag starts from where the sheet is seen.
+      const from = settleDone && typeof DOMMatrixReadOnly !== 'undefined' ? shown() : 0;
       g = {
         x: t.clientX,
-        y: t.clientY,
+        y: t.clientY - from,
+        t0: performance.now(),
         mode: 'undecided',
         handle: e.target instanceof Element && e.target.closest('[data-sheet-handle]') !== null,
         scroller: scrollerOf(e.target),
@@ -121,7 +146,14 @@ export function useSheetDrag(
       if (g.mode === 'undecided') {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
         const atTop = !g.scroller || g.scroller.scrollTop <= 0;
+        const target = e.target instanceof Element ? e.target : null;
+        // A finger held still first is a row's (its drag or its peek, which
+        // take over at HOLD_MS); a field being edited keeps its own moves.
+        const held = performance.now() - g.t0 >= HOLD_MS;
         const mine =
+          !held &&
+          usePeekStore.getState().target === null &&
+          !target?.closest('input, textarea, [contenteditable="true"]') &&
           useDragStore.getState().activeId === null &&
           Math.abs(dy) > Math.abs(dx) &&
           (g.handle || (dy > 0 && atTop) || (dy < 0 && live.current.detent === 'half'));
@@ -130,7 +162,7 @@ export function useSheetDrag(
           return;
         }
         g.mode = 'sheet';
-        window.clearTimeout(settleTimer);
+        cancelSettle();
         el.style.transition = 'none';
       }
       e.preventDefault();
@@ -142,7 +174,9 @@ export function useSheetDrag(
       if (g.samples.length > 5) g.samples.shift();
     };
 
-    const onEnd = () => {
+    const onEnd = (e: TouchEvent) => {
+      // One of two fingers lifted: the drag goes on with the other.
+      if (g?.mode === 'sheet' && e.touches.length > 0) return;
       const gesture = g;
       g = null;
       if (!gesture || gesture.mode !== 'sheet') return;
@@ -162,8 +196,7 @@ export function useSheetDrag(
       el.style.transition = reduce ? 'none' : 'transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1)';
       el.style.transform = `translateY(${target - gesture.rest}px)`;
       const done = () => {
-        window.clearTimeout(settleTimer);
-        el.removeEventListener('transitionend', onDone);
+        cancelSettle();
         if (to === 'closed') live.current.onClose();
         else if (to !== from) live.current.onDetent(to);
         else {
@@ -175,6 +208,7 @@ export function useSheetDrag(
         if (ev.target === el && ev.propertyName === 'transform') done();
       };
       if (reduce) return done();
+      settleDone = onDone;
       el.addEventListener('transitionend', onDone);
       settleTimer = window.setTimeout(done, 320);
     };
@@ -184,7 +218,10 @@ export function useSheetDrag(
     el.addEventListener('touchend', onEnd);
     el.addEventListener('touchcancel', onEnd);
     return () => {
-      window.clearTimeout(settleTimer);
+      cancelSettle();
+      // Switched off mid-gesture (a row's drag took over): put it back.
+      el.style.transition = '';
+      el.style.transform = '';
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);

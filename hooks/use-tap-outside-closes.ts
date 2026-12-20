@@ -49,7 +49,7 @@ export function useTapOutsideCloses(ref: RefObject<HTMLElement | null>, enabled:
   });
 
   useEffect(() => {
-    let held: { x: number; y: number; moved: boolean } | null = null;
+    let held: { x: number; y: number; moved: boolean; closed: boolean } | null = null;
     let release = 0;
 
     const outside = (t: EventTarget | null) =>
@@ -62,10 +62,16 @@ export function useTapOutsideCloses(ref: RefObject<HTMLElement | null>, enabled:
     };
 
     const onDown = (e: PointerEvent) => {
-      if (!on.current || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      if (!outside(e.target)) return;
+      if (!e.isPrimary) return;
+      // A new gesture: nothing stale from the last one is held.
       window.clearTimeout(release);
-      held = { x: e.clientX, y: e.clientY, moved: false };
+      held = null;
+      if (!on.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      // A modal menu or popover opened from the sheet (Radix sets
+      // pointer-events: none on <body>) dismisses itself on this tap.
+      if (document.body.style.pointerEvents === 'none' || document.querySelector('[data-radix-popper-content-wrapper]')) return;
+      if (!outside(e.target)) return;
+      held = { x: e.clientX, y: e.clientY, moved: false, closed: false };
       e.stopPropagation();
     };
     const onHeld = (e: Event) => {
@@ -77,12 +83,20 @@ export function useTapOutsideCloses(ref: RefObject<HTMLElement | null>, enabled:
       } else if (e.type === 'pointercancel') {
         held.moved = true;
         endSoon();
+      } else if (e.type === 'contextmenu' || (e.type === 'touchend' && held.closed && e.cancelable)) {
+        // The closing tap must not focus a field behind (and raise the
+        // keyboard) or open the long-press menu: a cancelled touchend makes
+        // no mouse events, click or focus, and leaves scrolling alone.
+        e.preventDefault();
       }
     };
     const onUp = (e: PointerEvent) => {
       if (!held) return;
       e.stopPropagation();
-      if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 10) close.current();
+      if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) <= 10) {
+        held.closed = true;
+        close.current();
+      }
       endSoon();
     };
     const onClick = (e: MouseEvent) => {

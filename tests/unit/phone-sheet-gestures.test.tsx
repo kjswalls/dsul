@@ -153,6 +153,21 @@ describe('a sheet that follows the finger', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('leaves a finger held still first to the row under it (its drag or peek)', () => {
+    const onClose = vi.fn();
+    const { getByTestId } = render(<DragHost onClose={onClose} onDetent={() => {}} />);
+    const body = getByTestId('body');
+    let t = 1000;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => t);
+    fireEvent.touchStart(body, { touches: [{ clientX: 100, clientY: 500 }] });
+    t += 900;
+    fireEvent.touchMove(body, { touches: [{ clientX: 100, clientY: 560 }] });
+    fireEvent.touchEnd(body, { touches: [] });
+    now.mockRestore();
+    expect((getByTestId('sheet') as HTMLElement).style.transform).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('leaves a sideways move to the row', () => {
     const onClose = vi.fn();
     const onDetent = vi.fn();
