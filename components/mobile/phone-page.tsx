@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 
 import { hasPageBehind } from '@/lib/phone-pages';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
+import { useEdgeSwipeBack } from '@/hooks/use-edge-swipe-back';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { PhoneTabs } from '@/components/mobile/mobile-bottom-dock';
@@ -60,6 +61,16 @@ export function PhonePage({
   // In a Safari tab the foot keys sit above Safari's floating bar (phase 7).
   const groundRef = useRef<HTMLDivElement>(null);
   useSafariBarLift(groundRef);
+  const router = useRouter();
+  // Installed, a swipe in from the left edge goes back (in a browser tab the
+  // browser's own does).
+  useEdgeSwipeBack(groundRef, () => (hasPageBehind() ? router.back() : router.push('/')));
+  // Pushed from inside the app, the page slides in from the right as a native
+  // page does; a fresh load or a shared link just appears. Stamped before the
+  // first paint, so the class never lands a frame late.
+  useLayoutEffect(() => {
+    if (hasPageBehind()) groundRef.current?.setAttribute('data-arrive', '');
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const footFolded = useFootFold(scrollRef, !!foot);
   return (
