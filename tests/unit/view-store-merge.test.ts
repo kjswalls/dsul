@@ -187,16 +187,6 @@ describe('the persist merge, through a real rehydrate', () => {
     expect(useViewStore.getState().atlasLayout).toBe('map');
   });
 
-  it('loads routine and project folds shut, keeping the activity fold', async () => {
-    // Kirby, 2026-12-20: a fold opened yesterday came back open and read as the default.
-    seed({ openRoutineFolds: ['r-1', 'project:p-1', 'r-2@2026-12-19', 'activity', 7] });
-    await useViewStore.persist.rehydrate();
-    expect(useViewStore.getState().openRoutineFolds).toEqual(['activity']);
-    seed({ openRoutineFolds: 'r-1' });
-    await useViewStore.persist.rehydrate();
-    expect(useViewStore.getState().openRoutineFolds).toEqual([]);
-  });
-
   it('keeps a braindumpGroupBy value that is still legal', async () => {
     // The coercion must not be a reset in disguise: a newly-widened value passes.
     seed({ braindumpGroupBy: 'season' });

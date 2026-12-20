@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Clock } from 'lucide-react';
-import { PERSISTED_FOLD_KEYS, useViewStore } from '@/lib/view-store';
+import { useViewStore } from '@/lib/view-store';
 import { fetchItemEventsFor } from '@/lib/db';
 import { formatShort, useToday } from '@/lib/collections';
 import { addDaysStr } from '@/lib/container-schedule';
@@ -12,8 +12,7 @@ import { cn } from '@/lib/utils';
 import type { Item } from '@/lib/planner-types';
 
 /** Open or shut, one answer for every container on this device (view-store's fold list). */
-// Kept across reloads: view-store's PERSISTED_FOLD_KEYS names it.
-const ACTIVITY_FOLD_KEY = PERSISTED_FOLD_KEYS[0];
+const ACTIVITY_FOLD_KEY = 'activity';
 
 /**
  * Activity for a list of member ids, resolved against the store. For surfaces
