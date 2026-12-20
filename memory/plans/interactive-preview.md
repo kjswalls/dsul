@@ -127,6 +127,11 @@ hover and drag start before React, dnd-kit or a swipe sees it, except on an elem
   hovers, so dnd-kit, a resize, a swipe and the hover keys work; never a click (it would
   open the item) or the right-click menu;
 - `field`, the rename input: everything.
+- `fold`, a routine's or project's fold head: its click, which folds or unfolds it (a
+  view-store change, nothing queued). Like `open`, it never reaches a control inside the
+  head, so the name (which opens the container, still locked) stays shut and the chevron
+  carries its own `tap`. Added 2026-12-20. Folds still reopen as they were left
+  (view-store persists `openRoutineFolds`); Kirby kept that for now.
 
 An element answers to every mark on it and its ancestors, so a checkbox in a draggable
 row is `tap` and `drag`. The braindump's list takes the same gate, so its rows drag out.

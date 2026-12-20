@@ -124,6 +124,9 @@ export function RoutineFold({
             chevron folds), so the row itself is no button of its own. */}
         <div
           data-testid="routine-fold-head"
+          // Folds while the cached planner shows (lib/preview-edit-gate.ts):
+          // only the view changes. The name inside stays shut, as containers do.
+          data-preview-ok="fold"
           data-phone-row={isMobile ? '' : undefined}
           {...peek}
           {...headProps}
@@ -172,6 +175,7 @@ export function RoutineFold({
             <button
               type="button"
               data-testid="routine-fold-toggle"
+              data-preview-ok="tap"
               aria-expanded={open}
               aria-label={`${open ? 'Fold' : 'Unfold'} ${routine.name}, ${countText} done`}
               onClick={(e) => {

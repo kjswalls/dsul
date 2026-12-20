@@ -290,3 +290,30 @@ describe('the open mark', () => {
     root.remove();
   });
 });
+
+describe('the fold mark', () => {
+  it('folds from the head and its chevron, never from the name that opens the container', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <div data-preview-ok="fold" id="head">
+        <span id="box"></span>
+        <button id="name">Daily Chinese</button>
+        <button data-preview-ok="tap" id="chevron"><svg id="icon"></svg></button>
+      </div>`;
+    document.body.appendChild(root);
+    const uninstall = installPreviewEditGate(root);
+    const clicked: string[] = [];
+    root.addEventListener('click', (e) => clicked.push((e.target as Element).id));
+    const pressed: string[] = [];
+    root.addEventListener('pointerdown', (e) => pressed.push((e.target as Element).id));
+    for (const id of ['head', 'box', 'name', 'chevron', 'icon']) {
+      root.querySelector(`#${id}`)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+    // The press stays stopped: the head reorders on that.
+    root.querySelector('#head')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(clicked).toEqual(['head', 'box', 'chevron', 'icon']);
+    expect(pressed).toEqual([]);
+    uninstall();
+    root.remove();
+  });
+});
