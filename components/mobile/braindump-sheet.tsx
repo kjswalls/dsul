@@ -70,7 +70,7 @@ export function BraindumpSheet() {
         // From about half the screen down to the bottom edge, under the bar
         // (z-30), whose height it keeps clear at its foot (`--m-dock-h`), so
         // its last row scrolls up above the field.
-        'm-pin absolute bottom-0 z-20 flex flex-col pt-[9px] pb-[var(--m-dock-h,132px)]',
+        'absolute bottom-0 z-20 flex flex-col pt-[9px] pb-[var(--m-dock-h,132px)]',
         'top-[max(calc(var(--m-content-top,118px)+40px),46%)]',
         'bg-[var(--paper-3,var(--card))] shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/12%)] dark:shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/45%)]',
         'animate-in slide-in-from-bottom duration-200',

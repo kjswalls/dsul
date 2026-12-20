@@ -1327,38 +1327,30 @@
   --week-head-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
 }
 
-/* In a browser tab, Today scrolls the PAGE so Edge and Safari can shrink
-   their own bars (lib/phone-page-scroll.ts; the shell stamps the attribute
-   only then). The shell and the view's column grow to their content, the
-   view's ScrollArea stops scrolling, and the floating layers (`.m-pin`: the
-   header, the bar, the hints, the peek, the sync lines) are pinned to the
-   screen instead of the shell. */
-html[data-m-page-scroll] .mobile-ground {
-  min-height: 100dvh;
+/* Phone web is an app frame, not a page (Kirby, 2026-12-20, undoing #838's
+   page scroll). The shell and every phone page are one screen-tall box, so
+   the document never scrolls; what is left to stop is the browser treating a
+   drag at a list's end as a drag of the page: Chrome's pull to refresh and
+   Safari's rubber band, which pull the header, the bar and the keys down with
+   the rows. `none` on the root stops both. A list keeps its own bounce at its
+   ends (iOS lists do) but never hands the drag on to the page. Phone widths on
+   a touch screen only, so a narrow desktop window keeps its scroll chain. */
+@media (max-width: 767px) and (pointer: coarse) {
+  html,
+  body {
+    overscroll-behavior: none;
+  }
 }
-/* `clip`, not `visible`, across: the X axis stays cut as the box cut it (a
-   day's slide-in or a wide row must never let the page pan sideways), and
-   clip makes no scroll container, so sticky lane caps stick to the page. */
-html[data-m-page-scroll] .mobile-ground :is([data-m-under], [data-m-view]) {
-  flex: none;
-  overflow-x: clip;
-  overflow-y: visible;
-  min-height: 100dvh;
+.mobile-ground [data-slot='scroll-area-viewport'] {
+  overscroll-behavior: contain;
 }
-html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:not([data-slot='scroll-area'] [data-slot='scroll-area']) {
-  flex: none;
-  height: auto;
-  min-height: 100dvh;
-}
-/* Radix writes the viewport's overflow inline, so only !important moves it. */
-html[data-m-page-scroll] .mobile-ground [data-m-view] [data-slot='scroll-area']:not([data-slot='scroll-area'] [data-slot='scroll-area']) > [data-slot='scroll-area-viewport'] {
-  overflow-x: clip !important;
-  overflow-y: visible !important;
-  height: auto;
-  min-height: 100dvh;
-}
-html[data-m-page-scroll] .mobile-ground .m-pin {
-  position: fixed;
+/* No grey flash where a finger lands, and no wait for a double tap that the
+   frame never zooms on (the viewport is fixed at scale 1): a press reads at
+   once, as a native control's does. The press states themselves are drawn by
+   each key's own :active rule. Inherited, so one rule covers the frame. */
+.mobile-ground {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 /* A phone row is held for its peek and its drag (mobile overhaul phase 3),

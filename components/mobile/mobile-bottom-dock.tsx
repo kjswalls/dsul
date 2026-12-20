@@ -32,8 +32,6 @@ import {
 } from '@/lib/open-chat';
 import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
-import { usePeekStore } from '@/lib/peek-store';
-import { PAGE_SCROLL_ATTR, pageScrollIsUsers } from '@/lib/phone-page-scroll';
 import { cn } from '@/lib/utils';
 import { OrganizeGlyph, SearchGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
 
@@ -144,10 +142,7 @@ export function MobileBottomDock() {
   // watches.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
   const dialogOpen = useUIStore((s) => s.activeDialog != null);
-  // Not under a peek either: where the page scrolls, a pan on the peek's
-  // backdrop could move the page beneath it.
-  const peeking = usePeekStore((s) => s.target !== null);
-  const foldable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost && !peeking;
+  const foldable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost;
   const folded = useBarFold(dockRef, foldable);
 
   useToastAnchor(dockRef);
@@ -179,7 +174,7 @@ export function MobileBottomDock() {
       // Floats over the view; `isolate` so the tray and the sunrise behind the
       // bar (z-0) sit under its rows (z-10) without leaving the dock.
       data-folded={folded.on ? '' : undefined}
-      className="m-pin pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
     >
       <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
 
@@ -256,9 +251,8 @@ export function MobileBottomDock() {
 
 /**
  * Whether the bar is folded: Today scrolled down. Any view's scroller under
- * the shell (`[data-m-under]`, whichever layout is drawn), or the page itself
- * where it scrolls instead, is heard through one capture listener, since
- * scroll does not bubble. Down past a few px
+ * the shell (`[data-m-under]`, whichever layout is drawn) is heard through
+ * one capture listener, since scroll does not bubble. Down past a few px
  * folds; up a little, or back near the top, opens. Never while the field
  * holds text or the caret (a fold must never take what you were typing), and
  * never off Today. `open()` is the + key's.
@@ -274,20 +268,10 @@ function useBarFold(dockRef: React.RefObject<HTMLDivElement | null>, foldable: b
     last.current = new WeakMap();
     const onScroll = (e: Event) => {
       const el = e.target;
-      let y: number;
-      let key: EventTarget;
-      if (el === document) {
-        // In a browser tab Today scrolls the page itself (lib/phone-page-scroll.ts).
-        if (!document.documentElement.hasAttribute(PAGE_SCROLL_ATTR) || !pageScrollIsUsers()) return;
-        y = window.scrollY;
-        key = document;
-      } else {
-        if (!(el instanceof HTMLElement) || !el.closest('[data-m-under]')) return;
-        y = el.scrollTop;
-        key = el;
-      }
-      const prev = last.current.get(key);
-      last.current.set(key, y);
+      if (!(el instanceof HTMLElement) || !el.closest('[data-m-under]')) return;
+      const y = el.scrollTop;
+      const prev = last.current.get(el);
+      last.current.set(el, y);
       // A horizontal scroll (a swiped row, a lane strip) leaves scrollTop.
       if (prev === undefined || prev === y) return;
       if (y < 12) return setOn(false);

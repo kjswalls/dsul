@@ -3,7 +3,6 @@
 import { useEffect, type RefObject } from 'react';
 
 import { safariBarUnder } from '@/lib/phone-web';
-import { PAGE_SCROLL_ATTR } from '@/lib/phone-page-scroll';
 import { isStandaloneHere } from '@/lib/reminders/reach';
 
 /**
@@ -39,7 +38,7 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
     const measure = () => {
       frame = 0;
       const under = safariBarUnder({
-        surfaceBottom: surfaceBottom(el),
+        surfaceBottom: el.getBoundingClientRect().bottom,
         viewportTop: vv.offsetTop,
         viewportHeight: vv.height,
         scale: vv.scale,
@@ -56,27 +55,12 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
     vv.addEventListener('resize', schedule);
     vv.addEventListener('scroll', schedule);
     window.addEventListener('resize', schedule);
-    // Where the page scrolls, Safari folds its bar on that scroll.
-    window.addEventListener('scroll', schedule, { passive: true });
     return () => {
       if (frame) cancelAnimationFrame(frame);
       vv.removeEventListener('resize', schedule);
       vv.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule);
       el.style.removeProperty('--m-safari-under');
     };
   }, [ref]);
-}
-
-/**
- * The foot of what the bar sits on: the shell, a screen tall. Where Today
- * scrolls the page (lib/phone-page-scroll.ts) the shell is the whole page and
- * the bar is pinned to the screen instead, so the bar's own foot is that edge.
- */
-function surfaceBottom(el: HTMLElement): number {
-  const pinned = document.documentElement.hasAttribute(PAGE_SCROLL_ATTR)
-    ? el.querySelector<HTMLElement>('[data-testid="mobile-dock"]')
-    : null;
-  return (pinned ?? el).getBoundingClientRect().bottom;
 }
