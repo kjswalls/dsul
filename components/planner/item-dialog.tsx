@@ -109,6 +109,7 @@ import {
   deleteConfirmPreview,
   deleteConfirmTitle,
   isDoneOn,
+  nextDayOf,
   occurrenceOn,
   type VerbContext,
 } from '@/lib/item-verbs';
@@ -175,13 +176,8 @@ import {
   summarizeConversion,
   type ConvertRepeat,
 } from '@/lib/item-convert';
-import {
-  canMoveToNextDay,
-  canSendToBraindump,
-  formatTargetDay,
-  nextDayLabel,
-  nextDayTarget,
-} from '@/lib/row-moves';
+import { formatTargetDay, nextDayLabel } from '@/lib/row-moves';
+import { addDaysStr, weekStartOf } from '@/lib/container-schedule';
 import {
   CONTAINER_KINDS,
   classifyKindForItemType,
@@ -944,6 +940,7 @@ function ItemDialogInner({
     // refused), so the chip offers no "New project" and a create bails.
     isPreview,
   } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal, isPreview: s.isPreview })));
+  const weekStartDay = usePlannerStore((s) => s.weekStartDay);
   const away = useAwayStore((s) => s.periods);
   const { toBraindump } = useBraindumpArrows();
   /**
@@ -3277,15 +3274,17 @@ function ItemDialogInner({
   const doneToday = !!editItem && paneRecurring && isCompletedOnDate(editItem as Task, paneToday);
   const canSkipToday =
     !!editItem && isSkippable(editItem) && occursToday && !doneToday && !isSkippedOnDate(editItem, paneToday) && !pausedNow;
-  // The day a one-off task sits on; an unscheduled one is already in the braindump.
+  // The put-it-off trio (Move to tomorrow, Reschedule ▸, Move to Braindump)
+  // asks the same verbs as the right-click menu (lib/item-verbs.ts), so the
+  // panel offers them exactly where a row's menu does: an undated braindump
+  // item can be Scheduled, a recurring task Rescheduled.
+  const moveCtx = mode === 'edit' && editItem ? railVerbContext(editItem) : null;
+  const canPaneNextDay = !!editItem && !!moveCtx && ITEM_VERBS.nextDay.eligible(editItem, moveCtx);
+  const canPaneReschedule = !!editItem && !!moveCtx && ITEM_VERBS.reschedule.eligible(editItem, moveCtx);
+  const canPaneBraindump = !!editItem && !!moveCtx && ITEM_VERBS.braindump.eligible(editItem, moveCtx);
+  const paneNextDay = canPaneNextDay && editItem && moveCtx ? nextDayOf(editItem, moveCtx) : null;
   const paneDay =
-    editItem && editItem.type !== 'habit' && editItem.isScheduled && editItem.startDate
-      ? editItem.startDate.slice(0, 10)
-      : null;
-  const paneNextDay = paneDay ? nextDayTarget(paneDay, paneToday) : null;
-  const canPaneNextDay = !!editItem && !!paneDay && canMoveToNextDay(editItem, 'task', paneDay);
-  const canPaneBraindump =
-    !!editItem && !!paneDay && canSendToBraindump(editItem, 'task', paneDay, typeSwitchMilestones);
+    editItem && editItem.type !== 'habit' && editItem.startDate ? editItem.startDate.slice(0, 10) : undefined;
   const paneTarget = paneHabit?.timesPerDay && paneHabit.timesPerDay > 1 ? paneHabit.timesPerDay : 0;
   const paneCountRaw = paneHabit ? ((paneHabit.dailyCounts ?? {})[paneToday] ?? 0) : 0;
   const paneCount = paneHabit && paneHabit.completedDates.includes(paneToday) ? paneCountRaw || paneTarget || 1 : paneCountRaw;
@@ -3302,7 +3301,7 @@ function ItemDialogInner({
   type PaneAction = { id: string; icon: LucideIcon; label: string; detail?: string };
   const paneActions: PaneAction[] = [];
   if (mode === 'edit' && editItem) {
-    if (canPaneNextDay && paneNextDay)
+    if (paneNextDay)
       paneActions.push({
         id: 'item-dialog-tomorrow',
         icon: Redo2,
@@ -3321,23 +3320,26 @@ function ItemDialogInner({
       }
     }
   }
+  /** Put the item on `dateStr`: the carry, and every Reschedule pick. */
+  const moveTo = (dateStr: string) => {
+    if (!editItem) return;
+    flushNow();
+    moveTaskToDate(editItem.id, dateStr);
+    // The modal commits its whole draft on Save and never re-reads
+    // the item underneath it, so its date follows the move here —
+    // or Save would put the task straight back.
+    if (!autosaves) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      setEditDraft((dr) => dr && { ...dr, startDate: new Date(y, m - 1, d) });
+    }
+  };
   /** What a pane action does, run from its click (bar or ⋯ alike). */
   const runPaneAction = (id: string) => {
     if (!editItem) return;
     switch (id) {
-      case 'item-dialog-tomorrow': {
-        if (!paneNextDay) return;
-        flushNow();
-        moveTaskToDate(editItem.id, paneNextDay);
-        // The modal commits its whole draft on Save and never re-reads
-        // the item underneath it, so its date follows the move here —
-        // or Save would put the task straight back.
-        if (!autosaves) {
-          const [y, m, d] = paneNextDay.split('-').map(Number);
-          setEditDraft((dr) => dr && { ...dr, startDate: new Date(y, m - 1, d) });
-        }
+      case 'item-dialog-tomorrow':
+        if (paneNextDay) moveTo(paneNextDay);
         return;
-      }
       case 'item-dialog-unschedule':
         flushNow();
         unscheduleTask(editItem.id);
@@ -3366,16 +3368,43 @@ function ItemDialogInner({
   // first three of them as icons that changed from item to item. A one-off
   // task on the grid also gets "Pick a day…", the date chip's calendar. The
   // count steps live on the tick (a tap counts one) and "Take one off" in ⋯.
-  const canPickDay = canPaneNextDay && !!paneDay;
-  const pickDay = (date: Date | undefined) => {
-    if (!editItem || !date) return;
-    flushNow();
-    moveTaskToDate(editItem.id, format(date, 'yyyy-MM-dd'));
-    // The modal commits its whole draft on Save (the carry above's reason).
-    if (!autosaves) setEditDraft((dr) => dr && { ...dr, startDate: date });
-  };
+  const paneTodayStr = moveCtx?.todayStr ?? paneToday;
+  const rescheduleSub = canPaneReschedule && editItem && moveCtx ? (
+    <DropdownMenuSub key="item-dialog-reschedule-day">
+      <DropdownMenuSubTrigger data-testid="item-dialog-pick-day">
+        <CalendarIcon className="size-3.5" />
+        {ITEM_VERBS.reschedule.label(editItem, moveCtx)}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="p-0" data-testid="item-dialog-pick-day-content">
+        <div className="p-1">
+          <DropdownMenuItem data-testid="item-dialog-reschedule-today" onSelect={() => moveTo(paneTodayStr)}>
+            Today
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="item-dialog-reschedule-tomorrow"
+            onSelect={() => moveTo(addDaysStr(paneTodayStr, 1))}
+          >
+            Tomorrow
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="item-dialog-reschedule-next-week"
+            onSelect={() => moveTo(addDaysStr(weekStartOf(paneTodayStr, weekStartDay), 7))}
+          >
+            Next week
+          </DropdownMenuItem>
+        </div>
+        <DropdownMenuSeparator className="mx-0 my-0" />
+        <Calendar
+          mode="single"
+          selected={paneDay ? parseISO(paneDay) : undefined}
+          defaultMonth={parseISO(paneDay ?? paneTodayStr)}
+          onSelect={(date) => date && moveTo(format(date, 'yyyy-MM-dd'))}
+        />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  ) : null;
   const rescheduleMenu =
-    mode === 'edit' && editItem && (paneActions.length > 0 || canPickDay) ? (
+    mode === 'edit' && editItem && (paneActions.length > 0 || rescheduleSub) ? (
       <DropdownMenu>
         <RailTooltip label="Reschedule">
           <DropdownMenuTrigger asChild>
@@ -3391,6 +3420,9 @@ function ItemDialogInner({
           </DropdownMenuTrigger>
         </RailTooltip>
         <DropdownMenuContent align="end" className="w-56" data-testid="item-dialog-reschedule-menu">
+          {/* The right-click menu's order: the carry, Reschedule ▸, then
+              Move to Braindump, then Skip and Pause. */}
+          {!paneNextDay && rescheduleSub}
           {paneActions.map((a, i) => {
             const row = (
               <DropdownMenuItem key={a.id} data-testid={a.id} onSelect={() => runPaneAction(a.id)}>
@@ -3399,23 +3431,10 @@ function ItemDialogInner({
                 {a.detail && <span className="text-xs text-muted-foreground">{a.detail}</span>}
               </DropdownMenuItem>
             );
-            // "Pick a day…" sits with the put-it-off pair, right under the first.
-            return i === 0 && canPickDay ? (
+            return i === 0 && paneNextDay && rescheduleSub ? (
               <Fragment key={a.id}>
                 {row}
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger data-testid="item-dialog-pick-day">
-                    <CalendarIcon className="size-3.5" />
-                    Pick a day…
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="p-0">
-                    <Calendar
-                      mode="single"
-                      selected={paneDay ? parseISO(paneDay) : undefined}
-                      onSelect={pickDay}
-                    />
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                {rescheduleSub}
               </Fragment>
             ) : (
               row
