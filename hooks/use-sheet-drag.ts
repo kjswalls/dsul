@@ -144,7 +144,7 @@ export function useSheetDrag(
       const dx = t.clientX - g.x;
       const dy = t.clientY - g.y;
       if (g.mode === 'undecided') {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
         const atTop = !g.scroller || g.scroller.scrollTop <= 0;
         const target = e.target instanceof Element ? e.target : null;
         // A finger held still first is a row's (its drag or its peek, which
@@ -157,7 +157,10 @@ export function useSheetDrag(
           useDragStore.getState().activeId === null &&
           Math.abs(dy) > Math.abs(dx) &&
           (g.handle || (dy > 0 && atTop) || (dy < 0 && live.current.detent === 'half'));
-        if (!mine) {
+        // The browser has already begun scrolling the list (its own slop is
+        // passed and this move can no longer be cancelled): the gesture is the
+        // list's. Taking it as well would move the sheet and the list together.
+        if (!mine || !e.cancelable) {
           g.mode = 'native';
           return;
         }

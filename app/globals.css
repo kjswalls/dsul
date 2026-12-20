@@ -1762,8 +1762,8 @@
   55% { transform: rotate(14deg); }
   80% { transform: rotate(-5deg); }
 }
-/* The tucked bar's + key (P5, a hairline ring), at the front of the tab
-   row. Plain: the aurora is kept for AI activity (Kirby, 2026-12-19). */
+/* Today's + key (P5, a hairline ring; filled while the field is open), at
+   the front of the tab row. Plain: the aurora is kept for AI activity (Kirby, 2026-12-19). */
 .m-add-slot {
   display: grid;
   place-items: center;
@@ -1784,6 +1784,14 @@
   background:
     linear-gradient(var(--background), var(--background)) padding-box,
     linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+/* The field is open: the key fills, as the current tab's glyph does. */
+.m-add-key[data-lit] {
+  background: var(--foreground);
+  color: var(--background);
 }
 @media (prefers-reduced-motion: reduce) {
   .m-field-fold,
