@@ -49,6 +49,27 @@ describe('swipe back from the left edge', () => {
     expect(onBack).not.toHaveBeenCalled();
   });
 
+  it('carries on through a second finger landing mid-swipe', () => {
+    const onBack = vi.fn();
+    const { getByTestId } = render(<Page onBack={onBack} />);
+    const page = getByTestId('page');
+    let t = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => t);
+    fireEvent.touchStart(page, { touches: [{ clientX: 8, clientY: 300 }] });
+    t += 16;
+    fireEvent.touchMove(page, { touches: [{ clientX: 60, clientY: 300 }] });
+    fireEvent.touchStart(page, { touches: [{ clientX: 60, clientY: 300 }, { clientX: 200, clientY: 500 }] });
+    fireEvent.touchEnd(page, { touches: [{ clientX: 60, clientY: 300 }] });
+    t += 16;
+    fireEvent.touchMove(page, { touches: [{ clientX: 160, clientY: 300 }] });
+    t += 16;
+    fireEvent.touchMove(page, { touches: [{ clientX: 260, clientY: 300 }] });
+    fireEvent.touchEnd(page, { touches: [] });
+    now.mockRestore();
+    act(() => vi.advanceTimersByTime(300));
+    expect(onBack).toHaveBeenCalled();
+  });
+
   it('leaves it to the browser in a tab', () => {
     standalone = false;
     const onBack = vi.fn();

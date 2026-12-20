@@ -33,6 +33,8 @@ export function useEdgeSwipeBack(ref: RefObject<HTMLElement | null>, onBack: () 
     let g: { x: number; y: number; mode: 'undecided' | 'mine' | 'not'; dx: number; samples: { x: number; t: number }[] } | null = null;
 
     const onStart = (e: TouchEvent) => {
+      // A second finger mid-swipe: the swipe goes on with the first.
+      if (g?.mode === 'mine') return;
       const t = e.touches[0];
       if (e.touches.length !== 1 || t.clientX > EDGE_PX) {
         g = null;
@@ -61,7 +63,9 @@ export function useEdgeSwipeBack(ref: RefObject<HTMLElement | null>, onBack: () 
       g.samples.push({ x: t.clientX, t: performance.now() });
       if (g.samples.length > 5) g.samples.shift();
     };
-    const onEnd = () => {
+    const onEnd = (e: TouchEvent) => {
+      // One of two fingers lifted: the swipe goes on with the other.
+      if (g?.mode === 'mine' && e.touches.length > 0) return;
       const gesture = g;
       g = null;
       if (!gesture || gesture.mode !== 'mine') return;
