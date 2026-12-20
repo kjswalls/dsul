@@ -68,7 +68,7 @@ export function FoldGrip() {
       aria-hidden
       data-testid="fold-reorder-grip"
       onClick={(e) => e.stopPropagation()}
-      className="absolute inset-y-0 -left-3.5 flex w-3.5 cursor-grab items-center justify-center pr-0.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100"
+      className="absolute inset-y-0 -left-3.5 flex w-3.5 cursor-grab items-center justify-center pr-0.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 max-md:hidden"
     >
       <svg viewBox="0 0 6 10" className="h-2.5 w-1.5" fill="currentColor">
         <circle cx="1" cy="1" r="1" /><circle cx="5" cy="1" r="1" />

@@ -587,7 +587,9 @@ export function ScheduleBlock({
         <PrepWorking itemId={task.id} />
       </>
     ) : null;
-  const canResize = typeConfig.schedule.resizable && !!item.startTime && !task?.inProjectBlock;
+  // No edge tabs on the phone (Kirby, 2026-12-20: no visible drag controls
+  // there): a block is held for its peek, and a time is changed from it.
+  const canResize = typeConfig.schedule.resizable && !!item.startTime && !task?.inProjectBlock && !isMobile;
   // Same capability + recurrence gate the row uses (lib/item-registry
   // isSkippable), resolved against the projection's runtime discriminator.
   const skipped =
