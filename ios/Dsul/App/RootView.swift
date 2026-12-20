@@ -182,6 +182,10 @@ struct RootView: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: itemPageOnTop)
         .onChange(of: fieldFocused) { _, focused in
             if focused { barKeyboard = true }
+            // Left empty, Today's field tucks back behind the + key.
+            if !focused, captureText.isEmpty, !planner.barFolded {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             if !fieldFocused { barKeyboard = false }
@@ -198,8 +202,8 @@ struct RootView: View {
             planner.markHintShown(candidate)
         }
         .onChange(of: tab, initial: true) { oldTab, newTab in
-            // A fold belongs to the Today scroll that made it.
-            if oldTab != newTab { planner.barFolded = false }
+            // Each arrival on Today finds the field tucked away.
+            if oldTab != newTab { planner.barFolded = true }
             if newTab == .organize && oldTab != .organize { organizeOpener = oldTab }
             shownHint = nil
             // An Undo is for the screen the move was made on.
@@ -494,23 +498,22 @@ struct RootView: View {
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
     }
 
-    /// Bar D folded (slim tab bar): Today scrolled down, nothing typed, no
-    /// caret, the drawer shut. The field slides away and the + key stands in
-    /// the tab row. The pages' bottom padding stays the unfolded one, so the
-    /// view's end doesn't move under the scroll that folded it.
+    /// Bar D tucked (Kirby 2026-12-20): Today at rest, nothing typed, no
+    /// caret, the drawer shut. The field is away and the + key stands in the
+    /// tab row, the same at the top of the list as further down.
     private var barFoldShown: Bool {
         planner.barFolded && tab == .today && fieldMode == .capture
             && captureText.isEmpty && !fieldFocused && planner.drawer == .closed
     }
 
-    /// The tab row's + key, only while folded. Typed out of the bar's body:
+    /// The tab row's + key, only while tucked. Typed out of the bar's body:
     /// the inline ternary there was more than the type checker would take.
     private var foldedAdd: (() -> Void)? {
         guard barFoldShown else { return nil }
         return { openFoldedField() }
     }
 
-    /// The folded row's + key: the field comes back with the caret in it.
+    /// The tucked row's + key: the field opens with the caret in it.
     private func openFoldedField() {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = false }
         fieldFocused = true

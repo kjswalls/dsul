@@ -326,7 +326,6 @@ private struct PartPage: View {
             .padding(.vertical, 8)
         }
         .modifier(DayDoneBackground(on: dayDone != nil))
-        .foldsShellBar()
         .modifier(LiveRefresh(planner: planner))
         // A braindump row dragged up from the drawer lands in this part.
         .modifier(PartDropTarget(bucket: bucket))
@@ -597,7 +596,6 @@ private struct DayLinePage: View {
             .padding(.vertical, 8)
         }
         .modifier(DayDoneBackground(on: dayDone != nil))
-        .foldsShellBar()
         .modifier(LiveRefresh(planner: planner))
         // A braindump row dropped on All keeps its own part of the day.
         .modifier(PartDropTarget(bucket: nil))

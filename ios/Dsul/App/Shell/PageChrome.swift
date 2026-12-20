@@ -203,7 +203,7 @@ private struct FootPlateStyle: ButtonStyle {
 }
 
 /// Folds the item page's foot moves as its scroll view moves (web's
-/// useFootFold, the same thresholds as `FoldsShellBar`): down a few points
+/// useFootFold, the thresholds the tab bar's scroll fold used): down a few points
 /// folds; up a little, back near the top, or at the very end opens.
 struct FoldsFootKeys: ViewModifier {
     @Binding var folded: Bool

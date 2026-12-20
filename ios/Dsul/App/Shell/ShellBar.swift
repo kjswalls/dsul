@@ -149,37 +149,6 @@ private struct AddRingKey: View {
     }
 }
 
-/// Folds bar D as a Today view scrolls (phone web's useBarFold): down a few
-/// points folds, up a little or back near the top opens. Apply to each Today
-/// layout's own scroll view; RootView decides whether a fold may show (never
-/// while the field holds text or the caret, never off Today).
-struct FoldsShellBar: ViewModifier {
-    @Environment(SamplePlanner.self) private var planner
-
-    func body(content: Content) -> some View {
-        content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top
-        } action: { old, y in
-            let folded: Bool
-            if y < 12 {
-                folded = false
-            } else if y - old > 4 {
-                folded = true
-            } else if old - y > 8 {
-                folded = false
-            } else {
-                return
-            }
-            guard folded != planner.barFolded else { return }
-            withAnimation(.snappy(duration: 0.32)) { planner.barFolded = folded }
-        }
-    }
-}
-
-extension View {
-    func foldsShellBar() -> some View { modifier(FoldsShellBar()) }
-}
-
 /// Bar D's field: 44pt tall with 16pt continuous corners, floating over the
 /// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with 9pt
 /// corners; on the right, once something is typed, the square ↵ keycap on its
