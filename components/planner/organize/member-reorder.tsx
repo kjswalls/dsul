@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent } from 'react';
 import type { Item } from '@/lib/planner-types';
+import { DRAG_START_PX, HOLD_MS, HOLD_TOLERANCE_PX } from '@/lib/mobile-gestures';
+import { cn } from '@/lib/utils';
 
 /**
  * Drag to reorder an Organize member list (a routine's habits, a goal's
@@ -11,6 +13,13 @@ import type { Item } from '@/lib/planner-types';
  * shell's DndContext, and a sortable list here would need a nested one whose
  * sensors compete with the item drag for the same press. This listens only to
  * presses that start on a grip, so the planner's drag never sees them.
+ *
+ * On a touch screen the row itself is the handle (Kirby, 2026-12-20: no
+ * visible grips on the phone): hold it still for HOLD_MS and it lifts, then
+ * follows the finger once it travels DRAG_START_PX; let go before that and it
+ * was a tap (a slow one still opens the item). A finger that moves before the
+ * hold is a scroll and is left alone. Once lifted, the list stops the page
+ * scrolling under it (a non-passive touchmove on the list only).
  *
  * Keys: Up/Down on the focused grip, or Alt+Up/Down anywhere in the row (the
  * planner's reorder keys), move one step.
@@ -49,6 +58,16 @@ export function moveTo(ids: string[], id: string, to: number): string[] {
   return out;
 }
 
+/** Eats the click that follows a lifted row's release, if one comes. */
+function swallowNextClick() {
+  const eat = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  window.addEventListener('click', eat, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener('click', eat, { capture: true }), 400);
+}
+
 const rowEls = (list: HTMLElement) => Array.from(list.querySelectorAll<HTMLElement>('[data-member-index]'));
 
 interface Press {
@@ -59,6 +78,8 @@ interface Press {
   lo: number;
   hi: number;
   to: number | null;
+  /** Lifted by a held touch on the row, not the grip. */
+  held?: boolean;
 }
 
 export function useMemberReorder({
@@ -76,6 +97,8 @@ export function useMemberReorder({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
+  /** A touch held on a row, waiting out HOLD_MS before it lifts. */
+  const hold = useRef<{ id: string; pointerId: number; x: number; y: number; timer: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [lineY, setLineY] = useState<number | null>(null);
 
@@ -102,21 +125,30 @@ export function useMemberReorder({
   }, []);
 
   const end = useCallback(() => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
     press.current = null;
     setDraggingId(null);
     setLineY(null);
   }, []);
 
+  const hasList = members.length > 0;
   // Window listeners, so a drag that leaves the list keeps tracking. Each
   // handler is a no-op unless a press began on one of this list's grips.
   useEffect(() => {
     if (!enabled) return;
     const move = (e: globalThis.PointerEvent) => {
+      const h = hold.current;
+      if (h && e.pointerId === h.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) > HOLD_TOLERANCE_PX) {
+        // Moved before the hold: a scroll, not a lift.
+        window.clearTimeout(h.timer);
+        hold.current = null;
+      }
       const p = press.current;
       const list = listRef.current;
       if (!p || !list || e.pointerId !== p.pointerId) return;
       if (!p.started) {
-        if (Math.abs(e.clientY - p.startY) < DRAG_SLOP) return;
+        if (Math.abs(e.clientY - p.startY) < (p.held ? DRAG_START_PX : DRAG_SLOP)) return;
         p.started = true;
         setDraggingId(p.id);
       }
@@ -137,14 +169,27 @@ export function useMemberReorder({
       setLineY(edge === undefined ? null : edge - box.top + list.scrollTop);
     };
     const up = (e: globalThis.PointerEvent) => {
+      if (hold.current && e.pointerId === hold.current.pointerId) {
+        window.clearTimeout(hold.current.timer);
+        hold.current = null;
+      }
       const p = press.current;
       if (!p || e.pointerId !== p.pointerId) return;
       if (p.started && p.to !== null) commit(p.id, p.lo, p.hi, p.to);
+      // A row put down where it was lifted must not then open as a tap.
+      if (p.started && p.held) swallowNextClick();
       end();
     };
     const cancel = (e: globalThis.PointerEvent) => {
       if (press.current && e.pointerId === press.current.pointerId) end();
+      else if (hold.current && e.pointerId === hold.current.pointerId) end();
     };
+    // A lifted row owns the finger: the page must not scroll under it, nor
+    // the browser cancel the pointer to start a pan.
+    const touchMove = (e: TouchEvent) => {
+      if ((press.current?.started || press.current?.held) && e.cancelable) e.preventDefault();
+    };
+    const list = listRef.current;
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape' || !press.current?.started) return;
       // Drops the drag only; the console stays open.
@@ -156,13 +201,17 @@ export function useMemberReorder({
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('keydown', key, true);
+    list?.addEventListener('touchmove', touchMove, { passive: false });
     return () => {
+      list?.removeEventListener('touchmove', touchMove);
+      if (hold.current) window.clearTimeout(hold.current.timer);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('keydown', key, true);
     };
-  }, [enabled, commit, end]);
+    // Re-bound when the list itself appears (it renders only with members).
+  }, [enabled, commit, end, hasList]);
 
   const onGripDown = (e: PointerEvent<HTMLElement>, id: string) => {
     if (!enabled || e.button !== 0) return;
@@ -173,6 +222,28 @@ export function useMemberReorder({
     e.stopPropagation();
     const { lo, hi } = runOf(index);
     press.current = { id, pointerId: e.pointerId, startY: e.clientY, started: false, lo, hi, to: null };
+  };
+
+  /** A touch on the row itself: held still, it lifts the row (see above). */
+  const onRowPointerDown = (e: PointerEvent<HTMLElement>, id: string) => {
+    if (!enabled || e.pointerType !== 'touch' || !e.isPrimary || press.current) return;
+    // A press on a control in the row (its box, a field) is that control's.
+    // (The title's link is the row's: holding it lifts the row too.)
+    if ((e.target as HTMLElement).closest('button, input, textarea, select, [contenteditable="true"]')) return;
+    if (!latest.current.members.some((m) => m.id === id)) return;
+    const { pointerId, clientX: x, clientY: y } = e;
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    const timer = window.setTimeout(() => {
+      hold.current = null;
+      // Looked up now: the list may have changed during the hold.
+      const index = latest.current.members.findIndex((m) => m.id === id);
+      if (index < 0) return;
+      const { lo, hi } = runOf(index);
+      press.current = { id, pointerId, startY: y, started: false, lo, hi, to: null, held: true };
+      setDraggingId(id);
+      navigator.vibrate?.(8);
+    }, HOLD_MS);
+    hold.current = { id, pointerId, x, y, timer };
   };
 
   const step = (id: string, dir: -1 | 1) => {
@@ -201,7 +272,12 @@ export function useMemberReorder({
     step(id, e.key === 'ArrowUp' ? -1 : 1);
   };
 
-  return { listRef, draggingId, lineY, onGripDown, onRowKey };
+  /** No browser long-press menu over a row being held or lifted. */
+  const onRowContextMenu = (e: ReactMouseEvent<HTMLElement>) => {
+    if (hold.current || press.current?.held) e.preventDefault();
+  };
+
+  return { listRef, draggingId, lineY, onGripDown, onRowPointerDown, onRowContextMenu, onRowKey };
 }
 
 /**
@@ -213,10 +289,16 @@ export function MemberGrip({
   label,
   testId,
   onPointerDown,
+  rowHolds = false,
 }: {
   label: string;
   testId: string;
   onPointerDown: (e: PointerEvent<HTMLElement>) => void;
+  /**
+   * The row lifts on a long press (onRowPointerDown), so below `md`, on the
+   * phone, the grip is not drawn at all (Kirby, 2026-12-20).
+   */
+  rowHolds?: boolean;
 }) {
   return (
     <button
@@ -226,7 +308,10 @@ export function MemberGrip({
       data-testid={testId}
       data-member-grip=""
       onPointerDown={onPointerDown}
-      className="text-muted-foreground/60 hover:text-foreground focus-visible:text-foreground absolute inset-y-0 -left-3.5 flex w-3.5 cursor-grab touch-none items-center justify-center pr-0.5 opacity-100 transition-opacity outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+      className={cn(
+        'text-muted-foreground/60 hover:text-foreground focus-visible:text-foreground absolute inset-y-0 -left-3.5 flex w-3.5 cursor-grab touch-none items-center justify-center pr-0.5 opacity-100 transition-opacity outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100',
+        rowHolds && 'max-md:hidden'
+      )}
     >
       <svg viewBox="0 0 6 10" className="h-2.5 w-1.5" fill="currentColor" aria-hidden>
         <circle cx="1" cy="1" r="1" />

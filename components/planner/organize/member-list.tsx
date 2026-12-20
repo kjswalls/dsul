@@ -411,7 +411,7 @@ export function ItemMemberList({
 
   const closePicker = () => setAdding(false);
 
-  const { listRef: reorderListRef, draggingId, lineY: dropLineY, onGripDown, onRowKey } = useMemberReorder({ members, memberIds, divider, onChange, enabled: orderable });
+  const { listRef: reorderListRef, draggingId, lineY: dropLineY, onGripDown, onRowPointerDown, onRowContextMenu, onRowKey } = useMemberReorder({ members, memberIds, divider, onChange, enabled: orderable });
 
   const pickerProps = {
     testPrefix,
@@ -453,8 +453,10 @@ export function ItemMemberList({
         }
         title={row?.metaInTooltip ? rowTip(item) : item.title}
         data-testid={`${testPrefix}-member-open`}
+        // Held, the title lifts its row: no native link drag to take it.
+        draggable={false}
         className={cn(
-          'font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
+          '[-webkit-user-drag:none] font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
           row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
           hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
         )}
@@ -505,7 +507,8 @@ export function ItemMemberList({
               capped && 'max-h-44 overflow-y-auto',
               // Room for the grip in the gutter, inside the scroll box so its
               // clip never cuts the grip off.
-              orderable && '-ml-3.5 pl-3.5',
+              // (Not on the phone, which draws no grip: the row is held.)
+              orderable && 'md:-ml-3.5 md:pl-3.5',
               // With week dots, the header above must line up with the rows —
               // so the scrollbar's gutter is reserved in both (WeekDotsHeader).
               row?.trailing && '[scrollbar-gutter:stable]'
@@ -522,8 +525,12 @@ export function ItemMemberList({
                   data-done={done || undefined}
                   data-dragging={draggingId === item.id || undefined}
                   onKeyDown={orderable ? (e) => onRowKey(e, item.id) : undefined}
+                  onPointerDown={orderable ? (e) => onRowPointerDown(e, item.id) : undefined}
+                  onContextMenu={orderable ? onRowContextMenu : undefined}
                   className={cn(
                     'hover:bg-accent group relative flex items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50',
+                    // Held to lift on touch: no callout or text selection.
+                    orderable && 'select-none [-webkit-touch-callout:none]',
                     row?.roomy ? 'min-h-[30px] py-[5px]' : 'h-[30px]'
                   )}
                 >
@@ -532,6 +539,7 @@ export function ItemMemberList({
                       label={`Reorder ${item.title} in ${ownerName}`}
                       testId={`${testPrefix}-member-grip`}
                       onPointerDown={(e) => onGripDown(e, item.id)}
+                      rowHolds
                     />
                   )}
                   {row?.leading ? (
