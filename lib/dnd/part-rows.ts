@@ -29,28 +29,29 @@ const GHOST = 'data-part-ghost';
 const EVEN_PX = 3;
 
 /**
- * How far `el` is slid right now. Mid-slide that is where the transition has
- * got to, not where it is going, so it is read off the computed transform;
- * where there is none to read (a test's DOM), the target stands in.
+ * How far `el` is moved off its place right now: a row this module slid
+ * (mid-slide, where the transition has got to, not where it is going), or the
+ * dragged row itself, which dnd-kit's transform carries along under the
+ * pointer (task-row.tsx applies it). Read off the computed transform; where
+ * there is none to read (a test's DOM), this module's target stands in.
  */
-function slidBy(el: HTMLElement): number {
-  if (!el.classList.contains(ROW)) return 0;
+function slidBy(el: HTMLElement): { x: number; y: number } {
   const t = typeof getComputedStyle === 'function' ? getComputedStyle(el).transform : '';
-  if (t === 'none') return 0;
+  if (t === 'none') return { x: 0, y: 0 };
   const m = /^matrix(3d)?\(([^)]+)\)$/.exec(t ?? '');
   if (m) {
     const v = m[2].split(',').map(Number);
-    const y = m[1] ? v[13] : v[5];
-    if (Number.isFinite(y)) return y;
+    const [x, y] = m[1] ? [v[12], v[13]] : [v[4], v[5]];
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
   }
-  return Number(el.dataset[SHIFT] ?? 0);
+  return { x: 0, y: Number(el.dataset[SHIFT] ?? 0) };
 }
 
-/** The box `el` has at rest, without the slide this module gave it. */
+/** The box `el` has at rest, without the slide or drag that moved it. */
 export function restingRect(el: HTMLElement): DOMRect {
   const r = el.getBoundingClientRect();
-  const dy = slidBy(el);
-  return dy ? new DOMRect(r.x, r.y - dy, r.width, r.height) : r;
+  const { x, y } = slidBy(el);
+  return x || y ? new DOMRect(r.x - x, r.y - y, r.width, r.height) : r;
 }
 
 function slide(el: HTMLElement, dy: number) {

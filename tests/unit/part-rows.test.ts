@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { partRows, restRows, restingRect } from '@/lib/dnd/part-rows';
 
 /**
@@ -38,6 +38,7 @@ const ghost = (box: HTMLElement) => box.querySelector<HTMLElement>(':scope > [da
 
 afterEach(() => {
   document.body.innerHTML = '';
+  vi.restoreAllMocks();
 });
 
 describe('partRows', () => {
@@ -105,5 +106,21 @@ describe('partRows', () => {
     expect(rows.map(shift)).toEqual([0, 0, 0, 0]);
     expect(rows.every((r) => r.style.transform === '' && !r.classList.contains('part-row'))).toBe(true);
     expect(ghost(box)).toBeNull();
+  });
+
+  it('a dragged row carried off its place by the drag (a dnd-kit transform) still parts the list', () => {
+    const { box, rows } = list(5);
+    // The source rides the pointer 70px down and 40px right, as task-row
+    // applies dnd-kit's transform to it.
+    const top = 100 + 3 * (H + GAP);
+    rows[3].getBoundingClientRect = () => new DOMRect(40, top + 70, 300, H);
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, p) =>
+      el === rows[3] ? ({ transform: 'matrix(1, 0, 0, 1, 40, 70)' } as CSSStyleDeclaration) : real(el, p)
+    );
+    expect(restingRect(rows[3]).top).toBe(top);
+    expect(partRows(box, rows, 3, 1)).toBe(true);
+    expect(rows.map(shift)).toEqual([0, H + GAP, H + GAP, 0, 0]);
+    expect(ghost(box)?.style.left).toBe('0px');
   });
 });
