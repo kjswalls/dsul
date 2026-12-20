@@ -553,71 +553,102 @@ describe('the toast anchor', () => {
   });
 });
 
-describe('the fold on scroll', () => {
-  /** A view's scroller under the shell, as the shell's [data-m-under] holds it. */
-  function scroller() {
-    const under = document.createElement('div');
-    under.setAttribute('data-m-under', '');
-    const list = document.createElement('div');
-    under.appendChild(list);
-    document.body.appendChild(under);
-    const to = (y: number) =>
-      act(() => {
-        list.scrollTop = y;
-        list.dispatchEvent(new Event('scroll'));
-      });
-    return { to, remove: () => under.remove() };
-  }
+describe('the field tucked behind the + key', () => {
   const dock = () => screen.getByTestId('mobile-dock');
+  const field = () => screen.getByTestId('omnibar-input');
 
-  it('folds as Today scrolls down, and opens as it scrolls back up', () => {
+  it('rests tucked on Today, with the + key in the tab row', () => {
     render(<MobileBottomDock />);
-    const s = scroller();
-    s.to(40);
-    s.to(120);
     expect(dock()).toHaveAttribute('data-folded');
     expect(screen.getByTestId('mobile-field-fold')).toHaveAttribute('inert');
-    s.to(100);
-    expect(dock()).not.toHaveAttribute('data-folded');
-    s.remove();
+    expect(screen.getByTestId('mobile-tab-add')).not.toHaveAttribute('aria-hidden');
   });
 
-  it('does not clip the field at rest, where the results panel opens upward out of it', () => {
+  it('stays tucked as Today scrolls', () => {
     render(<MobileBottomDock />);
+    const under = document.createElement('div');
+    under.setAttribute('data-m-under', '');
+    document.body.appendChild(under);
+    for (const y of [0, 160, 20]) {
+      act(() => {
+        under.scrollTop = y;
+        under.dispatchEvent(new Event('scroll'));
+      });
+      expect(dock()).toHaveAttribute('data-folded');
+    }
+    under.remove();
+  });
+
+  it('opens the field with the caret in it from the + key', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    expect(dock()).not.toHaveAttribute('data-folded');
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('does not clip the open field, where the results panel opens upward out of it', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
     const fold = screen.getByTestId('mobile-field-fold');
     expect(fold.firstElementChild).not.toHaveClass('overflow-hidden');
     expect(fold.firstElementChild).toHaveClass('m-field-clip');
   });
 
-  it('never folds over text in the field', () => {
+  it('tucks away again when a finger lands outside it with the field empty', () => {
     render(<MobileBottomDock />);
-    fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'half a thought' } });
-    const s = scroller();
-    s.to(40);
-    s.to(160);
-    expect(dock()).not.toHaveAttribute('data-folded');
-    s.remove();
-  });
-
-  it('opens the field with the caret in it from the folded row’s + key', () => {
-    render(<MobileBottomDock />);
-    const s = scroller();
-    s.to(40);
-    s.to(160);
-    expect(dock()).toHaveAttribute('data-folded');
     fireEvent.click(screen.getByTestId('mobile-tab-add'));
-    expect(dock()).not.toHaveAttribute('data-folded');
-    expect(document.activeElement).toBe(screen.getByTestId('omnibar-input'));
-    s.remove();
+    fireEvent.pointerDown(document.body);
+    expect(dock()).toHaveAttribute('data-folded');
   });
 
-  it('does not fold off Today', () => {
+  it('keeps the field open while a press lands inside the dock', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    fireEvent.pointerDown(field());
+    expect(dock()).not.toHaveAttribute('data-folded');
+  });
+
+  it('never tucks away text in the field', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    fireEvent.change(field(), { target: { value: 'half a thought' } });
+    fireEvent.pointerDown(document.body);
+    act(() => field().blur());
+    expect(dock()).not.toHaveAttribute('data-folded');
+  });
+
+  it('keeps text it held when the Braindump sheet closes over it', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    fireEvent.change(field(), { target: { value: 'half a thought' } });
+    act(() => useMobileNavStore.setState({ braindumpOpen: true }));
+    act(() => useMobileNavStore.setState({ braindumpOpen: false }));
+    expect(dock()).not.toHaveAttribute('data-folded');
+  });
+
+  it('tucks back an empty field when the Braindump sheet closes', () => {
+    useMobileNavStore.setState({ braindumpOpen: true });
+    render(<MobileBottomDock />);
+    act(() => useMobileNavStore.setState({ braindumpOpen: false }));
+    expect(dock()).toHaveAttribute('data-folded');
+  });
+
+  it('opens for a focus request from elsewhere', () => {
+    render(<MobileBottomDock />);
+    act(() => useUIStore.getState().focusOmnibar());
+    expect(dock()).not.toHaveAttribute('data-folded');
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('shows the field on the Ask tab', () => {
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileBottomDock />);
-    const s = scroller();
-    s.to(40);
-    s.to(160);
     expect(dock()).not.toHaveAttribute('data-folded');
-    s.remove();
+  });
+
+  it('shows the field while the Braindump sheet is open', () => {
+    useMobileNavStore.setState({ braindumpOpen: true });
+    render(<MobileBottomDock />);
+    expect(dock()).not.toHaveAttribute('data-folded');
   });
 });

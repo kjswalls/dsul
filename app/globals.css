@@ -1606,9 +1606,10 @@
   mask: linear-gradient(to top, #000 0 calc(100% - 28px), transparent);
 }
 
-/* The phone bar's fold (components/mobile/mobile-bottom-dock.tsx): scrolling
-   Today down closes the field's row to nothing and the tabs come up under it.
-   A grid row, so the field keeps its own height while it closes. */
+/* The phone bar's tucked field (components/mobile/mobile-bottom-dock.tsx):
+   on Today the field's row rests closed to nothing, the tabs sit under it and
+   the + key stands at the row's front; the + opens it. A grid row, so the
+   field keeps its own height while it opens and closes. */
 .m-field-fold {
   display: grid;
   grid-template-rows: 1fr;
@@ -1627,7 +1628,7 @@
 }
 
 /* The phone bar's tabs: 12pt under the field (the Claude app's gap), 4pt
-   folded, where the row is all there is. */
+   while the field is tucked, where the row is all there is. */
 .m-tabs {
   margin-top: 12px;
   transition: margin-top 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -1725,8 +1726,8 @@
   55% { transform: rotate(14deg); }
   80% { transform: rotate(-5deg); }
 }
-/* The folded bar's + key (P5, a hairline ring), sliding in at the front of
-   the tab row. Plain: the aurora is kept for AI activity (Kirby, 2026-12-19). */
+/* The tucked bar's + key (P5, a hairline ring), at the front of the tab
+   row. Plain: the aurora is kept for AI activity (Kirby, 2026-12-19). */
 .m-add-slot {
   display: grid;
   place-items: center;

@@ -122,8 +122,8 @@ export function PhonePage({
 /**
  * Whether the page's foot is folded: its own scroller moved down past a few
  * px. Up a little, back near the top, or at the very end (nothing more to read
- * under the keys) opens it. The same thresholds as the tab bar's fold
- * (mobile-bottom-dock.tsx useBarFold), so the two move alike.
+ * under the keys) opens it. The thresholds the tab bar's scroll fold used
+ * before its field rested tucked (2026-12-20).
  */
 function useFootFold(scrollRef: RefObject<HTMLDivElement | null>, enabled: boolean) {
   const [on, setOn] = useState(false);

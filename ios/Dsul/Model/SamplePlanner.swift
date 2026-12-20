@@ -145,11 +145,12 @@ final class SamplePlanner {
     /// is dragged onto the day (and after a drop, so the row shows where it
     /// landed). Today's top-left key and a pull up on the field open it.
     var drawer: BraindumpDrawer = .closed
-    /// Bar D is folded: Today scrolled down, so the field has slid away and
-    /// the + key sits in the tab row (slim tab bar, Kirby 2026-12-19; phone
-    /// web's useBarFold). Written by the Today views' scroll (`foldsShellBar`)
-    /// and by the + key; RootView decides whether it may show.
-    var barFolded = false
+    /// Bar D's field is tucked away and the + key sits in the tab row: how
+    /// Today rests (Kirby 2026-12-20, "make mobile web feel native"; phone
+    /// web's useFieldTuck). The + key opens the field with the caret in it;
+    /// it tucks back once it loses the caret empty, and on any tab change.
+    /// RootView decides whether a tuck may show.
+    var barFolded = true
     /// The one sheet up, if any. RootView presents it, over the drawer too.
     var activeSheet: PlannerSheet? = nil
     /// (Mobile overhaul phase 3) A peek's Delete, waiting on its confirm,

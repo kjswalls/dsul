@@ -132,7 +132,6 @@ struct ListLayout: View {
             }
         }
         .listStyle(.plain)
-        .foldsShellBar()
         // The day done glows from the top, behind the header and the fold.
         .scrollContentBackground(dayDone == nil ? .automatic : .hidden)
         .background(alignment: .top) {

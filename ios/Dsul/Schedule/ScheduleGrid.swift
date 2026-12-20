@@ -72,7 +72,6 @@ struct ScheduleGrid: View {
             .padding(.bottom, CGFloat(ScheduleMetrics.paneOffset + ScheduleMetrics.paneMinH))
         }
         .scrollPosition($position)
-        .foldsShellBar()
         .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
             drag.offsetY = Double(geometry.contentOffset.y)
             drag.viewportH = Double(geometry.containerSize.height)

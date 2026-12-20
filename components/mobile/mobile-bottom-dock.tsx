@@ -55,12 +55,16 @@ const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
  *      connected the bar has three tabs, centered, and nothing on it
  *      mentions AI.
  *
- * Scrolling Today down folds the bar (Kirby's pick, 2026-12-19, slim tab bar
- * round 2, "C without the capsule"): the field slides away and a ring + key
- * slides into the front of the tab row, so adding stays one tap; scrolling
- * back up, reaching the top, or that key brings the field back. Behind it,
- * the frosted tray from the bottom edge up (rows blur behind the field and
- * the tabs with no gap), shorter while folded. The Braindump count moved to
+ * On Today the field is tucked away at rest (Kirby, 2026-12-20, "make mobile
+ * web feel native"): the bar is the slim tab row with a ring + key at its
+ * front, the same at the top of the list as at the bottom, and adding stays
+ * one tap. The + opens the field with the caret in it (and the keyboard up,
+ * inside that tap); it tucks away again once you leave it empty. It stays
+ * open while it holds text, so nothing you typed is ever hidden, and on the
+ * Ask tab, where the field is Ask's composer, and while the Braindump sheet,
+ * a dialog or the catch-up card is up. Behind it, the frosted tray from the
+ * bottom edge up (rows blur behind the field and the tabs with no gap),
+ * shorter while tucked. The Braindump count moved to
  * the top-left key (components/mobile/mobile-header.tsx).
  *
  * The app's notice strip, the undo strip and the catch-up card stay above
@@ -142,13 +146,11 @@ export function MobileBottomDock() {
   // watches.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
   const dialogOpen = useUIStore((s) => s.activeDialog != null);
-  const foldable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost;
-  const folded = useBarFold(dockRef, foldable);
+  const tuckable = activeTab === 'today' && !braindumpOpen && !dialogOpen && !catchUpHost;
+  const folded = useFieldTuck(dockRef, tuckable);
 
   useToastAnchor(dockRef);
-  // Held while folded: the views end their column at this height, and a
-  // column that shrank as the bar folded would move the scroll it folded on.
-  useShellVar(dockRef, '--m-dock-h', folded.on);
+  useShellVar(dockRef, '--m-dock-h');
 
   // A pull up from the bar opens the Braindump drawer (mobile overhaul phase
   // 3), on Today only. Not from a field holding text, where a vertical drag
@@ -201,12 +203,12 @@ export function MobileBottomDock() {
           // keyboard (lib/undo-strip-store.ts has the pattern).
           data-dock-surface
           data-testid="mobile-field-fold"
-          // Folded, the field's row closes to nothing (app/globals.css,
+          // Tucked, the field's row closes to nothing (app/globals.css,
           // .m-field-fold) and takes no focus or taps.
           inert={folded.on}
           className="m-field-fold min-w-0"
         >
-          {/* Clips only while folded: at rest the omnibar's results panel
+          {/* Clips only while tucked: open, the omnibar's results panel
               opens upward out of the field and must not be cut off. */}
           <div className="m-field-clip min-h-0">
           {chatBar ? (
@@ -250,40 +252,74 @@ export function MobileBottomDock() {
 }
 
 /**
- * Whether the bar is folded: Today scrolled down. Any view's scroller under
- * the shell (`[data-m-under]`, whichever layout is drawn) is heard through
- * one capture listener, since scroll does not bubble. Down past a few px
- * folds; up a little, or back near the top, opens. Never while the field
- * holds text or the caret (a fold must never take what you were typing), and
- * never off Today. `open()` is the + key's.
+ * Whether the field is tucked away (`on`): at rest on Today, and again once
+ * it is left empty. `open()` is the + key's. It tucks back when a finger
+ * lands outside the dock or focus leaves it, unless the field holds text (a
+ * tuck must never take what you were typing); a press inside the dock (the
+ * results panel, the ↵ key) keeps it. A focus request from elsewhere (a
+ * command's "focus the capture field", ui-store's omnibarFocusToken) opens it
+ * first, since a tucked field is inert and takes no focus.
  */
-function useBarFold(dockRef: React.RefObject<HTMLDivElement | null>, foldable: boolean) {
-  const [on, setOn] = useState(false);
-  const last = useRef(new WeakMap<EventTarget, number>());
-  if (!foldable && on) setOn(false);
+function useFieldTuck(dockRef: React.RefObject<HTMLDivElement | null>, tuckable: boolean) {
+  const [open, setOpen] = useState(false);
+  // Off Today, or under the Braindump sheet, a dialog or the catch-up card,
+  // the field shows whatever `open` says. Back where it may tuck, it opens
+  // only for text it was left holding: a sheet closing must never hide what
+  // you had typed behind the + key.
+  const wasTuckable = useRef(tuckable);
+  useLayoutEffect(() => {
+    if (tuckable && !wasTuckable.current) setOpen((dockField(dockRef.current)?.value ?? '') !== '');
+    wasTuckable.current = tuckable;
+  }, [tuckable, dockRef]);
+
   useEffect(() => {
-    if (!foldable) return;
-    // Fresh each time it may fold again: a place remembered from before the
-    // braindump or the keyboard is not a scroll the user made.
-    last.current = new WeakMap();
-    const onScroll = (e: Event) => {
-      const el = e.target;
-      if (!(el instanceof HTMLElement) || !el.closest('[data-m-under]')) return;
-      const y = el.scrollTop;
-      const prev = last.current.get(el);
-      last.current.set(el, y);
-      // A horizontal scroll (a swiped row, a lane strip) leaves scrollTop.
-      if (prev === undefined || prev === y) return;
-      if (y < 12) return setOn(false);
-      const field = dockRef.current?.querySelector<HTMLInputElement>('[data-testid="omnibar-input"]');
-      if (field && (field.value !== '' || document.activeElement === field)) return;
-      if (y - prev > 4) setOn(true);
-      else if (prev - y > 8) setOn(false);
+    const dock = dockRef.current;
+    if (!tuckable || !open || !dock) return;
+    const tuck = () => {
+      const f = dockField(dock);
+      if (f && f.value !== '') return;
+      if (f && document.activeElement === f) f.blur();
+      setOpen(false);
     };
-    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    return () => document.removeEventListener('scroll', onScroll, { capture: true });
-  }, [foldable, dockRef]);
-  return { on, open: () => setOn(false) };
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && dock.contains(e.target)) return;
+      tuck();
+    };
+    const onOut = (e: FocusEvent) => {
+      const next = e.relatedTarget;
+      if (next instanceof Node && dock.contains(next)) return;
+      tuck();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    dock.addEventListener('focusout', onOut);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      dock.removeEventListener('focusout', onOut);
+    };
+  }, [tuckable, open, dockRef]);
+
+  const focusToken = useUIStore((s) => s.omnibarFocusToken);
+  const seenToken = useRef(focusToken);
+  const tucked = tuckable && !open;
+  const focusOnOpen = useRef(false);
+  useEffect(() => {
+    if (seenToken.current === focusToken) return;
+    seenToken.current = focusToken;
+    if (!tucked) return;
+    focusOnOpen.current = true;
+    setOpen(true);
+  }, [focusToken, tucked]);
+  useEffect(() => {
+    if (!open || !focusOnOpen.current) return;
+    focusOnOpen.current = false;
+    dockField(dockRef.current)?.focus();
+  }, [open, dockRef]);
+
+  return { on: tucked, open: () => setOpen(true) };
+}
+
+function dockField(dock: HTMLElement | null): HTMLInputElement | null {
+  return dock?.querySelector<HTMLInputElement>('[data-testid="omnibar-input"]') ?? null;
 }
 
 /**
@@ -346,7 +382,7 @@ function IconTabs({
   activeTab: 'today' | 'chat';
   showAsk: boolean;
   setupShown: boolean;
-  /** The dock's bar is folded: the + key stands at the front of the row. */
+  /** The dock's field is tucked away: the + key stands at the front of the row. */
   folded?: boolean;
   onAdd?: () => void;
 }) {
@@ -392,7 +428,7 @@ function IconTabs({
 
   // The plate: one soft tile under the tab on screen, sliding between tabs
   // (with a small overshoot) rather than jumping. Placed by measurement, so
-  // the three-tab and four-tab rows and the folded row's + key need no sums;
+  // the three-tab and four-tab rows and the tucked row's + key need no sums;
   // it appears in place the first time, then moves.
   const navRef = useRef<HTMLElement>(null);
   const plateRef = useRef<HTMLSpanElement>(null);
@@ -481,9 +517,10 @@ function IconTabs({
 }
 
 /**
- * The folded bar's + key, at the front of the tab row (Kirby's pick,
- * 2026-12-19: P5, a hairline ring, where the field has P1's grey key). It
- * slides in as the bar folds; a tap opens the field with the caret in it.
+ * The + key at the front of the tab row (Kirby's pick, 2026-12-19: P5, a
+ * hairline ring, where the field has P1's grey key). It stands there while
+ * the field is tucked away, and slides out as the field opens; a tap opens
+ * the field with the caret in it.
  * No aurora on it: that light means AI activity.
  */
 function AddKey({ shown, onAdd }: { shown: boolean; onAdd: () => void }) {

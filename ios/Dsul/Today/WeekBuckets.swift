@@ -49,7 +49,6 @@ struct WeekBuckets: View {
                 .padding(.vertical, 8)
             }
             .modifier(LiveRefresh(planner: planner))
-            .foldsShellBar()
             .onAppear {
                 proxy.scrollTo(planner.selectedDay, anchor: .top)
             }
