@@ -583,7 +583,7 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
   );
 
   return (
-    <ScrollArea className="h-full flex-1">
+    <ScrollArea data-m-bounce="" className="h-full flex-1">
       <div
         key={selectedDate.toDateString()}
         // Full container width — the cards run the same edges as the header

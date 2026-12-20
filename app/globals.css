@@ -1317,6 +1317,16 @@
   padding-top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
   padding-bottom: calc(var(--m-dock-h, 132px) + 24px);
 }
+/* Today's list always bounces under the finger, short or long, as an iOS
+   list does (Kirby, 2026-12-20). WebKit rubber-bands only a scroller whose
+   content overflows it, so the content is held one pixel taller than the
+   view. Radix's content box is display:table, where a min-height is ignored;
+   block keeps min-width:100% and lets it apply. The page itself still never
+   bounces (overscroll-behavior: none on the root, below). */
+.mobile-ground [data-m-under] [data-m-bounce] > [data-slot='scroll-area-viewport'] > div {
+  display: block !important;
+  min-height: calc(100% + 1px);
+}
 /* A sticky lane caption stops under the title, not under the keys. */
 .mobile-ground [data-m-under] [data-testid='lane-cap-row'] {
   top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
