@@ -215,6 +215,11 @@ interface ViewStore {
    * Folded is the default, so only an open one is stored. Routine ids name
    * the account's own containers, so this is disclosive and is cleared under
    * both scopes, like the filters.
+   *
+   * A planner fold stays open for the session (the keep-alive planner, a trip
+   * to another page) but every load starts folded again (Kirby, 2026-12-20:
+   * an open routine left from yesterday read as the default). The merge drops
+   * them on rehydrate; only {@link PERSISTED_FOLD_KEYS} come back.
    */
   openRoutineFolds: string[];
   /** Display › On the planner (see PlannerShows). */
@@ -341,6 +346,12 @@ interface ViewStore {
  * because none of those refs resolve. Cleared under BOTH scopes: on an
  * unstamped browser we cannot rule out that they are someone else's.
  */
+/**
+ * Fold keys in `openRoutineFolds` that survive a reload: a panel's own
+ * section folds, not the planner's routine and project folds.
+ */
+export const PERSISTED_FOLD_KEYS: readonly string[] = ['activity'];
+
 const DISCLOSIVE_DEFAULTS = {
   braindumpFilters: EMPTY_VIEW_FILTERS,
   canvasFilters: EMPTY_VIEW_FILTERS,
@@ -603,6 +614,10 @@ export const useViewStore = create<ViewStore>()(
           // Nested, so the shallow spread would let an older or hand-edited
           // blob replace it whole and leave a key undefined.
           plannerShows: plannerShowsOf(p.plannerShows),
+          // Planner folds load shut; a panel's section fold keeps its place.
+          openRoutineFolds: Array.isArray(p.openRoutineFolds)
+            ? p.openRoutineFolds.filter((k): k is string => typeof k === 'string' && PERSISTED_FOLD_KEYS.includes(k))
+            : [],
           // A closed pair, coerced like the enums above: anything else reads
           // as the default rows.
           phoneDensity: p.phoneDensity === 'compact' ? 'compact' : 'comfortable',

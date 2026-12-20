@@ -21,6 +21,10 @@
  *   open    a row or a block: its click, which opens the item (phase 4: the
  *           panel takes a few fields while the cached planner shows).
  *   field   the rename field, a panel field: everything, so it types and commits.
+ *   fold    a routine's or project's fold head: its click, which folds or
+ *           unfolds it. Only the view changes (view-store), nothing is queued.
+ *           Like `open`, it never reaches a control inside the head (the
+ *           name, which opens the container), so the chevron carries `tap`.
  *
  * Keys are the one place the gate is narrow on purpose. Focus can now sit inside
  * the view (a checkbox takes it on click), and a key stopped here never reaches
@@ -28,7 +32,7 @@
  * a sensor acts on are stopped; the rest pass through to the document.
  */
 
-export type PreviewOkMark = 'tap' | 'rename' | 'drag' | 'open' | 'field';
+export type PreviewOkMark = 'tap' | 'rename' | 'drag' | 'open' | 'field' | 'fold';
 
 /** What a `drag` mark lets through: a press, its release, the hover around it. */
 const DRAG_EVENTS: ReadonlySet<string> = new Set([
@@ -104,7 +108,10 @@ const ROW_KEYS = new Set([
   'Backspace',
 ]);
 
-const MARKS: ReadonlySet<string> = new Set(['tap', 'rename', 'drag', 'open', 'field']);
+const MARKS: ReadonlySet<string> = new Set(['tap', 'rename', 'drag', 'open', 'field', 'fold']);
+
+/** Marks that count only when no control sits between the target and the mark. */
+const ROW_ONLY: ReadonlySet<string> = new Set(['open', 'fold']);
 
 /**
  * A control of its own: a click on it is its own act, never the row's open.
@@ -128,7 +135,7 @@ function marksOf(target: EventTarget | null, root: Element): Set<PreviewOkMark> 
     const mark = el.getAttribute('data-preview-ok');
     if (mark) {
       for (const m of mark.split(/\s+/)) {
-        if (!MARKS.has(m) || (m === 'open' && underControl)) continue;
+        if (!MARKS.has(m) || (ROW_ONLY.has(m) && underControl)) continue;
         out.add(m as PreviewOkMark);
       }
     }
@@ -151,6 +158,7 @@ export function previewEventAllowed(type: string, mark: PreviewOkMark | null): b
   if (mark === 'rename') return type === 'dblclick';
   if (mark === 'drag') return DRAG_EVENTS.has(type);
   if (mark === 'open') return type === 'click';
+  if (mark === 'fold') return type === 'click';
   return false;
 }
 

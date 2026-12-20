@@ -120,6 +120,9 @@ export function ProjectFold({
             keyboard has the two real buttons inside. */}
         <div
           data-testid="project-fold-head"
+          // Folds while the cached planner shows (lib/preview-edit-gate.ts):
+          // only the view changes. The name inside stays shut, as containers do.
+          data-preview-ok="fold"
           {...headProps}
           onClick={() => {
             if (!justDragged()) toggle();
@@ -172,6 +175,7 @@ export function ProjectFold({
             <button
               type="button"
               data-testid="project-fold-toggle"
+              data-preview-ok="tap"
               aria-expanded={open}
               aria-label={`${open ? 'Fold' : 'Unfold'} ${project.name}, ${countText} done`}
               onClick={(e) => {
