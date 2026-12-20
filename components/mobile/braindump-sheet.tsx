@@ -108,7 +108,7 @@ export function BraindumpSheet() {
         !dragging && 'after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[100vh] after:bg-[inherit]',
         'bg-[var(--paper-3,var(--card))] shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/12%)] dark:shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/45%)]',
         'animate-in slide-in-from-bottom duration-200',
-        'transition-[transform,left,right,border-radius] duration-200 ease-[var(--ease-out-soft)]',
+        'transition-[transform,translate,left,right,border-radius] duration-200 ease-[var(--ease-out-soft)]',
         dragging
           ? // Sunk to a strip: the head and about two rows show above the
             // field, inset off the edges like a card.
