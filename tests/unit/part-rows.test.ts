@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { partRows, restRows, restingRect } from '@/lib/dnd/part-rows';
+
+/**
+ * Rows part to show a reorder's landing (lib/dnd/part-rows.ts, Kirby's pick B):
+ * the rows between the lifted row and its landing slide one slot, a faded copy
+ * sits in the gap, and the hit tests keep reading where rows rest.
+ */
+
+const H = 30;
+const GAP = 2;
+
+function list(n: number, { gapAfter }: { gapAfter?: number } = {}) {
+  const box = document.createElement('div');
+  box.getBoundingClientRect = () => new DOMRect(0, 100, 300, n * (H + GAP));
+  const rows = Array.from({ length: n }, (_, i) => {
+    const el = document.createElement('div');
+    el.dataset.itemId = `r${i}`;
+    el.dataset.testid = 'item-card';
+    el.textContent = `row ${i}`;
+    // A header between two rows makes the run uneven.
+    const extra = gapAfter !== undefined && i > gapAfter ? 20 : 0;
+    const top = 100 + i * (H + GAP) + extra;
+    el.getBoundingClientRect = () => {
+      const dy = Number(el.dataset.partY ?? 0);
+      return new DOMRect(0, top + dy, 300, H);
+    };
+    box.appendChild(el);
+    return el;
+  });
+  document.body.appendChild(box);
+  return { box, rows };
+}
+
+const shift = (el: HTMLElement) => Number(el.dataset.partY ?? 0);
+const ghost = (box: HTMLElement) => box.querySelector<HTMLElement>(':scope > [data-part-ghost]');
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('partRows', () => {
+  it('moving up: the rows from the landing to the source slide down one slot, the copy at the landing', () => {
+    const { box, rows } = list(5);
+    expect(partRows(box, rows, 3, 1)).toBe(true);
+    expect(rows.map(shift)).toEqual([0, H + GAP, H + GAP, 0, 0]);
+    expect(rows[3].hasAttribute('data-part-source')).toBe(true);
+    expect(ghost(box)?.style.top).toBe(`${1 * (H + GAP)}px`);
+    expect(box.style.getPropertyValue('--part-line')).toBe(`${1 * (H + GAP)}px`);
+  });
+
+  it('moving down: the rows after the source up to the landing slide up, the copy just above the landing', () => {
+    const { box, rows } = list(5);
+    expect(partRows(box, rows, 1, 4)).toBe(true);
+    expect(rows.map(shift)).toEqual([0, 0, -(H + GAP), -(H + GAP), 0]);
+    // Row 3's resting bottom, less the source's height: where row 3 sat.
+    expect(ghost(box)?.style.top).toBe(`${3 * (H + GAP)}px`);
+  });
+
+  it('to the end of the list', () => {
+    const { box, rows } = list(4);
+    expect(partRows(box, rows, 0, 4)).toBe(true);
+    expect(rows.map(shift)).toEqual([0, -(H + GAP), -(H + GAP), -(H + GAP)]);
+    expect(ghost(box)?.style.top).toBe(`${3 * (H + GAP)}px`);
+  });
+
+  it('the copy is inert, faded, and carries no ids a test or the drag would find', () => {
+    const { box, rows } = list(3);
+    partRows(box, rows, 2, 0);
+    const g = ghost(box)!;
+    expect(g.hasAttribute('inert')).toBe(true);
+    expect(g.getAttribute('aria-hidden')).toBe('true');
+    expect(g.querySelector('[data-item-id], [data-testid]')).toBeNull();
+    expect(g.firstElementChild?.classList.contains('drop-ghost')).toBe(true);
+  });
+
+  it('a landing that changes nothing parts nothing', () => {
+    const { box, rows } = list(4);
+    partRows(box, rows, 2, 0);
+    expect(partRows(box, rows, 2, 3)).toBe(false);
+    expect(rows.map(shift)).toEqual([0, 0, 0, 0]);
+    expect(ghost(box)).toBeNull();
+    expect(box.hasAttribute('data-parting')).toBe(false);
+    expect(rows[2].hasAttribute('data-part-source')).toBe(false);
+  });
+
+  it('an uneven run (a header between peers) keeps the plain line', () => {
+    const { box, rows } = list(5, { gapAfter: 1 });
+    expect(partRows(box, rows, 4, 0)).toBe(false);
+    expect(rows.map(shift)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('restingRect reads where a slid row rests, so the landing never chases the pointer', () => {
+    const { box, rows } = list(4);
+    partRows(box, rows, 3, 0);
+    expect(rows[0].getBoundingClientRect().top).toBe(100 + H + GAP);
+    expect(restingRect(rows[0]).top).toBe(100);
+  });
+
+  it('restRows snaps every row home on a drop', () => {
+    const { box, rows } = list(4);
+    partRows(box, rows, 3, 0);
+    restRows(box, false);
+    expect(rows.map(shift)).toEqual([0, 0, 0, 0]);
+    expect(rows.every((r) => r.style.transform === '' && !r.classList.contains('part-row'))).toBe(true);
+    expect(ghost(box)).toBeNull();
+  });
+});

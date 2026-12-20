@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Mous
 import type { Item } from '@/lib/planner-types';
 import { DRAG_START_PX, HOLD_MS, HOLD_TOLERANCE_PX } from '@/lib/mobile-gestures';
 import { cn } from '@/lib/utils';
+import { partRows, restRows, restingRect } from '@/lib/dnd/part-rows';
 
 /**
  * Drag to reorder an Organize member list (a routine's habits, a goal's
@@ -128,6 +129,8 @@ export function useMemberReorder({
     if (hold.current) window.clearTimeout(hold.current.timer);
     hold.current = null;
     press.current = null;
+    // Snapped home: the new order, if any, draws the rows in place.
+    restRows(listRef.current, false);
     setDraggingId(null);
     setLineY(null);
   }, []);
@@ -157,7 +160,8 @@ export function useMemberReorder({
       // Insert before the first row in the run whose middle is below the pointer.
       let to = p.hi;
       for (let n = p.lo; n < p.hi; n++) {
-        const r = rows[n]?.getBoundingClientRect();
+        // At rest: a row slid aside for the gap must not move the landing.
+        const r = rows[n] && restingRect(rows[n]);
         if (r && e.clientY < r.top + r.height / 2) {
           to = n;
           break;
@@ -165,7 +169,10 @@ export function useMemberReorder({
       }
       p.to = to;
       const edge =
-        to < p.hi ? rows[to]?.getBoundingClientRect().top : rows[p.hi - 1]?.getBoundingClientRect().bottom;
+        to < p.hi ? rows[to] && restingRect(rows[to]).top : rows[p.hi - 1] && restingRect(rows[p.hi - 1]).bottom;
+      // The rows part to open the gap, a faded copy in it (lib/dnd/part-rows.ts).
+      const from = latest.current.members.findIndex((m) => m.id === p.id);
+      partRows(list, rows.slice(p.lo, p.hi), from - p.lo, to - p.lo);
       setLineY(edge === undefined ? null : edge - box.top + list.scrollTop);
     };
     const up = (e: globalThis.PointerEvent) => {

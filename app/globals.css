@@ -5544,6 +5544,67 @@ button[data-ai-chip]:focus-visible {
 .drop-ghost {
   opacity: 0.45;
 }
+
+/* Rows part to show a reorder's landing (lib/dnd/part-rows.ts, Kirby's pick B,
+   2026-12-20). Rows between the lifted row's place and its landing slide one
+   slot; the gap holds a faded copy (`.drop-ghost` on the copy, never on the
+   lime), and the list's insertion line rides to the gap's top. Transform and
+   top only, so a drag reflows nothing. */
+.part-row {
+  transition: transform 200ms var(--ease-out-soft);
+}
+[data-part-source] {
+  visibility: hidden;
+}
+[data-part-ghost] {
+  position: absolute;
+  pointer-events: none;
+  transition: top 200ms var(--ease-out-soft);
+  animation: part-ghost-in 140ms ease-out;
+}
+[data-parting] > [data-part-line] {
+  top: var(--part-line) !important;
+  transition: top 200ms var(--ease-out-soft);
+}
+@keyframes part-ghost-in {
+  from {
+    opacity: 0;
+  }
+}
+/* A landing slot that appears in a list (the Braindump's, or the day's when a
+   row comes up from the phone's drawer) opens like a parting: the rows under
+   it slide down as it grows, instead of jumping. Its lime line is not faded. */
+.drop-slot-open {
+  animation: drop-slot-open 200ms var(--ease-out-soft);
+}
+@keyframes drop-slot-open {
+  from {
+    max-height: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    max-height: 3rem;
+    clip-path: inset(-4px -4px -4px -4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .part-row,
+  [data-part-ghost],
+  [data-parting] > [data-part-line] {
+    transition: none;
+    animation: none;
+  }
+  .drop-slot-open {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] .part-row,
+[data-reduce-motion='true'] [data-part-ghost],
+[data-reduce-motion='true'] [data-parting] > [data-part-line],
+[data-reduce-motion='true'] .drop-slot-open {
+  transition: none;
+  animation: none;
+}
 @keyframes drop-line-glow {
   0%,
   100% {
