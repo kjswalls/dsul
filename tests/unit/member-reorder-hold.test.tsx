@@ -44,6 +44,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // Lets a lift's click guard (400ms) run out before the next test.
+  vi.advanceTimersByTime(1000);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -62,6 +64,21 @@ describe('a member row held on a touch screen', () => {
       window.dispatchEvent(new PointerEvent('pointerup', { ...touch, clientX: 10, clientY: 85 }));
     });
     expect(onChange).toHaveBeenCalledWith(['b', 'c', 'a']);
+  });
+
+  it('is still a tap when let go after the hold without moving', () => {
+    const onChange = vi.fn();
+    const onClick = vi.fn();
+    const { getByTestId } = render(<List onChange={onChange} />);
+    getByTestId('row-a').addEventListener('click', onClick);
+    fireEvent.pointerDown(getByTestId('row-a'), { ...touch, clientX: 10, clientY: 15 });
+    act(() => vi.advanceTimersByTime(HOLD_MS + 10));
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointerup', { ...touch, clientX: 10, clientY: 16 }));
+    });
+    fireEvent.click(getByTestId('row-a'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onClick).toHaveBeenCalled();
   });
 
   it('is a scroll, not a lift, when the finger moves first', () => {

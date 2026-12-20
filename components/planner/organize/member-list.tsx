@@ -411,7 +411,7 @@ export function ItemMemberList({
 
   const closePicker = () => setAdding(false);
 
-  const { listRef: reorderListRef, draggingId, lineY: dropLineY, onGripDown, onRowPointerDown, onRowKey } = useMemberReorder({ members, memberIds, divider, onChange, enabled: orderable });
+  const { listRef: reorderListRef, draggingId, lineY: dropLineY, onGripDown, onRowPointerDown, onRowContextMenu, onRowKey } = useMemberReorder({ members, memberIds, divider, onChange, enabled: orderable });
 
   const pickerProps = {
     testPrefix,
@@ -453,8 +453,10 @@ export function ItemMemberList({
         }
         title={row?.metaInTooltip ? rowTip(item) : item.title}
         data-testid={`${testPrefix}-member-open`}
+        // Held, the title lifts its row: no native link drag to take it.
+        draggable={false}
         className={cn(
-          'font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
+          '[-webkit-user-drag:none] font-content text-content min-w-0 flex-1 underline-offset-2 hover:underline',
           row?.roomy ? 'line-clamp-2 break-words' : 'truncate',
           hiddenIds.has(item.id) || done ? 'text-muted-foreground' : 'text-foreground'
         )}
@@ -524,6 +526,7 @@ export function ItemMemberList({
                   data-dragging={draggingId === item.id || undefined}
                   onKeyDown={orderable ? (e) => onRowKey(e, item.id) : undefined}
                   onPointerDown={orderable ? (e) => onRowPointerDown(e, item.id) : undefined}
+                  onContextMenu={orderable ? onRowContextMenu : undefined}
                   className={cn(
                     'hover:bg-accent group relative flex items-center gap-[9px] rounded-[5px] px-[7px] data-[dragging]:opacity-50',
                     // Held to lift on touch: no callout or text selection.

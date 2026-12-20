@@ -205,7 +205,7 @@ export function RoutineHabitTable({
   };
   // Drag by the grip in the left gutter, or Up/Down on it (Alt+Up/Down
   // anywhere in the row): Organize's own reorder, keyed by the row's key.
-  const { listRef, draggingId, lineY, onGripDown, onRowKey } = useMemberReorder({
+  const { listRef, draggingId, lineY, onGripDown, onRowPointerDown, onRowContextMenu, onRowKey } = useMemberReorder({
     members: rows.map((r) => ({ id: r.key }) as Item),
     memberIds: keys,
     onChange: (next) => onChange({ rowOrder: next }),
@@ -320,7 +320,10 @@ export function RoutineHabitTable({
           data-member-index={i}
           data-dragging={draggingId === row.key || undefined}
           onKeyDown={(e) => onRowKey(e, row.key)}
+          onPointerDown={rows.length > 1 ? (e) => onRowPointerDown(e, row.key) : undefined}
+          onContextMenu={rows.length > 1 ? onRowContextMenu : undefined}
           className={cn(
+            '[-webkit-touch-callout:none]',
             'group/hrow group hover:bg-accent relative grid h-10 items-center gap-x-1.5 rounded-[5px] border-t px-2 data-[dragging]:opacity-50',
             COLS
           )}
@@ -330,6 +333,7 @@ export function RoutineHabitTable({
               label={`Reorder ${row.title || 'habit'}`}
               testId={`${p}-grip`}
               onPointerDown={(e) => onGripDown(e, row.key)}
+              rowHolds
             />
           )}
           <span aria-hidden className="border-muted-foreground/60 size-4 rounded-full border-[1.5px]" />
