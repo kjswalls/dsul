@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useSwipeable } from 'react-swipeable';
+import { useEffect, useRef, useState } from 'react';
 
 import { Braindump } from '@/components/sidebar/braindump';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { useDragStore } from '@/lib/drag-store';
 import { useMobileNavStore } from '@/lib/mobile-nav-store';
+import { useSheetDrag, type SheetDetent } from '@/hooks/use-sheet-drag';
+import { useTapOutsideCloses } from '@/hooks/use-tap-outside-closes';
 import { cn } from '@/lib/utils';
 
 /**
@@ -15,8 +16,12 @@ import { cn } from '@/lib/utils';
  * top-left Braindump key, a pull up from the bar
  * (components/mobile/mobile-bottom-dock.tsx), `goto.braindump` and the
  * onboarding tour (lib/mobile-nav-store.ts `showMobileSurface`); closed by its
- * handle, a swipe down on its top edge, Escape, the key again, or any tab
- * change.
+ * handle, Escape, the key again, any tab change, or a tap on the day behind
+ * it, which only closes it (hooks/use-tap-outside-closes.ts).
+ *
+ * It follows the finger (hooks/use-sheet-drag.ts, Kirby 2026-12-20): drag the
+ * grabber, or pull the list down from its top, and it rests at half or full
+ * height or flings closed; a push up at half lifts it to full first.
  *
  * It rises from the bottom edge to about half the screen and runs on under
  * the bar, so the field and the tabs sit on top of its foot and stay live:
@@ -35,9 +40,36 @@ function closeBraindump(): void {
   useMobileNavStore.getState().setBraindumpOpen(false);
 }
 
+/** The sheet's top at each rest: probes (below) and the sheet share these. */
+const TOP_HALF = 'top-[max(calc(var(--m-content-top,118px)+40px),46%)]';
+const TOP_FULL = 'top-[calc(var(--m-status,10px)+8px)]';
+
 export function BraindumpSheet() {
   const open = useMobileNavStore((s) => s.braindumpOpen);
   const dragging = useDragStore((s) => s.activeId !== null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const halfProbe = useRef<HTMLSpanElement>(null);
+  const fullProbe = useRef<HTMLSpanElement>(null);
+  const [detent, setDetent] = useState<SheetDetent>('half');
+  // Each opening starts at half.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setDetent('half');
+  }
+
+  useSheetDrag(sheetRef, {
+    enabled: open && !dragging,
+    detent,
+    stops: () => {
+      const half = halfProbe.current?.getBoundingClientRect().top;
+      const full = fullProbe.current?.getBoundingClientRect().top;
+      return half === undefined || full === undefined ? null : { half, full };
+    },
+    onDetent: setDetent,
+    onClose: closeBraindump,
+  });
+  useTapOutsideCloses(sheetRef, open && !dragging, closeBraindump);
 
   // Escape closes it, unless something on top of it (a menu, a dialog) took
   // the key first.
@@ -50,28 +82,30 @@ export function BraindumpSheet() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const swipe = useSwipeable({
-    onSwipedDown: closeBraindump,
-    trackMouse: false,
-    delta: 40,
-    preventScrollOnSwipe: true,
-  });
-
   if (!open) return null;
 
   return (
+    <>
+    {/* Where each rest puts the sheet's top, read by the drag. */}
+    <span ref={halfProbe} aria-hidden className={cn('pointer-events-none absolute left-0 h-0 w-0', TOP_HALF)} />
+    <span ref={fullProbe} aria-hidden className={cn('pointer-events-none absolute left-0 h-0 w-0', TOP_FULL)} />
     <section
+      ref={sheetRef}
       role="dialog"
       aria-modal="false"
       aria-label="Braindump"
       data-testid="braindump-sheet"
       data-peek={dragging ? 'true' : 'false'}
+      data-detent={detent}
       className={cn(
         // From about half the screen down to the bottom edge, under the bar
         // (z-30), whose height it keeps clear at its foot (`--m-dock-h`), so
         // its last row scrolls up above the field.
         'absolute bottom-0 z-20 flex flex-col pt-[9px] pb-[var(--m-dock-h,132px)]',
-        'top-[max(calc(var(--m-content-top,118px)+40px),46%)]',
+        detent === 'full' ? TOP_FULL : TOP_HALF,
+        // Paper runs on below the foot, so a sheet lifted by the finger past
+        // where it rests never shows a gap under it.
+        !dragging && 'after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[100vh] after:bg-[inherit]',
         'bg-[var(--paper-3,var(--card))] shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/12%)] dark:shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/45%)]',
         'animate-in slide-in-from-bottom duration-200',
         'transition-[transform,left,right,border-radius] duration-200 ease-[var(--ease-out-soft)]',
@@ -82,7 +116,7 @@ export function BraindumpSheet() {
           : 'inset-x-0 rounded-t-[26px]'
       )}
     >
-      <div {...swipe} className="flex-none touch-none pb-1">
+      <div data-sheet-handle="" className="flex-none touch-none pb-1">
         <button
           type="button"
           onClick={closeBraindump}
@@ -99,5 +133,6 @@ export function BraindumpSheet() {
         </SectionBoundary>
       </div>
     </section>
+    </>
   );
 }
