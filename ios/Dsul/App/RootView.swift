@@ -516,7 +516,10 @@ struct RootView: View {
     /// The tucked row's + key: the field opens with the caret in it.
     private func openFoldedField() {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = false }
-        fieldFocused = true
+        // The field joins the bar in this update; the caret goes in on the
+        // next turn, once it is there to take it (a FocusState set on a view
+        // not yet in the hierarchy is dropped).
+        Task { @MainActor in fieldFocused = true }
     }
 
     /// + opens the capture sheet, today's capture; on Search the magnifier

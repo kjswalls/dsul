@@ -617,6 +617,22 @@ describe('the field tucked behind the + key', () => {
     expect(dock()).not.toHaveAttribute('data-folded');
   });
 
+  it('keeps text it held when the Braindump sheet closes over it', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    fireEvent.change(field(), { target: { value: 'half a thought' } });
+    act(() => useMobileNavStore.setState({ braindumpOpen: true }));
+    act(() => useMobileNavStore.setState({ braindumpOpen: false }));
+    expect(dock()).not.toHaveAttribute('data-folded');
+  });
+
+  it('tucks back an empty field when the Braindump sheet closes', () => {
+    useMobileNavStore.setState({ braindumpOpen: true });
+    render(<MobileBottomDock />);
+    act(() => useMobileNavStore.setState({ braindumpOpen: false }));
+    expect(dock()).toHaveAttribute('data-folded');
+  });
+
   it('opens for a focus request from elsewhere', () => {
     render(<MobileBottomDock />);
     act(() => useUIStore.getState().focusOmnibar());

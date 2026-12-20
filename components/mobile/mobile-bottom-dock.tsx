@@ -150,10 +150,7 @@ export function MobileBottomDock() {
   const folded = useFieldTuck(dockRef, tuckable);
 
   useToastAnchor(dockRef);
-  // Held while the + has the field open: the views end their column at the
-  // tucked bar, and a column that shrank under the open field would move the
-  // rows beneath the caret.
-  useShellVar(dockRef, '--m-dock-h', tuckable && !folded.on);
+  useShellVar(dockRef, '--m-dock-h');
 
   // A pull up from the bar opens the Braindump drawer (mobile overhaul phase
   // 3), on Today only. Not from a field holding text, where a vertical drag
@@ -265,7 +262,15 @@ export function MobileBottomDock() {
  */
 function useFieldTuck(dockRef: React.RefObject<HTMLDivElement | null>, tuckable: boolean) {
   const [open, setOpen] = useState(false);
-  if (!tuckable && open) setOpen(false);
+  // Off Today, or under the Braindump sheet, a dialog or the catch-up card,
+  // the field shows whatever `open` says. Back where it may tuck, it opens
+  // only for text it was left holding: a sheet closing must never hide what
+  // you had typed behind the + key.
+  const wasTuckable = useRef(tuckable);
+  useLayoutEffect(() => {
+    if (tuckable && !wasTuckable.current) setOpen((dockField(dockRef.current)?.value ?? '') !== '');
+    wasTuckable.current = tuckable;
+  }, [tuckable, dockRef]);
 
   useEffect(() => {
     const dock = dockRef.current;
