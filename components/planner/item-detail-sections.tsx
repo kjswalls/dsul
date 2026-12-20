@@ -27,7 +27,6 @@ import { DraftedSteps, useStepDraftsShowing } from '@/components/planner/drafted
 import { ItemConversation } from '@/components/ai/item-conversation';
 import { ItemFilesSection } from '@/components/planner/item-files';
 import { ItemTimeline } from '@/components/planner/item-timeline';
-import { HistoryWell } from '@/components/planner/item-history';
 import { useExtensionsStore } from '@/lib/extensions-store';
 import { EXT_HABIT_HEATMAP, EXT_X_EFFECT, resolveEnabled } from '@/lib/extension-registry';
 import { XEffectSection } from '@/components/planner/x-effect-card';
@@ -1012,14 +1011,10 @@ export function ItemDetailSections({
       <ItemFilesSection itemId={item.id} />
       {xEffectOn && config.counters.streak && <XEffectSection item={item} />}
       {heatmapOn && config.counters.streak && <HeatmapSection item={item} />}
-      {/* Where the conversation is on screen, its files and notes are drawn inside it, as one stream. */}
+      {/* Where the conversation is on screen, its files and notes are drawn inside it, as one stream.
+          What changed is the History chip's (item-history.tsx), never drawn here. */}
       {withActivity && !(canChat && (conversation !== 'none' || conversationElsewhere)) && <ItemTimeline item={item} changes={false} />}
-      {/* What changed lives in one folded well on every surface (Kirby's pick
-          L3, 2026-12-19), never in a stream: under a habit's six-month grid it
-          is that grid's changes, so it says so. */}
-      {withActivity && (
-        <HistoryWell item={item} label={heatmapOn && config.counters.streak ? 'Changes' : 'History'} />
-      )}
+
       {/* Keyed by item: the panel retargets in place, and a message count
           carried over from the last item would read as new messages here and
           scroll the rail body to the bottom of a different conversation. */}

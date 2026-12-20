@@ -99,6 +99,7 @@ import { PrepStatus } from '@/components/ai/ai-work-badge';
 import { AgentStatus, ItemDetailSections } from '@/components/planner/item-detail-sections';
 import { ItemBoxAsks } from '@/components/planner/item-box-asks';
 import { StreakChip } from '@/components/planner/streak-chip';
+import { HistoryChip } from '@/components/planner/item-history';
 import { RailHeader } from '@/components/ai/rail/rail-header';
 import { BoundComposer } from '@/components/ai/bound-composer';
 import { ItemConversation } from '@/components/ai/item-conversation';
@@ -1552,7 +1553,9 @@ function ItemDialogInner({
     lead?: ReactNode,
     extraSeed: readonly SeedExtra[] = [],
     /** The deck: every common property out at rest as a bare icon (see below). */
-    compact = false
+    compact = false,
+    /** After the properties, before the seed: the item's History chip. */
+    trail?: ReactNode
   ) => {
     const config = getItemTypeConfig(type);
     const patch = (updates: Partial<ItemDraft>) => patchDraft(type, updates);
@@ -2849,6 +2852,7 @@ function ItemDialogInner({
         {containerVisible.map((p) => (
           <Fragment key={p.key}>{p.node}</Fragment>
         ))}
+        {trail}
         {seedItems.length + extraSeed.length > 0 && (
           <PropertyChip
             icon={Plus}
@@ -3971,7 +3975,10 @@ function ItemDialogInner({
           hideEmptyNotes && !showNotes && editItem && activeConfig.fields.includes('notes')
             ? [{ key: 'notes', label: 'Notes', icon: AlignLeft, onSelect: () => setNotesSummonedFor(editItem.id) }]
             : [],
-          deck
+          deck,
+          // What changed on it (Kirby's pick M2, 2026-12-19): one more chip,
+          // in place of ⋯ › History and the timeline's changes.
+          mode === 'edit' && editItem ? <HistoryChip item={editItem} /> : undefined
         )
       : null;
 

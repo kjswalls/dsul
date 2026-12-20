@@ -47,12 +47,11 @@ vi.mock('@/lib/supabase', () => ({
 
 import { ItemTimeline } from '@/components/planner/item-timeline';
 import { ItemConversation } from '@/components/ai/item-conversation';
-import { HistoryWell } from '@/components/planner/item-history';
+import { HistoryChip } from '@/components/planner/item-history';
 import { useConversationsStore, clearChatState } from '@/lib/conversations-store';
 import { useItemFilesStore } from '@/lib/item-files-store';
 import { clearItemNotesState } from '@/lib/item-notes-store';
 import { useRailStore } from '@/lib/rail-store';
-import { useViewStore } from '@/lib/view-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { seedAI, CONNECTED_MODEL, NOTHING_CONNECTED } from './helpers/ai-fixtures';
 import type { TaskItem } from '@/lib/planner-types';
@@ -78,7 +77,6 @@ afterEach(() => {
   notesDb.rows = null;
   clearItemNotesState();
   useRailStore.getState().reset();
-  useViewStore.setState({ openRoutineFolds: [] } as never);
   usePlannerStore.setState({ items: [] } as never);
   useItemFilesStore.setState({ available: null, byItem: {}, uploading: {}, placedAt: {}, thumbs: {}, thumbFails: {} });
 });
@@ -194,7 +192,7 @@ describe('the timeline inside the conversation', () => {
     expect(fetchItemEvents).not.toHaveBeenCalled();
   });
 
-  it('keeps changes out of every other shape too: they live in the History well', async () => {
+  it('keeps changes out of every other shape too: they live in the History chip', async () => {
     unseed = seedAI(CONNECTED_MODEL);
     fetchItemEvents.mockResolvedValue(events);
     withThread();
@@ -210,32 +208,36 @@ describe('the timeline inside the conversation', () => {
   });
 });
 
-describe('the History well', () => {
+describe('the History chip', () => {
   const withEdit = [
     ...events,
     { id: 'e3', itemId: 'i1', itemType: 'task', action: 'update', payload: { priority: 'high' }, createdAt: today(11).toISOString() },
   ];
 
-  it('folds to one line: the word, a bead a day for two weeks, and the count', async () => {
+  it('is a clock and the count, with the other properties', async () => {
     fetchItemEvents.mockResolvedValue(withEdit);
-    render(<HistoryWell item={ITEM} />);
+    render(<HistoryChip item={ITEM} />);
     await act(async () => {});
-    const toggle = screen.getByTestId('item-history-toggle');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveTextContent('History');
-    expect(toggle).toHaveAccessibleName('History, 3 changes in the last two weeks');
-    const beads = screen.getByTestId('item-history-beads').children;
-    expect(beads).toHaveLength(14);
-    expect(beads[13]).toHaveAttribute('data-count', '3');
-    expect(screen.queryAllByTestId('item-history-row')).toHaveLength(0);
+    const chip = screen.getByTestId('item-history-chip');
+    expect(chip).toHaveAccessibleName('History, 3 changes');
+    expect(chip).toHaveTextContent('3');
   });
 
-  it('opens in place to what happened, your own small edits behind Show all edits', async () => {
+  it('opens to a labelled two-week strip and what happened, your own edits behind Show all edits', async () => {
     fetchItemEvents.mockResolvedValue(withEdit);
-    render(<HistoryWell item={ITEM} />);
+    render(<HistoryChip item={ITEM} />);
     await act(async () => {});
-    fireEvent.click(screen.getByTestId('item-history-toggle'));
-    expect(screen.getByTestId('item-history-toggle')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByTestId('item-history-chip'));
+    const strip = await screen.findByTestId('item-history-strip');
+    expect(strip).toHaveTextContent('Last 2 weeks');
+    expect(strip).toHaveTextContent('3 changes');
+    expect(strip).toHaveTextContent('Today');
+    const beads = screen.getAllByTestId('item-history-bead');
+    expect(beads).toHaveLength(14);
+    expect(beads[13]).toHaveAttribute('data-count', '3');
+    expect(beads[13]).toHaveAccessibleName('Today · 3 changes');
+    fireEvent.pointerEnter(beads[13]);
+    expect(screen.getByTestId('item-history-bead-label')).toHaveTextContent('Today · 3 changes');
     const shown = screen.getAllByTestId('item-history-row').length;
     fireEvent.click(screen.getByTestId('item-history-all'));
     expect(screen.getAllByTestId('item-history-row').length).toBeGreaterThan(shown);
@@ -243,9 +245,9 @@ describe('the History well', () => {
 
   it('draws nothing for an item with no history', async () => {
     fetchItemEvents.mockResolvedValue([]);
-    render(<HistoryWell item={ITEM} />);
+    render(<HistoryChip item={ITEM} />);
     await act(async () => {});
-    expect(screen.queryByTestId('item-history')).toBeNull();
+    expect(screen.queryByTestId('item-history-chip')).toBeNull();
   });
 });
 

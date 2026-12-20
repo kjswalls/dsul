@@ -104,6 +104,7 @@ vi.mock('@/components/mobile/setup-tab', () => ({
   SetupTab: () => <div data-testid="surface-setup" />,
 }));
 
+import { HistoryChip } from '@/components/planner/item-history';
 import { MobileShell } from '@/components/shell/mobile-shell';
 import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
 import { ItemDetailSections } from '@/components/planner/item-detail-sections';
@@ -907,8 +908,10 @@ describe('the item panel', () => {
     const block = screen.getByTestId('agent-block');
     expect(within(block).getByText('AI')).toBeInTheDocument();
     expect(within(block).queryByText(/beacon/i)).toBeNull();
-    // Changes live in the History well (Kirby's pick L3): open it to read them.
-    fireEvent.click(await screen.findByTestId('item-history-toggle'));
+    // Changes live in the History chip (Kirby's pick M2), beside the
+    // properties rather than in these sections: open it to read them.
+    render(<HistoryChip item={{ ...TASK, assignee: 'beacon', aiStatus: 'queued' } as TaskItem} />);
+    fireEvent.click(await screen.findByTestId('item-history-chip'));
     expect(await screen.findByText('Assigned to AI')).toBeInTheDocument();
   });
 });

@@ -111,25 +111,29 @@ export function editCount(days: readonly HistoryDay[]): number {
   return days.reduce((n, d) => n + d.rows.filter((r) => !r.happened).length, 0);
 }
 
-/** How many days the History well's bead strip covers, today last. */
+/** How many days History's bead strip covers, today last. */
 export const HISTORY_STRIP_DAYS = 14;
 
+export interface StripDay {
+  /** yyyy-MM-dd, local: the same key as the day in `buildHistory`. */
+  date: string;
+  count: number;
+}
+
+const localKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
- * The History well's strip (Kirby's pick L3, 2026-12-19): how many history
- * rows landed on each of the last fourteen local days, oldest first and today
- * last. Every row counts, your own small edits too, since the strip is a
- * rhythm, not a reading list.
+ * History's bead strip (Kirby's picks L3 then M2, 2026-12-19): how many
+ * history rows landed on each of the last fourteen local days, oldest first
+ * and today last. Every row counts, your own small edits too, since the strip
+ * is a rhythm, not a reading list.
  */
-export function historyStrip(days: readonly HistoryDay[], now: Date, length = HISTORY_STRIP_DAYS): number[] {
-  const counts = new Array<number>(length).fill(0);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  for (const day of days) {
-    for (const row of day.rows) {
-      const at = new Date(row.at);
-      const start = new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
-      const back = Math.round((today - start) / 86_400_000);
-      if (back >= 0 && back < length) counts[length - 1 - back] += 1;
-    }
-  }
-  return counts;
+export function historyStrip(days: readonly HistoryDay[], now: Date, length = HISTORY_STRIP_DAYS): StripDay[] {
+  const byDay = new Map(days.map((d) => [d.key, d.rows.length]));
+  return Array.from({ length }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (length - 1 - i));
+    const date = localKey(d);
+    return { date, count: byDay.get(date) ?? 0 };
+  });
 }
