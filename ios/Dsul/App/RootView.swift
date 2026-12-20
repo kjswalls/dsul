@@ -486,7 +486,7 @@ struct RootView: View {
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect,
-                          onAdd: foldedAdd)
+                          onAdd: addKey, addLit: !barFoldShown)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -506,11 +506,22 @@ struct RootView: View {
             && captureText.isEmpty && !fieldFocused && planner.drawer == .closed
     }
 
-    /// The tab row's + key, only while tucked. Typed out of the bar's body:
-    /// the inline ternary there was more than the type checker would take.
-    private var foldedAdd: (() -> Void)? {
-        guard barFoldShown else { return nil }
-        return { openFoldedField() }
+    /// The tab row's + key, on Today's capture bar whether the field is
+    /// tucked or open (Kirby 2026-12-20: it stays, filled while open). Tucked,
+    /// it opens the field; open and empty, it tucks it again; open with text,
+    /// it puts the caret back. Typed out of the bar's body: the inline ternary
+    /// there was more than the type checker would take.
+    private var addKey: (() -> Void)? {
+        guard tab == .today, fieldMode == .capture else { return nil }
+        return {
+            if barFoldShown {
+                openFoldedField()
+            } else if captureText.isEmpty, planner.drawer == .closed {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
+            } else {
+                fieldFocused = true
+            }
+        }
     }
 
     /// The tucked row's + key: the field opens with the caret in it.

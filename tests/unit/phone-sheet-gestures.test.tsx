@@ -168,6 +168,20 @@ describe('a sheet that follows the finger', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('leaves a move the browser is already scrolling to the list', () => {
+    const onClose = vi.fn();
+    const { getByTestId } = render(<DragHost onClose={onClose} onDetent={() => {}} />);
+    const handle = getByTestId('handle');
+    fireEvent.touchStart(handle, { touches: [{ clientX: 100, clientY: 410 }] });
+    // Past the browser's own slop, a touchmove can no longer be cancelled.
+    const move = new Event('touchmove', { bubbles: true, cancelable: false });
+    Object.defineProperty(move, 'touches', { value: [{ clientX: 100, clientY: 470 }] });
+    handle.dispatchEvent(move);
+    fireEvent.touchEnd(handle, { touches: [] });
+    expect((getByTestId('sheet') as HTMLElement).style.transform).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('leaves a sideways move to the row', () => {
     const onClose = vi.fn();
     const onDetent = vi.fn();

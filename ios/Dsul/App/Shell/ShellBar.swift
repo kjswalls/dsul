@@ -39,13 +39,17 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
 /// turn, Ask's sparkles ripple layer by layer, Organize's tiles turn, Search's
 /// lens swings. None under Reduce Motion. A tap on the current tab calls
 /// `onReselect`, which takes that tab back to its start, as the system tab
-/// bar did. Folded (`onAdd` set), the + key stands at the front of the row.
+/// bar did. On Today (`onAdd` set) the + key stands at the front of the row:
+/// a hairline ring while the field is tucked, filled while it is open
+/// (`addLit`, Kirby 2026-12-20).
 struct ShellTabs: View {
     var tabs: [AppTab]
     @Binding var selection: AppTab
     var onReselect: (AppTab) -> Void
-    /// The bar is folded: a ring + key at the front opens the field.
+    /// On Today: the + key at the front opens the field (or tucks it).
     var onAdd: (() -> Void)? = nil
+    /// The field is open: the + key is filled, as a current tab's glyph is.
+    var addLit = false
 
     @Namespace private var plate
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,7 +59,7 @@ struct ShellTabs: View {
     var body: some View {
         HStack(spacing: tabs.count < 4 && onAdd == nil ? 34 : 0) {
             if let onAdd {
-                AddRingKey(action: onAdd)
+                AddRingKey(lit: addLit, action: onAdd)
                     .frame(maxWidth: .infinity)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
             }
@@ -130,6 +134,7 @@ struct ShellTabs: View {
 /// where the field keeps its grey key; phone web's AddKey). A tap opens the
 /// field with the caret in it. No aurora on it: that light means AI activity.
 private struct AddRingKey: View {
+    var lit = false
     var action: () -> Void
 
     var body: some View {
@@ -137,15 +142,17 @@ private struct AddRingKey: View {
         Button(action: action) {
             Image(systemName: "plus")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(lit ? Color(uiColor: .systemBackground) : Color.primary)
                 .frame(width: 32, height: 32)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
+                .background(shape.fill(lit ? Color.primary : Color.clear))
+                .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0 : 0.2), lineWidth: 1))
+                .animation(.snappy(duration: 0.2), value: lit)
                 .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel("Capture a thought")
-        .accessibilityHint("Opens the field")
+        .accessibilityHint(lit ? "Puts the field away" : "Opens the field")
     }
 }
 

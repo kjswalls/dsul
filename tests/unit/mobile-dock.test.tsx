@@ -586,6 +586,36 @@ describe('the field tucked behind the + key', () => {
     expect(document.activeElement).toBe(field());
   });
 
+  it('keeps the + key in the row, filled, while the field is open', () => {
+    render(<MobileBottomDock />);
+    const add = screen.getByTestId('mobile-tab-add');
+    expect(add).not.toHaveAttribute('data-lit');
+    fireEvent.click(add);
+    expect(add).not.toHaveAttribute('aria-hidden');
+    expect(add).toHaveAttribute('data-lit');
+    expect(add).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('tucks an empty field away from the filled + key', () => {
+    render(<MobileBottomDock />);
+    const add = screen.getByTestId('mobile-tab-add');
+    fireEvent.click(add);
+    fireEvent.click(add);
+    expect(dock()).toHaveAttribute('data-folded');
+    expect(add).not.toHaveAttribute('data-lit');
+  });
+
+  it('puts the caret back, never tucking, when the field holds text', () => {
+    render(<MobileBottomDock />);
+    const add = screen.getByTestId('mobile-tab-add');
+    fireEvent.click(add);
+    fireEvent.change(field(), { target: { value: 'half a thought' } });
+    act(() => field().blur());
+    fireEvent.click(add);
+    expect(dock()).not.toHaveAttribute('data-folded');
+    expect(document.activeElement).toBe(field());
+  });
+
   it('does not clip the open field, where the results panel opens upward out of it', () => {
     render(<MobileBottomDock />);
     fireEvent.click(screen.getByTestId('mobile-tab-add'));

@@ -239,11 +239,20 @@ export function MobileBottomDock() {
           showAsk={canChat || caps.askFix}
           setupShown={setupPageShown(caps)}
           folded={folded.on}
+          // On Today's capture bar the + key stays, tucked or open (Kirby,
+          // 2026-12-20): a ring while tucked, filled while the field is open.
+          addShown={activeTab === 'today' && !chatBar}
           onAdd={() => {
+            const field = dockField(dockRef.current);
+            // Open and empty, it tucks the field away again.
+            if (!folded.on && folded.tuckable && (field?.value ?? '') === '') {
+              folded.close();
+              return;
+            }
             // Open the field inside this tap, so focusing its input still
             // raises the keyboard on iOS.
             flushSync(() => folded.open());
-            dockRef.current?.querySelector<HTMLInputElement>('[data-testid="omnibar-input"]')?.focus();
+            dockField(dockRef.current)?.focus();
           }}
         />
       </div>
@@ -315,7 +324,13 @@ function useFieldTuck(dockRef: React.RefObject<HTMLDivElement | null>, tuckable:
     dockField(dockRef.current)?.focus();
   }, [open, dockRef]);
 
-  return { on: tucked, open: () => setOpen(true) };
+  const close = () => {
+    const f = dockField(dockRef.current);
+    if (f && f.value !== '') return;
+    if (f && document.activeElement === f) f.blur();
+    setOpen(false);
+  };
+  return { on: tucked, open: () => setOpen(true), close, tuckable };
 }
 
 function dockField(dock: HTMLElement | null): HTMLInputElement | null {
@@ -377,6 +392,7 @@ function IconTabs({
   showAsk,
   setupShown,
   folded = false,
+  addShown = false,
   onAdd,
 }: {
   activeTab: 'today' | 'chat';
@@ -384,6 +400,8 @@ function IconTabs({
   setupShown: boolean;
   /** The dock's field is tucked away: the + key stands at the front of the row. */
   folded?: boolean;
+  /** The + key stands at the front of the row (Today's capture bar). */
+  addShown?: boolean;
   onAdd?: () => void;
 }) {
   const setActiveTab = useMobileNavStore((s) => s.setActiveTab);
@@ -454,7 +472,7 @@ function IconTabs({
       ro.disconnect();
       nav.removeEventListener('transitionend', place);
     };
-  }, [selected, showAsk, folded]);
+  }, [selected, showAsk, folded, addShown]);
 
   return (
     <nav
@@ -466,11 +484,11 @@ function IconTabs({
       data-surface={braindumpOpen && activeTab === 'today' ? 'braindump' : activeTab}
       className={cn(
         'm-tabs relative flex items-center',
-        showAsk || folded ? 'justify-around px-3' : 'justify-center gap-[34px]'
+        showAsk || addShown ? 'justify-around px-3' : 'justify-center gap-[34px]'
       )}
     >
       <span ref={plateRef} aria-hidden data-testid="mobile-tab-plate" className="m-tab-plate" />
-      {onAdd && <AddKey shown={folded} onAdd={onAdd} />}
+      {onAdd && <AddKey shown={addShown} lit={addShown && !folded} onAdd={onAdd} />}
       <TabKey
         id="today"
         label="Today"
@@ -518,20 +536,26 @@ function IconTabs({
 
 /**
  * The + key at the front of the tab row (Kirby's pick, 2026-12-19: P5, a
- * hairline ring, where the field has P1's grey key). It stands there while
- * the field is tucked away, and slides out as the field opens; a tap opens
- * the field with the caret in it.
+ * hairline ring, where the field has P1's grey key). It stands there on
+ * Today's capture bar: a ring while the field is tucked away, filled while
+ * it is open (`lit`, Kirby 2026-12-20, as a current tab's glyph fills). A tap
+ * opens the field with the caret in it; lit, it tucks an empty field away.
+ * It never takes focus from the field (mousedown is held), so a tap on it
+ * while typing is not read as leaving the bar.
  * No aurora on it: that light means AI activity.
  */
-function AddKey({ shown, onAdd }: { shown: boolean; onAdd: () => void }) {
+function AddKey({ shown, lit, onAdd }: { shown: boolean; lit: boolean; onAdd: () => void }) {
   return (
     <span className="m-add-slot" data-shown={shown ? '' : undefined}>
       <button
         type="button"
         data-testid="mobile-tab-add"
-        aria-label="Add"
+        aria-label={lit ? 'Put the field away' : 'Add'}
+        aria-pressed={shown ? lit : undefined}
         tabIndex={shown ? 0 : -1}
         aria-hidden={shown ? undefined : true}
+        data-lit={lit ? '' : undefined}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onAdd}
         className="m-add-key flex size-8 items-center justify-center rounded-[10px] text-foreground"
       >

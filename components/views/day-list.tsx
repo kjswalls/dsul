@@ -215,7 +215,7 @@ export function DayList() {
   });
 
   return (
-    <ScrollArea className="h-full flex-1">
+    <ScrollArea data-m-bounce="" className="h-full flex-1">
       <div
         ref={rootRef}
         key={selectedDate.toDateString()}
