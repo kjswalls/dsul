@@ -1,12 +1,13 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeftToLine,
   Check,
   CircleSlash,
   History as HistoryGlyph,
+  LoaderCircle,
   MessageSquare,
   Pause,
   Pencil,
@@ -92,7 +93,7 @@ const asDate = (key: string) => {
 /** "Wed, Dec 17 · 2 changes", what a bead says when you hover or press it. */
 export function beadWords(day: StripDay, isToday: boolean): string {
   const when = isToday ? 'Today' : LONG.format(asDate(day.date));
-  const what = day.count === 0 ? 'nothing' : `${day.count} ${day.count === 1 ? 'change' : 'changes'}`;
+  const what = day.count === 0 ? 'no changes' : `${day.count} ${day.count === 1 ? 'change' : 'changes'}`;
   return `${when} · ${what}`;
 }
 
@@ -102,8 +103,29 @@ export function beadWords(day: StripDay, isToday: boolean): string {
  * date marks under. Hover or press a bead and it names its day; one that has
  * rows jumps the list to them.
  */
+/** The strip's inset from the popover's edge (px-3.5), and the least room a day's label keeps from it. */
+const STRIP_INSET = 14;
+const TIP_MARGIN = 8;
+
 function Strip({ strip, onPick }: { strip: readonly StripDay[]; onPick: (date: string) => void }) {
   const [at, setAt] = useState<number | null>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
+  const [tipLeft, setTipLeft] = useState(0);
+  // The label centres on its bead, held at least TIP_MARGIN from the
+  // popover's edges: the row sits 14px in, so it may reach 6px past the row.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const tip = tipRef.current;
+    if (at === null || !row || !tip) return;
+    const bead = row.querySelectorAll<HTMLElement>('[data-testid="item-history-bead"]')[at];
+    if (!bead) return;
+    const centre = bead.offsetLeft + bead.offsetWidth / 2;
+    const w = tip.offsetWidth;
+    const lo = -(STRIP_INSET - TIP_MARGIN);
+    const hi = row.clientWidth + (STRIP_INSET - TIP_MARGIN) - w;
+    setTipLeft(Math.max(lo, Math.min(hi, centre - w / 2)));
+  }, [at]);
   const total = strip.reduce((n, d) => n + d.count, 0);
   const last = strip.length - 1;
   const mid = Math.floor(last / 2);
@@ -113,7 +135,11 @@ function Strip({ strip, onPick }: { strip: readonly StripDay[]; onPick: (date: s
         <span>Last 2 weeks</span>
         <span className="tabular-nums">{total === 0 ? 'Nothing' : `${total} ${total === 1 ? 'change' : 'changes'}`}</span>
       </div>
-      <div className="relative flex h-4 items-center justify-between" onPointerLeave={() => setAt(null)}>
+      <div
+        ref={rowRef}
+        className="relative flex h-4 items-center justify-between"
+        onPointerLeave={() => setAt(null)}
+      >
         {strip.map((d, i) => (
           <button
             key={d.date}
@@ -145,10 +171,8 @@ function Strip({ strip, onPick }: { strip: readonly StripDay[]; onPick: (date: s
             role="tooltip"
             data-testid="item-history-bead-label"
             className="bg-surface-3 text-foreground pointer-events-none absolute bottom-[22px] rounded-md px-2 py-1 text-xs whitespace-nowrap shadow-md"
-            style={{
-              left: `${(at / last) * 100}%`,
-              transform: `translateX(${at < 3 ? '-15%' : at > last - 3 ? '-85%' : '-50%'})`,
-            }}
+            ref={tipRef}
+            style={{ left: tipLeft }}
           >
             {beadWords(strip[at], at === last)}
           </span>
@@ -164,7 +188,7 @@ function Strip({ strip, onPick }: { strip: readonly StripDay[]; onPick: (date: s
 }
 
 /** The popover's body: the strip pinned on top, the days scrolling, "Show all edits" pinned at the foot. */
-function HistoryBody({ days }: { days: ReturnType<typeof buildHistory> }) {
+function HistoryBody({ days, loading }: { days: ReturnType<typeof buildHistory>; loading: boolean }) {
   const [all, setAll] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const strip = useMemo(() => historyStrip(days, new Date()), [days]);
@@ -177,6 +201,21 @@ function HistoryBody({ days }: { days: ReturnType<typeof buildHistory> }) {
       listRef.current?.querySelector(`[data-day="${date}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     );
   };
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-3 px-3.5 py-3" data-item-history="">
+        <h2 className="text-foreground text-[13px] font-semibold">History</h2>
+        <p
+          className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-xs"
+          role="status"
+          data-testid="item-history-loading"
+        >
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+          Loading history…
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex max-h-[min(28rem,70vh)] flex-col" data-item-history="">
       <div className="flex flex-col gap-3 border-b px-3.5 pt-3 pb-3">
@@ -229,8 +268,8 @@ function HistoryBody({ days }: { days: ReturnType<typeof buildHistory> }) {
  * not in the ⋯ menu, not in any chat stream.
  *
  * Always there once the item exists, so the chips beside it never move when
- * the read lands (Kirby, 2026-12-21): while it loads the chip holds the
- * clock and an invisible digit, and an item with nothing recorded (one older
+ * the read lands (Kirby, 2026-12-21): while it loads the chip shows a small
+ * spinner in the count's place and the popover says it is loading, and an item with nothing recorded (one older
  * than item_events) says 0. Only a database without item_events hides it.
  */
 export function HistoryChip({ item }: { item: Item }) {
@@ -252,16 +291,18 @@ export function HistoryChip({ item }: { item: Item }) {
         <span className="text-muted-foreground inline-flex items-center gap-1.5 tabular-nums">
           <HistoryGlyph className="size-3.5" aria-hidden />
           {loading ? (
-            <span className="invisible" data-testid="item-history-chip-loading">
-              0
-            </span>
+            <LoaderCircle
+              className="size-3 animate-spin motion-reduce:animate-none"
+              aria-hidden
+              data-testid="item-history-chip-loading"
+            />
           ) : (
             count
           )}
         </span>
       }
     >
-      {() => <HistoryBody days={days} />}
+      {() => <HistoryBody days={days} loading={loading} />}
     </PropertyChip>
   );
 }

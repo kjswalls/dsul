@@ -19,16 +19,22 @@ import SwiftUI
 /// The chip: a clock, the count, a chevron. A button's label; the page wraps
 /// it in its hit frame and the button.
 struct ItemHistoryChipLabel: View {
-    /// Nil while the first read is out: an invisible digit holds its place.
+    /// Nil while the first read is out: a spinner holds its place.
     let count: Int?
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "clock.arrow.circlepath")
                 .foregroundStyle(.secondary)
+            // Loading: a small spinner holds the count's place.
             Text("\(count ?? 0)")
                 .monospacedDigit()
                 .opacity(count == nil ? 0 : 1)
+                .overlay {
+                    if count == nil {
+                        ProgressView().controlSize(.mini)
+                    }
+                }
             Image(systemName: "chevron.down")
                 .imageScale(.small)
                 .foregroundStyle(.secondary)
@@ -63,6 +69,26 @@ struct ItemHistoryPopover: View {
         let strip = historyStrip(days, today: today)
         let edits = editCount(days)
         let shown = all ? days : happenedOnly(days)
+        if rows == nil {
+            // Before the first read lands: the title and a spinner, or what
+            // went wrong.
+            VStack(alignment: .leading, spacing: 12) {
+                Text("History")
+                    .font(.subheadline.weight(.semibold))
+                HStack(spacing: 8) {
+                    if !failed { ProgressView().controlSize(.small) }
+                    Text(emptyWords)
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(width: 312)
+            .presentationCompactAdaptation(.popover)
+        } else {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -110,6 +136,7 @@ struct ItemHistoryPopover: View {
         .frame(width: 312)
         .frame(maxHeight: 460)
         .presentationCompactAdaptation(.popover)
+        }
     }
 
     /// The days, newest first, each its label and rows.
@@ -142,7 +169,7 @@ struct ItemHistoryPopover: View {
 
     /// What the list says with nothing to show.
     private var emptyWords: String {
-        guard let rows else { return failed ? "Couldn't load the history." : "Loading…" }
+        guard let rows else { return failed ? "Couldn't load the history." : "Loading history…" }
         return rows.isEmpty ? "Nothing recorded yet." : "Only your own small edits so far."
     }
 
