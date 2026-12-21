@@ -13,8 +13,6 @@ import { foldRoutines, routinesFoldingUnder, type FoldEntry } from '@/lib/routin
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import type { Task } from '@/lib/planner-types';
 import {
-  DAY_FIELD_LEFT,
-  DAY_GUTTER_INSET,
   ECLIPSE_PX,
   LANE_PX,
   NowMarker,
@@ -29,9 +27,9 @@ import {
   type TimedEntry,
 } from '@/components/views/day-schedule';
 import { layoutOverlaps } from '@/lib/schedule-overlap';
-import { LANE_CAP_Z, MIN_CHANNEL_PX, PANE_MIN_H, PANE_OFFSET, PANE_TRIM, WEEK_GUTTER_Z, WEEK_HEAD_Z } from '@/lib/schedule-constants';
+import { LANE_CAP_Z, MIN_CHANNEL_PX, PANE_MIN_H, PANE_OFFSET, PANE_TRIM, WEEK_GUTTER_Z, WEEK_HEAD_Z, scheduleGutter } from '@/lib/schedule-constants';
 import { ScheduleProjectBlock, deriveGridBlocks, gridBlockId, gridBlockSpan, type GridBlock } from '@/components/views/project-block';
-import { CANVAS_PAD_PX } from '@/lib/week-columns';
+import { CANVAS_PAD_PX, PHONE_CANVAS_PAD_PX } from '@/lib/week-columns';
 import { useFitHourPx, useResizeScrollCompensation } from '@/lib/use-fit-hour-px';
 import { useWeekColumns } from '@/lib/use-week-columns';
 import { useScheduleResizeStore } from '@/lib/schedule-resize-store';
@@ -694,7 +692,13 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
   const headTop = lanePlan.mode === 'none' ? 0 : LANE_CAP_H;
 
   // How wide the day columns are, and the ⌘-wheel gesture that changes it.
-  const { colPx, scrolledX, ref: weekColsRef } = useWeekColumns('schedule');
+  // The phone trims the hour gutter and pads the canvas less (scheduleGutter,
+  // PHONE_CANVAS_PAD_PX); the gutter's box below has to use the same two
+  // numbers the CSS does, or it pins over the first day.
+  const phone = useIsMobile();
+  const gutter = scheduleGutter(phone);
+  const padPx = phone ? PHONE_CANVAS_PAD_PX : CANVAS_PAD_PX;
+  const { colPx, scrolledX, ref: weekColsRef } = useWeekColumns('schedule', phone);
 
   // All-or-nothing across the week: the rail costs 18px, and paying it on only
   // the columns that need it would misalign the seven hour grids.
@@ -721,7 +725,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
           grouped, and a wrapper that pads regardless moved the whole ungrouped
           week 24px down. */}
       <div data-wide="true" className="canvas-container py-6 pb-20">
-        <LaneCapRow plan={lanePlan} fieldLeft={DAY_FIELD_LEFT} z={LANE_CAP_Z} />
+        <LaneCapRow plan={lanePlan} fieldLeft={gutter.fieldLeft} z={LANE_CAP_Z} />
         <div ref={weekColsRef} className="flex gap-2">
         {/* Hour gutter — same top offsets as the columns so labels line up, and
             the same bare left-aligned mono marks the day view uses. Week has no
@@ -765,9 +769,9 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
           )}
           style={{
             zIndex: WEEK_GUTTER_Z,
-            width: DAY_FIELD_LEFT + CANVAS_PAD_PX,
-            marginLeft: -CANVAS_PAD_PX,
-            paddingLeft: CANVAS_PAD_PX,
+            width: gutter.fieldLeft + padPx,
+            marginLeft: -padPx,
+            paddingLeft: padPx,
           }}
         >
           {/* The gutter matches the columns' vertical offsets exactly, so it
@@ -794,7 +798,7 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
                 style={{ height: hourPx }}
                 className={cn(
                   'pt-[3px] font-num text-2xs text-muted-foreground',
-                  DAY_GUTTER_INSET,
+                  gutter.inset,
                   // The live time is sitting on this label — it yields the column.
                   eclipsedHour === h && 'opacity-0'
                 )}
@@ -808,11 +812,11 @@ export function WeekSchedule({ activeId }: { activeId: string | null }) {
                 data-settle-role="frame"
                 className={cn(
                   'pointer-events-none absolute left-0 z-[6] -translate-y-1/2 font-num text-2xs font-medium text-success-text',
-                  DAY_GUTTER_INSET
+                  gutter.inset
                 )}
                 style={{ top: nowY }}
               >
-                {formatClock(nowMinShown!, timeFormatStr)}
+                {formatClock(nowMinShown!, timeFormatStr, gutter.meridiemNow)}
               </span>
             )}
           </div>

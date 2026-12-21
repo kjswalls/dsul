@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { getInitials } from '@/components/planner/user-profile-dropdown';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Calendar as CalendarComponent } from '@/components/ui/calendar';
+import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayShelf } from '@/components/primitives/display-shelf';
@@ -388,23 +388,20 @@ function TitleMenu({
       >
         <DrawerContent data-testid="mobile-view-sheet">
           <DrawerHeader className="pb-1">
-            <DrawerTitle className="text-left">{monthOpen ? 'Pick a month' : 'View'}</DrawerTitle>
+            {/* On the month the month's own name is the heading; the sheet's
+                title stays for screen readers only. */}
+            <DrawerTitle className={monthOpen ? 'sr-only' : 'text-left'}>{monthOpen ? 'Pick a month' : 'View'}</DrawerTitle>
             <DrawerDescription className="sr-only">
               {monthOpen ? 'Go to any day.' : 'Row size, what shows, and a far date.'}
             </DrawerDescription>
           </DrawerHeader>
           {monthOpen ? (
-            <div className="flex justify-center pt-1 pb-[max(16px,env(safe-area-inset-bottom))]" data-testid="mobile-calendar">
-              <CalendarComponent
-                mode="single"
+            <div className="px-3 pt-1 pb-[max(16px,env(safe-area-inset-bottom))]" data-testid="mobile-calendar">
+              <MonthSheetCalendar
                 selected={selectedDate}
-                // Without this the picker opens on the CURRENT month whatever
-                // the cursor is on (react-day-picker takes `today`, not
-                // `selected`, as its initial month).
-                defaultMonth={selectedDate}
                 weekStartsOn={weekStartIndex(weekStartDay)}
-                onSelect={(date) => {
-                  if (date) setSelectedDate(date);
+                onPick={(date) => {
+                  setSelectedDate(date);
                   setMoreOpen(false);
                   setMonthOpen(false);
                   onFold();

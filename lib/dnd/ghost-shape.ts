@@ -39,9 +39,13 @@ export const GHOST_ROW_H = 29;
 const ROW_FROM_BLOCK_MAX_W = 480;
 
 /** `hour:{H}` (Day, whose slot spans the gutter the blocks start past) or `weekhour:{date}:{H}` (Week): the hour and how far in the field starts. */
-export function gridHourOf(overId: string): { hour: number; fieldLeft: number } | null {
+export function gridHourOf(
+  overId: string,
+  /** The Day grid's gutter width: DAY_FIELD_LEFT, or the phone's (scheduleGutter). */
+  dayFieldLeft: number = DAY_FIELD_LEFT
+): { hour: number; fieldLeft: number } | null {
   const day = /^hour:(\d{1,2})$/.exec(overId);
-  if (day) return { hour: Number(day[1]), fieldLeft: DAY_FIELD_LEFT };
+  if (day) return { hour: Number(day[1]), fieldLeft: dayFieldLeft };
   const week = /^weekhour:\d{4}-\d{2}-\d{2}:(\d{1,2})$/.exec(overId);
   if (week) return { hour: Number(week[1]), fieldLeft: 0 };
   return null;
@@ -56,11 +60,13 @@ export function ghostShapeFor(args: {
   fromBlock: boolean;
   /** The item's block length, for the hour it would land on. */
   durationMin: number;
+  /** The Day grid's gutter width when it is not the desktop's (the phone's). */
+  dayFieldLeft?: number;
 }): GhostShape {
-  const { overId, overRect, home, fromBlock, durationMin } = args;
+  const { overId, overRect, home, fromBlock, durationMin, dayFieldLeft } = args;
   if (!overId || !overRect) return { kind: 'home' };
 
-  const grid = gridHourOf(overId);
+  const grid = gridHourOf(overId, dayFieldLeft);
   if (grid) {
     // The slot is one hour tall, so its height is the grid's hour scale.
     const hourPx = overRect.height;

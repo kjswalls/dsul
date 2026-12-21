@@ -25,6 +25,8 @@ import { useScheduleResizeStore } from '@/lib/schedule-resize-store';
 import { isTouchPointer } from '@/lib/dnd/sensors';
 import {
   DAY_FIELD_LEFT,
+  scheduleGutter,
+  type ScheduleGutter,
   HOUR_PX,
   HOVER_Z,
   LANE_PX,
@@ -138,6 +140,8 @@ export { DAY_FIELD_LEFT };
  * the thing directly above beats a shared edge with the lane beside.
  */
 export const DAY_GUTTER_INSET = 'pl-2';
+// On a phone the marks start on the canvas edge instead (scheduleGutter): the
+// column is trimmed to the label's own width there, and 8px of it is too much.
 
 /**
  * A clock time from minutes-since-midnight, in the user's 12h/24h preference.
@@ -367,6 +371,7 @@ function HourSlot({
   isFirst,
   hourPx,
   eclipsed,
+  gutter,
 }: {
   hour: number;
   isActive: boolean;
@@ -375,6 +380,8 @@ function HourSlot({
   hourPx: number;
   /** The live time is sitting on this label — it yields the column. */
   eclipsed?: boolean;
+  /** The hour column's width and inset (narrower on a phone, scheduleGutter). */
+  gutter: ScheduleGutter;
 }) {
   const { isOver, setNodeRef } = useDroppable({ id: `hour:${hour}`, disabled: !isActive });
   return (
@@ -399,8 +406,8 @@ function HourSlot({
       <div
         // Holds still while a day step glides the rows (globals.css).
         data-nav-still=""
-        className={cn('flex-shrink-0 pt-[3px] font-num text-2xs text-muted-foreground', DAY_GUTTER_INSET)}
-        style={{ width: DAY_FIELD_LEFT }}
+        className={cn('flex-shrink-0 pt-[3px] font-num text-2xs text-muted-foreground', gutter.inset)}
+        style={{ width: gutter.fieldLeft }}
       >
         <span className={cn(eclipsed && 'opacity-0')}>{label}</span>
       </div>
@@ -413,7 +420,7 @@ function HourSlot({
             'pointer-events-none absolute right-[17px] top-0 border-t border-border/50',
             isActive && 'border-dashed'
           )}
-          style={{ left: DAY_FIELD_LEFT + LANE_PX }}
+          style={{ left: gutter.fieldLeft + LANE_PX }}
         />
       )}
       {/* No tint while a drag is over: the ghost snaps to this hour as the block
@@ -1661,6 +1668,7 @@ export function DaySchedule({
   // Adding in place is the desktop's; the phone's capture bar is its way in.
   const isMobile = useIsMobile();
   const addHere = !isMobile;
+  const gutter = scheduleGutter(isMobile);
   const dayStr = completionDateStr;
   useGridTopFade(scrollRootRef, anchorRef, lanePlan.mode === 'lanes' ? LANE_CAP_H : 0, selectedDate.toDateString());
   /**
@@ -1765,7 +1773,7 @@ export function DaySchedule({
       {/* The partition's only caption. Above the grid rather than inside it,
           because it names the x axis — and sticky, so it survives a scroll
           down a long day. */}
-      <LaneCapRow plan={lanePlan} fieldLeft={DAY_FIELD_LEFT} />
+      <LaneCapRow plan={lanePlan} fieldLeft={gutter.fieldLeft} />
 
       {/* Hour grid with absolutely positioned blocks */}
       {/* A settle frame (lib/settle.ts): when the landing changes the length
@@ -1781,6 +1789,7 @@ export function DaySchedule({
               isFirst={i === 0}
               hourPx={hourPx}
               eclipsed={eclipsedHour === hour}
+              gutter={gutter}
             />
           ))}
         </div>
@@ -1799,11 +1808,11 @@ export function DaySchedule({
             data-settle-role="frame"
             className={cn(
               'pointer-events-none absolute left-0 z-[6] -translate-y-1/2 font-num text-2xs font-medium text-success-text',
-              DAY_GUTTER_INSET
+              gutter.inset
             )}
             style={{ top: nowY }}
           >
-            {formatClock(nowMinShown!, timeFormatStr)}
+            {formatClock(nowMinShown!, timeFormatStr, gutter.meridiemNow)}
           </span>
         )}
 
@@ -1811,7 +1820,7 @@ export function DaySchedule({
             is flush with the grid — the old 4px nudge now lives inside the
             block (PANE_OFFSET) so the rail and bead can still sit on the true
             hour line while the pane clears its neighbour. */}
-        <div ref={fieldRef} className="absolute bottom-0 right-0 top-0" style={{ left: DAY_FIELD_LEFT }}>
+        <div ref={fieldRef} className="absolute bottom-0 right-0 top-0" style={{ left: gutter.fieldLeft }}>
           {/* Under everything else in the field, so it hears only empty grid. */}
           <SlotLayer
             date={selectedDate}

@@ -1,4 +1,4 @@
-import { MIN_CHANNEL_PX } from './schedule-constants';
+import { MIN_CHANNEL_PX, PHONE_FIELD_LEFT } from './schedule-constants';
 import type { ViewLayout } from './view-store';
 
 /**
@@ -25,10 +25,15 @@ import type { ViewLayout } from './view-store';
 
 /** Mirrors `padding-inline: 2rem` on `@utility canvas-container` in app/globals.css.
  *  A JS copy of a CSS number is a liability, so it is stated once, here, and the
- *  CSS carries a pointer back. Both week views are desktop-only (mobile is
- *  day-scope by construction — see components/mobile/mobile-view-router.tsx), so
- *  the <768px override of that padding is deliberately not mirrored. */
+ *  CSS carries a pointer back. */
 export const CANVAS_PAD_PX = 32;
+
+/** Mirrors the <768px `padding-inline: 0.875rem` override of canvas-container.
+ *  The phone draws Week × Schedule and Week × List since the beta overhaul
+ *  (lib/phone-today.ts), so the week views read this one there. Leaving it
+ *  unmirrored pulled the pinned hour gutter 18px past the scrollport's left
+ *  edge, where `sticky left-0` pushed it back over the first day's column. */
+export const PHONE_CANVAS_PAD_PX = 14;
 
 /**
  * The day counts the control offers, widest column last.
@@ -95,6 +100,12 @@ export interface WeekGeometry {
   gapPx: number;
   /** The narrowest this layout's column may ever be. */
   minColPx: number;
+  /** The canvas-container's inline padding; CANVAS_PAD_PX when absent. */
+  padPx?: number;
+}
+
+function padOf(geo: WeekGeometry): number {
+  return geo.padPx ?? CANVAS_PAD_PX;
 }
 
 /**
@@ -135,6 +146,17 @@ export const WEEK_GEOMETRY: Record<'schedule' | 'buckets', WeekGeometry> = {
 
 /** The layouts that have day columns at all. Week × List is a stack of rows. */
 export type ScalableLayout = keyof typeof WEEK_GEOMETRY;
+
+/** A layout's geometry on a phone: the phone's canvas padding and, for the
+ *  schedule, its narrower hour gutter (lib/schedule-constants.ts scheduleGutter). */
+export function phoneWeekGeometry(layout: ScalableLayout): WeekGeometry {
+  const geo = WEEK_GEOMETRY[layout];
+  return {
+    ...geo,
+    gutterPx: geo.gutterPx > 0 ? PHONE_FIELD_LEFT : 0,
+    padPx: PHONE_CANVAS_PAD_PX,
+  };
+}
 
 export function isScalableLayout(layout: ViewLayout): layout is ScalableLayout {
   return layout === 'schedule' || layout === 'buckets';
@@ -275,7 +297,7 @@ function weekGapCount(days: number, geo: WeekGeometry): number {
 
 /** The pixel field N columns divide between them, gaps and padding paid. */
 function weekColumnField(days: number, viewportPx: number, geo: WeekGeometry): number {
-  return viewportPx - 2 * CANVAS_PAD_PX - geo.gutterPx - weekGapCount(days, geo) * geo.gapPx;
+  return viewportPx - 2 * padOf(geo) - geo.gutterPx - weekGapCount(days, geo) * geo.gapPx;
 }
 
 /**
@@ -421,7 +443,7 @@ export function stepWeekRung(
  * the gutter too and the two cancel out.
  */
 export function visibleDays(colPx: number, viewportPx: number, geo: WeekGeometry): number {
-  const field = viewportPx - 2 * CANVAS_PAD_PX - geo.gutterPx;
+  const field = viewportPx - 2 * padOf(geo) - geo.gutterPx;
   const freeGap = geo.gutterPx > 0 ? 0 : geo.gapPx;
   return Math.max(0, (field + freeGap) / (colPx + geo.gapPx));
 }

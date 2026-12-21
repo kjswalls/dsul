@@ -6,7 +6,7 @@ import {
   ghostTransform,
   gridHourOf,
 } from '@/lib/dnd/ghost-shape';
-import { DAY_FIELD_LEFT, LANE_PX, PANE_MIN_H, PANE_OFFSET, PANE_TRIM } from '@/lib/schedule-constants';
+import { DAY_FIELD_LEFT, LANE_PX, PANE_MIN_H, PANE_OFFSET, PANE_TRIM, scheduleGutter } from '@/lib/schedule-constants';
 
 const row = { width: 640, height: 29 };
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
@@ -78,5 +78,22 @@ describe('drag ghost shape (Kirby pick B, 2026-10-30)', () => {
     expect(t).toEqual({ x: -400 + (500 - 256), y: 10 });
     // A grab already inside the narrow width moves nothing.
     expect(ghostTransform({ shape: { kind: 'row', width: 280 }, transform: { x: 5, y: 6 }, homeRect: rect(0, 0, 640, 29), grabX: 40 })).toEqual({ x: 5, y: 6 });
+  });
+});
+
+describe('drag ghost on the phone Day grid', () => {
+  it('lands past the phone gutter, not the desktop one', () => {
+    const phone = scheduleGutter(true).fieldLeft;
+    expect(phone).toBeLessThan(DAY_FIELD_LEFT);
+    expect(gridHourOf('hour:9', phone)).toEqual({ hour: 9, fieldLeft: phone });
+    const shape = ghostShapeFor({
+      overId: 'hour:9',
+      overRect: rect(0, 100, 400, 75),
+      home: row,
+      fromBlock: false,
+      durationMin: 60,
+      dayFieldLeft: phone,
+    });
+    expect(shape.kind === 'block' && shape.rect.left).toBe(phone + LANE_PX);
   });
 });
