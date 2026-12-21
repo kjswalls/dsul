@@ -135,13 +135,14 @@ test.describe('Set up AI on the phone @mobile', () => {
     await loginTestUser(page);
     await answered;
 
-    // 1. No model connected: the phone stays quiet, three tabs and no Ask
-    //    (mobile overhaul, phase 1), and no command offers AI (phase 5).
+    // 1. No model connected: the phone stays quiet, Braindump and Today
+    //    after the + key and no Ask (bar picks 2026-12-21), and no command
+    //    offers AI (phase 5).
     //    Settings holds Connect a model: the avatar key, then its AI row,
     //    which opens the setup page on the chat tab back home.
     const pill = page.getByTestId('mobile-tab-pill');
     const askKey = page.getByTestId('mobile-tab-chat');
-    await expect(pill).toHaveAttribute('data-tabs', '3');
+    await expect(pill).toHaveAttribute('data-tabs', '2');
     await expect(askKey).toHaveCount(0);
     await page.getByTestId('mobile-avatar-key').click();
     const aiRow = page.getByTestId('phone-settings-ai');
