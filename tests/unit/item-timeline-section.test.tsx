@@ -243,11 +243,25 @@ describe('the History chip', () => {
     expect(screen.getAllByTestId('item-history-row').length).toBeGreaterThan(shown);
   });
 
-  it('draws nothing for an item with no history', async () => {
+  it('holds its place while loading, so the chips beside it never move', async () => {
+    let answer: (rows: typeof withEdit) => void = () => {};
+    fetchItemEvents.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<HistoryChip item={ITEM} />);
+    expect(screen.getByTestId('item-history-chip')).toHaveAccessibleName('History');
+    expect(screen.getByTestId('item-history-chip-loading')).toBeInTheDocument();
+    await act(async () => answer(withEdit));
+    expect(screen.getByTestId('item-history-chip')).toHaveAccessibleName('History, 3 changes');
+    expect(screen.queryByTestId('item-history-chip-loading')).toBeNull();
+  });
+
+  it('says 0 for an item with nothing recorded, and says so when opened', async () => {
     fetchItemEvents.mockResolvedValue([]);
     render(<HistoryChip item={ITEM} />);
     await act(async () => {});
-    expect(screen.queryByTestId('item-history-chip')).toBeNull();
+    const chip = screen.getByTestId('item-history-chip');
+    expect(chip).toHaveAccessibleName('History, 0 changes');
+    fireEvent.click(chip);
+    expect(await screen.findByTestId('item-history-empty')).toHaveTextContent('Nothing recorded yet.');
   });
 });
 
