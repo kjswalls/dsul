@@ -2829,11 +2829,11 @@ body {
    transform-only slide before it read as a hop, because the old day vanishes
    and the new one started far off).
 
-   The fade is a short-lived exception to the accent rule, the third after the
-   week hover recede and the Display dip: for 0.18s after a day step the lime
-   inside the new day (today's capsule, the now line, a bucket's current rule)
-   composites through this container's opacity. It is never at rest, only on
-   a step, and the fade is off under reduced motion with the glide.
+   The fade is one of the accent rule's named exceptions (CLAUDE.md, Kirby's
+   pick 2026-12-21): for 0.18s after a day step the lime inside the new day
+   (today's capsule, the now line, a bucket's current rule) composites through
+   this container's opacity. It is never at rest, only on a step, and the fade
+   is off under reduced motion with the glide.
 
    Day × Schedule's hour labels ride inside the moving rows; [data-nav-still]
    plays the exact opposite glide (same length, duration and curve) so they
