@@ -84,6 +84,12 @@ type HeldCapture = {
   /** The type the capture was typed as (the braindump's type chip); a task when absent. */
   type?: string;
   /**
+   * The day it was typed onto (the phone field's "Add to Today"), kept so a
+   * capture held through a load lands on that day, not in the braindump.
+   * Absent: the braindump.
+   */
+  startDate?: string;
+  /**
    * Set once filed before a landing: the row as the person last left it, kept
    * until a landing settles it.
    */
@@ -114,8 +120,8 @@ type PlannerState = ReturnType<typeof usePlannerStore.getState>;
  * as the canvas composer's does (lib/slot-add.ts addAt), which is why its chip
  * says "every day".
  */
-function fileCapture(s: PlannerState, title: string, type = 'task'): string | undefined {
-  if (type === 'task') return s.addTask({ title });
+function fileCapture(s: PlannerState, title: string, type = 'task', startDate?: string): string | undefined {
+  if (type === 'task') return s.addTask(startDate ? { title, startDate } : { title });
   if (type === 'habit') {
     return s.addHabit({
       title,
@@ -131,20 +137,25 @@ function fileCapture(s: PlannerState, title: string, type = 'task'): string | un
  * failed), else hold it until it does. `type` is a task unless the capture
  * picked another (the braindump's type chip).
  */
-export function captureTask(title: string, type = 'task'): CaptureResult {
+export function captureTask(title: string, type = 'task', startDate?: string): CaptureResult {
   // Optional-called, as planner-ready's non-reactive readers: some unit-test
   // mocks of planner-store have no getState.
   const s = usePlannerStore.getState?.();
   if (!s) return 'dropped';
   if (selectPlannerSettled(s)) {
-    const id = fileCapture(s, title, type);
+    const id = fileCapture(s, title, type, startDate);
     if (!id) return 'dropped';
     if (s.userId) keepUntilLanded(s.userId, rowsOf([id]));
     return 'added';
   }
   const userId = s.userId;
   if (!userId) return 'dropped';
-  const entry: HeldCapture = type === 'task' ? { userId, title } : { userId, title, type };
+  const entry: HeldCapture = {
+    userId,
+    title,
+    ...(type === 'task' ? {} : { type }),
+    ...(startDate && type === 'task' ? { startDate } : {}),
+  };
   useHeldCaptures.setState(({ held }) => ({ held: [...held, entry] }));
   ensureReleaser();
   return 'held';
@@ -348,7 +359,7 @@ function release(): void {
   const filed: string[] = [];
   for (const e of typed) {
     try {
-      const id = fileCapture(s, e.title, e.type);
+      const id = fileCapture(s, e.title, e.type, e.startDate);
       if (!id) continue;
       noteFiledBeforeLanding(userId, id);
       filed.push(id);
