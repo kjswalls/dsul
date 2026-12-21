@@ -397,4 +397,36 @@ test.describe('Drag and drop flows', { tag: '@exclusive-dnd' }, () => {
       await cleanupTestCollections(TEST_TITLE_PREFIX);
     }
   });
+
+  test('a list row carried onto the braindump lights only the braindump, and lands there', async ({ page }) => {
+    // Kirby, 2026-12-21: grabbed near its right end, a row reached the
+    // braindump while the pointer was still in the list's grip gutter, so the
+    // list kept its reorder line and copy beside the braindump's landing line,
+    // and the list's reorder won the drop.
+    const ids: string[] = [];
+    for (const n of ['a', 'b', 'c']) {
+      ids.push(await createTestTask(page, { title: testTitle(`bd_${n}`), startDate: getTodayStr(), isScheduled: true, timeBucket: 'morning' }));
+    }
+    try {
+      await reloadApp(page);
+      await page.getByRole('button', { name: 'Layout', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'List' }).click();
+      const row = itemCard(page, ids[1]);
+      await expect(row).toBeVisible();
+      const box = (await row.boundingBox())!;
+      const from = { x: box.x + box.width - 260, y: box.y + box.height / 2 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 10, from.y, { steps: 3 });
+      await page.mouse.move(box.x - 10, from.y, { steps: 20 });
+      await expect(page.locator('[data-dnd-id="sidebar"][data-dnd-over="true"]')).toHaveCount(1);
+      await expect(page.getByTestId('braindump-landing')).toHaveCount(1);
+      await expect(page.getByTestId('reorder-line')).toHaveCount(0);
+      await expect(page.locator('[data-part-ghost]')).toHaveCount(0);
+      await page.mouse.up();
+      await expect(page.getByTestId('braindump').locator(`[data-item-id="${ids[1]}"]`)).toHaveCount(1);
+    } finally {
+      await cleanupTestData(page, ids);
+    }
+  });
 });

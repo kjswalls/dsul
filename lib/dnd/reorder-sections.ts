@@ -79,12 +79,21 @@ export function reorderTargetAt(
   point: { x: number; y: number },
   input: DragInput | null,
   /** The dragged row's box where the drag has carried it (dnd-kit's translated rect). */
-  dragged?: { top: number; height: number } | null
+  dragged?: { top: number; height: number } | null,
+  /**
+   * The place the drag is over when that place is somewhere else, such as the
+   * braindump with a planner row over it: only a list inside it can still
+   * reorder. Without this a row grabbed near its right end reached the
+   * braindump while the pointer was still in the planner list's grip gutter,
+   * and both places lit, the planner one winning the drop (Kirby, 2026-12-21).
+   */
+  within?: Element | null
 ): ReorderTarget | null {
   if (input === 'touch') return null;
   for (const [sectionId, { el, peers, units }] of sections) {
     const list = peers.find((l) => l.includes(activeId)) ?? null;
     if (!list) continue;
+    if (within && !within.contains(el)) return null;
     if (!moving.every((id) => list.includes(id))) return null;
     const box = el.getBoundingClientRect();
     if (point.x < box.left - GRIP_GUTTER_PX || point.x > box.right || point.y < box.top || point.y > box.bottom) continue;
