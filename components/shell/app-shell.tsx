@@ -270,7 +270,7 @@ export function trackReorder(event: DragMoveEvent) {
     moving,
     { x: start.clientX + event.delta.x, y: start.clientY + event.delta.y },
     drag.input,
-    event.active.rect.current.translated
+    event.active.rect?.current?.translated
   );
   const prev = drag.reorder;
   if (
