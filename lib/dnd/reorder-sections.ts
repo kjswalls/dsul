@@ -1,7 +1,7 @@
 import { expandUnits, movePeers } from '../reorder';
 import type { ReorderTarget } from '../drag-store';
 import type { DragInput } from './sensors';
-import { restingRect } from './part-rows';
+import { landsBefore, restingRect } from './part-rows';
 
 /**
  * The lists that can be reordered by drag, as mounted right now, and the hit
@@ -77,7 +77,9 @@ export function reorderTargetAt(
   activeId: string,
   moving: readonly string[],
   point: { x: number; y: number },
-  input: DragInput | null
+  input: DragInput | null,
+  /** The dragged row's box where the drag has carried it (dnd-kit's translated rect). */
+  dragged?: { top: number; height: number } | null
 ): ReorderTarget | null {
   if (input === 'touch') return null;
   for (const [sectionId, { el, peers, units }] of sections) {
@@ -95,11 +97,17 @@ export function reorderTargetAt(
       .map((id) => ({ id, el: rowIn(el, id) }))
       .filter((r): r is { id: string; el: HTMLElement } => !!r.el);
     if (rows.length === 0) return null;
+    // One row: its edges, carried by the pointer from where it was grabbed,
+    // decide (a third of the way into a neighbour, part-rows.ts landsBefore).
+    // A selection, or no box to measure: the pointer at a row's middle.
+    const box1 = moving.length === 1 ? dragged : null;
+    const srcAt = list.indexOf(activeId);
     const before = rows.find((r) => {
       // Where the row rests: a row slid aside to open the gap (part-rows.ts)
       // must not move the landing it is showing.
       const b = restingRect(r.el);
-      return point.y < b.top + b.height / 2;
+      if (!box1) return point.y < b.top + b.height / 2;
+      return landsBefore(b, list.indexOf(r.id) < srcAt, box1.top, box1.top + box1.height);
     });
     const order = movePeers(list, moving, before?.id ?? null);
     if (!order) return null;
