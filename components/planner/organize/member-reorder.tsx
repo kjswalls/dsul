@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Mous
 import type { Item } from '@/lib/planner-types';
 import { DRAG_START_PX, HOLD_MS, HOLD_TOLERANCE_PX } from '@/lib/mobile-gestures';
 import { cn } from '@/lib/utils';
-import { partRows, restRows, restingRect } from '@/lib/dnd/part-rows';
+import { landsBefore, partRows, restRows, restingRect } from '@/lib/dnd/part-rows';
 
 /**
  * Drag to reorder an Organize member list (a routine's habits, a goal's
@@ -81,6 +81,8 @@ interface Press {
   to: number | null;
   /** Lifted by a held touch on the row, not the grip. */
   held?: boolean;
+  /** Where on the row it was grabbed (pointer y less the row's top), set as the drag starts. */
+  grab?: number;
 }
 
 export function useMemberReorder({
@@ -157,12 +159,21 @@ export function useMemberReorder({
       }
       const rows = rowEls(list);
       const box = list.getBoundingClientRect();
-      // Insert before the first row in the run whose middle is below the pointer.
+      // Insert before the first row in the run the dragged row has reached a
+      // third of the way into, its edges following the pointer from where it
+      // was grabbed (part-rows.ts landsBefore). At rest: a row slid aside for
+      // the gap must not move the landing.
+      const from = latest.current.members.findIndex((m) => m.id === p.id);
+      const src = rows[from] && restingRect(rows[from]);
+      // Measured once: the list may scroll under the drag, the grab does not.
+      if (p.grab === undefined && src) p.grab = p.startY - src.top;
+      const top = src && p.grab !== undefined ? e.clientY - p.grab : e.clientY;
+      const bottom = src ? top + src.height : e.clientY;
       let to = p.hi;
       for (let n = p.lo; n < p.hi; n++) {
-        // At rest: a row slid aside for the gap must not move the landing.
+        if (n === from) continue;
         const r = rows[n] && restingRect(rows[n]);
-        if (r && e.clientY < r.top + r.height / 2) {
+        if (r && landsBefore(r, n < from, top, bottom)) {
           to = n;
           break;
         }
@@ -171,7 +182,6 @@ export function useMemberReorder({
       const edge =
         to < p.hi ? rows[to] && restingRect(rows[to]).top : rows[p.hi - 1] && restingRect(rows[p.hi - 1]).bottom;
       // The rows part to open the gap, a faded copy in it (lib/dnd/part-rows.ts).
-      const from = latest.current.members.findIndex((m) => m.id === p.id);
       partRows(list, rows.slice(p.lo, p.hi), from - p.lo, to - p.lo);
       setLineY(edge === undefined ? null : edge - box.top + list.scrollTop);
     };

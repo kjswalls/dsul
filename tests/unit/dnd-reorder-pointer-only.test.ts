@@ -213,6 +213,18 @@ describe('a finger never reorders', () => {
     off();
   });
 
+  it("the dragged row's own edges decide: a third of the way into a neighbour passes it", () => {
+    // Rows are 40px. a, grabbed at its top edge, rides down: its bottom edge
+    // passes b's top third at 13.3px in, long before the pointer nears b's middle.
+    const off = section();
+    expect(reorderTargetAt('a', ['a'], { x: 10, y: 12 }, 'pointer', { top: 12, height: 40 })).toBeNull();
+    expect(reorderTargetAt('a', ['a'], { x: 10, y: 15 }, 'pointer', { top: 15, height: 40 })?.sequence).toEqual(['b', 'a', 'c']);
+    // c rides up: its top edge two thirds of the way up b passes b.
+    expect(reorderTargetAt('c', ['c'], { x: 10, y: 70 }, 'pointer', { top: 70, height: 40 })).toBeNull();
+    expect(reorderTargetAt('c', ['c'], { x: 10, y: 66 }, 'pointer', { top: 66, height: 40 })?.sequence).toEqual(['a', 'c', 'b']);
+    off();
+  });
+
   it('the same gesture by a finger gets nothing', () => {
     const off = section();
     expect(reorderTargetAt('c', ['c'], { x: 10, y: 5 }, 'touch')).toBeNull();

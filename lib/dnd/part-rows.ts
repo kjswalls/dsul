@@ -60,6 +60,25 @@ function slidBy(el: HTMLElement): { x: number; y: number } {
   return { x: 0, y: Number(el.dataset[SHIFT] ?? 0) };
 }
 
+/**
+ * How far into a neighbour the dragged row must reach before the gap opens
+ * past it: a third of the neighbour's height, measured from the side the row
+ * comes from (Kirby, 2026-12-21: at the halfway mark a row could sit well on
+ * top of its neighbour before the rows parted).
+ */
+export const PART_REACH = 1 / 3;
+
+/**
+ * Whether the dragged row, its box now spanning `top` to `bottom`, lands
+ * before a neighbour resting at `r`. `above` says the neighbour sits above the
+ * dragged row's own place: the row passes it once its top edge is a third of
+ * the way up into it; a neighbour below is passed once the row's bottom edge
+ * is a third of the way down into it.
+ */
+export function landsBefore(r: { top: number; height: number }, above: boolean, top: number, bottom: number): boolean {
+  return above ? top < r.top + r.height * (1 - PART_REACH) : bottom < r.top + r.height * PART_REACH;
+}
+
 /** The box `el` has at rest, without the slide or drag that moved it. */
 export function restingRect(el: HTMLElement): DOMRect {
   const r = el.getBoundingClientRect();
