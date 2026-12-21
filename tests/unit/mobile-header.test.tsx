@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { useUIStore } from '@/lib/ui-store';
 
 /**
  * The phone's top row (the mobile overhaul's K5 keys, phase 1): the Braindump
@@ -252,16 +253,24 @@ describe('the title menu (E2)', () => {
 });
 
 describe('the top keys', () => {
-  it('opens and closes the braindump sheet from the left key', () => {
-    useMobileNavStore.setState({ braindumpOpen: false });
+  it('opens Organize from the left key, where Braindump used to be', () => {
     renderHeader();
-    const key = screen.getByTestId('mobile-braindump-count');
-    expect(key).toHaveAttribute('aria-expanded', 'false');
+    const key = screen.getByTestId('mobile-organize-key');
+    expect(key).toHaveAccessibleName('Organize');
+    expect(screen.queryByTestId('mobile-braindump-count')).toBeNull();
     fireEvent.click(key);
-    expect(useMobileNavStore.getState().braindumpOpen).toBe(true);
-    expect(key).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(key);
-    expect(useMobileNavStore.getState().braindumpOpen).toBe(false);
+    expect(useUIStore.getState().activeDialog?.type).toBe('organize');
+    act(() => useUIStore.getState().closeDialog());
+  });
+
+  it('steps aside for the Braindump page, which has its own top row', () => {
+    useMobileNavStore.setState({ braindumpOpen: true });
+    try {
+      renderHeader();
+      expect(screen.queryByTestId('mobile-header')).toBeNull();
+    } finally {
+      useMobileNavStore.setState({ braindumpOpen: false });
+    }
   });
 
   it('reaches Settings from the avatar key through a real link, not a push', () => {
@@ -276,7 +285,7 @@ describe('the top keys', () => {
 
   it('wears the frosted K5 face on both keys', () => {
     renderHeader();
-    expect(screen.getByTestId('mobile-braindump-count').className).toContain('m-frost-key');
+    expect(screen.getByTestId('mobile-organize-key').className).toContain('m-frost-key');
     expect(screen.getByTestId('mobile-avatar-key').className).toContain('m-frost-key');
   });
 });

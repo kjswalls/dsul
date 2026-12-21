@@ -16,7 +16,6 @@ import {
   Menu,
   AlignJustify,
   CalendarDays,
-  Inbox,
   SlidersHorizontal,
   User,
 } from 'lucide-react';
@@ -30,7 +29,6 @@ import { DayMessages } from '@/components/notices/day-messages';
 import { IconTrack } from '@/components/mobile/icon-track';
 import { PartTrack } from '@/components/mobile/part-track';
 import { usePhonePart } from '@/hooks/use-phone-part';
-import { useBraindumpOpenCount } from '@/hooks/use-braindump-open-count';
 import { useShellVar } from '@/hooks/use-shell-var';
 import { usePlannerStore } from '@/lib/planner-store';
 import { chatOffered, useMobileNavStore, shownMobileTab } from '@/lib/mobile-nav-store';
@@ -40,6 +38,12 @@ import { useViewStore, type PhoneDensity, type ViewLayout } from '@/lib/view-sto
 import { goToDate, goToDay } from '@/lib/nav-commands';
 import { phoneLayouts, phoneView, weekOf, weekRangeLabel, weekStartIndex } from '@/lib/phone-today';
 import { cn } from '@/lib/utils';
+import { useOpenConsole } from '@/lib/console-door';
+import { useOrganizeEnabled } from '@/lib/extension-gates';
+import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
+
+/** Copy shown when Organize is switched off; the key stays, inert, and says so. */
+const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
 
 interface MobileHeaderProps {
   /** Where the avatar key goes: Settings, as a real link (it prefetches). */
@@ -99,6 +103,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   // the shell shows Today for a stored 'chat', and Today needs its dated row.
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const activeTab = shownMobileTab(storedTab, chatOffered(useAICapabilities()));
+  const braindumpOpen = useMobileNavStore((st) => st.braindumpOpen);
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // The Display menu's handle, shared with the shelf at the foot of the row.
@@ -126,7 +131,8 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
     scope === 'week' ? `Week · ${layoutLabel}` : `${format(selectedDate, 'EEE, MMM d')} · ${layoutLabel}`;
   const Chevron = menuOpen ? ChevronUp : ChevronDown;
 
-  if (activeTab !== 'today') return null;
+  // Braindump is a page of its own over Today, with its own top row.
+  if (activeTab !== 'today' || braindumpOpen) return null;
 
   return (
     <header
@@ -149,7 +155,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
           the title menu. Closed, the card is not there and the keys float. */}
       <div className={cn('relative', menuOpen && 'm-title-card pointer-events-auto')}>
         <div className="relative flex items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
-          <BraindumpKey />
+          <OrganizeKey />
 
           <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5">
             <button
@@ -468,21 +474,26 @@ function SheetRow({
   );
 }
 
-/** The top-left K5 key: Braindump, with how many are waiting. */
-function BraindumpKey() {
-  const count = useBraindumpOpenCount();
-  const open = useMobileNavStore((s) => s.braindumpOpen);
+/**
+ * The top-left K5 key: Organize (Kirby, 2026-12-21, mock round 3 R2), where
+ * the Braindump key was before Braindump became a tab. It opens the Organize
+ * page; while the extension is off it stays, inert, and says why.
+ */
+function OrganizeKey() {
+  const on = useOrganizeEnabled();
+  const openConsole = useOpenConsole();
   return (
     <button
       type="button"
-      data-testid="mobile-braindump-count"
-      aria-label={count === null ? 'Braindump' : `Braindump, ${count} ${count === 1 ? 'item' : 'items'}`}
-      aria-expanded={open}
-      onClick={() => useMobileNavStore.getState().setBraindumpOpen(!open)}
-      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center gap-1.5 px-[11px] text-[15px] font-semibold tabular-nums text-foreground"
+      data-testid="mobile-organize-key"
+      aria-label="Organize"
+      aria-description={on ? undefined : ORGANIZE_OFF}
+      title={on ? undefined : ORGANIZE_OFF}
+      disabled={!on}
+      onClick={() => openConsole({ section: 'projects' })}
+      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center text-foreground disabled:opacity-50"
     >
-      <Inbox className="size-[19px]" strokeWidth={1.75} />
-      {count !== null && count > 0 && <span className="font-num">{count}</span>}
+      <OrganizeGlyph className="size-[19px]" />
     </button>
   );
 }

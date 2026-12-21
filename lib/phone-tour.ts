@@ -38,7 +38,7 @@ export const PHONE_TOUR_CAPTURE: PhoneTourCard = {
 export const PHONE_TOUR_BRAINDUMP: PhoneTourCard = {
   id: 'braindump',
   title: 'A place for the rest.',
-  body: "Things with no day yet wait in Braindump, the drawer behind the top left key. Drag one up when it's time.",
+  body: "Things with no day yet wait in Braindump, the tab beside Today. Drag one onto the day when it's time.",
 };
 
 export const PHONE_TOUR_ASK: PhoneTourCard = {

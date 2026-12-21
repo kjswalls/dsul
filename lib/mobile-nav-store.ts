@@ -9,11 +9,10 @@ import type { AICapabilities } from './ai-registry';
  * Today, and Ask while the AI gate offers it. Default is Today (glanceable on
  * open).
  *
- * Braindump is not a tab any more. It is a sheet that opens over Today from
- * the top-left Braindump key (`braindumpOpen` below), the way it opens over
- * the schedule on the iPhone. Organize and Search are tabs in the bar too, but
- * they open the Organize console and the ⌘K launcher rather than a surface of
- * their own, so they are not here.
+ * Braindump is a tab in the bar again (Kirby, 2026-12-21), drawn as a full
+ * page over Today (`braindumpOpen` below), so every door that opened the old
+ * drawer opens the page. Organize opens from Today's top-left key and has no
+ * tab; Search has none either (the field finds as you type).
  */
 export type MobileTab = 'today' | 'chat';
 
@@ -74,8 +73,8 @@ export function shownMobileTab(activeTab: MobileTab, offered: boolean): MobileTa
 interface MobileNavStore {
   activeTab: MobileTab;
   /**
-   * Whether the braindump sheet is open over Today. Closed by every tab
-   * change: the sheet belongs to Today, and Ask brings its own composer.
+   * Whether the Braindump page is up over Today (the bar's Braindump tab).
+   * Closed by every tab change.
    */
   braindumpOpen: boolean;
   setActiveTab: (tab: MobileTab) => void;
