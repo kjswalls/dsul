@@ -16,16 +16,16 @@ import {
 
 // dsul.app's "log in" reads "open your planner" while dsul_in=1 is set
 // (lib/marketing-site.ts). The proxy is its writer, so this drives the real
-// proxy with getUser() answering whatever each test needs.
+// proxy with getClaims() answering whatever each test needs.
 const auth = vi.hoisted(() => ({
-  answer: { data: { user: null as { id: string } | null }, error: null as unknown },
+  answer: { data: null as { claims: { sub: string } } | null, error: null as unknown },
   calls: 0,
 }));
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({
     auth: {
-      getUser: async () => {
+      getClaims: async () => {
         auth.calls++;
         return auth.answer;
       },
@@ -35,9 +35,10 @@ vi.mock('@supabase/ssr', () => ({
 
 import { proxy } from '@/proxy';
 
-const SIGNED_IN = { data: { user: { id: 'u1' } }, error: null };
-const SIGNED_OUT = { data: { user: null }, error: new AuthSessionMissingError() };
-const OFFLINE = { data: { user: null }, error: new AuthRetryableFetchError('fetch failed', 0) };
+const SIGNED_IN = { data: { claims: { sub: 'u1' } }, error: null };
+// No session stored: getClaims answers with neither claims nor an error.
+const SIGNED_OUT = { data: null, error: null };
+const OFFLINE = { data: null, error: new AuthRetryableFetchError('fetch failed', 0) };
 
 function run(url: string, cookie?: string) {
   const headers = cookie ? { cookie } : undefined;
@@ -143,6 +144,11 @@ describe('the proxy drops it once the session is gone', () => {
     expect(c).toMatch(/Path=\//);
   });
 
+  it('when Auth names the missing session as an error, too', async () => {
+    auth.answer = { data: null, error: new AuthSessionMissingError() };
+    expect(hintHeader(await run('https://do.dsul.app/', 'dsul_in=1'))).toMatch(/^dsul_in=;.*Max-Age=0/i);
+  });
+
   it('on /login itself, where every sign-out already lands', async () => {
     auth.answer = SIGNED_OUT;
     expect(hintHeader(await run('https://do.dsul.app/login', 'dsul_in=1'))).toMatch(/^dsul_in=;.*Max-Age=0/i);
@@ -153,7 +159,7 @@ describe('the proxy drops it once the session is gone', () => {
     ['a revoked refresh token (400)', 400, 'refresh_token_not_found'],
     ['a deleted user (403)', 403, 'user_not_found'],
   ])('on %s', async (_label, status, code) => {
-    auth.answer = { data: { user: null }, error: new AuthApiError('refused', status, code) };
+    auth.answer = { data: null, error: new AuthApiError('refused', status, code) };
     expect(hintHeader(await run('https://do.dsul.app/', 'dsul_in=1'))).toMatch(/^dsul_in=;.*Max-Age=0/i);
   });
 
@@ -169,7 +175,7 @@ describe('the proxy drops it once the session is gone', () => {
     ['a rate limit (429)', new AuthApiError('Too many requests', 429, 'over_request_rate_limit')],
     ['an HTML error page from the edge', new AuthUnknownError('Unexpected token <', new SyntaxError('Unexpected token <'))],
   ])('nor on %s', async (_label, error) => {
-    auth.answer = { data: { user: null }, error };
+    auth.answer = { data: null, error };
     expect(hintHeader(await run('https://do.dsul.app/', 'dsul_in=1'))).toBeNull();
   });
 

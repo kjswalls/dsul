@@ -1,5 +1,5 @@
 import { createServerClient } from '@supabase/ssr';
-import { isAuthApiError, isAuthSessionMissingError } from '@supabase/supabase-js';
+import { AuthSessionMissingError, isAuthApiError, isAuthSessionMissingError } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { canonicalRedirect } from '@/lib/canonical-host';
 import { marketingRewrite, SIGNED_IN_HINT, signedInHintOptions } from '@/lib/marketing-site';
@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // A client-side navigation or prefetch inside a page that already booted
-  // goes through, with no getUser(). See isInAppNavigation.
+  // goes through, with no auth check. See isInAppNavigation.
   if (isInAppNavigation(request)) {
     return NextResponse.next({ request });
   }
@@ -70,8 +70,21 @@ export async function proxy(request: NextRequest) {
       }
     );
 
-    // Refresh session if expired
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    // Refresh the session if it has expired, then check the token's signature
+    // locally against the project's published signing key (ES256, cached for
+    // ten minutes per instance). It used to be getUser(), a round trip to
+    // Supabase Auth on every page load, and when the database behind Auth
+    // stalls that round trip IS the page load: on 2026-12-21 one took 7.6s
+    // before /settings could even start to draw. Nothing is lost by not
+    // asking Auth: no page reads account data on the server (see
+    // isInAppNavigation), every read is RLS under the same token, and
+    // PostgREST trusts that token on its signature alone too. A token still
+    // expired after the refresh, or signed by anyone else, has no claims.
+    const { data, error: claimsError } = await supabase.auth.getClaims();
+    const user = data?.claims?.sub ? { id: data.claims.sub } : null;
+    // No session stored answers with neither claims nor an error; say so, so
+    // the hint below reads it the way it read getUser()'s answer.
+    const userError = user ? null : (claimsError ?? new AuthSessionMissingError());
 
     // Redirect unauthenticated users to /login, carrying where they were going
     // as ?redirect= (lib/signed-out-redirect.ts). This used to keep only the
@@ -114,7 +127,7 @@ export async function proxy(request: NextRequest) {
  * script cannot set: `empty` for a fetch(), `document` for a load, a reload or
  * a typed URL. A client that sends none (an old browser, curl) gets the gate.
  *
- * Those skip the gate's getUser(), a round trip to Supabase Auth that was a
+ * Those skip the gate's auth check, once a round trip to Supabase Auth that was a
  * fixed tax on every page opened inside the app, and on every prefetch a list
  * of item links fires, paid before the page could start to draw (Kirby,
  * 2026-12-10/11: "opening an item page seems to take a while"). It protects
@@ -140,7 +153,7 @@ function isInAppNavigation(request: NextRequest): boolean {
 type SignedInHint = 'set' | 'clear' | 'keep';
 
 /**
- * Whether getUser()'s error proves there is no session: none stored, or Auth
+ * Whether the gate's auth error proves there is no session: none stored, or Auth
  * refusing the one sent (a revoked refresh token, a deleted user, a bad JWT:
  * a 4xx). Anything else says nothing about the session, so the hint stays and
  * the next good request settles it: a network failure or a 502/503/504
@@ -180,12 +193,12 @@ function withSignedInHint(res: NextResponse, request: NextRequest, hint: SignedI
 //
 // /site/ is the marketing page's folder under public/ (lib/marketing-site.ts):
 // the page and its fonts, which hold nothing of anyone's. Left out so a font
-// fetch costs no getUser() and never meets the login redirect. The page itself
+// fetch costs no auth check and never meets the login redirect. The page itself
 // is reached by a rewrite from / on the apex, which does run here.
 //
 // /mods/sandbox/<version> is the mod sandbox frame (app/mods/sandbox/[v]),
 // which holds no account data either: left out so a frame load costs no
-// getUser() and a signed-out moment cannot put the login page inside the
+// auth check and a signed-out moment cannot put the login page inside the
 // frame. The exact segment, not a mods/ prefix, so any later /mods/* page is
 // still gated (tests/unit/proxy-matcher.test.ts).
 export const config = {
