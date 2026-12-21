@@ -6,12 +6,9 @@ import SwiftUI
 /// clear above it, so rows blur continuously behind the field and the tabs
 /// with no gap and the view's end isn't washed out. The sunrise that rose
 /// behind the tabs is gone (slim tab bar, Kirby 2026-12-19: Claude-app calm).
-/// Folded (`folded`), it is only as tall as the tab row needs.
 ///
 /// Never takes a touch, and VoiceOver never meets it.
 struct ShellBackdrop: View {
-    var folded = false
-
     var body: some View {
         ZStack(alignment: .bottom) {
             tray
@@ -26,7 +23,7 @@ struct ShellBackdrop: View {
         Rectangle()
             .fill(.ultraThinMaterial)
             .overlay(ShellColors.paper.opacity(0.55))
-            .frame(height: folded ? ShellMetrics.foldedTrayHeight : ShellMetrics.trayHeight)
+            .frame(height: ShellMetrics.trayHeight)
             .mask(Self.riseMask(solid: ShellMetrics.traySolid))
     }
 
