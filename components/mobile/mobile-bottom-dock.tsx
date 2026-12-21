@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
-import { AnswererLabel, BoundComposer } from '@/components/ai/bound-composer';
+import { BoundComposer } from '@/components/ai/bound-composer';
 import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-card';
 import { useNeedsYouCount } from '@/components/ai/needs-you/needs-you-badge';
 import { Omnibar } from '@/components/sidebar/omnibar';
@@ -201,10 +201,6 @@ export function MobileBottomDock() {
             />
           )}
         </div>
-        {/* Who answers, under the bar on the Ask tab at every view: the
-            capsule says "Ask" and a conversation's box says "Reply…", so this
-            is the phone's one sign of it. */}
-        {chatBar && <AnswererLabel className="mt-1 pl-[22px]" />}
 
         <IconTabs
           activeTab={activeTab}
@@ -594,5 +590,7 @@ function TabKey({
  */
 function AskDockComposer() {
   const { binding, placeholder } = usePhoneComposerBinding();
-  return <BoundComposer variant="dock" surface="phone" binding={binding} placeholder={placeholder} label={false} />;
+  return (
+    <BoundComposer variant="dock" surface="phone" binding={binding} placeholder={placeholder} label={false} labelInField />
+  );
 }

@@ -1892,6 +1892,8 @@ export function Omnibar({
               inputRef.current?.focus();
             }}
             data-omnibar-pill=""
+            // The phone's field grows as it takes the caret (app/globals.css).
+            data-m-grow={capsule && !isPage && !isLauncher ? 'fixed' : undefined}
             className={cn(
               'relative z-10 flex w-full items-center',
               isPage
@@ -2249,6 +2251,7 @@ export function Omnibar({
               // matches while [aria-label="Omnibar"] matches 1). A testid is
               // the one handle that cannot silently stop matching.
               data-testid="omnibar-input"
+              data-m-grow-text=""
               // Identifiers typed as an argument (a project name is the key
               // every task references) must not be autocapitalised, and neither
               // should an item title you are searching for.
@@ -2274,6 +2277,7 @@ export function Omnibar({
               <button
                 type="button"
                 data-testid="omnibar-enter-key"
+                data-m-grow-end=""
                 aria-label="Enter"
                 // Keep the caret (and the phone's keyboard) where it is: the
                 // key is pressed beside the field, not instead of it.

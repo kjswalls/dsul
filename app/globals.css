@@ -1261,6 +1261,8 @@
   --m-row-text: var(--text-sm);
   --m-row-leading: var(--text-sm--line-height);
   --m-field-h: 44px;
+  /* The field while it has the caret: a text line over a line of keys. */
+  --m-field-open-h: 88px;
   --m-field-radius: 16px;
   --m-field-pad: 6px;
   /* A key inside the field (the + and the ↵ keycap): the field less its pad. */
@@ -1717,6 +1719,59 @@
     height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
     opacity 0.18s,
     transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+/* The phone field grows as it takes the caret, as the Claude app's does
+   (Kirby, 2026-12-21): the text gets the whole top line and the keys drop to
+   a line of their own under it, + at the left and ↵ at the right, with what
+   only matters while typing between them (on Ask, who answers). It grows on
+   the keyboard's curve, in the same motion as the keyboard and the tab row
+   folding away. Marked data-m-grow: 'fixed' for the capture field (a fixed
+   height), 'auto' for Ask's box, whose text box grows with what is typed. */
+.mobile-ground [data-m-grow] {
+  flex-wrap: wrap;
+  transition:
+    height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    min-height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    translate 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground [data-m-grow] {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] .mobile-ground [data-m-grow] {
+  transition: none;
+}
+.mobile-ground [data-m-grow] [data-m-grow-mid] {
+  display: none;
+}
+.mobile-ground [data-m-grow]:focus-within {
+  align-content: space-between;
+  align-items: center;
+  padding-block: var(--m-field-pad);
+}
+.mobile-ground [data-m-grow='fixed']:focus-within {
+  height: var(--m-field-open-h);
+}
+.mobile-ground [data-m-grow='auto']:focus-within {
+  min-height: var(--m-field-open-h);
+}
+.mobile-ground [data-m-grow]:focus-within > [data-m-grow-text] {
+  order: -1;
+  flex: 1 0 100%;
+  align-self: auto;
+  min-height: var(--m-field-key);
+  margin-block: 0;
+  padding-inline: calc(var(--m-field-pad) + 2px);
+}
+.mobile-ground [data-m-grow]:focus-within [data-m-grow-mid] {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+}
+.mobile-ground [data-m-grow]:focus-within > [data-m-grow-end] {
+  margin-left: auto;
 }
 /* A field in the dock has the caret: the tab row folds down into the
    keyboard as it rises and comes back as it drops, one curve both ways

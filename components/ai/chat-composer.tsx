@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Mic, Plus, Square, X } from 'lucide-react';
 import { useDictation } from '@/hooks/use-dictation';
 import { toast } from 'sonner';
@@ -80,6 +80,11 @@ interface ChatComposerProps {
    * 0px tall, so the auto-grow waits, and measures again the moment it shows.
    */
   awake?: boolean;
+  /**
+   * The dock's: drawn inside the field on the line of keys, shown only while
+   * the field has the caret (the phone's Ask passes who answers).
+   */
+  fieldMeta?: ReactNode;
 }
 
 /**
@@ -122,6 +127,7 @@ export function ChatComposer({
   onValueChange,
   awake = true,
   placeholder: placeholderOverride,
+  fieldMeta,
 }: ChatComposerProps) {
   const threadId = useConversationsStore((s) => boundThreadId(s, binding));
   // Busy from the moment a send starts (before an item's conversation is even
@@ -515,6 +521,9 @@ export function ChatComposer({
             textareaRef.current?.focus();
           }}
           data-chat-dock-field=""
+          // Grows as it takes the caret, who answers shown inside it then
+          // (app/globals.css, Kirby 2026-12-21).
+          data-m-grow="auto"
           className={cn(
             'relative flex min-h-[var(--m-field-h,50px)] w-full items-end gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
             'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]'
@@ -566,6 +575,7 @@ export function ChatComposer({
             placeholder={placeholder}
             rows={1}
             data-testid="chat-dock-input"
+            data-m-grow-text=""
             aria-label={`Message ${displayName}`}
             // 16px text, so iOS Safari does not zoom the page on focus; 7 + 22
             // + 7 inside the 7px pad centres one line in the 50px field.
@@ -578,6 +588,18 @@ export function ChatComposer({
             className="my-[7px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
             disabled={isLoading}
           />
+          {fieldMeta && (
+            // Shown only while the field has the caret (app/globals.css). A
+            // press here keeps the caret, so the field stays open under it.
+            <span
+              data-m-grow-mid=""
+              data-testid="chat-dock-meta"
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              {fieldMeta}
+            </span>
+          )}
           {isLoading ? (
             /* A reply that has started going wrong is worth interrupting, and the
                store can (it aborts the reply's stream) — there was simply no way to
@@ -590,6 +612,7 @@ export function ChatComposer({
               onClick={stop}
               aria-label="Stop generating"
               data-testid="chat-stop"
+              data-m-grow-end=""
             >
               <Square className="size-3 fill-current" />
             </Button>
@@ -602,6 +625,7 @@ export function ChatComposer({
               disabled={isLoading}
               aria-label="Send"
               data-testid="chat-send"
+              data-m-grow-end=""
               // Desktop's raised keycap (.key-main: a paper face on a lime
               // skirt), squared to nest in the field's corners, as the
               // omnibar's ↵ on the other tabs.
@@ -617,6 +641,7 @@ export function ChatComposer({
               <button
                 type="button"
                 data-testid="chat-mic"
+              data-m-grow-end=""
                 aria-label={dictation.listening ? 'Stop listening' : 'Speak your question'}
                 aria-pressed={dictation.listening}
                 onPointerDown={(e) => e.preventDefault()}
