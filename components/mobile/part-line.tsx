@@ -94,7 +94,7 @@ export function PartNext({
         if (next) return onPick(next);
         // Tomorrow from the end of today reads on: its first part, not All.
         usePhonePartStore.getState().pick('anytime', tomorrow.toDateString());
-        goToDate(tomorrow, 'right');
+        goToDate(tomorrow, 'left');
       }}
       className="flex w-full flex-col items-start gap-0.5 rounded-[12px] border border-dashed border-border px-3.5 py-2.5 text-left"
     >

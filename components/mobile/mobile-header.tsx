@@ -263,10 +263,12 @@ function TitleMenu({
   // "Back to today" while the day (or, on Week, the week) on screen is not it.
   const away = scope === 'week' ? !week.some((d) => isSameDay(d, today)) : !isToday(selectedDate);
 
-  // The strip pages a week at a time under a sideways swipe.
+  // The strip pages a week at a time under a sideways swipe. The direction is
+  // goToDate's: 'left' moves forward in time (the new day comes in from the
+  // right), 'right' moves back, the same as the desktop chevrons.
   const swipe = useSwipeable({
-    onSwipedLeft: () => goToDate(addDays(selectedDate, 7), 'right'),
-    onSwipedRight: () => goToDate(addDays(selectedDate, -7), 'left'),
+    onSwipedLeft: () => goToDate(addDays(selectedDate, 7), 'left'),
+    onSwipedRight: () => goToDate(addDays(selectedDate, -7), 'right'),
     trackMouse: false,
     delta: 40,
   });
@@ -298,7 +300,7 @@ function TitleMenu({
               data-date={format(d, 'yyyy-MM-dd')}
               aria-pressed={chosen}
               aria-label={format(d, 'EEEE, MMMM d') + (isNow ? ', today' : '')}
-              onClick={() => goToDate(d, d > selectedDate ? 'right' : d < selectedDate ? 'left' : null)}
+              onClick={() => goToDate(d, d > selectedDate ? 'left' : d < selectedDate ? 'right' : null)}
               className={cn(
                 'flex h-[52px] flex-col items-center justify-center gap-0.5 rounded-[12px] transition-colors',
                 chosen && 'bg-[var(--m-key-face)] shadow-[inset_0_0_0_0.5px_var(--m-key-hair),0_1px_3px_rgb(0_0_0/8%)]'
@@ -362,7 +364,7 @@ function TitleMenu({
           type="button"
           data-testid="header-today"
           onClick={() => {
-            goToDate(today, selectedDate > today ? 'left' : 'right');
+            goToDate(today, selectedDate > today ? 'right' : 'left');
           }}
           className="-my-1 h-8 self-start rounded-[9px] px-1 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
         >

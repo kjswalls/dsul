@@ -2824,16 +2824,23 @@ body {
     0 4px 10px -4px oklch(0 0 0 / 40%);
 }
 
-/* Timeline day navigation slide animations */
-/* Day/week navigation. Deliberately transform-ONLY: these animate the container
-   that wraps every bucket, and the current-bucket signal inside it is a lime
-   rule on the card. An `opacity: 0.5 → 1` here (which is what these used to carry)
-   is the one place in either bucket view where a parent opacity touches the
-   accent, and fading lime through a parent is exactly what the accent rule
-   forbids. The travel already reads; the fade was never doing the work. */
+/* Day/week navigation: the new day glides 14px in from the side it lies on
+   while it fades up from 15% (Kirby's pick D, 2026-12-21; the 40px, 0.4s,
+   transform-only slide before it read as a hop, because the old day vanishes
+   and the new one started far off).
+
+   The fade is one of the accent rule's named exceptions (CLAUDE.md, Kirby's
+   pick 2026-12-21): for 0.18s after a day step the lime inside the new day
+   (today's capsule, the now line, a bucket's current rule) composites through
+   this container's opacity. It is never at rest, only on a step, and the fade
+   is off under reduced motion with the glide.
+
+   Day × Schedule's hour labels ride inside the moving rows; [data-nav-still]
+   plays the exact opposite glide (same length, duration and curve) so they
+   hold their place while the day moves past them. */
 @keyframes slide-in-from-left {
   from {
-    transform: translateX(-40px);
+    transform: translateX(-14px);
   }
   to {
     transform: translateX(0);
@@ -2842,19 +2849,49 @@ body {
 
 @keyframes slide-in-from-right {
   from {
-    transform: translateX(40px);
+    transform: translateX(14px);
   }
   to {
     transform: translateX(0);
   }
 }
 
+@keyframes day-fade-in {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .animate-slide-in-from-left {
-  animation: slide-in-from-left 0.4s var(--ease-out-soft);
+  animation:
+    slide-in-from-left 0.26s var(--ease-out-soft),
+    day-fade-in 0.18s ease-out;
 }
 
 .animate-slide-in-from-right {
-  animation: slide-in-from-right 0.4s var(--ease-out-soft);
+  animation:
+    slide-in-from-right 0.26s var(--ease-out-soft),
+    day-fade-in 0.18s ease-out;
+}
+
+.animate-slide-in-from-left [data-nav-still] {
+  animation: slide-in-from-right 0.26s var(--ease-out-soft);
+}
+
+.animate-slide-in-from-right [data-nav-still] {
+  animation: slide-in-from-left 0.26s var(--ease-out-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-in-from-left,
+  .animate-slide-in-from-right,
+  .animate-slide-in-from-left [data-nav-still],
+  .animate-slide-in-from-right [data-nav-still] {
+    animation: none;
+  }
 }
 
 /* A metadata figure turning over to a new value — RollingMetaText, driving the

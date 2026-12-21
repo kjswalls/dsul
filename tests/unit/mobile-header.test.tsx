@@ -147,6 +147,17 @@ describe('the title menu (E2)', () => {
     expect(usePlannerStore.getState().selectedDate.getDate()).toBe(26);
   });
 
+  it('slides the day in from the side it lies on, as the desktop chevrons do', () => {
+    renderHeader();
+    openMenu();
+    // A later day comes in from the right: goToDate's 'left'.
+    fireEvent.click(screen.getAllByTestId('week-day')[4]);
+    expect(usePlannerStore.getState().navDirection).toBe('left');
+    // An earlier one from the left.
+    fireEvent.click(screen.getAllByTestId('week-day')[0]);
+    expect(usePlannerStore.getState().navDirection).toBe('right');
+  });
+
   it('switches to Week, carrying Buckets over as List, and offers no Week Buckets', () => {
     renderHeader();
     openMenu();

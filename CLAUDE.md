@@ -335,8 +335,11 @@ rather than taking the flag.
   the lime cost ~250ms a hover. **A second, Kirby's OK 2026-11-20:** Day × Schedule's
   top fade ([use-grid-top-fade.ts](hooks/use-grid-top-fade.ts), rule in globals.css) masks
   the port's top 24px only while the hour grid is scrolled under the edge, so a lime now
-  line fades as it passes out of view; never at rest, never over Anytime. Nothing else may
-  cite either exception.
+  line fades as it passes out of view; never at rest, never over Anytime. **A third, Kirby's
+  pick 2026-12-21:** the day/week step (`.animate-slide-in-from-*`, globals.css) fades the
+  new day up from 15% over 0.18s, so its lime composites through that container for the
+  step only; never at rest, off under reduced motion. Nothing else may cite any of these
+  exceptions.
 - **The week views dim a day with a transient opacity, and nothing dims at rest.** Hovering
   one day column recedes the other six (`[data-week-cols]` / `[data-week-col]`, the rule
   is in [globals.css](app/globals.css), the dial is `--day-recede`). It is the accent rule's
