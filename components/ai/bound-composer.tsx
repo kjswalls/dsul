@@ -48,9 +48,8 @@ export const ComposerAwakeContext = createContext(true);
  * repeated it (the item panel tidy, round 3). OpenClaw, which has no chip,
  * still is, and an open agent question says who it goes to.
  *
- * The phone's dock (`variant="dock"`, `surface="phone"`) sets the static
- * label itself (`label={false}`): it sits under the bar, clear of the mode
- * card beside it.
+ * The phone's dock (`variant="dock"`, `surface="phone"`) puts it inside the
+ * field instead (`label={false} labelInField`), shown only while typing.
  */
 export function BoundComposer({
   binding,
@@ -59,6 +58,7 @@ export function BoundComposer({
   variant = 'panel',
   surface,
   label = true,
+  labelInField = false,
 }: {
   binding: ComposerBinding;
   className?: string;
@@ -70,6 +70,11 @@ export function BoundComposer({
   surface?: AskSurface;
   /** The static model label under the box (AnswererLabel). */
   label?: boolean;
+  /**
+   * The phone dock's: who answers goes inside the field, shown only while it
+   * has the caret (Kirby, 2026-12-21), the switch on Ask's home.
+   */
+  labelInField?: boolean;
 }) {
   const key = bindingKey(binding);
   const text = useRailStore((s) => s.drafts[key] ?? '');
@@ -118,6 +123,7 @@ export function BoundComposer({
         onValueChange={(next) => useRailStore.getState().setDraft(key, next)}
         awake={awake}
         placeholder={placeholder}
+        fieldMeta={labelInField ? <AnswererLabel switchable={binding.kind === 'home'} /> : undefined}
       />
       {label &&
         (binding.kind === 'item' && (itemAgent || target === 'model') ? null : (

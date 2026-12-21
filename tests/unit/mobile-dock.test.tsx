@@ -379,7 +379,7 @@ describe('the omnibar in the dock', () => {
     expect(document.querySelector('[data-dock-surface]')?.className).not.toContain('w-fit');
   });
 
-  it('names the field after whoever is answering, and says who that is under it', () => {
+  it('names the field after whoever is answering, and says who that is inside it', () => {
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileBottomDock />);
 
@@ -387,7 +387,38 @@ describe('the omnibar in the dock', () => {
       'placeholder',
       'Ask about your day'
     );
+    // Inside the field, on its line of keys, shown only while it has the
+    // caret (app/globals.css [data-m-grow-mid]; Kirby, 2026-12-21).
+    const meta = screen.getByTestId('chat-dock-meta');
+    expect(meta).toHaveAttribute('data-m-grow-mid');
+    expect(meta.closest('[data-chat-dock-field]')).not.toBeNull();
+    expect(meta).toContainElement(screen.getByTestId('answerer-label'));
     expect(screen.getByTestId('answerer-label')).toHaveTextContent('GPT-4o mini');
+  });
+
+  it('grows the field as it takes the caret, text over a line of keys', () => {
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    const { unmount } = render(<MobileBottomDock />);
+    const field = document.querySelector('[data-chat-dock-field]')!;
+    expect(field).toHaveAttribute('data-m-grow', 'auto');
+    expect(screen.getByTestId('chat-dock-input')).toHaveAttribute('data-m-grow-text');
+    unmount();
+
+    useMobileNavStore.setState({ activeTab: 'today' });
+    render(<MobileBottomDock />);
+    expect(document.querySelector('[data-omnibar-pill]')).toHaveAttribute('data-m-grow', 'fixed');
+    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('data-m-grow-text');
+  });
+
+  it('keeps the caret when who answers is pressed inside the field', () => {
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileBottomDock />);
+    const box = screen.getByTestId('chat-dock-input');
+    box.focus();
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    screen.getByTestId('chat-dock-meta').dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(box);
   });
 
   it('shows no answerer label off the Ask tab', () => {
