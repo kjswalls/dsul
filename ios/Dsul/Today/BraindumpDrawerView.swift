@@ -233,8 +233,9 @@ private struct DrawerRow: View {
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onTick)
+            // Today's row size (Kirby, 2026-12-21: the two should match).
             Text(item.title)
-                .font(.subheadline)
+                .rowTitleFont()
                 .foregroundStyle(Color.primary)
                 .lineLimit(2)
             Spacer(minLength: 8)

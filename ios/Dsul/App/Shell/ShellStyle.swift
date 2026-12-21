@@ -45,11 +45,9 @@ enum ShellMetrics {
     /// The frosted tray's height: the field's top sits at 116, and the tray
     /// is solid to 108 (just under the field's top), then fades to clear by
     /// 136, so above the field it only just shows (Kirby, 2026-12-16: don't
-    /// wash out the end of the view). Phone web's .m-tray. Folded, it rides
-    /// down with the tabs.
+    /// wash out the end of the view). Phone web's .m-tray.
     static let trayHeight: CGFloat = 136
     static let traySolid: CGFloat = 108 / 136
-    static let foldedTrayHeight: CGFloat = 80
 
     /// How far the shell's foot reaches up from the screen's bottom edge: the
     /// tabs, and the field over them when this tab has one.

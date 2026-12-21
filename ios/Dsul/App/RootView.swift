@@ -4,10 +4,10 @@ import PhotosUI
 import SwiftUI
 
 /// The phone shell (mobile overhaul phase 1; bar picks 2026-12-21): bar D's
-/// row is the + key, then Braindump, Today and Ask, with the frosted tray
-/// behind it (ShellBackdrop). The field rests tucked behind the + key and
-/// adds to the tab it is opened on (Today's day, or Braindump), finding
-/// matches as you type (`FieldMatches`); on Ask it asks. Organize is a key
+/// row is Braindump, Today and Ask, with the frosted tray behind it
+/// (ShellBackdrop). The field always stands above the tabs (Kirby,
+/// 2026-12-21: no tuck, no + in the row) and adds to the tab it is on
+/// (Today's day, or Braindump), finding matches as you type (`FieldMatches`); on Ask it asks. Organize is a key
 /// at Today's top left and slides in as a page. Ask shows only while the
 /// planner says chat is available (phase 5). The avatar opens the Settings
 /// page over all of it. While it is being typed in, the tabs step aside and the field
@@ -149,7 +149,7 @@ struct RootView: View {
             Group {
                 pages
                 if !fieldFocused && !itemPageOnTop {
-                    ShellBackdrop(folded: barFoldShown)
+                    ShellBackdrop()
                         .transition(.opacity)
                 }
                 if !itemPageOnTop {
@@ -194,10 +194,6 @@ struct RootView: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: itemPageOnTop)
         .onChange(of: fieldFocused) { _, focused in
             if focused { barKeyboard = true }
-            // Left empty, Today's field tucks back behind the + key.
-            if !focused, captureText.isEmpty, !planner.barFolded, tab == .today {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             if !fieldFocused { barKeyboard = false }
@@ -214,8 +210,6 @@ struct RootView: View {
             planner.markHintShown(candidate)
         }
         .onChange(of: tab, initial: true) { oldTab, newTab in
-            // Each arrival on Today finds the field tucked away.
-            if oldTab != newTab { planner.barFolded = true }
             if newTab == .organize && oldTab != .organize { organizeOpener = oldTab }
             shownHint = nil
             // An Undo is for the screen the move was made on.
@@ -492,7 +486,7 @@ struct RootView: View {
                              onAddOther: addToOtherTab)
                     .transition(.opacity)
             }
-            if let fieldMode, !barFoldShown {
+            if let fieldMode {
                 ShellField(mode: fieldMode, text: fieldText(fieldMode),
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
                            onSubmit: { submit(fieldMode) },
@@ -503,7 +497,7 @@ struct RootView: View {
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: barSelection, onSelect: selectTab,
-                          onReselect: reselect, onAdd: addKey, addLit: !barFoldShown)
+                          onReselect: reselect)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -515,32 +509,6 @@ struct RootView: View {
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
     }
 
-    /// Bar D tucked (Kirby 2026-12-20): Today or Braindump at rest, nothing
-    /// typed, no caret. The field is away and the + key stands in the tab
-    /// row, the same at the top of the list as further down.
-    private var barFoldShown: Bool {
-        planner.barFolded && tab == .today && fieldMode == .capture
-            && captureText.isEmpty && !fieldFocused
-    }
-
-    /// The tab row's + key, always there (Kirby 2026-12-21). On Today and
-    /// Braindump: tucked, it opens the field; open and empty, it tucks it
-    /// again; open with text, it puts the caret back. Elsewhere (Ask,
-    /// Organize) the field is always out, lit, and the + puts the caret in.
-    private func addKey() {
-        guard tab == .today else {
-            fieldFocused = true
-            return
-        }
-        if barFoldShown {
-            openFoldedField()
-        } else if captureText.isEmpty {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
-        } else {
-            fieldFocused = true
-        }
-    }
-
     /// A tap (or a scrub ending) on a tab in bar D's row. Braindump is a page
     /// over Today; Today puts it away.
     private func selectTab(_ next: AppTab) {
@@ -548,12 +516,12 @@ struct RootView: View {
         case .braindump:
             todayPath = []
             braindumpReturn = false
-            if tab != .today { tab = .today } else { planner.barFolded = true }
+            if tab != .today { tab = .today }
             planner.drawer = .open
         case .today:
             braindumpReturn = false
             planner.drawer = .closed
-            if tab != .today { tab = .today } else { planner.barFolded = true }
+            if tab != .today { tab = .today }
         case .ask, .organize:
             planner.drawer = .closed
             tab = next
@@ -569,15 +537,6 @@ struct RootView: View {
         if capturesToToday { _ = planner.capture(trimmed) } else { planner.captureToToday(trimmed) }
         captureText = ""
         fieldFocused = true
-    }
-
-    /// The tucked row's + key: the field opens with the caret in it.
-    private func openFoldedField() {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = false }
-        // The field joins the bar in this update; the caret goes in on the
-        // next turn, once it is there to take it (a FocusState set on a view
-        // not yet in the hierarchy is dropped).
-        Task { @MainActor in fieldFocused = true }
     }
 
     /// + opens the capture sheet, today's capture.
