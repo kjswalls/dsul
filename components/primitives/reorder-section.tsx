@@ -117,6 +117,11 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
     const unsub = useDragStore.subscribe((s, prev) => {
       if (s.reorder !== prev.reorder || s.activeId !== prev.activeId) apply(s);
     });
+    // A list that re-renders mid-drag (its rows change as the drag starts and
+    // the drop slots open) put its rows back on the way out: show again what
+    // the drag already says, rather than wait for the target to change.
+    const now = useDragStore.getState();
+    if (now.reorder?.sectionId === id) apply(now);
     return () => {
       unsub();
       restRows(el, false);

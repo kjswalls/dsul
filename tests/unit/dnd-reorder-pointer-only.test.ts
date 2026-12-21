@@ -227,6 +227,17 @@ describe('a finger never reorders', () => {
     off();
   });
 
+  it('over another place (the braindump), a list outside it never reorders, and one inside it still does', () => {
+    // Kirby, 2026-12-21: a row grabbed near its right end reached the
+    // braindump with the pointer still in the list's grip gutter.
+    const off = section();
+    const elsewhere = document.createElement('div');
+    document.body.appendChild(elsewhere);
+    expect(reorderTargetAt('a', ['a'], { x: -7, y: 115 }, 'pointer', null, elsewhere)).toBeNull();
+    expect(reorderTargetAt('a', ['a'], { x: -7, y: 115 }, 'pointer', null, document.body)?.sequence).toEqual(['b', 'c', 'a']);
+    off();
+  });
+
   it('the same gesture by a finger gets nothing', () => {
     const off = section();
     expect(reorderTargetAt('c', ['c'], { x: 10, y: 5 }, 'touch')).toBeNull();

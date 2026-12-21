@@ -9,6 +9,7 @@ import {
   useSensors,
   DragEndEvent,
   DragMoveEvent,
+  DragOverEvent,
   DragStartEvent,
   MeasuringStrategy,
 } from '@dnd-kit/core';
@@ -258,7 +259,7 @@ export function beginDrag(event: DragStartEvent) {
  * The pointer is where the drag started plus how far it has come; a selection
  * the row belongs to reorders as a block.
  */
-export function trackReorder(event: DragMoveEvent) {
+export function trackReorder(event: DragMoveEvent | DragOverEvent) {
   const drag = useDragStore.getState();
   const start = event.activatorEvent as PointerEvent | null;
   if (!start || typeof start.clientY !== 'number') return;
@@ -270,7 +271,11 @@ export function trackReorder(event: DragMoveEvent) {
     moving,
     { x: start.clientX + event.delta.x, y: start.clientY + event.delta.y },
     drag.input,
-    event.active.rect?.current?.translated
+    event.active.rect?.current?.translated,
+    // Over the braindump, only the braindump's own lists may reorder.
+    event.over?.id === 'sidebar'
+      ? [...document.querySelectorAll('[data-dnd-id="sidebar"]')].find((el) => el.getClientRects().length > 0) ?? null
+      : null
   );
   const prev = drag.reorder;
   if (
@@ -884,6 +889,10 @@ export function AppShell() {
       collisionDetection={plannerCollision}
       onDragStart={beginDrag}
       onDragMove={trackReorder}
+      // The place under the drag can change a frame after the move that took it
+      // there (collision runs after onDragMove): ask again when it does, so a
+      // row that reached the braindump stops reordering the list it came from.
+      onDragOver={trackReorder}
       onDragEnd={handleDragEnd}
       // dnd-kit dispatches CANCEL, not end, on Escape / `touchcancel` /
       // `cancelDrop` — so without this the store kept `activeId` (and now
