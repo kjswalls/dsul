@@ -2,6 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useDroppable } from '@dnd-kit/core';
 import { FolderOpen, Moon, ChevronRight, Palmtree } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -433,12 +434,19 @@ interface BraindumpProps {
    * lands here. The Display menu and shelf stay, so no setting is lost.
    */
   drawer?: boolean;
+  /**
+   * The phone page's top-left key slot (braindump-sheet.tsx): with `drawer`,
+   * the Display menu's trigger is drawn there, as a frosted key where Today
+   * has its Organize key, and the list gets no head row of its own (Kirby,
+   * 2026-12-21: one title, no Organize, Paused or Do stuff keys on the page).
+   */
+  displaySlot?: HTMLElement | null;
 }
 
 /** The drawer's empty line (spec: Braindump, empty screens Q1). */
 export const BRAINDUMP_DRAWER_EMPTY = 'Nothing waiting. Anything you type with nowhere to go lands here.';
 
-export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false }: BraindumpProps = {}) {
+export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false, displaySlot = null }: BraindumpProps = {}) {
   const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
   const away = useAwayStore((s) => s.periods);
   // Action selector, not a whole-store destructure: actions are stable, and a
@@ -456,7 +464,9 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
    * nothing on the rows (no size dots, no lane chips).
    */
   const doStuffOn = useDoStuffEnabled();
-  const doingStuff = useDoStuffStore((s) => s.on) && doStuffOn;
+  // The phone's Braindump page has no Do stuff key (Kirby, 2026-12-21), so
+  // it never shows a run's lanes either: there would be no way to stop it.
+  const doingStuff = useDoStuffStore((s) => s.on) && doStuffOn && !(drawer && variant === 'mobile');
   useEffect(() => {
     if (!doStuffOn && useDoStuffStore.getState().on) useDoStuffStore.getState().stop();
   }, [doStuffOn]);
@@ -855,33 +865,16 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
           glyph that used to lead the row went with it: it was decoration that
           drew exactly like a menu button and did nothing when clicked. */}
       {drawer && isMobile ? (
-        <div className="flex flex-col px-5" data-testid="braindump-drawer-head">
-          <div className="flex h-8 items-center justify-between gap-2">
-            <h2 className="min-w-0 truncate text-[17px] font-semibold text-foreground">
-              Braindump
-              {loaded && (narrowed || openTotal > 0) && (
-                <span data-testid="braindump-count" className="font-num">
-                  {' · '}
-                  {narrowed ? `${openShown} of ${openTotal}` : openTotal}
-                </span>
-              )}
-            </h2>
-            {drawerDragging ? (
-              // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
-              <span className="shrink-0 text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>
-            ) : (
-            <div className="flex items-center gap-1">
-              {showDoStuffRow && !keyDocked && <DoStuffKey touch />}
-              <PausedKey count={pausedCount} arriving={pausingRows.length} touch />
-              <span className="flex [&>button]:size-8">
-                <DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="end" />
-              </span>
-              {/* Organize, and with Organize off the only door to Paused: the
-                  drawer keeps it, as the capsule does. */}
-              <span className="flex [&>button]:size-8">{organizeButton}</span>
-            </div>
-            )}
-          </div>
+        // The phone's Braindump page: its title and keys are the page's own
+        // top row (braindump-sheet.tsx), so here only the Display menu (sent
+        // to that row's key slot), what it has set, and a drag's hint.
+        <div className="flex flex-col px-5 empty:hidden" data-testid="braindump-drawer-head">
+          {displaySlot &&
+            createPortal(<DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="start" />, displaySlot)}
+          {drawerDragging && (
+            // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
+            <span className="flex h-8 items-center text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>
+          )}
           <DisplayShelf surface="braindump" menu={displayRef} touch />
         </div>
       ) : (
@@ -1007,7 +1000,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
       <NoticeSlot anchor="braindump" className={cn(isMobile ? 'mx-[10px]' : 'px-[6px]')} />
 
       {/* Do stuff's row while it runs: below the header, above the list. */}
-      {showDoStuffRow && !keyDocked && <DoStuffRow rows={doStuffRows} />}
+      {showDoStuffRow && !keyDocked && !(drawer && isMobile) && <DoStuffRow rows={doStuffRows} />}
 
       {/* List — sits directly on the paper backdrop, no card. A plain
           overflow-y-auto container, NOT Radix <ScrollArea>: it shrinks (flex) so

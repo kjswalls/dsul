@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Braindump } from '@/components/sidebar/braindump';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
@@ -30,8 +30,11 @@ import { cn } from '@/lib/utils';
  * field ("drop on the day", mock #d-r12), so the whole day is a drop target,
  * and comes back when the drag ends.
  *
- * It holds the real `<Braindump variant="mobile" drawer />`, Display menu and
- * shelf included, so nothing the old braindump tab could do is lost.
+ * It holds the real `<Braindump variant="mobile" drawer />`. Its top row is
+ * Today's (Kirby, 2026-12-21: one title, no count, no Organize, Paused or Do
+ * stuff keys): the Display menu as a frosted key at the top left, where Today
+ * has Organize, the title, and the avatar key. Its rows take Today's size
+ * (app/globals.css, the phone's list rows).
  */
 function closeBraindump(): void {
   useMobileNavStore.getState().setBraindumpOpen(false);
@@ -40,6 +43,8 @@ function closeBraindump(): void {
 export function BraindumpSheet() {
   const open = useMobileNavStore((s) => s.braindumpOpen);
   const dragging = useDragStore((s) => s.activeId !== null);
+  // Where the list's Display menu draws its key (Braindump's displaySlot).
+  const [displaySlot, setDisplaySlot] = useState<HTMLSpanElement | null>(null);
 
   // Escape closes it, unless something on top of it (a menu, a dialog) took
   // the key first.
@@ -71,16 +76,25 @@ export function BraindumpSheet() {
           : 'inset-x-0'
       )}
     >
-      <div className="relative flex flex-none items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1">
-        <span aria-hidden className="w-11 flex-none" />
+      <div
+        className={cn(
+          'relative flex flex-none items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1',
+          dragging && 'hidden'
+        )}
+      >
+        <span
+          ref={setDisplaySlot}
+          data-testid="braindump-display-key"
+          className="m-frost-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit]"
+        />
         <h2 className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
           Braindump
         </h2>
         <AvatarKey href="/settings" />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <SectionBoundary label="braindump">
-          <Braindump variant="mobile" drawer />
+          <Braindump variant="mobile" drawer displaySlot={displaySlot} />
         </SectionBoundary>
       </div>
     </section>
