@@ -887,13 +887,16 @@ export function Omnibar({
   /**
    * The Search page's add row: the words as a task on today, not the
    * braindump (the page names the day). Before the planner has settled it is
-   * held as any capture is (lib/held-captures.ts), with no day.
+   * held as any capture is (lib/held-captures.ts), with its day.
    */
   const addToToday = () => {
     if (!addTitle) return quickAdd();
     const s = usePlannerStore.getState();
     if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
-    else captureTask(addTitle);
+    // Held through the load WITH its day, so it lands on today, not in the
+    // braindump (Kirby, 2026-12-21: "Add to Today" filed to the Braindump
+    // whenever the planner was still loading).
+    else captureTask(addTitle, 'task', searchTodayStr);
     useCommandUsageStore.getState().record('create.task');
     closeAndClear();
     closeLauncher();
@@ -902,13 +905,16 @@ export function Omnibar({
   /**
    * The phone field's add to today (`addTo`): the words as a task on today,
    * then the bar answers as any dock add does (relay, cleared, caret kept).
-   * Before the planner has settled it is held as any capture is, with no day.
+   * Before the planner has settled it is held as any capture is, with its day.
    */
   const addTodayFromDock = () => {
     if (!addTitle) return quickAdd();
     const s = usePlannerStore.getState();
     if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
-    else captureTask(addTitle);
+    // Held through the load WITH its day, so it lands on today, not in the
+    // braindump (Kirby, 2026-12-21: "Add to Today" filed to the Braindump
+    // whenever the planner was still loading).
+    else captureTask(addTitle, 'task', searchTodayStr);
     useCommandUsageStore.getState().record('create.task');
     if (relayOnCapture) {
       setFiled((n) => n + 1);

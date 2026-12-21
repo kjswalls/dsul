@@ -23,7 +23,7 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
         }
     }
 
-    /// The tabs in bar D's row, after the + key (Kirby's pick R2,
+    /// The tabs in bar D's row (Kirby's pick R2,
     /// 2026-12-21; phone web's IconTabs): Braindump, Today and Ask, in
     /// desktop's left-to-right order. Organize is a key at Today's top left
     /// and slides in as a page; there is no Search tab, since the field
@@ -35,26 +35,21 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// Bar D's row (Kirby's picks 2026-12-21, phone web's IconTabs): the + key,
-/// then label-less icon tabs, grey outline glyphs, the current one a filled
+/// Bar D's row (Kirby's picks 2026-12-21, phone web's IconTabs): label-less
+/// icon tabs, grey outline glyphs, the current one a filled
 /// glyph on a soft plate that slides across with a small overshoot. Each tab
 /// has its own move as it becomes current: Braindump's tray drops, Today's
 /// rays turn, Ask's sparkles ripple layer by layer. None under Reduce Motion.
 /// A tap on the current tab calls `onReselect`. A finger dragged along the
 /// row scrubs: the plate follows it tab by tab, and lifting there picks
 /// that tab (T2). With `selection` nil (Organize's page is over the row's
-/// tabs) no tab has the plate.
-///
-/// The + key stands at the front: a hairline ring at rest; while the field
-/// is open, or on Ask, the ring melts away and the + goes bold (Q3, `addLit`).
+/// tabs) no tab has the plate. There is no + key in the row: the field
+/// always stands above it (Kirby, 2026-12-21).
 struct ShellTabs: View {
     var tabs: [AppTab]
     var selection: AppTab?
     var onSelect: (AppTab) -> Void
     var onReselect: (AppTab) -> Void
-    var onAdd: () -> Void
-    /// The field is open (or Ask's is the + key's): the ring melts away.
-    var addLit = false
 
     @Namespace private var plate
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,8 +64,6 @@ struct ShellTabs: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            AddRingKey(lit: addLit, action: onAdd)
-                .frame(maxWidth: .infinity)
             ForEach(tabs) { tab in
                 button(tab)
                     .frame(maxWidth: .infinity)
@@ -88,8 +81,8 @@ struct ShellTabs: View {
     }
 
     /// T2: a sideways drag along the row moves the plate from tab to tab;
-    /// lifting picks the tab under the finger. Over the + key the plate
-    /// rests on the nearest tab.
+    /// lifting snaps onto the tab under the finger (the plate is already
+    /// there, so the lift only makes it current).
     private var scrub: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .local)
             .onChanged { value in
@@ -107,12 +100,12 @@ struct ShellTabs: View {
             }
     }
 
-    /// The tab under `x`: the row is equal slots after 12pt of padding, the
-    /// first the + key's.
+    /// The tab under `x`: the row is equal slots after 12pt of padding;
+    /// past either end, the nearest tab.
     private func tabUnder(_ x: CGFloat) -> AppTab? {
         guard !tabs.isEmpty, rowWidth > 24 else { return nil }
-        let slot = (rowWidth - 24) / CGFloat(tabs.count + 1)
-        let index = Int(((x - 12) / slot).rounded(.down)) - 1
+        let slot = (rowWidth - 24) / CGFloat(tabs.count)
+        let index = Int(((x - 12) / slot).rounded(.down))
         return tabs[min(max(index, 0), tabs.count - 1)]
     }
 
@@ -169,34 +162,6 @@ struct ShellTabs: View {
     }
 }
 
-/// The row's + key (Kirby's picks: P5 hairline ring 2026-12-19, Q3
-/// 2026-12-21; phone web's AddKey). At rest a hairline ring; lit (the field
-/// open, or on Ask) the ring melts outward and away and the + goes bold, so
-/// it reads as on without taking a tab's plate. No aurora on it: that light
-/// means AI activity.
-private struct AddRingKey: View {
-    var lit = false
-    var action: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        Button(action: action) {
-            Image(systemName: "plus")
-                .font(.system(size: lit ? 17 : 16, weight: lit ? .heavy : .semibold))
-                .foregroundStyle(Color.primary)
-                .frame(width: 32, height: 32)
-                .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0 : 0.2), lineWidth: 1)
-                    .scaleEffect(lit ? 1.25 : 1))
-                .animation(.snappy(duration: 0.28), value: lit)
-                .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .accessibilityLabel("Capture a thought")
-        .accessibilityAddTraits(lit ? .isSelected : [])
-    }
-}
-
 /// Bar D's field: 44pt tall with 16pt continuous corners, floating over the
 /// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with 9pt
 /// corners; on the right, once something is typed, the square ↵ keycap on its
@@ -207,8 +172,8 @@ private struct AddRingKey: View {
 struct ShellField: View {
     enum Mode {
         /// What's typed goes to the tab's own list: today on Today, the
-        /// braindump on Braindump (`captureTo`). The + key opens the
-        /// capture sheet.
+        /// braindump on Braindump (`captureTo`). The field's
+        /// grey + key opens the capture sheet.
         case capture
         /// Ask's question (mobile overhaul phase 5; sent since R2-4). The +
         /// key adds pictures to the question (R3), off while none can go

@@ -124,6 +124,17 @@ describe('the phone field and the keyboard', () => {
     expect(now()).toEqual({ height: null, keyboard: false });
   });
 
+  it('lets a guess go when focus leaves before any keyboard came', () => {
+    act(() => field().focus());
+    keyboard(true);
+    act(() => field().blur());
+    keyboard(false);
+    act(() => field().focus());
+    expect(now().keyboard).toBe(true);
+    act(() => field('key').focus());
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
   it("ends typing when the keyboard's own dismiss key drops it", () => {
     act(() => field().focus());
     keyboard(true);

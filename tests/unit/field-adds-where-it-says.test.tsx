@@ -1,0 +1,167 @@
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+/**
+ * The phone's field adds where it says it will (Kirby, 2026-12-21: "Add to
+ * Today" filed to the Braindump). Not the label: the row that lands in the
+ * planner, after the ways a person actually adds: ↵ on the keyboard, the ↵
+ * key in the field, and the add row in the panel.
+ */
+
+vi.mock('@/lib/db', () => ({
+  fetchItems: vi.fn(async () => []),
+  fetchProjects: vi.fn(async () => []),
+  fetchItemTypes: vi.fn(async () => []),
+  fetchRoutines: vi.fn(async () => []),
+  fetchSeasons: vi.fn(async () => []),
+  fetchGoals: vi.fn(async () => []),
+  listDeleted: vi.fn(async () => []),
+  createItem: vi.fn(async () => {}),
+}));
+vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }));
+vi.mock('@/lib/supabase', () => ({
+  createClient: vi.fn(() => ({
+    auth: {
+      getUser: vi.fn(async () => ({ data: { user: null }, error: null })),
+      signOut: vi.fn(async () => ({ error: null })),
+      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+    },
+  })),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
+import { usePlannerStore } from '@/lib/planner-store';
+import { useMobileNavStore } from '@/lib/mobile-nav-store';
+import { toDateStr } from '@/lib/recurrence';
+import { __resetHeldCapturesForTests } from '@/lib/held-captures';
+
+const getTodayStr = () => toDateStr(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+beforeAll(() => {
+  if (!('PointerEvent' in globalThis)) {
+    (globalThis as unknown as { PointerEvent: unknown }).PointerEvent = MouseEvent;
+  }
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
+  Element.prototype.scrollIntoView = () => {};
+  if (!('ResizeObserver' in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+const pristine = usePlannerStore.getState();
+const navPristine = useMobileNavStore.getState();
+
+beforeEach(() => {
+  __resetHeldCapturesForTests();
+  usePlannerStore.setState({ userId: 'u1', isLoading: false, isPreview: false, error: null });
+});
+afterEach(() => {
+  cleanup();
+  __resetHeldCapturesForTests();
+  usePlannerStore.setState(pristine, true);
+  useMobileNavStore.setState(navPristine, true);
+});
+
+const input = () => screen.getByTestId('omnibar-input') as HTMLInputElement;
+const type = (text: string) => {
+  fireEvent.focus(input());
+  fireEvent.change(input(), { target: { value: text } });
+};
+const landed = (title: string) => {
+  const rows = usePlannerStore.getState().items.filter((i) => i.title === title);
+  expect(rows).toHaveLength(1);
+  return rows[0];
+};
+/** Where a row lives: on today, or in the braindump (no day). */
+const place = (title: string) => (landed(title).startDate === getTodayStr() ? 'today' : landed(title).startDate ? 'other day' : 'braindump');
+
+const ways: [string, () => void][] = [
+  ['↵ on the keyboard', () => fireEvent.keyDown(input(), { key: 'Enter' })],
+  ['the ↵ key in the field', () => fireEvent.click(screen.getByTestId('omnibar-enter-key'))],
+  ['the add row', () => fireEvent.click(screen.getByTestId('omnibar-add-row'))],
+];
+
+describe('the phone field adds where its label says', () => {
+  for (const [how, add] of ways) {
+    it(`"Add to Today" puts it on today, by ${how}`, () => {
+      render(<MobileBottomDock />);
+      expect(input()).toHaveAttribute('placeholder', 'Add to Today');
+      type('Call the dentist');
+      act(add);
+      expect(place('Call the dentist')).toBe('today');
+    });
+
+    it(`"Add to Braindump" puts it in the braindump, by ${how}`, () => {
+      useMobileNavStore.setState({ braindumpOpen: true });
+      render(<MobileBottomDock />);
+      expect(input()).toHaveAttribute('placeholder', 'Add to Braindump');
+      type('Call the dentist');
+      act(add);
+      expect(place('Call the dentist')).toBe('braindump');
+    });
+  }
+
+  it('the other place, from the row under the first', () => {
+    render(<MobileBottomDock />);
+    type('Buy stamps');
+    fireEvent.click(screen.getByTestId('omnibar-add-other-row'));
+    expect(place('Buy stamps')).toBe('braindump');
+  });
+
+  it('a match in the panel does not take ↵ away from the add', () => {
+    usePlannerStore.setState({
+      items: [
+        ...usePlannerStore.getState().items,
+        { id: 'x1', type: 'task', title: 'Call the bank', status: 'pending' } as never,
+      ],
+    });
+    render(<MobileBottomDock />);
+    type('Call the');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(place('Call the')).toBe('today');
+  });
+});
+
+// The case that shipped broken: the planner still loading (the cached preview
+// on screen, or a slow load), so the add is held until the data lands. It was
+// held with no day, so "Add to Today" landed in the braindump.
+describe('the phone field while the planner is still loading', () => {
+  const loading = () => usePlannerStore.setState({ userId: 'u1', isLoading: true, isPreview: true, error: null });
+  const land = () =>
+    act(async () => {
+      usePlannerStore.setState({ isLoading: false, isPreview: false });
+      await Promise.resolve();
+    });
+
+  for (const [how, add] of ways) {
+    it(`"Add to Today" still lands on today, by ${how}`, async () => {
+      loading();
+      render(<MobileBottomDock />);
+      type('Call the dentist');
+      act(add);
+      await land();
+      expect(place('Call the dentist')).toBe('today');
+    });
+
+    it(`"Add to Braindump" still lands in the braindump, by ${how}`, async () => {
+      loading();
+      useMobileNavStore.setState({ braindumpOpen: true });
+      render(<MobileBottomDock />);
+      type('Call the dentist');
+      act(add);
+      await land();
+      expect(place('Call the dentist')).toBe('braindump');
+    });
+  }
+});
