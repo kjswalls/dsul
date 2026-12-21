@@ -35,7 +35,7 @@ export type RowHintKey = typeof PHONE_HINT_TICK | typeof PHONE_HINT_SWIPE | type
 export const PHONE_HINT_COPY: Record<RowHintKey, string> = {
   [PHONE_HINT_TICK]: "Tap the box when it's done",
   [PHONE_HINT_SWIPE]: 'Swipe a row right for Braindump, left for tomorrow',
-  [PHONE_HINT_DRAWER]: 'No day yet, so it waits in Braindump, behind the top left key',
+  [PHONE_HINT_DRAWER]: 'No day yet, so it waits in Braindump, the tab beside Today',
 };
 
 /** The hint's close word. */
