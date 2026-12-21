@@ -29,6 +29,19 @@ const GHOST = 'data-part-ghost';
 const EVEN_PX = 3;
 
 /**
+ * What each list parted, so putting it back touches only its own rows. Lists
+ * nest (a routine's or project's fold is a list inside the day's list), and a
+ * search of the outer one's subtree would undo the fold's parting every time
+ * the outer list, not being where the drag lands, put its own rows back.
+ */
+const parted = new WeakMap<HTMLElement, { rows: Set<HTMLElement>; source: HTMLElement | null }>();
+function partedIn(container: HTMLElement) {
+  let p = parted.get(container);
+  if (!p) parted.set(container, (p = { rows: new Set(), source: null }));
+  return p;
+}
+
+/**
  * How far `el` is moved off its place right now: a row this module slid
  * (mid-slide, where the transition has got to, not where it is going), or the
  * dragged row itself, which dnd-kit's transform carries along under the
@@ -54,7 +67,8 @@ export function restingRect(el: HTMLElement): DOMRect {
   return x || y ? new DOMRect(r.x - x, r.y - y, r.width, r.height) : r;
 }
 
-function slide(el: HTMLElement, dy: number) {
+function slide(container: HTMLElement, el: HTMLElement, dy: number) {
+  partedIn(container).rows.add(el);
   el.classList.add(ROW);
   if (dy) {
     el.dataset[SHIFT] = String(dy);
@@ -111,14 +125,16 @@ export function partRows(container: HTMLElement, run: readonly HTMLElement[], fr
   let ghostTop: number;
   run.forEach((el, n) => {
     if (n === from) return;
-    if (to < from && n >= to && n < from) slide(el, slot);
-    else if (to > from && n > from && n < to) slide(el, -slot);
-    else slide(el, 0);
+    if (to < from && n >= to && n < from) slide(container, el, slot);
+    else if (to > from && n > from && n < to) slide(container, el, -slot);
+    else slide(container, el, 0);
   });
   if (to < from) ghostTop = rects[to].top - y0;
   else ghostTop = rects[to - 1].bottom - src.height - y0;
 
-  container.querySelectorAll<HTMLElement>(`[${SOURCE}]`).forEach((el) => el !== source && el.removeAttribute(SOURCE));
+  const mine = partedIn(container);
+  if (mine.source && mine.source !== source) mine.source.removeAttribute(SOURCE);
+  mine.source = source;
   source.setAttribute(SOURCE, '');
   container.setAttribute('data-parting', '');
   container.style.setProperty('--part-line', `${ghostTop}px`);
@@ -152,10 +168,16 @@ export function restRows(container: HTMLElement | null, animate: boolean) {
   container.querySelector(`:scope > [${GHOST}]`)?.remove();
   container.removeAttribute('data-parting');
   container.style.removeProperty('--part-line');
-  container.querySelectorAll<HTMLElement>(`[${SOURCE}]`).forEach((el) => el.removeAttribute(SOURCE));
-  container.querySelectorAll<HTMLElement>(`.${ROW}`).forEach((el) => {
+  const mine = parted.get(container);
+  if (!mine) return;
+  mine.source?.removeAttribute(SOURCE);
+  mine.source = null;
+  mine.rows.forEach((el) => {
     delete el.dataset[SHIFT];
     el.style.transform = '';
-    if (!animate) el.classList.remove(ROW);
+    if (!animate) {
+      el.classList.remove(ROW);
+      mine.rows.delete(el);
+    }
   });
 }
