@@ -37,7 +37,7 @@ import { chatOffered, useMobileNavStore, shownMobileTab } from '@/lib/mobile-nav
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { useSessionUserStore } from '@/lib/session-user-store';
 import { useViewStore, type PhoneDensity, type ViewLayout } from '@/lib/view-store';
-import { goToDate } from '@/lib/nav-commands';
+import { goToDate, goToDay } from '@/lib/nav-commands';
 import { phoneLayouts, phoneView, weekOf, weekRangeLabel, weekStartIndex } from '@/lib/phone-today';
 import { cn } from '@/lib/utils';
 
@@ -364,7 +364,7 @@ function TitleMenu({
           type="button"
           data-testid="header-today"
           onClick={() => {
-            goToDate(today, selectedDate > today ? 'right' : 'left');
+            goToDay(today);
           }}
           className="-my-1 h-8 self-start rounded-[9px] px-1 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
         >

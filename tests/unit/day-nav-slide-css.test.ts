@@ -46,3 +46,25 @@ describe('the day step', () => {
     expect(rules).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*animate-slide-in-from-left[^}]*animation:\s*none/);
   });
 });
+
+describe('going back to today', () => {
+  it('slides in from the side today lies on, and not at all from today', async () => {
+    const { usePlannerStore } = await import('@/lib/planner-store');
+    const { goToDay } = await import('@/lib/nav-commands');
+    const today = new Date();
+    const later = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3);
+    const earlier = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
+
+    usePlannerStore.setState({ selectedDate: later, navDirection: null });
+    goToDay(today);
+    expect(usePlannerStore.getState().navDirection).toBe('right');
+
+    usePlannerStore.setState({ selectedDate: earlier, navDirection: null });
+    goToDay(today);
+    expect(usePlannerStore.getState().navDirection).toBe('left');
+
+    usePlannerStore.setState({ navDirection: null });
+    goToDay(new Date());
+    expect(usePlannerStore.getState().navDirection).toBeNull();
+  });
+});

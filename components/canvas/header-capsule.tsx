@@ -37,7 +37,7 @@ import {
 import { useGoalsEnabled } from '@/lib/extension-gates';
 import { AtlasShowMenu } from '@/components/views/atlas/atlas-filters';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { goToDate, stepScope } from '@/lib/nav-commands';
+import { goToDate, goToDay, stepScope } from '@/lib/nav-commands';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useShortcutKeys } from '@/lib/keyboard-shortcuts-store';
 import { formatKeys, isApplePlatform } from '@/lib/commands/keys';
@@ -300,7 +300,7 @@ export const HeaderCapsule = memo(function HeaderCapsule() {
 
         {mounted && !isToday(selectedDate) && (
           <button
-            onClick={() => goToDate(new Date())}
+            onClick={() => goToDay(new Date())}
             className="ml-1 inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             aria-label="Go to today"
             data-testid="header-today"

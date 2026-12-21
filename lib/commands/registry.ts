@@ -100,7 +100,7 @@ import { openablePanelsOf } from '../mods/ui/card';
 import { openModPanel } from '../mods/ui/open-panel';
 import { railModeNow, useRailStore } from '../rail-store';
 import { useUndoStripStore } from '../undo-strip-store';
-import { goToDate, stepScope } from '../nav-commands';
+import { goToDay, stepScope } from '../nav-commands';
 import { openHoveredSlot, openZenAdd } from '../slot-add';
 import { resolveCategoryIcon } from '../category-icons';
 import { getCustomTypeDefs, getItemTypeConfig } from '../item-registry';
@@ -539,7 +539,7 @@ export const STATIC_COMMANDS: Command[] = [
     // From Atlas a date means "go to that day", as goto.overdue does.
     run: () => {
       leaveAtlasForDay();
-      goToDate(new Date());
+      goToDay(new Date());
     },
   },
   {
@@ -551,7 +551,7 @@ export const STATIC_COMMANDS: Command[] = [
     aliases: ['tomorrow'],
     run: () => {
       leaveAtlasForDay();
-      goToDate(addDays(new Date(), 1), 'left');
+      goToDay(addDays(new Date(), 1));
     },
   },
   {
@@ -564,7 +564,7 @@ export const STATIC_COMMANDS: Command[] = [
     aliases: ['yesterday'],
     run: () => {
       leaveAtlasForDay();
-      goToDate(subDays(new Date(), 1), 'right');
+      goToDay(subDays(new Date(), 1));
     },
   },
   {
@@ -665,7 +665,7 @@ export const STATIC_COMMANDS: Command[] = [
     run: (ctx) => {
       if (ctx.isMobile) useMobileNavStore.getState().setActiveTab('today');
       else if (view().scope !== 'day') view().setScope('day');
-      goToDate(new Date());
+      goToDay(new Date());
     },
   },
 

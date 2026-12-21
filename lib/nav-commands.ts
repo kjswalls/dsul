@@ -1,4 +1,4 @@
-import { addDays, subDays } from 'date-fns';
+import { addDays, startOfDay, subDays } from 'date-fns';
 import { usePlannerStore } from './planner-store';
 import { useViewStore } from './view-store';
 
@@ -38,6 +38,22 @@ export function goToDate(date: Date, direction: 'left' | 'right' | null = null):
       navResetTimer = null;
     }, NAV_DIRECTION_MS);
   }
+}
+
+/**
+ * The slide that reaches `date` from the day on screen: 'left' forward in
+ * time, 'right' back, null when it is the same day. For jumps whose side is
+ * not fixed in advance (Today, Go to tomorrow from another day).
+ */
+export function directionTo(date: Date): 'left' | 'right' | null {
+  const from = startOfDay(usePlannerStore.getState().selectedDate).getTime();
+  const to = startOfDay(date).getTime();
+  return to > from ? 'left' : to < from ? 'right' : null;
+}
+
+/** Go to `date`, sliding in from the side it lies on. */
+export function goToDay(date: Date): void {
+  goToDate(date, directionTo(date));
 }
 
 /**
