@@ -4,9 +4,9 @@ import SwiftUI
 /// An empty screen (mobile overhaul phase 6, Q1, mock #d-r16 "Q1 One quiet
 /// line"): what is empty in plain words, then the one thing to do, as a
 /// link. Today's: "Nothing planned." over "Type below, or bring 3 in from
-/// Braindump."; the link opens the braindump drawer. With Braindump empty
+/// Braindump."; the link opens the Braindump tab. With Braindump empty
 /// the line is "Type below to add something." and there is no link. No
-/// pictures. The field captures to Braindump, as the web's phone field does.
+/// pictures. The field adds to today, as the web's phone field does.
 struct EmptyLine: View {
     var headline: String = EmptyLines.nothingPlanned
 
