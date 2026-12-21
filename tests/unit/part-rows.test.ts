@@ -123,4 +123,18 @@ describe('partRows', () => {
     expect(rows.map(shift)).toEqual([0, H + GAP, H + GAP, 0, 0]);
     expect(ghost(box)?.style.left).toBe('0px');
   });
+
+  it("a list inside another (a routine's fold in the day) keeps its parting when the outer list puts its own rows back", () => {
+    const outer = document.createElement('div');
+    const { box, rows } = list(4);
+    outer.appendChild(box);
+    document.body.appendChild(outer);
+    expect(partRows(box, rows, 3, 0)).toBe(true);
+    restRows(outer, true);
+    expect(rows.map(shift)).toEqual([H + GAP, H + GAP, H + GAP, 0]);
+    expect(rows[3].hasAttribute('data-part-source')).toBe(true);
+    restRows(box, false);
+    expect(rows.map(shift)).toEqual([0, 0, 0, 0]);
+    expect(rows[3].hasAttribute('data-part-source')).toBe(false);
+  });
 });
