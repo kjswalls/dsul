@@ -61,12 +61,14 @@ struct BraindumpDrawerView: View {
             }
         }
         .padding(.horizontal, isStrip ? 10 : 0)
+        // A tap between rows is the page's, never the day's under it. Taken
+        // before the full-height frame, so a strip catches taps only on
+        // itself and the day above it stays live.
+        .contentShape(Rectangle())
         .frame(maxHeight: .infinity, alignment: .bottom)
         .overlay(alignment: .top) {
             if !isStrip { titleRow }
         }
-        // A tap between rows is the page's, never the day's under it.
-        .contentShape(Rectangle())
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.frame(in: .global).maxY - (isStrip ? Self.stripHeight : proxy.size.height)
         } action: { top in
