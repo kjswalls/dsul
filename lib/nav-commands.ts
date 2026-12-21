@@ -15,7 +15,7 @@ import { useViewStore } from './view-store';
  */
 
 /** Matches the canvas slide duration; the direction is cleared after it. */
-export const NAV_DIRECTION_MS = 600;
+export const NAV_DIRECTION_MS = 400;
 
 let navResetTimer: ReturnType<typeof setTimeout> | null = null;
 

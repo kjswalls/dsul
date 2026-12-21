@@ -397,6 +397,8 @@ function HourSlot({
           the app (durations, streaks, the live time below), and they start on
           the Anytime checkboxes' edge — see DAY_GUTTER_INSET. */}
       <div
+        // Holds still while a day step glides the rows (globals.css).
+        data-nav-still=""
         className={cn('flex-shrink-0 pt-[3px] font-num text-2xs text-muted-foreground', DAY_GUTTER_INSET)}
         style={{ width: DAY_FIELD_LEFT }}
       >
