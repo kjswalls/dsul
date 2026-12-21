@@ -61,6 +61,18 @@ test.describe('pausing', () => {
     await railRow.click();
   }
 
+  /**
+   * The phone's way to Paused: the Braindump page lost its Organize folder
+   * (2026-12-21), so it is Today's Organize key, then the Organize page's ⋯,
+   * then Paused.
+   */
+  async function openPausedOnPhone(page: import('@playwright/test').Page) {
+    await switchMobileTab(page, 'today');
+    await page.getByTestId('mobile-organize-key').click();
+    await page.getByTestId('organize-more').click();
+    await page.getByTestId('organize-menu-paused').click();
+  }
+
   async function closeConsole(page: import('@playwright/test').Page) {
     const overlay = page.locator('[data-slot="dialog-overlay"]');
     for (let i = 0; i < 4 && (await overlay.count()) > 0; i++) {
@@ -225,9 +237,8 @@ test.describe('pausing', () => {
       await page.getByTestId('sheet-pause-button').click();
       await expect(row).toHaveCount(0);
 
-      // Reachable on touch: the Braindump tab's moon opens the same section.
-      await switchMobileTab(page, 'braindump');
-      await openPausedSection(page);
+      // Reachable on touch: Organize's Paused page lists it.
+      await openPausedOnPhone(page);
       await expect(pausedRow(page, habitId)).toHaveCount(1);
 
       const stored = await fetchTestItem(page, habitId);

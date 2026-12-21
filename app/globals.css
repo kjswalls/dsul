@@ -1327,6 +1327,17 @@
   display: block !important;
   min-height: calc(100% + 1px);
 }
+/* The same for the phone's other lists (Kirby, 2026-12-21): the Braindump
+   page, Organize, item and container pages, Ask's History. Each puts its
+   content in one box marked data-m-bounce-fill, directly inside its plain
+   overflow-y-auto scroller, and the box is held one pixel taller than the
+   scroller's content box. Phone only: .mobile-ground. */
+.mobile-ground [data-m-bounce-fill] {
+  min-height: calc(100% + 1px);
+}
+.mobile-ground :has(> [data-m-bounce-fill]) {
+  overscroll-behavior-y: contain;
+}
 /* A sticky lane caption stops under the title, not under the keys. */
 .mobile-ground [data-m-under] [data-testid='lane-cap-row'] {
   top: max(var(--m-content-top), calc(var(--m-head-h, 0px) + 10px));
@@ -1369,6 +1380,17 @@
   .mobile-ground {
     transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  .mobile-ground [data-testid='mobile-dock'] {
+    transition: padding-bottom 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+/* Over a keyboard the bar sits 8pt above the keys, as the Claude app's field
+   does: neither Safari's bar nor the home indicator is under it then
+   (hooks/use-keyboard-frame.ts marks the shell). :root for the weight to
+   beat the installed rule. */
+:root .mobile-ground[data-keyboard] {
+  --m-safari-bottom: 0px;
+  --m-bar-bottom: 8px;
 }
 @media (prefers-reduced-motion: reduce) {
   .mobile-ground {
@@ -1682,11 +1704,12 @@
   mask: linear-gradient(to top, #000 0 calc(100% - 28px), transparent);
 }
 
-/* The phone bar's tabs: 12pt under the field (the Claude app's gap). The
+/* The phone bar's tabs: 10pt under the field (Kirby, 2026-12-21: a touch
+   less than the 12 first matched to the Claude app). The
    field is always there (Kirby, 2026-12-21: a field that appears on a tap
    made the keyboard feel jumpy), so the row has no + key of its own. */
 .m-tabs {
-  margin-top: 12px;
+  margin-top: 10px;
   /* Room for the row, so it can fold to nothing while a field types (K1). */
   height: 44px;
   transition:

@@ -19,7 +19,7 @@
 /**
  * More than this between a surface's bottom and the visible bottom is a soft
  * keyboard, not Safari's bar (the shell resizes itself to the keyboard:
- * components/shell/mobile-shell.tsx useKeyboardSafeHeight, the same floor).
+ * hooks/use-keyboard-frame.ts, the same floor).
  */
 export const SAFARI_BAR_MAX_PX = 120;
 

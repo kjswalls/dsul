@@ -149,7 +149,11 @@ export function HistoryView({ surface = 'desktop' }: { surface?: AskSurface }) {
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-4"
         data-testid="history-list"
       >
-        {searching ? <SearchResults query={query} surface={surface} /> : <HistoryGroups surface={surface} />}
+        {/* data-m-bounce-fill: on the phone the list bounces however short
+            it is (globals.css). */}
+        <div data-m-bounce-fill="">
+          {searching ? <SearchResults query={query} surface={surface} /> : <HistoryGroups surface={surface} />}
+        </div>
       </div>
     </div>
   );
