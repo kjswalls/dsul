@@ -58,6 +58,9 @@ import { cn } from '@/lib/utils';
  * heights made a 1.2× pinch read as a 133px keyboard and collapsed the whole
  * column — header, content and dock — into the top half of the screen, taking
  * DaySchedule's derived hour height down with it.
+ *
+ * The height moves on a curve (app/globals.css, `.mobile-ground`), so the dock
+ * rides up with the keyboard and back down with it rather than jumping.
  */
 function useKeyboardSafeHeight(): number | null {
   const [height, setHeight] = useState<number | null>(null);
@@ -65,11 +68,51 @@ function useKeyboardSafeHeight(): number | null {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const sync = () =>
-      setHeight(window.innerHeight - vv.height * vv.scale > 120 ? vv.height : null);
+    // The last keyboard's height, so the next focus can move the field up
+    // with the keyboard instead of after it (Kirby, 2026-12-21: the field
+    // glides up as the keyboard rises). Safari reports the keyboard only once
+    // it has arrived; the shell's height then corrects any guess.
+    let lastKeyboard = 0;
+    let up = false;
+    const occluded = () => window.innerHeight - vv.height * vv.scale;
+    // The frame never scrolls (app/globals.css), but iOS still scrolls the
+    // window to bring a focused field into view, and leaves it scrolled after
+    // the keyboard's own dismiss key: the header slides off and the next focus
+    // opens a gap between the list and the field (Kirby, Edge, 2026-12-21).
+    // Put it back every time.
+    const pin = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+    };
+    const sync = () => {
+      const kb = occluded();
+      up = kb > 120;
+      if (up) lastKeyboard = kb;
+      setHeight(up ? vv.height : null);
+      pin();
+    };
+    const isField = (t: EventTarget | null) =>
+      t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable);
+    const onFocusIn = (e: FocusEvent) => {
+      if (up || lastKeyboard === 0 || !isField(e.target)) return;
+      if (!window.matchMedia('(pointer: coarse)').matches) return;
+      setHeight(window.innerHeight - lastKeyboard);
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (isField(e.relatedTarget)) return;
+      // The keyboard is going down with this blur: the field goes with it.
+      if (up) setHeight(null);
+    };
     sync();
     vv.addEventListener('resize', sync);
-    return () => vv.removeEventListener('resize', sync);
+    vv.addEventListener('scroll', pin);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', pin);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
   }, []);
 
   return height;

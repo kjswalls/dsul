@@ -1362,6 +1362,22 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
+/* The shell's height follows the keyboard (components/shell/mobile-shell.tsx,
+   useKeyboardSafeHeight) on the keyboard's own curve, so the field rises with
+   it and settles back with it, in one motion (Kirby, 2026-12-21). */
+@media (pointer: coarse) {
+  .mobile-ground {
+    transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] .mobile-ground {
+  transition: none;
+}
 
 /* A phone page pushed from inside the app slides in from the right
    (components/mobile/phone-page.tsx stamps data-arrive), short and eased out
@@ -1375,14 +1391,14 @@
     transform: translateX(28%);
   }
 }
-/* Press states read at once under the finger: the tab and + keys dip, and a
+/* Press states read at once under the finger: the tab keys dip, and a
    row tints as a native list cell does while it is held. Touch screens only,
    where there is no hover to show it first. */
 @media (hover: none) {
-  .mobile-ground :is(.m-tab, .m-add-key):active {
+  .mobile-ground .m-tab:active {
     transform: scale(0.9);
   }
-  .mobile-ground :is(.m-tab, .m-add-key) {
+  .mobile-ground .m-tab {
     transition-property: color, background-color, transform;
     transition-duration: 120ms;
   }
@@ -1435,8 +1451,9 @@
    both settings (15/20 at Snug, 12/17 at Compact), so tuning the ramp tunes
    the rows. Snug rows are 40pt (below); Compact keeps its own 30px (above).
    The tokens are set on the view root, which is display: contents, so they
-   reach every row under it. */
-.mobile-ground [data-view-layout='list'] {
+   reach every row under it. The Braindump page's list (data-m-rows,
+   braindump-sheet.tsx) takes the same size, so its rows match Today's. */
+.mobile-ground :is([data-view-layout='list'], [data-m-rows]) {
   --text-content: var(--m-row-text);
   --text-content--line-height: var(--m-row-leading);
 }
@@ -1446,7 +1463,7 @@
    family and friends" sat on the next row). A one-line row is still 40pt.
    The fold heads and the leftovers' rows keep the same beat. The shelf's
    chips carry the row's testid but are not rows (below). */
-.mobile-ground:not([data-density='compact']) [data-view-layout='list'] :is([data-testid='item-card']:not([data-shelf-chip]), [data-testid='routine-fold-head'], [data-testid='project-fold-head'], [data-ghost-row]) {
+.mobile-ground:not([data-density='compact']) :is([data-view-layout='list'], [data-m-rows]) :is([data-testid='item-card']:not([data-shelf-chip]), [data-testid='routine-fold-head'], [data-testid='project-fold-head'], [data-ghost-row]) {
   min-height: var(--m-row);
   padding-top: calc((var(--m-row) - var(--m-row-leading)) / 2);
   padding-bottom: calc((var(--m-row) - var(--m-row-leading)) / 2);
@@ -1652,29 +1669,9 @@
   mask: linear-gradient(to top, #000 0 calc(100% - 28px), transparent);
 }
 
-/* The phone bar's tucked field (components/mobile/mobile-bottom-dock.tsx):
-   on Today the field's row rests closed to nothing, the tabs sit under it and
-   the + key stands at the row's front; the + opens it. A grid row, so the
-   field keeps its own height while it opens and closes. */
-.m-field-fold {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
-    opacity 0.2s,
-    translate 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
-}
-[data-folded] .m-field-fold {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  translate: 0 14px;
-}
-[data-folded] .m-field-clip {
-  overflow: hidden;
-}
-
-/* The phone bar's tabs: 12pt under the field (the Claude app's gap), 4pt
-   while the field is tucked, where the row is all there is. */
+/* The phone bar's tabs: 12pt under the field (the Claude app's gap). The
+   field is always there (Kirby, 2026-12-21: a field that appears on a tap
+   made the keyboard feel jumpy), so the row has no + key of its own. */
 .m-tabs {
   margin-top: 12px;
   /* Room for the row, so it can fold to nothing while a field types (K1). */
@@ -1684,9 +1681,6 @@
     height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
     opacity 0.18s,
     transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
-}
-[data-folded] .m-tabs {
-  margin-top: 4px;
 }
 /* A field in the dock has the caret: the tab row folds down into the
    keyboard as it rises and comes back as it drops, one curve both ways
@@ -1789,37 +1783,6 @@
   55% { transform: rotate(14deg); }
   80% { transform: rotate(-5deg); }
 }
-/* Today's + key (P5, a hairline ring; filled while the field is open), at
-   the front of the tab row. Plain: the aurora is kept for AI activity (Kirby, 2026-12-19). */
-.m-add-slot {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 0;
-  opacity: 0;
-  overflow: hidden;
-  transition:
-    width 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
-    opacity 0.2s;
-}
-.m-add-slot[data-shown] {
-  width: 44px;
-  opacity: 1;
-}
-.m-add-key {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(var(--background), var(--background)) padding-box,
-    linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
-  transition: opacity 0.18s;
-}
-/* The field is open: the ring melts away and the + goes bold (Kirby's Q3,
-   2026-12-21), in use without a plate of its own, so the tab on screen keeps
-   the only plate. */
-.m-add-key[data-lit] {
-  background: transparent;
-  border-color: transparent;
-}
 /* A finger scrubbing the bar carries the plate itself, with no slide. */
 .m-tab-plate[data-scrub] {
   transition: none;
@@ -1832,10 +1795,8 @@
   from { transform: translateY(-3px) scale(0.92); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .m-field-fold,
   .m-tabs,
-  .m-tab-plate[data-ready],
-  .m-add-slot {
+  .m-tab-plate[data-ready] {
     transition: none;
   }
   .m-tab[data-tab-go] *,
@@ -1843,10 +1804,8 @@
     animation: none;
   }
 }
-[data-reduce-motion='true'] .m-field-fold,
 [data-reduce-motion='true'] .m-tabs,
-[data-reduce-motion='true'] .m-tab-plate[data-ready],
-[data-reduce-motion='true'] .m-add-slot {
+[data-reduce-motion='true'] .m-tab-plate[data-ready] {
   transition: none;
 }
 [data-reduce-motion='true'] .m-tab[data-tab-go] *,

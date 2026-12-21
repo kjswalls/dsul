@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
@@ -44,24 +43,19 @@ import { BraindumpGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
  *      a plain grey + key on the left and, while there is text, the ↵ keycap
  *      on a lime skirt on the right. On the Ask tab the field is Ask's
  *      composer instead, with who answers under it.
- *   2. The + key and label-less icon tabs, 12pt under the field (the Claude
- *      app's gap): Braindump, Today, Ask (IconTabs). The one on screen is a
- *      filled white glyph on a soft plate that slides between tabs, or
- *      follows a finger scrubbing the row. Ask is drawn only while a model
+ *   2. Label-less icon tabs, 12pt under the field (the Claude app's gap):
+ *      Braindump, Today, Ask (IconTabs). The one on screen is a filled white
+ *      glyph on a soft plate that slides between tabs, or follows a finger
+ *      scrubbing the row and snaps to the nearest tab when it lifts. Ask is drawn only while a model
  *      answers (or one needs fixing); with no model connected nothing on the
  *      bar mentions AI. The row folds away while a field has the caret.
  *
- * On Today the field is tucked away at rest (Kirby, 2026-12-20, "make mobile
- * web feel native"): the bar is the slim tab row with a ring + key at its
- * front, the same at the top of the list as at the bottom, and adding stays
- * one tap. The + opens the field with the caret in it (and the keyboard up,
- * inside that tap); it tucks away again once you leave it empty. It stays
- * open while it holds text, so nothing you typed is ever hidden, and on the
- * Ask tab, where the field is Ask's composer, and while a dialog or the
- * catch-up card is up. Braindump tucks it as Today does, and ↵ adds to the
- * tab it was opened on: a task on today, or a braindump capture. Behind it,
- * the frosted tray from the bottom edge up (rows blur behind the field and
- * the tabs with no gap), shorter while tucked.
+ * The field is always there (Kirby, 2026-12-21: a field that appeared on a
+ * tap of a + key made the keyboard feel jumpy), and rises with the keyboard
+ * when it takes the caret while the tab row folds away under it. ↵ adds to
+ * the tab it is on: a task on today, or a braindump capture. Behind it, the
+ * frosted tray from the bottom edge up (rows blur behind the field and the
+ * tabs with no gap).
  *
  * The app's notice strip, the undo strip and the catch-up card stay above
  * the field on every tab, the one address they had in the old dock.
@@ -141,11 +135,6 @@ export function MobileBottomDock() {
   // OUTERMOST box so every one of those is inside what the ResizeObserver
   // watches.
   const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
-  const dialogOpen = useUIStore((s) => s.activeDialog != null);
-  // Today and Braindump both tuck the field (Braindump is a tab, Kirby
-  // 2026-12-21); Ask's composer is always open.
-  const tuckable = activeTab === 'today' && !dialogOpen && !catchUpHost;
-  const folded = useFieldTuck(dockRef, tuckable);
 
   useToastAnchor(dockRef);
   useShellVar(dockRef, '--m-dock-h');
@@ -161,7 +150,6 @@ export function MobileBottomDock() {
       data-testid="mobile-dock"
       // Floats over the view; `isolate` so the tray and the sunrise behind the
       // bar (z-0) sit under its rows (z-10) without leaving the dock.
-      data-folded={folded.on ? '' : undefined}
       data-typing={typing ? '' : undefined}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
     >
@@ -190,14 +178,8 @@ export function MobileBottomDock() {
           // keyboard (lib/undo-strip-store.ts has the pattern).
           data-dock-surface
           data-testid="mobile-field-fold"
-          // Tucked, the field's row closes to nothing (app/globals.css,
-          // .m-field-fold) and takes no focus or taps.
-          inert={folded.on}
-          className="m-field-fold min-w-0"
+          className="min-w-0"
         >
-          {/* Clips only while tucked: open, the omnibar's results panel
-              opens upward out of the field and must not be cut off. */}
-          <div className="m-field-clip min-h-0">
           {chatBar ? (
             <AskDockComposer />
           ) : (
@@ -218,7 +200,6 @@ export function MobileBottomDock() {
               capsule={{ leading: <PlusKey />, enterKey: true }}
             />
           )}
-          </div>
         </div>
         {/* Who answers, under the bar on the Ask tab at every view: the
             capsule says "Ask" and a conversation's box says "Reply…", so this
@@ -229,39 +210,12 @@ export function MobileBottomDock() {
           activeTab={activeTab}
           showAsk={canChat || caps.askFix}
           setupShown={setupPageShown(caps)}
-          folded={folded.on && !chatBar}
-          onAdd={() => {
-            // On Ask the composer is always open: + puts the caret in it.
-            if (chatBar) {
-              useRailStore.getState().focusComposer();
-              return;
-            }
-            const field = dockField(dockRef.current);
-            // Open and empty, it tucks the field away again.
-            if (!folded.on && folded.tuckable && (field?.value ?? '') === '') {
-              folded.close();
-              return;
-            }
-            // Open the field inside this tap, so focusing its input still
-            // raises the keyboard on iOS.
-            flushSync(() => folded.open());
-            dockField(dockRef.current)?.focus();
-          }}
         />
       </div>
     </div>
   );
 }
 
-/**
- * Whether the field is tucked away (`on`): at rest on Today, and again once
- * it is left empty. `open()` is the + key's. It tucks back when a finger
- * lands outside the dock or focus leaves it, unless the field holds text (a
- * tuck must never take what you were typing); a press inside the dock (the
- * results panel, the ↵ key) keeps it. A focus request from elsewhere (a
- * command's "focus the capture field", ui-store's omnibarFocusToken) opens it
- * first, since a tucked field is inert and takes no focus.
- */
 /**
  * Whether a field in the dock has the caret (the capture field or Ask's
  * composer): the dock folds its tab row away while it does (K1). Read from
@@ -291,74 +245,6 @@ function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
     };
   }, [dockRef]);
   return typing;
-}
-
-function useFieldTuck(dockRef: React.RefObject<HTMLDivElement | null>, tuckable: boolean) {
-  const [open, setOpen] = useState(false);
-  // Off Today, or under the Braindump sheet, a dialog or the catch-up card,
-  // the field shows whatever `open` says. Back where it may tuck, it opens
-  // only for text it was left holding: a sheet closing must never hide what
-  // you had typed behind the + key.
-  const wasTuckable = useRef(tuckable);
-  useLayoutEffect(() => {
-    if (tuckable && !wasTuckable.current) setOpen((dockField(dockRef.current)?.value ?? '') !== '');
-    wasTuckable.current = tuckable;
-  }, [tuckable, dockRef]);
-
-  useEffect(() => {
-    const dock = dockRef.current;
-    if (!tuckable || !open || !dock) return;
-    const tuck = () => {
-      const f = dockField(dock);
-      if (f && f.value !== '') return;
-      if (f && document.activeElement === f) f.blur();
-      setOpen(false);
-    };
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && dock.contains(e.target)) return;
-      tuck();
-    };
-    const onOut = (e: FocusEvent) => {
-      const next = e.relatedTarget;
-      if (next instanceof Node && dock.contains(next)) return;
-      tuck();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    dock.addEventListener('focusout', onOut);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      dock.removeEventListener('focusout', onOut);
-    };
-  }, [tuckable, open, dockRef]);
-
-  const focusToken = useUIStore((s) => s.omnibarFocusToken);
-  const seenToken = useRef(focusToken);
-  const tucked = tuckable && !open;
-  const focusOnOpen = useRef(false);
-  useEffect(() => {
-    if (seenToken.current === focusToken) return;
-    seenToken.current = focusToken;
-    if (!tucked) return;
-    focusOnOpen.current = true;
-    setOpen(true);
-  }, [focusToken, tucked]);
-  useEffect(() => {
-    if (!open || !focusOnOpen.current) return;
-    focusOnOpen.current = false;
-    dockField(dockRef.current)?.focus();
-  }, [open, dockRef]);
-
-  const close = () => {
-    const f = dockField(dockRef.current);
-    if (f && f.value !== '') return;
-    if (f && document.activeElement === f) f.blur();
-    setOpen(false);
-  };
-  return { on: tucked, open: () => setOpen(true), close, tuckable };
-}
-
-function dockField(dock: HTMLElement | null): HTMLInputElement | null {
-  return dock?.querySelector<HTMLInputElement>('[data-testid="omnibar-input"]') ?? null;
 }
 
 /**
@@ -402,11 +288,12 @@ export function PhoneTabs({ floating = false }: { floating?: boolean }) {
 }
 
 /**
- * + · Braindump · Today · Ask (Kirby, 2026-12-21, mock round 3 R2):
+ * Braindump · Today · Ask (Kirby, 2026-12-21, mock round 3 R2; the + key
+ * left the row the same day, once the field was always shown):
  * label-less icons, Braindump on the left as on the desktop. The one on
  * screen sits on a soft plate. Ask is there only while a model answers or
- * needs fixing (the fix home); with no model connected the bar is + and two
- * tabs, and no AI copy. Search is no tab: the field finds and acts as you
+ * needs fixing (the fix home); with no model connected the bar is two tabs,
+ * and no AI copy. Search is no tab: the field finds and acts as you
  * type. Organize opens from the key at the top left of Today
  * (components/mobile/mobile-header.tsx). Braindump is a full page over
  * Today (`braindumpOpen`, components/mobile/braindump-sheet.tsx), so its
@@ -419,15 +306,10 @@ function IconTabs({
   activeTab,
   showAsk,
   setupShown,
-  folded = false,
-  onAdd,
 }: {
   activeTab: 'today' | 'chat';
   showAsk: boolean;
   setupShown: boolean;
-  /** The dock's field is tucked away: the + key is its plain ring. */
-  folded?: boolean;
-  onAdd?: () => void;
 }) {
   const setActiveTab = useMobileNavStore((s) => s.setActiveTab);
   const dialog = useUIStore((s) => s.activeDialog?.type);
@@ -472,6 +354,10 @@ function IconTabs({
   const navRef = useRef<HTMLElement>(null);
   const plateRef = useRef<HTMLSpanElement>(null);
   const [scrubbed, setScrubbed] = useState<TabId | null>(null);
+  // Bumped as a scrub lifts, so the plate is placed again even when the tab
+  // under the finger is the one it already showed: it snaps from wherever
+  // the finger left it onto that tab.
+  const [lifts, setLifts] = useState(0);
   const shown = scrubbed ?? selected;
   useLayoutEffect(() => {
     const nav = navRef.current;
@@ -495,10 +381,11 @@ function IconTabs({
     const ro = new ResizeObserver(place);
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [shown, showAsk]);
+  }, [shown, showAsk, lifts]);
 
   const scrub = useBarScrub(navRef, plateRef, (id) => setScrubbed(id), (id) => {
     setScrubbed(null);
+    setLifts((n) => n + 1);
     if (id && id !== selected) go(id);
   });
 
@@ -514,7 +401,6 @@ function IconTabs({
       className="m-tabs relative flex items-center justify-around px-3"
     >
       <span ref={plateRef} aria-hidden data-testid="mobile-tab-plate" className="m-tab-plate" />
-      {onAdd && <AddKey lit={!folded} onAdd={onAdd} />}
       <TabKey
         id="braindump"
         label="Braindump"
@@ -548,8 +434,9 @@ type TabId = 'braindump' | 'today' | 'chat';
 /**
  * Scrubbing the bar (Kirby's T2, 2026-12-21): a finger put down on the tab
  * row and slid along it carries the plate under the finger, lighting the tab
- * it is over; lifting there switches to it. A tap is still a tap (the move
- * has to pass a few px first), and the + key is never scrubbed onto. A
+ * it is over; lifting there switches to it and the plate snaps onto that tab
+ * (Kirby, 2026-12-21). A tap is still a tap (the move has to pass a few px
+ * first). A
  * sideways swipe anywhere else on the screen never changes tabs.
  */
 function useBarScrub(
@@ -576,7 +463,7 @@ function useBarScrub(
   return {
     onPointerDown: (e: React.PointerEvent) => {
       justEnded.current = false;
-      if (!e.isPrimary || (e.target as Element).closest('[data-testid="mobile-tab-add"]')) return;
+      if (!e.isPrimary) return;
       g.current = { x: e.clientX, id: e.pointerId, on: false, over: null };
     },
     onPointerMove: (e: React.PointerEvent) => {
@@ -624,36 +511,6 @@ function useBarScrub(
       }
     },
   };
-}
-
-/**
- * The + key at the front of the tab row (P5, a hairline ring, where the field
- * has P1's grey key). It is always there (Kirby, 2026-12-21, on Ask too).
- * While the field is open (`lit`) the ring melts away and the + goes bold
- * (Q3), so it reads as in use without taking the plate from the tab on
- * screen. Tucked, a tap opens the field with the caret in it; open, it tucks
- * an empty field away or puts the caret back. It never takes focus from the
- * field (mousedown is held), so a tap on it while typing is not read as
- * leaving the bar.
- * No aurora on it: that light means AI activity.
- */
-function AddKey({ lit, onAdd }: { lit: boolean; onAdd: () => void }) {
-  return (
-    <span className="m-add-slot" data-shown="">
-      <button
-        type="button"
-        data-testid="mobile-tab-add"
-        aria-label={lit ? 'Put the field away' : 'Add'}
-        aria-pressed={lit}
-        data-lit={lit ? '' : undefined}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onAdd}
-        className="m-add-key flex size-8 items-center justify-center rounded-[10px] text-foreground"
-      >
-        <Plus className="size-[18px]" strokeWidth={lit ? 2.6 : 2} />
-      </button>
-    </span>
-  );
 }
 
 function TabKey({
