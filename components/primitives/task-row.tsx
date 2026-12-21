@@ -1148,7 +1148,9 @@ const TaskRowBody = memo(function TaskRowBody({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground"
+              // -my-1 neutralizes the key's height: the row is as tall as
+              // its title, the same as Today's rows (Kirby, 2026-12-21).
+              className="-my-1 h-7 w-7 text-muted-foreground"
               aria-label="Actions"
               data-testid="item-actions-button"
               onClick={openSheet}

@@ -1,0 +1,190 @@
+/**
+ * The phone field and the keyboard (Kirby, 2026-12-21). A real iPhone
+ * keyboard can't be opened from a test, so these fake the browser's side of
+ * it: a visual viewport that shrinks when "the keyboard" is up, and the focus
+ * events a tap on the field sends. Each test is one behaviour Kirby asked for.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, cleanup } from '@testing-library/react';
+import { useKeyboardFrame, KEYBOARD_WAIT_MS, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
+
+const SCREEN = 844;
+const KEYBOARD = 336;
+
+class FakeViewport extends EventTarget {
+  height = SCREEN;
+  scale = 1;
+  offsetTop = 0;
+}
+
+let vv: FakeViewport;
+/** What the hook last answered, read off the probe's marks. */
+function now(): KeyboardFrame {
+  const el = document.querySelector<HTMLElement>('[data-testid="probe"]')!;
+  const h = el.dataset.height;
+  return { height: h ? Number(h) : null, keyboard: el.dataset.keyboard === 'true' };
+}
+let scrollTo: ReturnType<typeof vi.fn>;
+
+function Probe() {
+  const f = useKeyboardFrame();
+  return (
+    <div data-testid="probe" data-height={f.height ?? ''} data-keyboard={String(f.keyboard)}>
+      <input data-testid="field" />
+      <input data-testid="other" />
+      <button data-testid="key">key</button>
+    </div>
+  );
+}
+
+/** The keyboard finishes rising (or falling): the viewport says so. */
+function keyboard(up: boolean, height = KEYBOARD) {
+  act(() => {
+    vv.height = up ? SCREEN - height : SCREEN;
+    vv.dispatchEvent(new Event('resize'));
+  });
+}
+
+function field(id = 'field') {
+  return document.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vv = new FakeViewport();
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: SCREEN });
+  Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value: 0 });
+  Object.defineProperty(window, 'scrollX', { configurable: true, writable: true, value: 0 });
+  scrollTo = vi.fn(() => {
+    (window as { scrollY: number }).scrollY = 0;
+  });
+  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+  window.matchMedia = vi.fn((q: string) => ({
+    matches: q.includes('coarse'),
+    media: q,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  render(<Probe />);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('the phone field and the keyboard', () => {
+  it('fills the screen with no keyboard', () => {
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  it('sits on top of the keyboard once it is up', () => {
+    act(() => field().focus());
+    keyboard(true);
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it('rises with the keyboard on the next focus, not after it', () => {
+    act(() => field().focus());
+    keyboard(true);
+    act(() => field().blur());
+    keyboard(false);
+    expect(now().height).toBeNull();
+    // The next tap: the frame takes the last keyboard's height at once,
+    // before the viewport has reported anything.
+    act(() => field().focus());
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it("corrects a guess to the keyboard that actually came up", () => {
+    act(() => field().focus());
+    keyboard(true);
+    act(() => field().blur());
+    keyboard(false);
+    act(() => field().focus());
+    keyboard(true, KEYBOARD + 44); // a taller keyboard this time (emoji, a bar)
+    expect(now().height).toBe(SCREEN - KEYBOARD - 44);
+  });
+
+  it('lets a guess go when no keyboard follows (a hardware keyboard)', () => {
+    act(() => field().focus());
+    keyboard(true);
+    act(() => field().blur());
+    keyboard(false);
+    act(() => field().focus());
+    expect(now().keyboard).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(KEYBOARD_WAIT_MS + 10);
+    });
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  it("ends typing when the keyboard's own dismiss key drops it", () => {
+    act(() => field().focus());
+    keyboard(true);
+    expect(document.activeElement).toBe(field());
+    // The blue dismiss key: the keyboard goes, no blur is sent.
+    keyboard(false);
+    expect(document.activeElement).not.toBe(field());
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  it('comes back up after a dismiss, with a fresh focus to follow', () => {
+    act(() => field().focus());
+    keyboard(true);
+    keyboard(false);
+    const focusins: Event[] = [];
+    document.addEventListener('focusin', (e) => focusins.push(e));
+    act(() => field().focus());
+    expect(focusins).toHaveLength(1);
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it('keeps the keyboard frame moving between two fields', () => {
+    act(() => field().focus());
+    keyboard(true);
+    act(() => field('other').focus());
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it('goes back down with the field when typing ends', () => {
+    act(() => field().focus());
+    keyboard(true);
+    act(() => field('key').focus());
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  it('never leaves the window scrolled', () => {
+    act(() => field().focus());
+    act(() => {
+      (window as { scrollY: number }).scrollY = 120; // iOS scrolls the field into view
+      window.dispatchEvent(new Event('scroll'));
+    });
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(window.scrollY).toBe(0);
+    act(() => {
+      (window as { scrollY: number }).scrollY = 80;
+      vv.dispatchEvent(new Event('scroll'));
+    });
+    expect(window.scrollY).toBe(0);
+  });
+
+  it("takes Safari's bar for a bar, not a keyboard", () => {
+    keyboard(true, 90);
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  it('takes a pinch for a pinch, not a keyboard', () => {
+    act(() => {
+      vv.scale = 1.25;
+      vv.height = SCREEN / 1.25;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+});

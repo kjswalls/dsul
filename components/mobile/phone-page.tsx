@@ -93,7 +93,9 @@ export function PhonePage({
               : 'pb-[calc(env(safe-area-inset-bottom,0px)+32px)]'
         )}
       >
-        {children}
+        {/* The page bounces however short it is, as an iOS list does
+            (data-m-bounce-fill, globals.css). */}
+        <div data-m-bounce-fill="">{children}</div>
       </div>
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20">

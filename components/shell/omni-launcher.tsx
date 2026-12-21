@@ -17,8 +17,8 @@ import { useUIStore } from '@/lib/ui-store';
 /**
  * The visual viewport's height while a soft keyboard covers the page, else
  * null: the phone's Search page ends above the keyboard, so its field (at the
- * foot) stays in sight. The mobile shell's rule (components/shell/
- * mobile-shell.tsx useKeyboardSafeHeight): a 120px floor tells a keyboard from
+ * foot) stays in sight. The mobile shell's rule
+ * (hooks/use-keyboard-frame.ts): a 120px floor tells a keyboard from
  * Safari's bars, and pinch-zoom is measured out.
  */
 function useKeyboardSafeHeight(on: boolean): number | null {

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
@@ -19,6 +19,7 @@ import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
 import { usePeekStore } from '@/lib/peek-store';
 import { useDragJump } from '@/hooks/use-drag-jump';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
+import { useKeyboardFrame } from '@/hooks/use-keyboard-frame';
 import { browserStores, countVisit } from '@/lib/phone-web';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
@@ -36,87 +37,6 @@ import { useRailStore } from '@/lib/rail-store';
 import { rowSwipeActive, closeAllRowSwipes } from '@/lib/row-swipe';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { cn } from '@/lib/utils';
-
-/**
- * The shell's height while a soft keyboard is up.
- *
- * `100dvh` is the LAYOUT viewport, which the keyboard does not shrink on iOS and
- * shrinks only under `interactive-widget=resizes-content` on Android — so a
- * bottom-docked input is the first thing the keyboard covers, and a shell that
- * cannot scroll has no way to bring it back. Clamping the column to the VISUAL
- * viewport lands the dock on top of the keyboard instead, for the omnibar and
- * the chat composer alike.
- *
- * The 120px floor is what separates a keyboard from a URL bar: Safari's chrome
- * costs the visual viewport ~60–90px whenever it is expanded, and reacting to
- * that would resize the shell every time the page is scrolled up.
- *
- * The occlusion is measured against `vv.height * vv.scale`, not `vv.height`:
- * pinch-zoom shrinks the visual viewport by the scale factor for a reason that
- * has nothing to do with anything covering it, and iOS Safari has ignored
- * `maximum-scale` for pinch since iOS 10 (app/layout.tsx asks anyway). Raw
- * heights made a 1.2× pinch read as a 133px keyboard and collapsed the whole
- * column — header, content and dock — into the top half of the screen, taking
- * DaySchedule's derived hour height down with it.
- *
- * The height moves on a curve (app/globals.css, `.mobile-ground`), so the dock
- * rides up with the keyboard and back down with it rather than jumping.
- */
-function useKeyboardSafeHeight(): number | null {
-  const [height, setHeight] = useState<number | null>(null);
-
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    // The last keyboard's height, so the next focus can move the field up
-    // with the keyboard instead of after it (Kirby, 2026-12-21: the field
-    // glides up as the keyboard rises). Safari reports the keyboard only once
-    // it has arrived; the shell's height then corrects any guess.
-    let lastKeyboard = 0;
-    let up = false;
-    const occluded = () => window.innerHeight - vv.height * vv.scale;
-    // The frame never scrolls (app/globals.css), but iOS still scrolls the
-    // window to bring a focused field into view, and leaves it scrolled after
-    // the keyboard's own dismiss key: the header slides off and the next focus
-    // opens a gap between the list and the field (Kirby, Edge, 2026-12-21).
-    // Put it back every time.
-    const pin = () => {
-      if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
-    };
-    const sync = () => {
-      const kb = occluded();
-      up = kb > 120;
-      if (up) lastKeyboard = kb;
-      setHeight(up ? vv.height : null);
-      pin();
-    };
-    const isField = (t: EventTarget | null) =>
-      t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable);
-    const onFocusIn = (e: FocusEvent) => {
-      if (up || lastKeyboard === 0 || !isField(e.target)) return;
-      if (!window.matchMedia('(pointer: coarse)').matches) return;
-      setHeight(window.innerHeight - lastKeyboard);
-    };
-    const onFocusOut = (e: FocusEvent) => {
-      if (isField(e.relatedTarget)) return;
-      // The keyboard is going down with this blur: the field goes with it.
-      if (up) setHeight(null);
-    };
-    sync();
-    vv.addEventListener('resize', sync);
-    vv.addEventListener('scroll', pin);
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
-    return () => {
-      vv.removeEventListener('resize', sync);
-      vv.removeEventListener('scroll', pin);
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('focusout', onFocusOut);
-    };
-  }, []);
-
-  return height;
-}
 
 /**
  * Whether a swipe began inside something that scrolls sideways (a reply's
@@ -168,7 +88,9 @@ function startedInSideScroller(e: SwipeEventData | undefined): boolean {
 export const MobileShell = memo(function MobileShell() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const openDialog = useUIStore((s) => s.openDialog);
-  const shellHeight = useKeyboardSafeHeight();
+  // The shell's height while a soft keyboard is up, and whether one is
+  // (hooks/use-keyboard-frame.ts says what each rule is for).
+  const { height: shellHeight, keyboard } = useKeyboardFrame();
   // In a Safari tab, bar D sits above Safari's floating bar (phase 7).
   const groundRef = useRef<HTMLDivElement>(null);
   useSafariBarLift(groundRef);
@@ -275,6 +197,9 @@ export const MobileShell = memo(function MobileShell() {
       className="mobile-ground relative flex flex-col bg-background md:hidden"
       // Compact rows (app/globals.css), the layout capsule's menu's choice.
       data-density={density}
+      // A keyboard is up (or rising): the bar sits just above it
+      // (app/globals.css), not above where Safari's own bar would be.
+      data-keyboard={keyboard ? '' : undefined}
       style={{
         height: shellHeight ? `${shellHeight}px` : '100dvh',
         // `--canvas` means "the surface the views are painted on", and with the

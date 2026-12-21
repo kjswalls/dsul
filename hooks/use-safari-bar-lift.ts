@@ -37,7 +37,9 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
     let last = -1;
     const measure = () => {
       frame = 0;
-      const under = safariBarUnder({
+      // Over a keyboard Safari's bar is not at the bottom, and the shell's
+      // height is still moving: nothing to clear (use-keyboard-frame.ts).
+      const under = el.hasAttribute('data-keyboard') ? 0 : safariBarUnder({
         surfaceBottom: el.getBoundingClientRect().bottom,
         viewportTop: vv.offsetTop,
         viewportHeight: vv.height,
@@ -50,16 +52,49 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
+    // The browser's bar animates as it grows back and the events can stop
+    // before it lands, so each burst is read once more after it settles.
+    // Coming back from another page (Settings) was the case that stuck: a
+    // bar compacted by that page's scroll grew back while this surface was
+    // hidden, leaving a gap under the tabs (Kirby, Edge, 2026-12-21).
+    let settle: ReturnType<typeof setTimeout> | null = null;
+    const burst = () => {
+      schedule();
+      if (settle) clearTimeout(settle);
+      settle = setTimeout(() => {
+        settle = null;
+        schedule();
+      }, 400);
+    };
 
-    schedule();
-    vv.addEventListener('resize', schedule);
-    vv.addEventListener('scroll', schedule);
-    window.addEventListener('resize', schedule);
+    burst();
+    vv.addEventListener('resize', burst);
+    vv.addEventListener('scroll', burst);
+    window.addEventListener('resize', burst);
+    // Shown again after being kept hidden behind another page (the planner
+    // keeper's display: none), or resized by the keyboard frame: its box
+    // changes, so it is read again.
+    const box = new ResizeObserver(burst);
+    box.observe(el);
+    window.addEventListener('pageshow', burst);
+    // Measured again once the shell's height has settled (it moves on a
+    // curve), so a reading taken mid-move never sticks.
+    const onSettle = (e: TransitionEvent) => {
+      if (e.target === el) schedule();
+    };
+    el.addEventListener('transitionend', onSettle);
+    const marks = new MutationObserver(schedule);
+    marks.observe(el, { attributes: true, attributeFilter: ['data-keyboard'] });
     return () => {
+      el.removeEventListener('transitionend', onSettle);
+      marks.disconnect();
       if (frame) cancelAnimationFrame(frame);
-      vv.removeEventListener('resize', schedule);
-      vv.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      if (settle) clearTimeout(settle);
+      box.disconnect();
+      window.removeEventListener('pageshow', burst);
+      vv.removeEventListener('resize', burst);
+      vv.removeEventListener('scroll', burst);
+      window.removeEventListener('resize', burst);
       el.style.removeProperty('--m-safari-under');
     };
   }, [ref]);

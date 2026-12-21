@@ -1023,7 +1023,9 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
           // Fill the column only when there is genuinely nothing here. Not while the bars are up: the skeleton sits where rows will, so the
           // quick-add card sits under it as it sits under real rows, rather
           // than jumping from the foot when the load lands.
-          visible && shownRows.length === 0 && 'flex-1',
+          // On the phone's Braindump page the list is the page: it always
+          // fills it, so it can bounce however short it is (below).
+          ((visible && shownRows.length === 0) || (drawer && isMobile)) && 'flex-1',
           // The whole list lights only when what is landing will be hidden by
           // the Display filters, so there is no row slot to show instead.
           landingIds.size > 0 && !landingShown && 'drop-armed'
@@ -1034,6 +1036,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
         <div
           ref={dipRef}
           className="px-[14px] pt-2"
+          data-m-bounce-fill={drawer && isMobile ? '' : undefined}
           inert={previewing && !previewEditable}
           data-preview-edit={previewEditable ? 'true' : undefined}
         >
