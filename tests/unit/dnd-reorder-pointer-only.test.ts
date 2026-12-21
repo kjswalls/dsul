@@ -217,10 +217,12 @@ describe('a finger never reorders', () => {
     // Rows are 40px. a, grabbed at its top edge, rides down: its bottom edge
     // passes b's top third at 13.3px in, long before the pointer nears b's middle.
     const off = section();
-    expect(reorderTargetAt('a', ['a'], { x: 10, y: 12 }, 'pointer', { top: 12, height: 40 })).toBeNull();
-    expect(reorderTargetAt('a', ['a'], { x: 10, y: 15 }, 'pointer', { top: 15, height: 40 })?.sequence).toEqual(['b', 'a', 'c']);
+    // Not yet: over its own place, a home target that writes nothing.
+    expect(reorderTargetAt('a', ['a'], { x: 10, y: 12 }, 'pointer', { top: 12, height: 40 })).toMatchObject({ home: true, sequence: ['a', 'b', 'c'], before: 'b' });
+    expect(reorderTargetAt('a', ['a'], { x: 10, y: 15 }, 'pointer', { top: 15, height: 40 })).toMatchObject({ sequence: ['b', 'a', 'c'] });
+    expect(reorderTargetAt('a', ['a'], { x: 10, y: 15 }, 'pointer', { top: 15, height: 40 })?.home).toBeUndefined();
     // c rides up: its top edge two thirds of the way up b passes b.
-    expect(reorderTargetAt('c', ['c'], { x: 10, y: 70 }, 'pointer', { top: 70, height: 40 })).toBeNull();
+    expect(reorderTargetAt('c', ['c'], { x: 10, y: 70 }, 'pointer', { top: 70, height: 40 })).toMatchObject({ home: true, before: null });
     expect(reorderTargetAt('c', ['c'], { x: 10, y: 66 }, 'pointer', { top: 66, height: 40 })?.sequence).toEqual(['a', 'c', 'b']);
     off();
   });

@@ -279,6 +279,8 @@ export function RoutineFold({
           dateStr={dateStr}
           completedAs={neverSettled}
           enabled
+          // One order, the routine's: a task member moves among habit members.
+          mixed
           onReorder={(sequence) => reorderMembers(routine.id, sequence)}
           className="pl-6"
         >

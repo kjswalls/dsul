@@ -7,8 +7,9 @@ import { holdLanding } from './landing-hold';
 /**
  * Where a drag would REORDER if released now (lib/dnd/reorder-sections.ts):
  * the section, the peers' new order, and the insertion line's offset from the
- * section's top. Null while the pointer is outside the row's own section, or
- * the drop would change nothing, or the drag is a finger's.
+ * section's top. Null while the pointer is outside the row's own section, or a
+ * selection's drop would change nothing, or the drag is a finger's; one row
+ * over its own place is a `home` target, which a drop does not write.
  */
 export interface ReorderTarget {
   sectionId: string;
@@ -18,6 +19,8 @@ export interface ReorderTarget {
   moving?: readonly string[];
   /** The peer the moving rows land before; null at the end of the list. */
   before?: string | null;
+  /** The row is over its own place: the list shows it there, and a drop writes nothing. */
+  home?: boolean;
 }
 
 /**
