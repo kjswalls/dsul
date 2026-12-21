@@ -1734,6 +1734,14 @@
     min-height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
     translate 0.15s;
 }
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground [data-m-grow] {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] .mobile-ground [data-m-grow] {
+  transition: none;
+}
 .mobile-ground [data-m-grow] [data-m-grow-mid] {
   display: none;
 }
