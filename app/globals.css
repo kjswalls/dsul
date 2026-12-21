@@ -1453,7 +1453,13 @@
    The tokens are set on the view root, which is display: contents, so they
    reach every row under it. The Braindump page's list (data-m-rows,
    braindump-sheet.tsx) takes the same size, so its rows match Today's. */
-.mobile-ground :is([data-view-layout='list'], [data-m-rows]) {
+/* Every other list on the phone wears the same row (Kirby, 2026-12-21: "unify
+   the row look"): Buckets' part cards, and Schedule's Anytime strip (Day's one
+   strip, Week's one per day). Both were the desktop's 12px rows beside
+   Today's list. The hour grid's blocks are not rows and keep their own. Week's
+   strips take the size but not the 40pt height below: a ~150px day column
+   with a capped strip would show three rows. */
+.mobile-ground :is([data-view-layout='list'], [data-view-layout='buckets'], [data-m-rows], [data-view-layout='schedule'] :is([data-dnd-id='unscheduled:anytime'], [data-dnd-id$=':anytime'])) {
   --text-content: var(--m-row-text);
   --text-content--line-height: var(--m-row-leading);
 }
@@ -1463,7 +1469,7 @@
    family and friends" sat on the next row). A one-line row is still 40pt.
    The fold heads and the leftovers' rows keep the same beat. The shelf's
    chips carry the row's testid but are not rows (below). */
-.mobile-ground:not([data-density='compact']) :is([data-view-layout='list'], [data-m-rows]) :is([data-testid='item-card']:not([data-shelf-chip]), [data-testid='routine-fold-head'], [data-testid='project-fold-head'], [data-ghost-row]) {
+.mobile-ground:not([data-density='compact']) :is([data-view-layout='list'], [data-view-layout='buckets'], [data-m-rows], [data-view-layout='schedule'] [data-dnd-id='unscheduled:anytime']) :is([data-testid='item-card']:not([data-shelf-chip]), [data-testid='routine-fold-head'], [data-testid='project-fold-head'], [data-ghost-row]) {
   min-height: var(--m-row);
   padding-top: calc((var(--m-row) - var(--m-row-leading)) / 2);
   padding-bottom: calc((var(--m-row) - var(--m-row-leading)) / 2);
@@ -1630,6 +1636,13 @@
     transparent calc(100% - 66px)
   );
   mask: linear-gradient(90deg, transparent 0 78px, #000 128px calc(100% - 128px), transparent calc(100% - 66px));
+}
+
+/* Day × Buckets' part track hangs under the title across the whole width, so
+   it takes a paper band of its own that fades out just below it; the rows
+   scroll under the band rather than showing round the track. */
+.m-track-fade {
+  background: linear-gradient(var(--background) 0 calc(100% - 20px), transparent);
 }
 
 /* E2, the title menu (mobile overhaul phase 2, components/mobile/mobile-header.tsx):
