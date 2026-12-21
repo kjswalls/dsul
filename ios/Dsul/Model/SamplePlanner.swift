@@ -1947,6 +1947,10 @@ final class SamplePlanner {
     /// The item's History rows, newest first, for the item page's History
     /// chip (Kirby's pick M2), or nil when there is no server to ask (the
     /// sample) or the read failed: the chip then stays hidden.
+    /// A signed-in planner has History to ask for; the sample has none, so its
+    /// pages draw no History chip.
+    var offersItemHistory: Bool { sync != nil }
+
     func fetchItemHistory(_ id: UUID) async -> [HistoryRow]? {
         guard let sync else { return nil }
         return try? await sync.fetchItemHistory(id).rows

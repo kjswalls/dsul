@@ -186,7 +186,7 @@ function HistoryBody({ days }: { days: ReturnType<typeof buildHistory> }) {
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3" data-testid="item-history-list">
         {shown.length === 0 ? (
           <p className="text-muted-foreground text-xs" data-testid="item-history-empty">
-            Only your own small edits so far.
+            {days.length === 0 ? 'Nothing recorded yet.' : 'Only your own small edits so far.'}
           </p>
         ) : (
           <ol className="flex flex-col gap-3">
@@ -228,18 +228,22 @@ function HistoryBody({ days }: { days: ReturnType<typeof buildHistory> }) {
  * small edits behind "Show all edits". Changes live here and nowhere else:
  * not in the ⋯ menu, not in any chat stream.
  *
- * Quiet when there is nothing: no chip over an empty history.
+ * Always there once the item exists, so the chips beside it never move when
+ * the read lands (Kirby, 2026-12-21): while it loads the chip holds the
+ * clock and an invisible digit, and an item with nothing recorded (one older
+ * than item_events) says 0. Only a database without item_events hides it.
  */
 export function HistoryChip({ item }: { item: Item }) {
   const events = useItemEvents(item);
   const days = useMemo(() => buildHistory(events ?? [], new Date()), [events]);
-  if (!getItemEventsAvailable() || days.length === 0) return null;
+  if (!getItemEventsAvailable()) return null;
+  const loading = events === null;
   const count = days.reduce((n, d) => n + d.rows.length, 0);
-  const words = `History, ${count} ${count === 1 ? 'change' : 'changes'}`;
+  const words = loading ? 'History' : `History, ${count} ${count === 1 ? 'change' : 'changes'}`;
   return (
     <PropertyChip
       label="History"
-      value={String(count)}
+      value={loading ? '…' : String(count)}
       ariaLabel={words}
       testId="item-history-chip"
       align="end"
@@ -247,7 +251,13 @@ export function HistoryChip({ item }: { item: Item }) {
       display={
         <span className="text-muted-foreground inline-flex items-center gap-1.5 tabular-nums">
           <HistoryGlyph className="size-3.5" aria-hidden />
-          {count}
+          {loading ? (
+            <span className="invisible" data-testid="item-history-chip-loading">
+              0
+            </span>
+          ) : (
+            count
+          )}
         </span>
       }
     >

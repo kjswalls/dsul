@@ -19,14 +19,16 @@ import SwiftUI
 /// The chip: a clock, the count, a chevron. A button's label; the page wraps
 /// it in its hit frame and the button.
 struct ItemHistoryChipLabel: View {
-    let count: Int
+    /// Nil while the first read is out: an invisible digit holds its place.
+    let count: Int?
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "clock.arrow.circlepath")
                 .foregroundStyle(.secondary)
-            Text("\(count)")
+            Text("\(count ?? 0)")
                 .monospacedDigit()
+                .opacity(count == nil ? 0 : 1)
             Image(systemName: "chevron.down")
                 .imageScale(.small)
                 .foregroundStyle(.secondary)
@@ -36,13 +38,16 @@ struct ItemHistoryChipLabel: View {
         .font(.subheadline)
         .chipBackground()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(historyChipSpoken(count)))
+        .accessibilityLabel(Text(count.map(historyChipSpoken) ?? "History"))
     }
 }
 
 /// What the chip opens.
 struct ItemHistoryPopover: View {
-    let rows: [HistoryRow]
+    /// Nil until the first read lands.
+    let rows: [HistoryRow]?
+    /// The last read failed.
+    let failed: Bool
     let timeFormat: TimeFormat
 
     @State private var all = false
@@ -53,7 +58,7 @@ struct ItemHistoryPopover: View {
 
     var body: some View {
         let now = Date()
-        let days = historyDays(rows, now: now, timeZone: zone)
+        let days = historyDays(rows ?? [], now: now, timeZone: zone)
         let today = toDateStr(now, timeZone: zone) ?? DayString("2000-01-01")!
         let strip = historyStrip(days, today: today)
         let edits = editCount(days)
@@ -111,7 +116,7 @@ struct ItemHistoryPopover: View {
     @ViewBuilder
     private func list(_ shown: [HistoryDay]) -> some View {
         if shown.isEmpty {
-            Text("Only your own small edits so far.")
+            Text(emptyWords)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,6 +138,12 @@ struct ItemHistoryPopover: View {
             }
             .padding(14)
         }
+    }
+
+    /// What the list says with nothing to show.
+    private var emptyWords: String {
+        guard let rows else { return failed ? "Couldn't load the history." : "Loading…" }
+        return rows.isEmpty ? "Nothing recorded yet." : "Only your own small edits so far."
     }
 
     /// "6:34 pm", the row's time on the phone's clock.

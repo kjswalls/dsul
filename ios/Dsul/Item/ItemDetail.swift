@@ -110,10 +110,10 @@ struct ItemDetail: View {
     /// The streak chip's popover is up.
     @State private var showingStreak = false
     /// The item's History rows (`SamplePlanner.fetchItemHistory`), newest
-    /// first; empty until read, and for the sample, so the chip stays hidden.
-    @State private var history: [HistoryRow] = []
-    /// History has been read once on this page.
-    @State private var historyRead = false
+    /// first; nil until the first read lands.
+    @State private var history: [HistoryRow]? = nil
+    /// The last read failed (the chip keeps what it had).
+    @State private var historyFailed = false
     /// The History chip's popover is up.
     @State private var showingHistory = false
     /// The page's foot moves folded (the page scrolled down, F2).
@@ -163,10 +163,13 @@ struct ItemDetail: View {
         // changes (a tick, a move, a rename), once the write has landed; a
         // newer change cancels the wait.
         .task(id: live) {
-            if historyRead { try? await Task.sleep(for: .seconds(1.5)) }
-            guard !Task.isCancelled, let rows = await planner.fetchItemHistory(id), !Task.isCancelled else { return }
-            historyRead = true
-            history = rows
+            guard planner.offersItemHistory else { return }
+            if history != nil { try? await Task.sleep(for: .seconds(1.5)) }
+            guard !Task.isCancelled else { return }
+            let rows = await planner.fetchItemHistory(id)
+            guard !Task.isCancelled else { return }
+            historyFailed = rows == nil
+            if let rows { history = rows }
         }
         .onChange(of: liveChildren, initial: true) { _, now in
             // A delete takes the subtasks with the item: keep the last ones
@@ -572,7 +575,7 @@ struct ItemDetail: View {
         // time the page draws, so a toggle's check follows the write.
         let routines = ItemSheetModel.routineChoices(planner.routines, item: item.id)
         let seasons = ItemSheetModel.seasonChoices(planner.seasons, item: item.id)
-        if showsStreak || !chips.isEmpty || !unset.isEmpty || !history.isEmpty {
+        if showsStreak || !chips.isEmpty || !unset.isEmpty || planner.offersItemHistory {
             let flow = ChipFlow()
             flow {
                 if showsStreak {
@@ -582,7 +585,7 @@ struct ItemDetail: View {
                     chipControl(chip, item, offered: offered, dates: dates, projects: projects,
                                 routines: routines, seasons: seasons, canEdit: canEdit)
                 }
-                if !history.isEmpty {
+                if planner.offersItemHistory {
                     historyChip()
                 }
                 if !unset.isEmpty {
@@ -728,18 +731,21 @@ struct ItemDetail: View {
 
     /// What changed on the item (Kirby's pick M2): a clock and the count, as a
     /// button that opens the two-week strip and the rows (`ItemHistoryPopover`).
+    /// Always there on a signed-in page, so the chips beside it never move
+    /// when the read lands (Kirby, 2026-12-21): until then the count's place
+    /// is held by an invisible digit.
     private func historyChip() -> some View {
         Button {
             showingHistory = true
         } label: {
-            ItemHistoryChipLabel(count: history.count)
+            ItemHistoryChipLabel(count: history?.count)
                 .chipHit()
         }
         .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(Text(historyChipSpoken(history.count)))
+        .accessibilityLabel(Text(history.map { historyChipSpoken($0.count) } ?? "History"))
         .accessibilityHint(Text("Shows what changed"))
         .popover(isPresented: $showingHistory) {
-            ItemHistoryPopover(rows: history, timeFormat: planner.settings.timeFormat)
+            ItemHistoryPopover(rows: history, failed: historyFailed, timeFormat: planner.settings.timeFormat)
         }
     }
 
