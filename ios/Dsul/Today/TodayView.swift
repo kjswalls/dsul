@@ -2,8 +2,8 @@ import DsulCore
 import SwiftUI
 
 /// Today: one day, or its week, in three layouts, List, Buckets and Schedule,
-/// inside the phone shell's top (mock #d-r15, K5): the Braindump key at the
-/// top left, the avatar key at the top right, the title between. The title
+/// inside the phone shell's top (mock #d-r15, K5): the Organize key at the
+/// top left (Kirby's pick R2, 2026-12-21; Braindump is a tab now), the avatar key at the top right, the title between. The title
 /// is the day ("Today" over "Sat, Dec 12 · List ⌄") or the week ("Dec 6 to
 /// 12" over "Week · List ⌄"); a tap opens the title menu (E2, `TitleMenu`),
 /// which grows the header downward with the week strip, Day or Week and the
@@ -25,6 +25,7 @@ struct TodayView: View {
     /// The title menu is open (E2).
     @State private var menuOpen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openOrganize) private var openOrganizePage
 
     /// What Today draws: the stored scope where the layout has a week form,
     /// else Day. The title and the content read this one value.
@@ -50,7 +51,7 @@ struct TodayView: View {
             // save), as on Organize.
             .plannerBanner()
             .shellTopChrome {
-                BraindumpKey(count: planner.braindump.count, action: openTray)
+                OrganizeKey(action: openOrganize)
             } title: {
                 TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope,
                            menuOpen: $menuOpen)
@@ -88,14 +89,10 @@ struct TodayView: View {
         }
     }
 
-    /// The Braindump key: the drawer above the field opens over whatever
-    /// layout shows, or closes when it is up (mobile overhaul phase 3). The
-    /// title menu folds.
-    private func openTray() {
-        withAnimation(.snappy(duration: 0.3)) {
-            menuOpen = false
-            planner.toggleDrawer()
-        }
+    /// The Organize key: Organize slides in over Today; the title menu folds.
+    private func openOrganize() {
+        withAnimation(.snappy(duration: 0.3)) { menuOpen = false }
+        openOrganizePage()
     }
 
     /// A week day's heading: that day in Day, on the same layout (W7).
@@ -265,31 +262,24 @@ private struct TodayTitle: View {
     }
 }
 
-/// The Braindump key (K5, top left): the tray and how many are waiting.
-private struct BraindumpKey: View {
-    var count: Int
+/// The Organize key (K5, top left; Kirby's pick R2, 2026-12-21): Organize's
+/// four tiles on a frosted key, opening Organize as a page.
+private struct OrganizeKey: View {
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             FrostKeyLabel {
-                HStack(spacing: 6) {
-                    Image(systemName: "tray")
-                        .font(.system(size: 17, weight: .medium))
-                    if count > 0 {
-                        Text("\(count)")
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Color.secondary)
-                    }
-                }
-                .foregroundStyle(Color.primary)
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.primary)
             }
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityShowsLargeContentViewer {
-            Label("Braindump, \(count)", systemImage: "tray")
+            Label("Organize", systemImage: "square.grid.2x2")
         }
-        .accessibilityLabel("Braindump, \(count) items")
-        .accessibilityHint("Opens or closes the braindump above the field")
+        .accessibilityLabel("Organize")
+        .accessibilityHint("Opens your projects, routines and goals")
     }
 }

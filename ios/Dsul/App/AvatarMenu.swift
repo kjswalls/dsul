@@ -53,6 +53,9 @@ struct AvatarMenu<Extra: View>: View {
 extension EnvironmentValues {
     /// Opens the Settings page (RootView's). Nothing outside the shell.
     @Entry var openSettings: @MainActor () -> Void = {}
+    /// (2026-12-21) Slides Organize in as a page (RootView's), from Today's
+    /// top-left key.
+    @Entry var openOrganize: @MainActor () -> Void = {}
 }
 
 extension AvatarMenu where Extra == EmptyView {

@@ -67,7 +67,7 @@ public enum FirstRun {
                            body: "Type anything in the field, half thoughts too. What doesn\u{2019}t get done waits at the top of tomorrow, never as a pile of overdue.",
                            sample: .capture, isLast: false, offersSetUp: false)
         let braindump = Card(title: "A place for the rest.",
-                             body: "Things with no day yet wait in Braindump, the drawer behind the top left key. Drag one up when it\u{2019}s time.",
+                             body: "Things with no day yet wait in Braindump, the tab beside Today. Drag one onto the day when it\u{2019}s time.",
                              sample: .braindump, isLast: !chatAvailable, offersSetUp: false)
         guard chatAvailable else { return [capture, braindump] }
         return [capture, braindump,
@@ -94,7 +94,7 @@ public enum PhoneHint: String, CaseIterable, Sendable, Hashable {
         switch self {
         case .tick: "Tap the box when it\u{2019}s done"
         case .swipe: "Swipe a row right for Braindump, left for tomorrow"
-        case .drawer: "No day yet, so it waits in Braindump, behind the top left key"
+        case .drawer: "No day yet, so it waits in Braindump, the tab beside Today"
         }
     }
 

@@ -1,80 +1,119 @@
 import SwiftUI
 
 enum AppTab: Hashable, CaseIterable, Identifiable {
-    case today, ask, organize, search
+    case braindump, today, ask, organize
 
     var id: Self { self }
 
     var title: String {
         switch self {
+        case .braindump: "Braindump"
         case .today: "Today"
         case .ask: "Ask"
         case .organize: "Organize"
-        case .search: "Search"
         }
     }
 
     var systemImage: String {
         switch self {
+        case .braindump: "tray"
         case .today: "sun.max"
         case .ask: "sparkles"
         case .organize: "square.grid.2x2"
-        case .search: "magnifyingglass"
         }
     }
 
-    /// The tabs bar D shows. With nothing to answer chat the phone stays
-    /// quiet: Today, Organize and Search, centered (the spec's Shell table).
+    /// The tabs in bar D's row, after the + key (Kirby's pick R2,
+    /// 2026-12-21; phone web's IconTabs): Braindump, Today and Ask, in
+    /// desktop's left-to-right order. Organize is a key at Today's top left
+    /// and slides in as a page; there is no Search tab, since the field
+    /// finds things as you type. With nothing to answer chat, Ask goes.
     /// `chatAvailable` is the planner's (`/api/app/planner`'s `ai.chat`),
     /// false while unknown, so Ask never shows before the server says yes.
     static func shown(chatAvailable: Bool) -> [AppTab] {
-        chatAvailable ? [.today, .ask, .organize, .search] : [.today, .organize, .search]
+        chatAvailable ? [.braindump, .today, .ask] : [.braindump, .today]
     }
 }
 
-/// Bar D's four (or three) label-less icon tabs (slim tab bar, Kirby's picks
-/// 2026-12-19, phone web's IconTabs): grey outline glyphs, the current one a
-/// filled white glyph on a soft plate that slides across with a small
-/// overshoot. Each tab has its own move as it becomes current: Today's rays
-/// turn, Ask's sparkles ripple layer by layer, Organize's tiles turn, Search's
-/// lens swings. None under Reduce Motion. A tap on the current tab calls
-/// `onReselect`, which takes that tab back to its start, as the system tab
-/// bar did. On Today (`onAdd` set) the + key stands at the front of the row:
-/// a hairline ring while the field is tucked, filled while it is open
-/// (`addLit`, Kirby 2026-12-20).
+/// Bar D's row (Kirby's picks 2026-12-21, phone web's IconTabs): the + key,
+/// then label-less icon tabs, grey outline glyphs, the current one a filled
+/// glyph on a soft plate that slides across with a small overshoot. Each tab
+/// has its own move as it becomes current: Braindump's tray drops, Today's
+/// rays turn, Ask's sparkles ripple layer by layer. None under Reduce Motion.
+/// A tap on the current tab calls `onReselect`. A finger dragged along the
+/// row scrubs: the plate follows it tab by tab, and lifting there picks
+/// that tab (T2). With `selection` nil (Organize's page is over the row's
+/// tabs) no tab has the plate.
+///
+/// The + key stands at the front: a hairline ring at rest; while the field
+/// is open, or on Ask, the ring melts away and the + goes bold (Q3, `addLit`).
 struct ShellTabs: View {
     var tabs: [AppTab]
-    @Binding var selection: AppTab
+    var selection: AppTab?
+    var onSelect: (AppTab) -> Void
     var onReselect: (AppTab) -> Void
-    /// On Today: the + key at the front opens the field (or tucks it).
-    var onAdd: (() -> Void)? = nil
-    /// The field is open: the + key is filled, as a current tab's glyph is.
+    var onAdd: () -> Void
+    /// The field is open (or Ask's is the + key's): the ring melts away.
     var addLit = false
 
     @Namespace private var plate
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Bumped per tab as it becomes current, to run its move once.
     @State private var moves: [AppTab: Int] = [:]
+    /// The tab under a scrubbing finger, while one is down.
+    @State private var scrubbed: AppTab? = nil
+    @State private var rowWidth: CGFloat = 0
+
+    /// The tab with the plate: under the finger, else the current one.
+    private var plateTab: AppTab? { scrubbed ?? selection }
 
     var body: some View {
-        HStack(spacing: tabs.count < 4 && onAdd == nil ? 34 : 0) {
-            if let onAdd {
-                AddRingKey(lit: addLit, action: onAdd)
-                    .frame(maxWidth: .infinity)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
-            }
+        HStack(spacing: 0) {
+            AddRingKey(lit: addLit, action: onAdd)
+                .frame(maxWidth: .infinity)
             ForEach(tabs) { tab in
                 button(tab)
-                    .frame(maxWidth: tabs.count < 4 && onAdd == nil ? nil : .infinity)
+                    .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
-        .sensoryFeedback(.selection, trigger: selection)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        .simultaneousGesture(scrub)
+        .sensoryFeedback(.selection, trigger: plateTab)
         .onChange(of: selection) { _, tab in
-            guard !reduceMotion else { return }
+            guard !reduceMotion, let tab else { return }
             moves[tab, default: 0] += 1
         }
+    }
+
+    /// T2: a sideways drag along the row moves the plate from tab to tab;
+    /// lifting picks the tab under the finger. Over the + key the plate
+    /// rests on the nearest tab.
+    private var scrub: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+            .onChanged { value in
+                guard scrubbed != nil || abs(value.translation.width) > abs(value.translation.height) else { return }
+                let tab = tabUnder(value.location.x)
+                guard tab != scrubbed else { return }
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.8)) { scrubbed = tab }
+            }
+            .onEnded { _ in
+                guard let tab = scrubbed else { return }
+                scrubbed = nil
+                if tab != selection {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72)) { onSelect(tab) }
+                }
+            }
+    }
+
+    /// The tab under `x`: the row is equal slots after 12pt of padding, the
+    /// first the + key's.
+    private func tabUnder(_ x: CGFloat) -> AppTab? {
+        guard !tabs.isEmpty, rowWidth > 24 else { return nil }
+        let slot = (rowWidth - 24) / CGFloat(tabs.count + 1)
+        let index = Int(((x - 12) / slot).rounded(.down)) - 1
+        return tabs[min(max(index, 0), tabs.count - 1)]
     }
 
     private func button(_ tab: AppTab) -> some View {
@@ -83,13 +122,13 @@ struct ShellTabs: View {
             if current {
                 onReselect(tab)
             } else {
-                withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72)) { selection = tab }
+                withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72)) { onSelect(tab) }
             }
         } label: {
             glyph(tab, current: current)
                 .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
                 .background {
-                    if current {
+                    if tab == plateTab {
                         RoundedRectangle(cornerRadius: ShellMetrics.tabCorner, style: .continuous)
                             .fill(ShellColors.well)
                             .matchedGeometryEffect(id: "plate", in: plate)
@@ -118,21 +157,23 @@ struct ShellTabs: View {
             .foregroundStyle(current ? Color.primary : Color.secondary)
             .contentTransition(.symbolEffect(.replace))
         switch tab {
+        case .braindump:
+            image.symbolEffect(.bounce.down, options: .nonRepeating, value: trigger)
         case .today:
             image.symbolEffect(.rotate.byLayer, options: .nonRepeating, value: trigger)
         case .ask:
             image.symbolEffect(.bounce.byLayer, options: .nonRepeating, value: trigger)
         case .organize:
             image.symbolEffect(.rotate.clockwise, options: .nonRepeating, value: trigger)
-        case .search:
-            image.symbolEffect(.wiggle.counterClockwise, options: .nonRepeating, value: trigger)
         }
     }
 }
 
-/// The folded bar's + key (Kirby's pick, 2026-12-19: P5, a hairline ring,
-/// where the field keeps its grey key; phone web's AddKey). A tap opens the
-/// field with the caret in it. No aurora on it: that light means AI activity.
+/// The row's + key (Kirby's picks: P5 hairline ring 2026-12-19, Q3
+/// 2026-12-21; phone web's AddKey). At rest a hairline ring; lit (the field
+/// open, or on Ask) the ring melts outward and away and the + goes bold, so
+/// it reads as on without taking a tab's plate. No aurora on it: that light
+/// means AI activity.
 private struct AddRingKey: View {
     var lit = false
     var action: () -> Void
@@ -141,18 +182,18 @@ private struct AddRingKey: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         Button(action: action) {
             Image(systemName: "plus")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(lit ? Color(uiColor: .systemBackground) : Color.primary)
+                .font(.system(size: lit ? 17 : 16, weight: lit ? .heavy : .semibold))
+                .foregroundStyle(Color.primary)
                 .frame(width: 32, height: 32)
-                .background(shape.fill(lit ? Color.primary : Color.clear))
-                .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0 : 0.2), lineWidth: 1))
-                .animation(.snappy(duration: 0.2), value: lit)
+                .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0 : 0.2), lineWidth: 1)
+                    .scaleEffect(lit ? 1.25 : 1))
+                .animation(.snappy(duration: 0.28), value: lit)
                 .frame(width: ShellMetrics.tabWidth, height: ShellMetrics.tabHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel("Capture a thought")
-        .accessibilityHint(lit ? "Puts the field away" : "Opens the field")
+        .accessibilityAddTraits(lit ? .isSelected : [])
     }
 }
 
@@ -160,15 +201,15 @@ private struct AddRingKey: View {
 /// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with 9pt
 /// corners; on the right, once something is typed, the square ↵ keycap on its
 /// lime skirt. A real field, so typing happens in place and the bar rides up
-/// with the keyboard. On Search it carries the relay field under thin frost,
-/// brighter while typing (mock #d-r15, "Search, field glows").
+/// with the keyboard. On Today and Braindump it adds to the tab it is
+/// opened on, and says so ("Add to Today"); what's typed also finds things
+/// (RootView's `FieldMatches` above it), so there is no Search tab.
 struct ShellField: View {
     enum Mode {
-        /// What's typed goes to the braindump, as the capture sheet does.
-        /// The + key opens that sheet, today's capture.
+        /// What's typed goes to the tab's own list: today on Today, the
+        /// braindump on Braindump (`captureTo`). The + key opens the
+        /// capture sheet.
         case capture
-        /// Search's query; the key is the magnifier.
-        case search
         /// Ask's question (mobile overhaul phase 5; sent since R2-4). The +
         /// key adds pictures to the question (R3), off while none can go
         /// (OpenClaw answers, or three are waiting).
@@ -186,14 +227,15 @@ struct ShellField: View {
     var onStop: () -> Void = {}
     /// (R3) Ask's + adds a picture.
     var attachEnabled: Bool = false
+    /// (2026-12-21) Where a capture lands, for the placeholder.
+    var captureTo: String = "Today"
 
     /// Ask's mic (2026-12-16): shown while the field is empty or listening.
     @State private var dictation = Dictation()
 
     private var placeholder: String {
         switch mode {
-        case .capture: "Get it out of your head"
-        case .search: "Search"
+        case .capture: "Add to \(captureTo)"
         case .ask: "Ask about your day"
         }
     }
@@ -202,7 +244,7 @@ struct ShellField: View {
         let shape = RoundedRectangle(cornerRadius: ShellMetrics.fieldCorner, style: .continuous)
         HStack(spacing: 6) {
             Button(action: onLeftKey) {
-                Image(systemName: mode == .search ? "magnifyingglass" : "plus")
+                Image(systemName: "plus")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(mode == .ask && !attachEnabled ? Color.secondary : Color.primary)
                     .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
@@ -213,7 +255,7 @@ struct ShellField: View {
             .buttonStyle(PressScaleStyle(scale: 0.92))
             .disabled(mode == .ask && !attachEnabled)
             .accessibilityLabel(leftKeyLabel)
-            .accessibilityHint(mode == .capture ? "Opens the capture sheet" : mode == .ask ? "Adds a picture to your question" : "")
+            .accessibilityHint(mode == .capture ? "Opens the capture sheet" : "Adds a picture to your question")
 
             TextField(placeholder, text: $text)
                 .font(.callout)
@@ -236,23 +278,8 @@ struct ShellField: View {
                 }
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             } else if !text.isEmpty {
-                switch mode {
-                case .capture, .ask:
-                    ReturnKeycap(label: mode == .ask ? "Ask" : "Add", action: onSubmit)
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
-                case .search:
-                    Button {
-                        text = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 17))
-                            .foregroundStyle(Color.secondary)
-                            .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
+                ReturnKeycap(label: mode == .ask ? "Ask" : "Add", action: onSubmit)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
         .padding(.horizontal, ShellMetrics.fieldInset)
@@ -261,14 +288,7 @@ struct ShellField: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(height: ShellMetrics.fieldHeight)
         .background {
-            ZStack {
-                shape.fill(ShellColors.face)
-                if mode == .search {
-                    SearchGlow(lit: focused.wrappedValue || !text.isEmpty)
-                        .clipShape(shape)
-                }
-            }
-            .compositingGroup()
+            shape.fill(ShellColors.face)
             .shadow(color: .black.opacity(0.08), radius: 9, y: 6)
         }
         .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))
@@ -281,15 +301,13 @@ struct ShellField: View {
     private var leftKeyLabel: String {
         switch mode {
         case .capture: "Capture a thought"
-        case .search: "Search"
         case .ask: "Add a picture"
         }
     }
 
     private var fieldLabel: String {
         switch mode {
-        case .capture: "Capture"
-        case .search: "Search"
+        case .capture: "Add to \(captureTo)"
         case .ask: "Ask"
         }
     }
@@ -297,37 +315,8 @@ struct ShellField: View {
     private var submitLabel: SubmitLabel {
         switch mode {
         case .capture: .return
-        case .search: .search
         case .ask: .send
         }
-    }
-}
-
-/// Search's field glow (mock #d-r15, "Search, field glows", Kirby's pick):
-/// the relay field inside the field, strongest at its right end and gone by
-/// the text's start, under thin frost (the field's face at 62% at rest, 40%
-/// while typing, so it brightens as you type and settles when you stop). It
-/// breathes slowly and never flares; under Reduce Motion it holds one still
-/// frame (RelayField's own rule).
-private struct SearchGlow: View {
-    var lit: Bool
-
-    var body: some View {
-        ZStack {
-            RelayField(focalX: 0.82, focalY: 0.5, pitch: 13, period: 8, level: lit ? 1 : 0.6)
-                .blur(radius: 1.2)
-            ShellColors.face.opacity(lit ? 0.4 : 0.62)
-        }
-        .mask {
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0.18),
-                .init(color: .black.opacity(0.55), location: 0.55),
-                .init(color: .black, location: 1),
-            ], startPoint: .leading, endPoint: .trailing)
-        }
-        .animation(.easeInOut(duration: 0.6), value: lit)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

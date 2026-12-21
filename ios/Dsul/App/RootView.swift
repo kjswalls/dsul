@@ -3,32 +3,32 @@ import DsulCore
 import PhotosUI
 import SwiftUI
 
-/// The phone shell (mobile overhaul phase 1): Today, Ask, Organize and Search
-/// under bar D, a slim field floating over label-less icon tabs, with the
-/// frosted tray behind them (ShellBackdrop); Today scrolled down folds the
-/// field away into a + key in the tab row (slim tab bar). The field
-/// captures on Today and Organize (what's typed goes to the braindump), is
-/// the query on Search, and asks on Ask. Ask shows only while the planner
-/// says chat is available (phase 5); otherwise three tabs, centered. The
-/// avatar opens the Settings page over all of it. While it is being typed in, the tabs step aside and the field
+/// The phone shell (mobile overhaul phase 1; bar picks 2026-12-21): bar D's
+/// row is the + key, then Braindump, Today and Ask, with the frosted tray
+/// behind it (ShellBackdrop). The field rests tucked behind the + key and
+/// adds to the tab it is opened on (Today's day, or Braindump), finding
+/// matches as you type (`FieldMatches`); on Ask it asks. Organize is a key
+/// at Today's top left and slides in as a page. Ask shows only while the
+/// planner says chat is available (phase 5). The avatar opens the Settings
+/// page over all of it. While it is being typed in, the tabs step aside and the field
 /// rides on the keyboard; a tap on the screen above stops typing.
 ///
 /// Each tab is built the first time it shows and then kept, hidden, as the
 /// system tab view kept them; a tap on the current tab takes it back to its
 /// start (Organize pops to its list).
 ///
-/// On Today, the braindump drawer (mobile overhaul phase 3) sits in the bar's
-/// stack just above the field, so the field stays live under it and it rides
-/// up with the keyboard; its rows drag onto the day through the app's one
-/// `ScheduleDrag`, made here.
+/// Braindump is drawn as a page over Today while `planner.drawer` isn't
+/// closed (the Braindump tab), so its rows drag onto the day through the
+/// app's one `ScheduleDrag`, made here: the page sinks to a strip and the
+/// day shows.
 ///
 /// The capture, date, item, leftover, pick-a-day and Delete account sheets
 /// are one `PlannerSheet` on the planner, which RootView presents, over the
 /// drawer too. A peek's Delete asks its confirm here.
 ///
 /// (Mobile overhaul phase 4) Items and containers open as full pages, pushed
-/// on the stack of the tab on screen (Today's, Organize's and, since phase 5,
-/// Search's paths live here, so a page from anywhere lands on the right one:
+/// on the stack of the tab on screen (Today's and Organize's paths live
+/// here, so a page from anywhere lands on the right one:
 /// `SamplePlanner.pageRequest`). Ask still opens an item's sheet.
 /// An item's page has its own foot keys, so bar D and its tray step aside
 /// while one is on top; a container's page keeps the bar (mock #d-r18, P1).
@@ -53,10 +53,9 @@ struct RootView: View {
     /// (Phase 4) Today's and Organize's page stacks.
     @State private var todayPath: [OrganizeRoute] = []
     @State private var organizePath: [OrganizeRoute] = []
-    /// (Phase 5) Search's: a result opens as a page, as on Today.
-    @State private var searchPath: [OrganizeRoute] = []
+    /// A page opened from Braindump: once it is popped, Braindump comes back.
+    @State private var braindumpReturn = false
     @State private var captureText = ""
-    @State private var searchText = ""
     @State private var askText = ""
     /// (R2-4) Ask's thread: kept across tab switches, new for a new planner.
     @State private var ask = AskThread()
@@ -74,7 +73,6 @@ struct RootView: View {
     @State private var barKeyboard = false
     @State private var safeTop: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
-    @State private var screenHeight: CGFloat = 800
     /// The screen's width, which Organize slides in across.
     @State private var screenWidth: CGFloat = 400
     /// The drag state the drawer (the source) and the day (the targets) share.
@@ -87,8 +85,29 @@ struct RootView: View {
     @Environment(\.openURL) private var openURL
 
     /// Ask only while the planner says chat is available (false until it
-    /// knows): with nothing to answer, three tabs.
+    /// knows): with nothing to answer, Braindump and Today.
     private var tabs: [AppTab] { AppTab.shown(chatAvailable: planner.chatAvailable) }
+
+    /// The pages the shell draws: Today, Ask while it shows, and Organize
+    /// (pushed over the tab it was opened from). Braindump is drawn over
+    /// Today, not as a page of its own.
+    private var pageTabs: [AppTab] {
+        planner.chatAvailable ? [.today, .ask, .organize] : [.today, .organize]
+    }
+
+    /// The tab with the plate in bar D's row: Braindump while its page is
+    /// up, none while Organize is over the row's tabs.
+    private var barSelection: AppTab? {
+        switch tab {
+        case .organize: nil
+        case .today: showsDrawer ? .braindump : .today
+        case .ask, .braindump: tab
+        }
+    }
+
+    /// Where the field's capture lands: Braindump's page or Organize add
+    /// to the braindump, Today to today.
+    private var capturesToToday: Bool { tab == .today && planner.drawer == .closed }
 
     /// (Phase 4) An item's page is on top of the tab on screen: its foot
     /// keys take the bar's place.
@@ -97,24 +116,22 @@ struct RootView: View {
         switch tab {
         case .today: top = todayPath.last
         case .organize: top = organizePath.last
-        case .search: top = searchPath.last
-        case .ask: top = nil
+        case .ask, .braindump: top = nil
         }
         if case .item? = top { return true }
         return false
     }
 
-    /// Does the tab push pages? Today, Organize and Search (phase 5); Ask
+    /// Does the tab push pages? Today (Braindump too) and Organize; Ask
     /// still opens an item's sheet.
     private static func hostsPages(_ tab: AppTab) -> Bool {
-        tab == .today || tab == .organize || tab == .search
+        tab == .today || tab == .organize || tab == .braindump
     }
 
     private var fieldMode: ShellField.Mode? {
         if itemPageOnTop { return nil }
         switch tab {
-        case .today, .organize: return .capture
-        case .search: return .search
+        case .today, .organize, .braindump: return .capture
         case .ask: return .ask
         }
     }
@@ -122,7 +139,6 @@ struct RootView: View {
     private func fieldText(_ mode: ShellField.Mode) -> Binding<String> {
         switch mode {
         case .capture: $captureText
-        case .search: $searchText
         case .ask: $askText
         }
     }
@@ -155,6 +171,7 @@ struct RootView: View {
             }
         }
         .environment(\.openSettings, openSettingsPage)
+        .environment(\.openOrganize, openOrganizePage)
         // The screen's own insets, measured on a view that ignores the
         // keyboard, so a keyboard (the bar's, or a field's on a page) never
         // counts in the reserve under the pages.
@@ -164,11 +181,6 @@ struct RootView: View {
                 .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
                     safeTop = insets.top
                     safeBottom = insets.bottom
-                }
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
-                } action: { height in
-                    screenHeight = height
                 }
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
@@ -183,7 +195,7 @@ struct RootView: View {
         .onChange(of: fieldFocused) { _, focused in
             if focused { barKeyboard = true }
             // Left empty, Today's field tucks back behind the + key.
-            if !focused, captureText.isEmpty, !planner.barFolded {
+            if !focused, captureText.isEmpty, !planner.barFolded, tab == .today {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
             }
         }
@@ -248,16 +260,23 @@ struct RootView: View {
             planner.pageRequest = nil
             fieldFocused = false
             if planner.drawer != .closed {
+                // Opened from Braindump: back there once this page pops.
+                braindumpReturn = tab == .today && todayPath.isEmpty
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { planner.drawer = .closed }
             }
             switch tab {
-            case .today: todayPath.append(request)
+            case .today, .braindump: todayPath.append(request)
             case .organize: organizePath.append(request)
-            case .search: searchPath.append(request)
             case .ask:
                 // Not a page host: an item opens its sheet, as before.
                 if case .item(let id, let day) = request { planner.activeSheet = .item(id, day: day) }
             }
+        }
+        // Back from a page opened on Braindump: Braindump again.
+        .onChange(of: todayPath.isEmpty) { _, empty in
+            guard empty, braindumpReturn else { return }
+            braindumpReturn = false
+            if tab == .today { planner.drawer = .open }
         }
         // (R3) Ask's pictures: picked or taken, shrunk and encoded here, and
         // waiting above the field for the next question.
@@ -317,7 +336,7 @@ struct RootView: View {
     /// it, blurring through the tray.
     private var pages: some View {
         ZStack {
-            ForEach(tabs) { page in
+            ForEach(pageTabs) { page in
                 if built.contains(page) {
                     let current = page == tab
                     // (Calm Today) Organize slides in over the tab it was
@@ -334,10 +353,16 @@ struct RootView: View {
                         .zIndex(current ? (pushed ? 3 : 1) : (pushed ? 2 : 0))
                 }
             }
-            if fieldFocused && tab != .search {
+            // The Braindump tab: its page over Today (a strip above the bar
+            // while a row is dragged onto the day).
+            if showsDrawer {
+                BraindumpDrawerView()
+                    .transition(.opacity)
+                    .allowsHitTesting(tab == .today)
+                    .zIndex(1.5)
+            }
+            if fieldFocused {
                 // A tap above the field stops typing; what's typed stays.
-                // Search keeps its results tappable, and a scroll there puts
-                // the keyboard away instead.
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { fieldFocused = false }
@@ -359,7 +384,7 @@ struct RootView: View {
         case .today: TodayView(path: $todayPath)
         case .ask: AskView(thread: ask)
         case .organize: OrganizeView(path: $organizePath, resetSignal: organizeReset, onBack: closeOrganize)
-        case .search: SearchView(path: $searchPath, query: searchText, onAdded: { searchText = "" })
+        case .braindump: EmptyView()
         }
     }
 
@@ -405,22 +430,14 @@ struct RootView: View {
         }
     }
 
-    /// Is the braindump drawer drawn? On Today only, while it isn't closed.
+    /// Is Braindump up? On Today's own screen, while the drawer isn't closed.
     private var showsDrawer: Bool { tab == .today && todayPath.isEmpty && planner.drawer != .closed }
-
-    /// The open drawer's height above the field: the panel, field and tabs
-    /// take about half the screen; less while the keyboard is up, so the
-    /// title and a few rows still show above it.
-    private var drawerHeight: CGFloat {
-        let open = screenHeight * 0.5 - ShellMetrics.footHeight(hasField: true)
-        let typing = screenHeight * 0.26
-        return max(160, fieldFocused ? min(open, typing) : open)
-    }
 
     /// The field (when this tab has one) over the tabs, 16pt in from the
     /// screen's sides and 22pt up from its bottom edge; while typing, just
-    /// the field, 8pt over the keyboard. On Today the braindump drawer sits
-    /// above the field.
+    /// the field, 8pt over the keyboard (K1: the tabs fold away as it
+    /// rises). Once something is typed on Today or Braindump, what matches
+    /// shows above the field (P1).
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
             // (R2-1) The Undo after a sorting swipe, one at a time.
@@ -464,9 +481,16 @@ struct RootView: View {
                 }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
-            if showsDrawer {
-                BraindumpDrawerView(height: drawerHeight)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            if fieldMode == .capture, fieldFocused,
+               !captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                FieldMatches(query: captureText, toToday: capturesToToday,
+                             onOpen: { id in
+                                 fieldFocused = false
+                                 captureText = ""
+                                 planner.open(id, day: .today)
+                             },
+                             onAddOther: addToOtherTab)
+                    .transition(.opacity)
             }
             if let fieldMode, !barFoldShown {
                 ShellField(mode: fieldMode, text: fieldText(fieldMode),
@@ -474,19 +498,12 @@ struct RootView: View {
                            onSubmit: { submit(fieldMode) },
                            streaming: fieldMode == .ask && ask.isStreaming,
                            onStop: { ask.stop() },
-                           attachEnabled: fieldMode == .ask && canAttach)
-                    // A pull up on Today's field opens the drawer; typing
-                    // goes on under it.
-                    .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { value in
-                        let dy = value.translation.height
-                        guard tab == .today, planner.drawer != .open, dy < -30,
-                              abs(dy) > abs(value.translation.width) else { return }
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { planner.drawer = .open }
-                    })
+                           attachEnabled: fieldMode == .ask && canAttach,
+                           captureTo: capturesToToday ? "Today" : "Braindump")
             }
             if !fieldFocused {
-                ShellTabs(tabs: tabs, selection: $tab, onReselect: reselect,
-                          onAdd: addKey, addLit: !barFoldShown)
+                ShellTabs(tabs: tabs, selection: barSelection, onSelect: selectTab,
+                          onReselect: reselect, onAdd: addKey, addLit: !barFoldShown)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -498,30 +515,60 @@ struct RootView: View {
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
     }
 
-    /// Bar D tucked (Kirby 2026-12-20): Today at rest, nothing typed, no
-    /// caret, the drawer shut. The field is away and the + key stands in the
-    /// tab row, the same at the top of the list as further down.
+    /// Bar D tucked (Kirby 2026-12-20): Today or Braindump at rest, nothing
+    /// typed, no caret. The field is away and the + key stands in the tab
+    /// row, the same at the top of the list as further down.
     private var barFoldShown: Bool {
         planner.barFolded && tab == .today && fieldMode == .capture
-            && captureText.isEmpty && !fieldFocused && planner.drawer == .closed
+            && captureText.isEmpty && !fieldFocused
     }
 
-    /// The tab row's + key, on Today's capture bar whether the field is
-    /// tucked or open (Kirby 2026-12-20: it stays, filled while open). Tucked,
-    /// it opens the field; open and empty, it tucks it again; open with text,
-    /// it puts the caret back. Typed out of the bar's body: the inline ternary
-    /// there was more than the type checker would take.
-    private var addKey: (() -> Void)? {
-        guard tab == .today, fieldMode == .capture else { return nil }
-        return {
-            if barFoldShown {
-                openFoldedField()
-            } else if captureText.isEmpty, planner.drawer == .closed {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
-            } else {
-                fieldFocused = true
-            }
+    /// The tab row's + key, always there (Kirby 2026-12-21). On Today and
+    /// Braindump: tucked, it opens the field; open and empty, it tucks it
+    /// again; open with text, it puts the caret back. Elsewhere (Ask,
+    /// Organize) the field is always out, lit, and the + puts the caret in.
+    private func addKey() {
+        guard tab == .today else {
+            fieldFocused = true
+            return
         }
+        if barFoldShown {
+            openFoldedField()
+        } else if captureText.isEmpty {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) { planner.barFolded = true }
+        } else {
+            fieldFocused = true
+        }
+    }
+
+    /// A tap (or a scrub ending) on a tab in bar D's row. Braindump is a page
+    /// over Today; Today puts it away.
+    private func selectTab(_ next: AppTab) {
+        switch next {
+        case .braindump:
+            todayPath = []
+            braindumpReturn = false
+            if tab != .today { tab = .today } else { planner.barFolded = true }
+            planner.drawer = .open
+        case .today:
+            braindumpReturn = false
+            planner.drawer = .closed
+            if tab != .today { tab = .today } else { planner.barFolded = true }
+        case .ask, .organize:
+            planner.drawer = .closed
+            tab = next
+        }
+    }
+
+    /// The other tab's action under the field's matches: "Add to Braindump"
+    /// on Today, "Add to Today" on Braindump; the field clears and keeps
+    /// the caret.
+    private func addToOtherTab() {
+        let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if capturesToToday { _ = planner.capture(trimmed) } else { planner.captureToToday(trimmed) }
+        captureText = ""
+        fieldFocused = true
     }
 
     /// The tucked row's + key: the field opens with the caret in it.
@@ -533,15 +580,12 @@ struct RootView: View {
         Task { @MainActor in fieldFocused = true }
     }
 
-    /// + opens the capture sheet, today's capture; on Search the magnifier
-    /// starts typing.
+    /// + opens the capture sheet, today's capture.
     private func leftKey(_ mode: ShellField.Mode) {
         switch mode {
         case .capture:
             fieldFocused = false
             planner.activeSheet = .capture
-        case .search:
-            fieldFocused = true
         case .ask:
             // (R3) A picture for the question: the library, or the camera
             // too when the phone has one.
@@ -557,17 +601,17 @@ struct RootView: View {
         planner.aiTarget != .openclaw && ask.canAttachMore && !ask.isStreaming
     }
 
-    /// Return or ↵: capture, clear and keep typing, as the capture sheet
-    /// does. On Search it only puts the keyboard away.
+    /// Return or ↵: add to the tab's own list (today on Today, the
+    /// braindump on Braindump and Organize), clear and keep typing.
     private func submit(_ mode: ShellField.Mode) {
         switch mode {
         case .capture:
             let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { planner.capture(trimmed) }
+            if !trimmed.isEmpty {
+                if capturesToToday { planner.captureToToday(trimmed) } else { _ = planner.capture(trimmed) }
+            }
             captureText = ""
             fieldFocused = true
-        case .search:
-            fieldFocused = false
         case .ask:
             // (R2-4) Sent to POST /api/chat; the reply streams onto Ask's
             // thread. One at a time: while one is coming the key is Stop.
@@ -584,6 +628,12 @@ struct RootView: View {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = true }
     }
 
+    /// Today's top-left key: Organize slides in over Today.
+    private func openOrganizePage() {
+        fieldFocused = false
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { tab = .organize }
+    }
+
     private func closeSettings() {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = false }
     }
@@ -591,7 +641,7 @@ struct RootView: View {
     /// (Calm Today) Organize's back key and edge swipe: back to the tab it
     /// was opened from, sliding out as a page pops.
     private func closeOrganize() {
-        let back = tabs.contains(organizeOpener) && organizeOpener != .organize ? organizeOpener : .today
+        let back = pageTabs.contains(organizeOpener) && organizeOpener != .organize ? organizeOpener : .today
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { tab = back }
     }
 
@@ -599,10 +649,7 @@ struct RootView: View {
         switch page {
         case .organize: organizeReset += 1
         case .today: todayPath = []
-        case .search:
-            // Back to the results first; on the results, start typing.
-            if searchPath.isEmpty { fieldFocused = true } else { searchPath = [] }
-        case .ask: break
+        case .ask, .braindump: break
         }
     }
 

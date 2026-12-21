@@ -1,48 +1,43 @@
 import DsulCore
 import SwiftUI
 
-/// The braindump as a half-height drawer above bar D's field (mobile overhaul
-/// phase 3, mock #d-r2 "Drawer", #d-r16 empty). Today's top-left key or a
-/// pull up on the field opens it; the field stays live under it, so what is
-/// typed lands in view. RootView draws it in the bar's stack, just above the
-/// field, so it rides up with the keyboard; its panel runs down behind the
-/// field and the tabs.
+/// Braindump as a tab (Kirby's pick R2, 2026-12-21; phone web's
+/// BraindumpSheet): a full page over Today, chosen from bar D's row, with
+/// its own title and the avatar key at the top; no count anywhere. RootView
+/// draws it over Today's page whenever `planner.drawer` isn't closed, so a
+/// row can still be dragged onto the day.
 ///
-/// Hold a row to drag it onto the day: the drawer sinks to a strip so the day
-/// shows, the row lifts under the finger, and the day draws a glowing lime
-/// line where it lands (an hour on Schedule, the day on List, a part of day's
-/// card on Buckets). A cancelled drag puts the drawer back; a drop leaves the
-/// strip, so the row shows where it landed, and a tap on the strip opens the
-/// drawer again. A tap on a row opens its sheet. The grabber pulls it down
-/// shut (or a strip up open).
+/// Hold a row to drag it onto the day: the page sinks to a strip above the
+/// bar so the day shows, the row lifts under the finger, and the day draws a
+/// glowing lime line where it lands (an hour on Schedule, the day on List, a
+/// part of day's card on Buckets). A cancelled drag puts the page back; a
+/// drop leaves the strip, so the row shows where it landed, and a tap on the
+/// strip opens the page again (a pull down on it goes back to Today). A tap
+/// on a row opens its page.
 struct BraindumpDrawerView: View {
-    /// The panel's height above the field: half the screen, less while the
-    /// keyboard is up. RootView works it out.
-    var height: CGFloat
-
     @Environment(SamplePlanner.self) private var planner
     @Environment(ScheduleDrag.self) private var drag
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The screen's top inset, which the title row sits under.
+    @Environment(\.shellSafeTop) private var safeTop
 
     static let stripHeight: CGFloat = 54
     static let emptyCopy = "Nothing waiting. Anything you type with nowhere to go lands here."
 
     private var isStrip: Bool { planner.drawer == .strip }
 
+    /// The title row's top, as the shell's own top (ShellTopChrome).
+    private var keysTop: CGFloat { max(ShellMetrics.keysTop, safeTop - 12) }
+
     var body: some View {
         let rows = planner.braindump
         VStack(spacing: 0) {
-            // The grabber and the header take the pull and, on a strip, the
-            // tap that opens it; the list keeps its own scroll.
-            VStack(spacing: 0) {
-                grabber
-                header(count: rows.count)
+            if isStrip {
+                stripHeader(count: rows.count)
+                    .contentShape(Rectangle())
+                    .onTapGesture { setDrawer(.open) }
+                    .gesture(pull)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if isStrip { setDrawer(.open) }
-            }
-            .gesture(pull)
             list(rows)
                 // The list stays in the hierarchy as a strip, so a drag that
                 // began in it still hears its end; it is only cut to nothing.
@@ -50,13 +45,32 @@ struct BraindumpDrawerView: View {
                 .clipped()
                 .accessibilityHidden(isStrip)
         }
-        .frame(height: isStrip ? Self.stripHeight : height, alignment: .top)
+        .safeAreaPadding(.top, isStrip ? 0 : max(0, keysTop + ShellMetrics.contentTop - ShellMetrics.keysTop - safeTop))
+        .frame(height: isStrip ? Self.stripHeight : nil, alignment: .top)
         .frame(maxWidth: .infinity)
-        .background(alignment: .top) { panel }
-        // A tap between rows is the drawer's, never the day's under it.
+        .background {
+            if isStrip {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(ShellColors.face)
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(ShellColors.hairline, lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.10), radius: 16, y: -2)
+                    .allowsHitTesting(false)
+            } else {
+                ShellColors.paper.ignoresSafeArea()
+            }
+        }
+        .padding(.horizontal, isStrip ? 10 : 0)
+        // A tap between rows is the page's, never the day's under it. Taken
+        // before the full-height frame, so a strip catches taps only on
+        // itself and the day above it stays live.
         .contentShape(Rectangle())
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .overlay(alignment: .top) {
+            if !isStrip { titleRow }
+        }
         .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.frame(in: .global).minY
+            proxy.frame(in: .global).maxY - (isStrip ? Self.stripHeight : proxy.size.height)
         } action: { top in
             drag.drawerTopGlobal = Double(top)
         }
@@ -68,56 +82,49 @@ struct BraindumpDrawerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Braindump")
-        .accessibilityAction(named: isStrip ? "Open" : "Close") {
+        .accessibilityAction(named: isStrip ? "Open" : "Back to Today") {
             setDrawer(isStrip ? .open : .closed)
         }
     }
 
-    /// The panel: the field's face, its top corners rounded, running far
-    /// enough down to sit behind the field and the tabs, which draw over it.
-    private var panel: some View {
-        UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous)
-            .fill(ShellColors.face)
-            .overlay(alignment: .top) {
-                UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous)
-                    .strokeBorder(ShellColors.hairline, lineWidth: 0.5)
-            }
-            .shadow(color: .black.opacity(0.10), radius: 16, y: -2)
-            .frame(height: (isStrip ? Self.stripHeight : height) + Self.panelReach)
-            .padding(.horizontal, -ShellMetrics.bottomRowInset)
-            .allowsHitTesting(false)
-    }
-
-    /// How far the panel runs under the field and the tabs: past the screen's
-    /// bottom edge from wherever the bar sits.
-    private static let panelReach: CGFloat = 220
-
-    private var grabber: some View {
-        Capsule()
-            .fill(Color(.tertiaryLabel))
-            .frame(width: 36, height: 5)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-            .accessibilityHidden(true)
-    }
-
-    private func header(count: Int) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(count > 0 ? "Braindump \u{00B7} \(count)" : "Braindump")
+    /// The page's top: "Braindump" between the shell's key slots, the
+    /// avatar key on the right, on the page colour.
+    private var titleRow: some View {
+        ZStack {
+            Text("Braindump")
                 .font(.headline)
                 .foregroundStyle(Color.primary)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if count > 0 && !isStrip {
-                Text("drag up onto the day")
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
+            HStack {
+                Spacer(minLength: 8)
+                AvatarMenu(asKey: true)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.bottom, 6)
+        .frame(height: ShellMetrics.keySize)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, ShellMetrics.bottomRowInset)
+        .padding(.top, keysTop)
+        .padding(.bottom, 10)
+        .background(ShellColors.paper)
+        .ignoresSafeArea(edges: .top)
+    }
+
+    /// The strip while a row is on its way to the day: the title, and a
+    /// grabber to say it pulls.
+    private func stripHeader(count: Int) -> some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(Color(.tertiaryLabel))
+                .frame(width: 36, height: 5)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
+            Text("Braindump")
+                .font(.headline)
+                .foregroundStyle(Color.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+        }
     }
 
     @ViewBuilder
@@ -186,8 +193,7 @@ struct BraindumpDrawerView: View {
         }
     }
 
-    /// The grabber's pull, on the grabber and the header: down shuts an
-    /// open drawer (a strip too), up opens a strip.
+    /// The strip's pull: down goes back to Today, up opens the page again.
     private var pull: some Gesture {
         DragGesture(minimumDistance: 12)
             .onEnded { value in

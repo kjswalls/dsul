@@ -37,8 +37,8 @@ import Testing
     // MARK: Tabs
 
     @Test func askShowsOnlyWhenChatIsAvailable() {
-        #expect(AppTab.shown(chatAvailable: true) == [.today, .ask, .organize, .search])
-        #expect(AppTab.shown(chatAvailable: false) == [.today, .organize, .search])
+        #expect(AppTab.shown(chatAvailable: true) == [.braindump, .today, .ask])
+        #expect(AppTab.shown(chatAvailable: false) == [.braindump, .today])
     }
 
     @Test func aLivePlannerHidesAskUntilTheServerSaysYes() async {
