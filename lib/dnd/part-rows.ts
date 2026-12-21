@@ -16,8 +16,8 @@
  * The hit tests that decide the landing must read where a row RESTS, not where
  * it has slid to, or the gap would chase the pointer: `restingRect`.
  *
- * It parts only a run of rows that sit evenly one under another. Anything else
- * (a header between two peers, rows of a list split by another) keeps the plain
+ * It parts a run of rows that sit evenly one under another, or rows of one
+ * height with fixed rows among them (partRows). Anything else keeps the plain
  * line, which is what every list did before.
  */
 
@@ -116,40 +116,67 @@ function copyOf(source: HTMLElement): HTMLElement {
 /**
  * Part `run` (a list's movable rows, in order on screen) for the row at `from`
  * landing before index `to` (`run.length`: the end), inside `container` (the
- * list's positioned box). False, with every row put back, when the move
- * changes nothing or the run is not one even column, and the caller's line is
- * then the only mark.
+ * list's positioned box). A landing where the row already is (`to` is `from`
+ * or `from + 1`) parts nothing and puts the faded copy on the row's own place
+ * (Kirby, 2026-12-21: hovering home should show the copy there too).
+ *
+ * The rows between slide over by one slot. Where rows that can't move sit
+ * among the ones that can (a timed or ticked member of a routine, a task among
+ * a fold's habits), the movable rows trade places slot for slot and the fixed
+ * ones stay put, which is what the drop writes (routine-fold.tsx placeSubset);
+ * that needs the moving rows to be of one height. False, with every row put
+ * back, when neither fits, and the caller's line is then the only mark.
  */
 export function partRows(container: HTMLElement, run: readonly HTMLElement[], from: number, to: number): boolean {
   const source = run[from];
-  if (!source || to < 0 || to > run.length || to === from || to === from + 1) {
+  if (!source || to < 0 || to > run.length) {
     restRows(container, true);
     return false;
   }
   const rects = run.map(restingRect);
-  // One even column: every gap between neighbours within the moving span alike.
-  const lo = Math.min(from, to);
-  const hi = Math.min(run.length - 1, Math.max(from, to));
-  const gaps: number[] = [];
-  for (let n = lo; n < hi; n++) gaps.push(rects[n + 1].top - rects[n].bottom);
-  if (gaps.some((g) => g < -1 || Math.abs(g - gaps[0]) > EVEN_PX)) {
-    restRows(container, true);
-    return false;
-  }
   const src = rects[from];
-  const slot = src.height + (gaps[0] ?? 0);
   const box = container.getBoundingClientRect();
   const y0 = box.top - container.scrollTop;
 
   let ghostTop: number;
-  run.forEach((el, n) => {
-    if (n === from) return;
-    if (to < from && n >= to && n < from) slide(container, el, slot);
-    else if (to > from && n > from && n < to) slide(container, el, -slot);
-    else slide(container, el, 0);
-  });
-  if (to < from) ghostTop = rects[to].top - y0;
-  else ghostTop = rects[to - 1].bottom - src.height - y0;
+  if (to === from || to === from + 1) {
+    run.forEach((el, n) => {
+      if (n !== from) slide(container, el, 0);
+    });
+    ghostTop = src.top - y0;
+  } else {
+    const lo = Math.min(from, to);
+    const hi = Math.min(run.length - 1, Math.max(from, to));
+    const gaps: number[] = [];
+    for (let n = lo; n < hi; n++) gaps.push(rects[n + 1].top - rects[n].bottom);
+    const even = !gaps.some((g) => g < -1 || Math.abs(g - gaps[0]) > EVEN_PX);
+    if (even) {
+      // One even column: the rows between slide one slot, whatever their heights.
+      const slot = src.height + (gaps[0] ?? 0);
+      run.forEach((el, n) => {
+        if (n === from) return;
+        if (to < from && n >= to && n < from) slide(container, el, slot);
+        else if (to > from && n > from && n < to) slide(container, el, -slot);
+        else slide(container, el, 0);
+      });
+      ghostTop = to < from ? rects[to].top - y0 : rects[to - 1].bottom - src.height - y0;
+    } else if (
+      gaps.every((g) => g > -1) &&
+      rects.slice(lo, hi + 1).every((r) => Math.abs(r.height - src.height) <= EVEN_PX)
+    ) {
+      // Fixed rows between: each moving row takes the next one's place.
+      const at = to < from ? to : to - 1;
+      const order = run.map((_, n) => n).filter((n) => n !== from);
+      order.splice(at, 0, from);
+      order.forEach((n, slot) => {
+        if (n !== from) slide(container, run[n], rects[slot].top - rects[n].top);
+      });
+      ghostTop = rects[at].top - y0;
+    } else {
+      restRows(container, true);
+      return false;
+    }
+  }
 
   const mine = partedIn(container);
   if (mine.source && mine.source !== source) mine.source.removeAttribute(SOURCE);

@@ -3,6 +3,9 @@ import { loginTestUser } from './helpers/auth';
 import { TEST_TITLE_PREFIX } from './helpers/env';
 import {
   createTestTask,
+  createTestHabit,
+  createTestRoutine,
+  cleanupTestCollections,
   cleanupTestData,
   cleanupByTitlePrefix,
   fetchTestTask,
@@ -340,6 +343,58 @@ test.describe('Drag and drop flows', { tag: '@exclusive-dnd' }, () => {
       expect(persisted?.startTime ?? null).toBeNull();
     } finally {
       await cleanupTestData(page, [firstId, secondId]);
+    }
+  });
+
+  test('rows part inside an open routine fold, a task member among habits included, and the copy shows at home', async ({ page }) => {
+    // Kirby, 2026-12-21: a fold's rows stopped parting. A routine is one order
+    // (its own), so a task member moves among the habits, and a row that
+    // cannot move stays put while the others trade places (lib/dnd/part-rows.ts).
+    const habit = (label: string) =>
+      createTestHabit(page, { title: testTitle(label), timeBucket: 'morning' });
+    const a = await habit('fold_a');
+    const t = await createTestTask(page, {
+      title: testTitle('fold_task'),
+      startDate: getTodayStr(),
+      isScheduled: true,
+      timeBucket: 'morning',
+    });
+    const b = await habit('fold_b');
+    const c = await habit('fold_c');
+    await createTestRoutine(page, { name: testTitle('fold_routine'), itemIds: [a, t, b, c] });
+
+    try {
+      await reloadApp(page);
+      const fold = page.getByTestId('routine-fold').first();
+      await expect(fold).toBeVisible();
+      if ((await fold.getAttribute('data-open')) !== 'true') await fold.getByTestId('routine-fold-head').click();
+      const rowA = itemCard(page, a);
+      await expect(itemCard(page, c)).toBeVisible();
+      const slid = (id: string) =>
+        itemCard(page, id).evaluate((el) => (el as HTMLElement).style.transform);
+
+      const from = await pressPoint(rowA);
+      const h = (await rowA.boundingBox())!.height;
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, from.y + 8, { steps: 4 });
+      // Back over its own place: nothing slides, the faded copy is there.
+      await page.mouse.move(from.x, from.y + 1, { steps: 2 });
+      await expect(fold.locator('[data-part-ghost]')).toHaveCount(1);
+      expect(await slid(t)).toBe('');
+      // Two rows down: the task and the next habit slide up a row each.
+      await page.mouse.move(from.x, from.y + h * 1.6, { steps: 8 });
+      await expect.poll(() => slid(t)).toBe(`translateY(-${h}px)`);
+      await expect.poll(() => slid(b)).toBe(`translateY(-${h}px)`);
+      expect(await slid(c)).toBe('');
+      await page.mouse.up();
+
+      const order = () =>
+        fold.locator('[data-testid="item-card"]').evaluateAll((els) => els.map((el) => el.getAttribute('data-item-id')));
+      await expect.poll(order).toEqual([t, b, a, c]);
+    } finally {
+      await cleanupTestData(page, [a, t, b, c]);
+      await cleanupTestCollections(TEST_TITLE_PREFIX);
     }
   });
 });

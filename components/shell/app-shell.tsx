@@ -276,7 +276,7 @@ export function trackReorder(event: DragMoveEvent) {
   if (
     prev === next ||
     (prev && next && prev.sectionId === next.sectionId && prev.lineY === next.lineY &&
-      prev.sequence.join() === next.sequence.join())
+      !prev.home === !next.home && prev.sequence.join() === next.sequence.join())
   ) {
     return;
   }
@@ -505,6 +505,8 @@ export function AppShell() {
     const reorder = useDragStore.getState().reorder;
     useDragStore.getState().endDrag();
     if (reorder) {
+      // Let go over its own place: it stays, and nothing is written.
+      if (reorder.home) return;
       if (!commitReorderIn(reorder.sectionId, reorder.sequence)) {
         usePlannerStore.getState().reorderItems(reorder.sequence);
       }

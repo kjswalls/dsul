@@ -110,7 +110,16 @@ export function reorderTargetAt(
       return landsBefore(b, list.indexOf(r.id) < srcAt, box1.top, box1.top + box1.height);
     });
     const order = movePeers(list, moving, before?.id ?? null);
-    if (!order) return null;
+    if (!order) {
+      // Over its own place: one row lands where it is, and the list shows
+      // that, its faded copy back on its own spot (Kirby, 2026-12-21). Letting
+      // go writes nothing. A selection over itself keeps no mark, as before.
+      const own = moving.length === 1 ? rowIn(el, activeId) : null;
+      if (!own) return null;
+      const next = list[srcAt + 1] ?? null;
+      const sequence = units ? expandUnits(list, units) : [...list];
+      return { sectionId, sequence, lineY: restingRect(own).top - box.top, moving, before: next, home: true };
+    }
     const edge = before ? restingRect(before.el).top : restingRect(rows[rows.length - 1].el).bottom;
     // The items it writes: a fold's members as a block, in its place.
     const sequence = units ? expandUnits(order, units) : order;

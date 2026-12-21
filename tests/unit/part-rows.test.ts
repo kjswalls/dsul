@@ -76,18 +76,37 @@ describe('partRows', () => {
     expect(g.firstElementChild?.classList.contains('drop-ghost')).toBe(true);
   });
 
-  it('a landing that changes nothing parts nothing', () => {
+  it('over its own place: nothing parts, and the faded copy sits on the row\'s own spot', () => {
     const { box, rows } = list(4);
     partRows(box, rows, 2, 0);
-    expect(partRows(box, rows, 2, 3)).toBe(false);
-    expect(rows.map(shift)).toEqual([0, 0, 0, 0]);
-    expect(ghost(box)).toBeNull();
-    expect(box.hasAttribute('data-parting')).toBe(false);
-    expect(rows[2].hasAttribute('data-part-source')).toBe(false);
+    for (const to of [2, 3]) {
+      expect(partRows(box, rows, 2, to)).toBe(true);
+      expect(rows.map(shift)).toEqual([0, 0, 0, 0]);
+      expect(ghost(box)?.style.top).toBe(`${2 * (H + GAP)}px`);
+      expect(box.style.getPropertyValue('--part-line')).toBe(`${2 * (H + GAP)}px`);
+      expect(rows[2].hasAttribute('data-part-source')).toBe(true);
+    }
   });
 
-  it('an uneven run (a header between peers) keeps the plain line', () => {
+  it('fixed rows among the moving ones (a timed or ticked member) stay put, and the rest trade places slot for slot', () => {
+    // r0 r1 | fixed row | r2 r3 r4: the peers' run has one wider gap in it.
     const { box, rows } = list(5, { gapAfter: 1 });
+    const top = (n: number) => restingRect(rows[n]).top;
+    const tops = rows.map((_, n) => top(n));
+    expect(partRows(box, rows, 4, 0)).toBe(true);
+    // Each row moves to the next one's place, over the fixed row where it must.
+    expect(rows.slice(0, 4).map(shift)).toEqual([0, 1, 2, 3].map((n) => tops[n + 1] - tops[n]));
+    expect(shift(rows[1])).toBe(H + GAP + 20);
+    expect(ghost(box)?.style.top).toBe('0px');
+    restRows(box, false);
+    expect(partRows(box, rows, 0, 5)).toBe(true);
+    expect(rows.slice(1).map(shift)).toEqual([1, 2, 3, 4].map((n) => tops[n - 1] - tops[n]));
+    expect(ghost(box)?.style.top).toBe(`${tops[4] - 100}px`);
+  });
+
+  it('an uneven run of rows of different heights keeps the plain line', () => {
+    const { box, rows } = list(5, { gapAfter: 1 });
+    rows[2].getBoundingClientRect = () => new DOMRect(0, 184, 300, H * 2);
     expect(partRows(box, rows, 4, 0)).toBe(false);
     expect(rows.map(shift)).toEqual([0, 0, 0, 0, 0]);
   });
