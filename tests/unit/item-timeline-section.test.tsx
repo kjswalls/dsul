@@ -238,6 +238,8 @@ describe('the History chip', () => {
     expect(beads[13]).toHaveAccessibleName('Today · 3 changes');
     fireEvent.pointerEnter(beads[13]);
     expect(screen.getByTestId('item-history-bead-label')).toHaveTextContent('Today · 3 changes');
+    fireEvent.pointerEnter(beads[0]);
+    expect(screen.getByTestId('item-history-bead-label')).toHaveTextContent('· no changes');
     const shown = screen.getAllByTestId('item-history-row').length;
     fireEvent.click(screen.getByTestId('item-history-all'));
     expect(screen.getAllByTestId('item-history-row').length).toBeGreaterThan(shown);
@@ -249,9 +251,13 @@ describe('the History chip', () => {
     render(<HistoryChip item={ITEM} />);
     expect(screen.getByTestId('item-history-chip')).toHaveAccessibleName('History');
     expect(screen.getByTestId('item-history-chip-loading')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('item-history-chip'));
+    expect(await screen.findByTestId('item-history-loading')).toHaveTextContent('Loading history…');
     await act(async () => answer(withEdit));
     expect(screen.getByTestId('item-history-chip')).toHaveAccessibleName('History, 3 changes');
     expect(screen.queryByTestId('item-history-chip-loading')).toBeNull();
+    expect(screen.queryByTestId('item-history-loading')).toBeNull();
+    expect(screen.getByTestId('item-history-strip')).toBeInTheDocument();
   });
 
   it('says 0 for an item with nothing recorded, and says so when opened', async () => {

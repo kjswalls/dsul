@@ -119,7 +119,7 @@ private func at(_ iso: String) -> Date {
         #expect(stripTotalWords(strip) == "3 changes")
         #expect(beadWords(strip[13], isToday: true) == "Today · 2 changes")
         #expect(beadWords(strip[11], isToday: false) == "Wed, Dec 16 · 1 change")
-        #expect(beadWords(strip[0], isToday: false) == "Sat, Dec 5 · nothing")
+        #expect(beadWords(strip[0], isToday: false) == "Sat, Dec 5 · no changes")
         #expect(shortDayWords(strip[0].date) == "Dec 5")
         #expect(historyChipSpoken(1) == "History, 1 change")
         #expect([0, 1, 2, 3, 4, 9].map(beadLevel) == [0, 1, 2, 2, 3, 3])

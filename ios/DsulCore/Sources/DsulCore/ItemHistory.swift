@@ -198,10 +198,10 @@ public func changesWords(_ count: Int) -> String {
     return "\(count) \(count == 1 ? "change" : "changes")"
 }
 
-/// item-history.tsx `beadWords`: "Wed, Dec 17 · 2 changes", "Today · nothing".
+/// item-history.tsx `beadWords`: "Wed, Dec 17 · 2 changes", "Today · no changes".
 public func beadWords(_ day: StripDay, isToday: Bool) -> String {
     let when = isToday ? "Today" : longDayWords(day.date)
-    let what = day.count == 0 ? "nothing" : changesWords(day.count)
+    let what = day.count == 0 ? "no changes" : changesWords(day.count)
     return "\(when) · \(what)"
 }
 
