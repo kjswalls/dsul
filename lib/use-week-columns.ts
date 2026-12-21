@@ -7,6 +7,7 @@ import {
   MAX_WEEK_DAYS,
   WEEK_GEOMETRY,
   noteWeekCanvas,
+  phoneWeekGeometry,
   resolveWeekDays,
   weekColumnPx,
   type ScalableLayout,
@@ -38,7 +39,7 @@ import {
  */
 const WHEEL_STEP_DELTA = 60;
 
-export function useWeekColumns(layout: ScalableLayout) {
+export function useWeekColumns(layout: ScalableLayout, phone = false) {
   const ref = useRef<HTMLDivElement>(null);
   const [viewportPx, setViewportPx] = useState<number | null>(null);
   const [scrolledX, setScrolledX] = useState(false);
@@ -125,7 +126,8 @@ export function useWeekColumns(layout: ScalableLayout) {
     };
   }, [stepWeekDaysVisible]);
 
-  const geo = WEEK_GEOMETRY[layout];
+  // The phone's canvas padding and hour gutter are narrower (phoneWeekGeometry).
+  const geo = phone ? phoneWeekGeometry(layout) : WEEK_GEOMETRY[layout];
 
   // Hand the measurement to the module that owns the concept, so the keyboard
   // commands — which fire from a keydown handler with no DOM to measure — can

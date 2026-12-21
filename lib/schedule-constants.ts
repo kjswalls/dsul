@@ -36,6 +36,36 @@ export const WEEK_BUCKET_MAX_H = 320;
  */
 export const DAY_FIELD_LEFT = 68;
 
+/**
+ * The same gutter on a phone (Kirby, 2026-12-21: the hour column took a
+ * quarter of the screen beside the week's first day). It holds the widest hour
+ * label, "12 pm" or "09:00" at 6px a mono character, with no inset (the labels
+ * start on the canvas edge, which is the phone's only gutter), and the live
+ * time drops its am/pm there to fit ("11:02"; the hour labels around it carry
+ * the half of the day). Read through `scheduleGutter`, never on its own.
+ */
+export const PHONE_FIELD_LEFT = 40;
+
+/**
+ * Which hour gutter a schedule draws: its width and the labels' inset class.
+ * One answer for the Day and Week grids and the drag ghost, so a block always
+ * lands where its hour's slot says it will.
+ */
+export interface ScheduleGutter {
+  /** Where the field (lane, then panes) starts, px from the grid's left edge. */
+  fieldLeft: number;
+  /** The hour labels' left inset, a class. */
+  inset: string;
+  /** Whether the live time in the gutter prints its am/pm. */
+  meridiemNow: boolean;
+}
+
+export function scheduleGutter(phone: boolean): ScheduleGutter {
+  return phone
+    ? { fieldLeft: PHONE_FIELD_LEFT, inset: 'pl-0', meridiemNow: false }
+    : { fieldLeft: DAY_FIELD_LEFT, inset: 'pl-2', meridiemNow: true };
+}
+
 /** Width of the lane the rail, bead and now-marker live in. The pane starts
  *  here, and so do the hour hairlines, so the lane reads as one unbroken
  *  channel down the grid instead of a series of gaps. */

@@ -12,6 +12,8 @@ import { formatClock } from '@/components/views/day-schedule';
 import { prefersReducedMotion } from '@/lib/zen-transition';
 import { ATLAS_ROW_PREFIX } from '@/lib/dnd/atlas-ids';
 import { ghostShapeFor, ghostSize, ghostTransform, type GhostShape } from '@/lib/dnd/ghost-shape';
+import { scheduleGutter } from '@/lib/schedule-constants';
+import { useIsMobile } from '@/hooks/use-mobile';
 import type { Item } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
 
@@ -159,6 +161,8 @@ export function DragGhost() {
   const item = usePlannerStore((s) => (activeId ? s.items.find((i) => i.id === activeId) ?? null : null));
   const getProjectColor = usePlannerStore((s) => s.getProjectColor);
   const timeFormat = useTimeFormat();
+  // The Day grid's gutter is narrower on a phone; the ghost lands past it.
+  const dayFieldLeft = scheduleGutter(useIsMobile()).fieldLeft;
 
   // What was grabbed: a schedule block's pane or a row, and its size (the twin's home size).
   const fromBlock = activeNode?.dataset.slot === 'pane';
@@ -181,6 +185,7 @@ export function DragGhost() {
           home,
           fromBlock,
           durationMin,
+          dayFieldLeft,
         })
       : { kind: 'home' };
 

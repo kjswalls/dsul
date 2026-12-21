@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { HOVER_Z, LANE_CAP_Z, NOW_MARKER_Z, WEEK_GUTTER_Z, WEEK_HEAD_Z } from '@/lib/schedule-constants';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { HOVER_Z, LANE_CAP_Z, NOW_MARKER_Z, WEEK_GUTTER_Z, WEEK_HEAD_Z, scheduleGutter } from '@/lib/schedule-constants';
 import {
   CANVAS_PAD_PX,
+  PHONE_CANVAS_PAD_PX,
+  phoneWeekGeometry,
   MAX_COL_PX,
   MAX_WEEK_DAYS,
   MIN_WEEK_DAYS,
@@ -593,5 +597,25 @@ describe('isScalableLayout', () => {
       expect(isScalableLayout(layout)).toBe(true);
       expect(WEEK_GEOMETRY[layout]).toBeDefined();
     }
+  });
+});
+
+describe('phone week geometry', () => {
+  it('mirrors the <768px canvas padding and the trimmed hour gutter', () => {
+    const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
+    const phoneRule = /@media \(max-width: 767px\) \{\s*\.canvas-container \{\s*padding-inline: ([\d.]+)rem;/.exec(css);
+    expect(phoneRule).not.toBeNull();
+    expect(Number(phoneRule![1]) * 16).toBe(PHONE_CANVAS_PAD_PX);
+    const geo = phoneWeekGeometry('schedule');
+    expect(geo.padPx).toBe(PHONE_CANVAS_PAD_PX);
+    expect(geo.gutterPx).toBe(scheduleGutter(true).fieldLeft);
+    expect(phoneWeekGeometry('buckets').gutterPx).toBe(0);
+  });
+
+  it('gives a phone column the room the desktop numbers took', () => {
+    // A 402px phone at two days: the desktop numbers would leave 46px less.
+    const phone = weekColumnPx(2, 402, phoneWeekGeometry('schedule'));
+    const desk = weekColumnPx(2, 402, WEEK_GEOMETRY.schedule);
+    expect(phone).toBeGreaterThanOrEqual(desk);
   });
 });
