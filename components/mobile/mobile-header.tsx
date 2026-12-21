@@ -237,7 +237,16 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
 /** S1 under the title, on Day × Buckets. */
 function HeaderPartTrack() {
   const { part, nowPart, pick } = usePhonePart();
-  return <PartTrack part={part} nowPart={nowPart} onPick={pick} className="px-[var(--m-key-gutter)] pt-2" />;
+  // On paper of its own, full width and up to the top edge (behind the keys):
+  // the title's fade leaves the corners
+  // clear for the keys, so without it the parts scrolled up beside and under
+  // the track and showed through (Kirby, 2026-12-21).
+  return (
+    <div className="relative">
+      <span aria-hidden className="m-track-fade pointer-events-none absolute inset-x-0 -top-24 -bottom-5 -z-10" />
+      <PartTrack part={part} nowPart={nowPart} onPick={pick} className="px-[var(--m-key-gutter)] pt-2" />
+    </div>
+  );
 }
 
 /**
