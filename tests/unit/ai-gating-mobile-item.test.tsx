@@ -211,7 +211,7 @@ describe("the tab pill's Ask key", () => {
     seed(NOTHING_CONNECTED);
     render(<MobileBottomDock />);
     expect(askKey()).toBeNull();
-    expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '3');
+    expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '2');
   });
 
   it.each<[string, SeedAI | undefined]>([

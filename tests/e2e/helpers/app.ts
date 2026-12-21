@@ -318,17 +318,8 @@ export async function switchMobileTab(page: Page, tab: MobileTabName): Promise<v
   ).toBeVisible({ timeout: 10_000 });
   if ((await pill.getAttribute('data-surface')) === tab) return;
 
-  if (tab === 'braindump') {
-    // The Braindump key lives in Today's header, which only Today shows.
-    if ((await pill.getAttribute('data-surface')) !== 'today') {
-      await page.getByTestId('mobile-tab-today').click();
-      await expect(pill).toHaveAttribute('data-surface', 'today');
-    }
-    await page.getByTestId('mobile-braindump-count').click();
-    await expect(page.getByTestId('braindump-sheet')).toBeVisible();
-  } else {
-    await page.getByTestId(`mobile-tab-${tab}`).click();
-  }
+  await page.getByTestId(`mobile-tab-${tab}`).click();
+  if (tab === 'braindump') await expect(page.getByTestId('braindump-sheet')).toBeVisible();
   await expect(pill).toHaveAttribute('data-surface', tab);
 }
 

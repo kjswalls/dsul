@@ -203,6 +203,8 @@ export function Omnibar({
   capsule,
   page = false,
   pageTabsBelow = false,
+  addTo,
+  panelOnType = false,
 }: {
   variant?: OmnibarVariant;
   initialQuery?: string;
@@ -237,6 +239,20 @@ export function Omnibar({
   /** The Search page draws bar D's tabs under the field, which then keeps no
    *  bottom inset of its own (components/shell/omni-launcher.tsx). */
   pageTabsBelow?: boolean;
+  /**
+   * Dock only, the phone's field (Kirby, 2026-12-21): where ↵ files the words,
+   * the tab the field was opened on. `today` adds a task on today;
+   * `braindump` files it in the braindump, as the dock always has. The
+   * panel's Actions offer the other one under it. Unset (the desktop dock),
+   * the add row is the plain capture it has always been.
+   */
+  addTo?: 'today' | 'braindump';
+  /**
+   * Dock only: the results panel waits for the first character (Kirby's P1,
+   * 2026-12-21), so a focus raises only the keyboard and the field, and the
+   * frame does not jump before anything is typed.
+   */
+  panelOnType?: boolean;
 } = {}) {
   const isLauncher = variant === 'launcher';
   const isPage = isLauncher && page;
@@ -883,6 +899,29 @@ export function Omnibar({
     closeLauncher();
   };
 
+  /**
+   * The phone field's add to today (`addTo`): the words as a task on today,
+   * then the bar answers as any dock add does (relay, cleared, caret kept).
+   * Before the planner has settled it is held as any capture is, with no day.
+   */
+  const addTodayFromDock = () => {
+    if (!addTitle) return quickAdd();
+    const s = usePlannerStore.getState();
+    if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
+    else captureTask(addTitle);
+    useCommandUsageStore.getState().record('create.task');
+    if (relayOnCapture) {
+      setFiled((n) => n + 1);
+      setFiling(true);
+      if (filingTimer.current) clearTimeout(filingTimer.current);
+      filingTimer.current = setTimeout(() => setFiling(false), CAPTURE_SWELL_MS);
+    }
+    setQuery('');
+    inputRef.current?.focus();
+  };
+  /** The field's ↵ on the phone: to the tab it was opened on. */
+  const addHere = addTo === 'today' && !isLauncher ? addTodayFromDock : quickAdd;
+
   const askBeacon = () => {
     // Read fresh, not from the render: the gate can drop (a key rejected
     // mid-session) between the render that drew a row and the keypress on it.
@@ -1262,7 +1301,7 @@ export function Omnibar({
       >
         {/* Results panel. Dock: floats above the pill (absolute). Launcher: a
             flush section inside the card, below the input, divided by a hairline. */}
-        {open && (
+        {open && (!panelOnType || isLauncher || query !== '') && (
           <PanelShell isLauncher={isLauncher}>
             <CommandList
               ref={listRef}
@@ -1650,13 +1689,23 @@ export function Omnibar({
                           value="action-add"
                           data-testid="omnibar-add-row"
                           className="group"
-                          onSelect={isPage ? addToToday : quickAdd}
+                          onSelect={isPage ? addToToday : addHere}
                         >
                           <Plus className="h-4 w-4 text-success-text" />
                           {isPage && addTitle ? (
                             // The page names the day: the words go on today.
                             <span className="truncate">
                               Add <span className="font-semibold text-foreground">{addTitle}</span> to today
+                            </span>
+                          ) : addTo && !isLauncher ? (
+                            <span className="truncate">
+                              Add to {addTo === 'today' ? 'Today' : 'Braindump'}
+                              {addTitle ? (
+                                <>
+                                  {' '}
+                                  <span className="font-content">“{addTitle}”</span>
+                                </>
+                              ) : null}
                             </span>
                           ) : (
                           <span className="truncate">
@@ -1672,6 +1721,19 @@ export function Omnibar({
                           </span>
                           )}
                           {trailing('add')}
+                        </CommandItem>
+                      )}
+                      {/* The phone field's other place (`addTo`): the tab the
+                          field was not opened on, right under the first. */}
+                      {!isCommandMode && addTo && !isLauncher && addTitle && (
+                        <CommandItem
+                          value="action-add-other"
+                          data-testid="omnibar-add-other-row"
+                          className="group"
+                          onSelect={addTo === 'today' ? quickAdd : addTodayFromDock}
+                        >
+                          <Plus className="h-4 w-4 text-muted-foreground" />
+                          <span className="truncate">Add to {addTo === 'today' ? 'Braindump' : 'Today'}</span>
                         </CommandItem>
                       )}
                       {commandRows.map(renderCommandRow)}
@@ -2092,7 +2154,7 @@ export function Omnibar({
                 }
                 if (e.key === 'Enter' && isAddMode) {
                   e.preventDefault();
-                  quickAdd();
+                  addHere();
                 }
               }}
               // Releasing Backspace ends a hold: see backspaceHoldRef.

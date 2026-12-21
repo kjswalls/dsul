@@ -1677,10 +1677,27 @@
    while the field is tucked, where the row is all there is. */
 .m-tabs {
   margin-top: 12px;
-  transition: margin-top 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+  /* Room for the row, so it can fold to nothing while a field types (K1). */
+  height: 44px;
+  transition:
+    margin-top 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    opacity 0.18s,
+    transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 [data-folded] .m-tabs {
   margin-top: 4px;
+}
+/* A field in the dock has the caret: the tab row folds down into the
+   keyboard as it rises and comes back as it drops, one curve both ways
+   (Kirby's K1, 2026-12-21). Only the field and the keyboard move; the list
+   under the dock keeps its place. */
+[data-typing] .m-tabs {
+  height: 0;
+  margin-top: 0;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
 }
 /* The plate under the tab on screen, placed by script and sliding between
    tabs with a small overshoot once it has arrived. */
@@ -1794,14 +1811,25 @@
   background:
     linear-gradient(var(--background), var(--background)) padding-box,
     linear-gradient(color-mix(in oklab, var(--foreground) 20%, transparent), color-mix(in oklab, var(--foreground) 20%, transparent)) border-box;
-  transition:
-    background 0.18s,
-    color 0.18s;
+  transition: opacity 0.18s;
 }
-/* The field is open: the key fills, as the current tab's glyph does. */
+/* The field is open: the ring melts away and the + goes bold (Kirby's Q3,
+   2026-12-21), in use without a plate of its own, so the tab on screen keeps
+   the only plate. */
 .m-add-key[data-lit] {
-  background: var(--foreground);
-  color: var(--background);
+  background: transparent;
+  border-color: transparent;
+}
+/* A finger scrubbing the bar carries the plate itself, with no slide. */
+.m-tab-plate[data-scrub] {
+  transition: none;
+}
+/* Braindump's tray settles as its tab comes on screen. */
+.m-tab[data-tab-go] [data-tab-glyph='braindump'] {
+  animation: m-tab-settle 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes m-tab-settle {
+  from { transform: translateY(-3px) scale(0.92); }
 }
 @media (prefers-reduced-motion: reduce) {
   .m-field-fold,

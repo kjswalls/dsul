@@ -54,3 +54,15 @@ export function SearchGlyph({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** Braindump's tray (Kirby, 2026-12-21: Braindump is a tab). Its well fills in. */
+export function BraindumpGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="braindump">
+      <g data-part="tray">
+        <path d="M3 13.5 6 5h12l3 8.5V19a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19z" />
+        <path data-part="fill" d="M3 13.5h5.2l1.3 2.6h5l1.3-2.6H21V19a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19z" />
+      </g>
+    </svg>
+  );
+}

@@ -126,26 +126,49 @@ const askKey = () => screen.queryByTestId('mobile-tab-chat');
 const askMark = () => askKey()?.querySelector('[data-ask-mark]') ?? null;
 
 describe('the icon tabs', () => {
-  it('shows Today, Ask, Organize and Search as label-less icons, with the one you are on selected', () => {
+  it('shows Braindump, Today and Ask as label-less icons, with the one you are on selected', () => {
     render(<MobileBottomDock />);
     expect(pill()).toHaveAttribute('data-surface', 'today');
-    expect(pill()).toHaveAttribute('data-tabs', '4');
+    expect(pill()).toHaveAttribute('data-tabs', '3');
+    const order = [...pill().querySelectorAll('[data-testid^="mobile-tab-"]:not([data-testid="mobile-tab-plate"])')].map((e) => e.getAttribute('data-testid'));
+    expect(order).toEqual(['mobile-tab-add', 'mobile-tab-braindump', 'mobile-tab-today', 'mobile-tab-chat']);
     expect(screen.getByTestId('mobile-tab-today')).toHaveAttribute('aria-current', 'page');
     // Named for assistive tech, but no words on screen: the bar is icons only.
     expect(askKey()).toHaveAccessibleName('Ask');
     expect(askKey()).toHaveTextContent('');
     expect(askKey()).not.toHaveAttribute('aria-current');
-    expect(screen.getByTestId('mobile-tab-organize')).toHaveAccessibleName('Organize');
-    expect(screen.getByTestId('mobile-tab-search')).toHaveAccessibleName('Search and commands');
+    expect(screen.getByTestId('mobile-tab-braindump')).toHaveAccessibleName('Braindump');
+    // Search and Organize have no tab: the field searches, Organize is a top key.
+    expect(screen.queryByTestId('mobile-tab-search')).toBeNull();
+    expect(screen.queryByTestId('mobile-tab-organize')).toBeNull();
   });
 
-  it('opens the launcher from the Search tab, and marks it while it is open', () => {
+  it('opens the Braindump page from its tab, and lights it while it is up', () => {
     render(<MobileBottomDock />);
-    fireEvent.click(screen.getByTestId('mobile-tab-search'));
-    expect(useUIStore.getState().activeDialog?.type).toBe('launcher');
-    expect(screen.getByTestId('mobile-tab-search')).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByTestId('mobile-tab-braindump'));
+    expect(useMobileNavStore.getState().braindumpOpen).toBe(true);
+    expect(screen.getByTestId('mobile-tab-braindump')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByTestId('mobile-tab-today')).not.toHaveAttribute('aria-current');
-    act(() => useUIStore.getState().closeDialog());
+    fireEvent.click(screen.getByTestId('mobile-tab-today'));
+    expect(useMobileNavStore.getState().braindumpOpen).toBe(false);
+  });
+
+  it('switches tab when a finger scrubs along the bar and lifts', () => {
+    render(<MobileBottomDock />);
+    const nav = pill();
+    const at = (id: string) => {
+      const el = screen.getByTestId(`mobile-tab-${id}`) as HTMLElement;
+      Object.defineProperty(el, 'offsetLeft', { configurable: true, value: { braindump: 60, today: 140, chat: 220 }[id] });
+      Object.defineProperty(el, 'offsetWidth', { configurable: true, value: 56 });
+    };
+    ['braindump', 'today', 'chat'].forEach(at);
+    nav.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 52, width: 320, height: 52, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(screen.getByTestId('mobile-tab-today'), { isPrimary: true, pointerId: 1, clientX: 168 });
+    fireEvent.pointerMove(nav, { isPrimary: true, pointerId: 1, clientX: 210 });
+    fireEvent.pointerMove(nav, { isPrimary: true, pointerId: 1, clientX: 248 });
+    expect(screen.getByTestId('mobile-tab-chat')).toHaveAttribute('aria-current', 'page');
+    fireEvent.pointerUp(nav, { isPrimary: true, pointerId: 1, clientX: 248 });
+    expect(useMobileNavStore.getState().activeTab).toBe('chat');
   });
 
   it("is the tour's spotlight on the phone, at every mobile step", () => {
@@ -202,14 +225,14 @@ describe('the icon tabs', () => {
 
   // No model connected (the gate only invites): the phone stays quiet, with
   // three tabs, centered, and no Ask. Settings is where a model is connected.
-  it('has three tabs and no Ask while no model is connected', () => {
+  it('has two tabs and no Ask while no model is connected', () => {
     unseed();
     unseed = seedAI(NOTHING_CONNECTED);
     render(<MobileBottomDock />);
 
-    expect(pill()).toHaveAttribute('data-tabs', '3');
+    expect(pill()).toHaveAttribute('data-tabs', '2');
     expect(askKey()).toBeNull();
-    expect(screen.getByTestId('mobile-tab-search')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-tab-braindump')).toBeInTheDocument();
   });
 
   // A model is connected but its key was turned down: the Ask tab holds the
@@ -233,10 +256,38 @@ describe('the icon tabs', () => {
 });
 
 describe('the capture bar', () => {
-  it('is the dock omnibar, as the capsule, leading with the iPhone line', () => {
+  it('is the dock omnibar, as the capsule, naming the tab it adds to', () => {
     render(<MobileBottomDock />);
-    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Get it out of your head');
+    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Today');
     expect(document.querySelector('[data-omnibar-variant="dock"]')).not.toBeNull();
+    act(() => useMobileNavStore.getState().setBraindumpOpen(true));
+    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Braindump');
+  });
+
+  it('opens no panel on focus alone, only from the first letter (P1)', () => {
+    render(<MobileBottomDock />);
+    fireEvent.focus(screen.getByTestId('omnibar-input'));
+    expect(screen.queryByTestId('omnibar-panel')).toBeNull();
+    fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'd' } });
+    expect(screen.getByTestId('omnibar-panel')).toBeInTheDocument();
+  });
+
+  it('adds to the tab it is on, and offers the other one under it', () => {
+    render(<MobileBottomDock />);
+    const input = screen.getByTestId('omnibar-input');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'dentist' } });
+    expect(screen.getByTestId('omnibar-add-row')).toHaveTextContent('Add to Today “dentist”');
+    expect(screen.getByTestId('omnibar-add-other-row')).toHaveTextContent('Add to Braindump');
+  });
+
+  it('folds the tab row away while the field has the caret (K1)', () => {
+    render(<MobileBottomDock />);
+    const dockEl = screen.getByTestId('mobile-dock');
+    fireEvent.click(screen.getByTestId('mobile-tab-add'));
+    expect(dockEl).toHaveAttribute('data-typing');
+    act(() => screen.getByTestId('omnibar-input').blur());
+    expect(dockEl).not.toHaveAttribute('data-typing');
   });
 
   it('leads with the grey + key, and shows the ↵ keycap only while there is text', () => {
@@ -265,20 +316,17 @@ describe('the capture bar', () => {
 });
 
 describe('the omnibar in the dock', () => {
-  /** Focus is what opens the results panel. */
+  /** The phone's panel opens from the first letter (P1). */
   const openPanel = () => fireEvent.focus(screen.getByTestId('omnibar-input'));
 
-  it('keeps both routes to chat that a phone still has', async () => {
+  it('keeps the route to chat that a phone still has', async () => {
     render(<MobileBottomDock />);
     openPanel();
+    fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'plan my day' } });
 
-    // The row is the only route from typed text to chat on a phone — there is
-    // no ⌘Enter, and the mode card carries no query. The hint beside it is the
-    // only mention of the `?` prefix anywhere on the screen, so it earns its
-    // place here more than it does on desktop, not less; the dock is the same
-    // Omnibar desktop mounts and takes nothing off it.
+    // The row is the only route from typed text to chat on a phone: there is
+    // no ⌘Enter, and the mode card carries no query.
     expect(await screen.findByText(/Ask AI/)).toBeInTheDocument();
-    expect(screen.getByText(/\? chat/)).toBeInTheDocument();
   });
 
   it('offers neither route while nothing can answer', async () => {
@@ -286,12 +334,6 @@ describe('the omnibar in the dock', () => {
     unseed = seedAI(NOTHING_CONNECTED);
     render(<MobileBottomDock />);
     openPanel();
-
-    // The hint row renders only while the bar is EMPTY, so the hint is checked
-    // before anything is typed. `commands` sits in the same row, so its presence
-    // proves the row is up and an absent `? chat` is the gate.
-    expect(await screen.findByText(/commands/)).toBeInTheDocument();
-    expect(screen.queryByText(/\? chat/)).toBeNull();
 
     fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'plan my day' } });
 
@@ -676,9 +718,19 @@ describe('the field tucked behind the + key', () => {
     expect(dock()).not.toHaveAttribute('data-folded');
   });
 
-  it('shows the field while the Braindump sheet is open', () => {
+  it('tucks the field on the Braindump page as on Today', () => {
     useMobileNavStore.setState({ braindumpOpen: true });
     render(<MobileBottomDock />);
-    expect(dock()).not.toHaveAttribute('data-folded');
+    expect(dock()).toHaveAttribute('data-folded');
+  });
+
+  it('keeps the + on Ask, lit, and puts the caret in the composer from it', async () => {
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileBottomDock />);
+    const add = screen.getByTestId('mobile-tab-add');
+    expect(add).toHaveAttribute('data-lit');
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.click(add);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('chat-dock-input')));
   });
 });
