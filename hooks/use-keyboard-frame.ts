@@ -116,8 +116,10 @@ export function useKeyboardFrame(): KeyboardFrame {
     const onFocusOut = (e: FocusEvent) => {
       if (isField(e.relatedTarget)) return;
       // The keyboard is going down with this blur: the field goes with it.
+      // Also a guess no keyboard followed yet: its timer is cancelled here.
+      const wasGuessing = guessing;
       stopGuess();
-      if (up) set(REST);
+      if (up || wasGuessing) set(REST);
     };
     sync();
     vv.addEventListener('resize', sync);
