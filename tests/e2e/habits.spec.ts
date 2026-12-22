@@ -383,8 +383,13 @@ test.describe('Habits', { tag: '@exclusive-habits' }, () => {
         { scrollHint: page.getByTestId('braindump') }
       );
 
-      // Off the grid, into nothing but the braindump's Paused section.
-      await expect(page.locator(`[data-tour="timeline"] [data-item-id="${habitId}"]`)).toHaveCount(0);
+      // Off the grid: on the day it is only a chip on the Paused line (#798),
+      // and in the braindump it is a row in its Paused group (Kirby, 2026-12-22).
+      await expect(
+        page.locator(`[data-tour="timeline"] [data-item-id="${habitId}"]:not([data-shelf-chip])`)
+      ).toHaveCount(0);
+      await expect(page.getByTestId('paused-shelf').locator(`[data-item-id="${habitId}"]`)).toHaveCount(1);
+      await expect(page.getByTestId('braindump-paused-habits').locator(`[data-item-id="${habitId}"]`)).toHaveCount(1);
 
       const stored = await fetchTestItem(page, habitId);
       expect(stored).not.toBeNull();
