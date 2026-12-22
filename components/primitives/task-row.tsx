@@ -261,7 +261,11 @@ const TaskRowBody = memo(function TaskRowBody({
     seasons,
     away,
   });
-  const suppressed = !!suppression;
+  // A habit set aside in the braindump (lib/braindump-habits.ts) is a row of
+  // that list like any other, not greyed (Kirby, 2026-12-21): opening it says
+  // it is paused.
+  const setAsideHere = inBraindump && suppression?.kind === 'paused' && !suppression.until;
+  const suppressed = !!suppression && !setAsideHere;
 
   // The registry name + config for this item's type, resolved once. The
   // projected Task/Habit doesn't type its own discriminator — the store's

@@ -451,10 +451,11 @@ test.describe('Drag and drop flows', { tag: '@exclusive-dnd' }, () => {
       await page.mouse.move(from.x + 10, from.y, { steps: 3 });
       const sidebar = (await page.getByTestId('sidebar-column').boundingBox())!;
       await page.mouse.move(sidebar.x + sidebar.width / 2, sidebar.y + sidebar.height / 2, { steps: 20 });
-      await expect(page.getByTestId('braindump-paused-landing')).toHaveCount(1);
+      await expect(page.getByTestId('braindump-landing')).toHaveText(title);
       await page.mouse.up();
 
-      const parked = page.getByTestId('braindump-paused-habits').locator(`[data-item-id="${habitId}"]`);
+      // A row of the list, no Paused heading (Display's Group paused is off).
+      const parked = page.getByTestId('braindump').locator(`[data-item-id="${habitId}"]`);
       await expect(parked).toHaveCount(1);
       await expect(resumeKey).toHaveCount(1);
 
@@ -467,7 +468,7 @@ test.describe('Drag and drop flows', { tag: '@exclusive-dnd' }, () => {
       await page.mouse.move(from.x + 10, from.y, { steps: 3 });
       await page.mouse.move(day.x + day.width / 2, day.y + Math.min(day.height / 2, 200), { steps: 20 });
       await page.mouse.up();
-      await expect(page.getByTestId('braindump-paused-habits')).toHaveCount(0);
+      await expect(parked).toHaveCount(0);
       await expect(resumeKey).toHaveCount(0);
       await expect(itemCard(page, habitId)).toBeVisible();
     } finally {

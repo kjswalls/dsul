@@ -220,11 +220,13 @@ interface ViewStore {
   /** Display › On the planner (see PlannerShows). */
   plannerShows: PlannerShows;
   /**
-   * The braindump's Display › Show paused (Kirby, 2026-12-22): the habits set
-   * aside in the braindump (lib/braindump-habits.ts). On unless turned off.
+   * The braindump's Display › Group paused (Kirby, 2026-12-22): the habits set
+   * aside in the braindump (lib/braindump-habits.ts) gather under their own
+   * Paused heading. Off, they sit in the list like any other row. Off unless
+   * turned on.
    */
-  braindumpShowPaused: boolean;
-  setBraindumpShowPaused: (on: boolean) => void;
+  braindumpGroupPaused: boolean;
+  setBraindumpGroupPaused: (on: boolean) => void;
   /**
    * Zen — the distraction-free room. True means the whole shell is replaced by
    * the Zen surface (components/zen/zen-room.tsx).
@@ -403,7 +405,7 @@ const INERT_DEFAULTS = {
   zenOpen: false,
   zenMoving: false,
   plannerShows: PLANNER_SHOWS_DEFAULT,
-  braindumpShowPaused: true,
+  braindumpGroupPaused: false,
 } satisfies Partial<ViewStore>;
 
 const USER_SCOPED_DEFAULTS = { ...INERT_DEFAULTS, ...DISCLOSIVE_DEFAULTS };
@@ -528,7 +530,7 @@ export const useViewStore = create<ViewStore>()(
               : s.openRoutineFolds.filter((id) => id !== routineId),
           };
         }),
-      setBraindumpShowPaused: (on) => set({ braindumpShowPaused: on }),
+      setBraindumpGroupPaused: (on) => set({ braindumpGroupPaused: on }),
       setPlannerShows: (kind, on) =>
         set((s) => (s.plannerShows[kind] === on ? s : { plannerShows: { ...s.plannerShows, [kind]: on } })),
       expandBucket: (bucket) =>
@@ -611,7 +613,7 @@ export const useViewStore = create<ViewStore>()(
           // Nested, so the shallow spread would let an older or hand-edited
           // blob replace it whole and leave a key undefined.
           plannerShows: plannerShowsOf(p.plannerShows),
-          braindumpShowPaused: p.braindumpShowPaused !== false,
+          braindumpGroupPaused: p.braindumpGroupPaused === true,
           // A closed pair, coerced like the enums above: anything else reads
           // as the default rows.
           phoneDensity: p.phoneDensity === 'compact' ? 'compact' : 'comfortable',

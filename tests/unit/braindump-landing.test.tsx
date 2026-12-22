@@ -164,17 +164,27 @@ describe('braindump: where a dragged item will land', () => {
     expect(screen.getByTestId('braindump').dataset.dndActs).toBe('false');
   });
 
-  it('lands a habit from the canvas in the Paused group, which a drop sets it aside in', () => {
+  it('lands a habit from the canvas in its slot in the list, which a drop sets it aside in', () => {
     useDragStore.getState().startDrag('h', 'pointer');
     over.add('sidebar');
     renderBraindump();
 
-    // Nothing is set aside yet, so the group exists only because of the drag,
-    // and the habit's slot is drawn in it. No task slot: it is not a task.
-    expect(screen.getByTestId('braindump-paused-landing').textContent).toBe(items[3].title);
-    expect(screen.queryByTestId('braindump-landing')).toBeNull();
-    expect(screen.queryByTestId('braindump-paused')).toBeNull();
+    // Off the grid and into the list, as a row like a task's (Kirby,
+    // 2026-12-21): no Paused heading unless Display's Group paused is on.
+    const landings = screen.getAllByTestId('braindump-landing').map((el) => el.textContent);
+    expect(landings).toEqual(['Stretch']);
+    expect(screen.queryByTestId('braindump-paused-habits')).toBeNull();
     expect(screen.getByTestId('braindump').dataset.dndActs).toBe('true');
+  });
+
+  it('lands it under the Paused heading while Group paused is on', () => {
+    useViewStore.setState({ braindumpGroupPaused: true });
+    useDragStore.getState().startDrag('h', 'pointer');
+    over.add('sidebar');
+    renderBraindump();
+    expect(screen.getByTestId('braindump-paused-landing').textContent).toBe('Stretch');
+    expect(screen.queryByTestId('braindump-landing')).toBeNull();
+    useViewStore.setState({ braindumpGroupPaused: false });
   });
 
   it('lights nothing for a habit that is already paused', () => {
@@ -196,8 +206,7 @@ describe('braindump: where a dragged item will land', () => {
     renderBraindump();
 
     const landings = screen.getAllByTestId('braindump-landing').map((el) => el.textContent);
-    expect(landings).toEqual(['Mango']);
-    expect(screen.getByTestId('braindump-paused-landing').textContent).toBe(items[3].title);
+    expect(landings.sort()).toEqual(['Mango', 'Stretch']);
   });
 
   it('drops the empty-state poem while a row is landing in an empty list', () => {
@@ -306,24 +315,26 @@ describe('braindump: habits set aside here', () => {
     usePlannerStore.setState({ items: next, habits: [h] as never });
   };
 
-  it('shows a habit paused with no return day in its own Paused group', () => {
+  it('draws a habit paused with no return day as a row of the list, not greyed', () => {
     seedParked(parked);
     renderBraindump();
-    const group = screen.getByTestId('braindump-paused-habits');
-    expect(group.textContent).toContain('Stretch');
+    expect(screen.queryByTestId('braindump-paused-habits')).toBeNull();
+    const row = screen.getByTestId('braindump').querySelector('[data-item-id="h"]') as HTMLElement;
+    expect(row).toBeTruthy();
+    expect(row.querySelector('[data-suppressed="true"]') ?? (row.dataset.suppressed === 'true' ? row : null)).toBeNull();
+  });
+
+  it('gathers them under a Paused heading while Group paused is on', () => {
+    seedParked(parked);
+    useViewStore.setState({ braindumpGroupPaused: true });
+    renderBraindump();
+    expect(screen.getByTestId('braindump-paused-habits').textContent).toContain('Stretch');
+    useViewStore.setState({ braindumpGroupPaused: false });
   });
 
   it('leaves out a habit paused until a day', () => {
     seedParked({ ...parked, pausedUntil: '2999-01-01' } as Item);
     renderBraindump();
-    expect(screen.queryByTestId('braindump-paused-habits')).toBeNull();
-  });
-
-  it('hides them when Display › Show paused is off', () => {
-    seedParked(parked);
-    useViewStore.setState({ braindumpShowPaused: false });
-    renderBraindump();
-    expect(screen.queryByTestId('braindump-paused-habits')).toBeNull();
-    useViewStore.setState({ braindumpShowPaused: true });
+    expect(screen.getByTestId('braindump').querySelector('[data-item-id="h"]')).toBeNull();
   });
 });
