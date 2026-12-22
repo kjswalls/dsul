@@ -74,8 +74,10 @@ import {
   parseProjectBlockId,
   placementOf,
   resolveDrop,
+  type DropCommand,
   type DropContext,
 } from '@/lib/dnd/handle-drag-end';
+import { isParkedHabit } from '@/lib/braindump-habits';
 import { commitReorderIn, reorderTargetAt } from '@/lib/dnd/reorder-sections';
 import { isFoldKey } from '@/lib/reorder';
 import { sidebarDropPlan } from '@/lib/dnd/sidebar-drop';
@@ -565,7 +567,10 @@ export function AppShell() {
       // targets and the gate that resolves the drop cannot disagree.
       input: dragInputOf(event.activatorEvent),
       draggedTaskProject: draggedTask?.project,
-      draggedPlacement: placementOf(draggedTask ?? draggedHabit ?? {}),
+      draggedPlacement: {
+        ...placementOf(draggedTask ?? draggedHabit ?? {}),
+        parked: !!draggedHabit && isParkedHabit(draggedHabit, toDateStr(new Date(), userTz), userTz),
+      },
       selectedDate,
       userTimezone: userTz,
       getRefTime: (refType, refId) =>
@@ -704,8 +709,26 @@ export function AppShell() {
       // Target wasn't actionable for a group — fall through to single-item.
     }
 
+    // A habit set aside in the braindump (lib/braindump-habits.ts) comes back
+    // when it is dropped on a day (Kirby, 2026-12-22): a bucket or an hour
+    // places it and resumes it, as one undo. A list day has no bucket to give
+    // it, so there the resume is the whole drop (listDropCommand).
+    const resumes =
+      !!dropCtx.draggedPlacement?.parked &&
+      (command?.kind === 'schedule-habit' || command?.kind === 'assign-habit-bucket');
     if (!command) return;
+    if (resumes) {
+      batchHistory('Bring back habit', 2, () => {
+        planner.setItemPaused(itemId, false);
+        runDropCommand(command);
+      });
+      return;
+    }
+    runDropCommand(command);
+  };
 
+  const runDropCommand = (command: DropCommand) => {
+    const planner = usePlannerStore.getState();
     // A shut bucket still takes drops (see bucket-card's collapse note), so it
     // has to open to show what just landed — otherwise the count ticks up
     // on a shut bucket and the drag reads as having failed. Placed before
@@ -739,6 +762,9 @@ export function AppShell() {
       case 'pause-item':
         // setItemPaused refuses an item that cannot pause or already is.
         planner.setItemPaused(command.itemId, true);
+        break;
+      case 'resume-item':
+        planner.setItemPaused(command.itemId, false);
         break;
       case 'file-into-container': {
         const out = fileIntoContainer([command.itemId], command.container, command.source);

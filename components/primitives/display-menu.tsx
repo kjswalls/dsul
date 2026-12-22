@@ -1073,7 +1073,18 @@ export function DisplayMenu({
               ]
             : []),
         ]
-      : []),
+      : [
+          // The braindump's own: the habits set aside here (lib/braindump-habits.ts).
+          rowEntry({
+            key: 'show-paused',
+            icon: Moon,
+            label: 'Show paused',
+            hint: 'Habits set aside here',
+            checked: view.braindumpShowPaused,
+            keepOpen: true,
+            onToggle: () => view.setBraindumpShowPaused(!view.braindumpShowPaused),
+          }),
+        ]),
   ];
 
   /* ── opening, from the trigger or through the handle ──────────────────── */
