@@ -500,7 +500,7 @@ describe('Ordering', () => {
 });
 
 describe('each surface renders only what it can honour', () => {
-  it('withholds Type from the braindump, and gives it its own Show paused', async () => {
+  it('withholds Type from the braindump, and gives it its own Group paused', async () => {
     render(<DisplayMenu surface="braindump" trigger="icon" align="start" />);
 
     openMenu('braindump');
@@ -509,13 +509,14 @@ describe('each surface renders only what it can honour', () => {
     // Type: the braindump's corpus is single-type today, and grouping by Type
     // already answers "what is in here" at that size.
     expect(within(menu).queryByRole('menuitem', { name: /Type/ })).toBeNull();
-    // Show paused here is the braindump's own (the habits set aside in it,
-    // Kirby 2026-12-22), never the canvas's app-wide one.
+    // No canvas Show paused here: the braindump has its own Group paused (the
+    // habits set aside in it, Kirby 2026-12-21).
+    expect(within(menu).queryByRole('menuitemcheckbox', { name: /Show paused/ })).toBeNull();
     const before = usePlannerStore.getState().showPausedOnGrid;
-    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /Show paused/ }));
-    expect(useViewStore.getState().braindumpShowPaused).toBe(false);
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /Group paused/ }));
+    expect(useViewStore.getState().braindumpGroupPaused).toBe(true);
     expect(usePlannerStore.getState().showPausedOnGrid).toBe(before);
-    useViewStore.setState({ braindumpShowPaused: true });
+    useViewStore.setState({ braindumpGroupPaused: false });
     // But the two axes it CAN answer are both there.
     expect(within(menu).getByRole('menuitem', { name: /Priority/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /Project/ })).toBeInTheDocument();
@@ -1265,7 +1266,8 @@ describe('the touch shell', () => {
     await screen.findByTestId('display-sheet-pane');
 
     expect(screen.queryByTestId('display-section-type')).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Show paused/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Show paused/ })).toBeNull();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Group paused/ })).toBeInTheDocument();
     expect(screen.getByTestId('display-section-priority')).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: /Hide finished/ })).toBeInTheDocument();
   });

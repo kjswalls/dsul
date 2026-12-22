@@ -1087,15 +1087,17 @@ export function DisplayMenu({
             : []),
         ]
       : [
-          // The braindump's own: the habits set aside here (lib/braindump-habits.ts).
+          // The braindump's own: whether the habits set aside here gather
+          // under a Paused heading (lib/braindump-habits.ts). Off, they sit in
+          // the list like any other row.
           rowEntry({
-            key: 'show-paused',
+            key: 'group-paused',
             icon: Moon,
-            label: 'Show paused',
-            hint: 'Habits set aside here',
-            checked: view.braindumpShowPaused,
+            label: 'Group paused',
+            hint: 'Gather paused habits under their own heading',
+            checked: view.braindumpGroupPaused,
             keepOpen: true,
-            onToggle: () => view.setBraindumpShowPaused(!view.braindumpShowPaused),
+            onToggle: () => view.setBraindumpGroupPaused(!view.braindumpGroupPaused),
           }),
         ]),
   ];

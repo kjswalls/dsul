@@ -255,9 +255,18 @@ function braindumpRows(
   habits: readonly HabitItem[],
   suppressedIds: ReadonlySet<string>,
   braindumpFilters: ReturnType<typeof useViewStore.getState>['braindumpFilters'],
-  goalMemberIds: ReturnType<typeof useGoalFilterIds>
+  goalMemberIds: ReturnType<typeof useGoalFilterIds>,
+  /**
+   * Habits set aside here, drawn as rows of the list (lib/braindump-habits.ts)
+   * while Display's Group paused is off. Not members (braindumpMembers, which
+   * the iPhone mirrors, is untouched): rows the list carries besides them.
+   */
+  setAside: readonly HabitItem[] = []
 ): { base: RowItem[]; rows: RowItem[] } {
-  const base: RowItem[] = braindumpMembers(tasks, habits, suppressedIds);
+  const base: RowItem[] = [
+    ...braindumpMembers(tasks, habits, suppressedIds),
+    ...setAside.map((item): RowItem => ({ itemType: 'habit', item })),
+  ];
 
   const rows = base.filter((row) => {
     // "Hide finished" asks the same dateless predicate that sinks, strikes and
@@ -425,7 +434,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
   // the Goals extension is off, rather than sectioning the whole list under
   // one "No goal" heading. See lib/extension-gates.ts.
   const braindumpGroupBy = useBraindumpGroupBy();
-  const showPaused = useViewStore((s) => s.braindumpShowPaused);
+  const groupPaused = useViewStore((s) => s.braindumpGroupPaused);
   const organizeOn = useOrganizeEnabled();
   /**
    * Do stuff (lib/do-stuff.ts). Switched off, the braindump is exactly the old
@@ -489,10 +498,23 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
    */
   const goalMemberIds = useGoalFilterIds(goals, braindumpFilters.goals);
 
+  /**
+   * Habits set aside here (Kirby's pick, 2026-12-22): paused with no return
+   * day, which is what a drop here writes (lib/braindump-habits.ts). They sit
+   * in the list like any other row, and gather under their own Paused heading
+   * only while Display's Group paused is on (Kirby, 2026-12-21).
+   */
+  const parked = useMemo(() => {
+    const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const todayStr = toDateStr(new Date(), tz);
+    return parkedHabits(habits, todayStr, tz).filter((h) => !('parentItemId' in h && h.parentItemId));
+  }, [habits, userTimezone]);
+  const inList = groupPaused ? [] : parked;
+
   // Membership and the Display-narrowed list; see braindumpRows.
   const { base, rows: memberRows } = useMemo(
-    () => braindumpRows(tasks, habits, suppressedIds, braindumpFilters, goalMemberIds),
-    [tasks, habits, braindumpFilters, suppressedIds, goalMemberIds]
+    () => braindumpRows(tasks, habits, suppressedIds, braindumpFilters, goalMemberIds, inList),
+    [tasks, habits, braindumpFilters, suppressedIds, goalMemberIds, inList]
   );
 
   /**
@@ -581,19 +603,19 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
     return habits.filter((h) => pause.includes(h.id));
   }, [isOver, tasks, habits, goals, userTimezone]);
 
-  /**
-   * Habits set aside here (Kirby's pick, 2026-12-22): paused with no return
-   * day, which is what a drop here writes (lib/braindump-habits.ts). Drawn in
-   * their own Paused group under Display's Show paused, with the habits a drop
-   * here would set aside landing in it.
-   */
-  const parked = useMemo(() => {
-    const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const todayStr = toDateStr(new Date(), tz);
-    return parkedHabits(habits, todayStr, tz).filter((h) => !('parentItemId' in h && h.parentItemId));
-  }, [habits, userTimezone]);
-  const pausedShown = showPaused ? parked : [];
-  const pausedGroup = pausedShown.length > 0 || pausingRows.length > 0;
+
+
+  const pausingIds = useMemo(() => new Set(pausingRows.map((h) => h.id)), [pausingRows]);
+  // Grouped: the Paused heading takes them, and a habit on its way in lands
+  // there. Ungrouped: they are rows of the list, and one on its way in lands
+  // in its slot like a task.
+  const pausedShown = groupPaused ? parked.filter((h) => !pausingIds.has(h.id)) : [];
+  const pausedGroup = groupPaused && (pausedShown.length > 0 || pausingRows.length > 0);
+  /** Every row drawn as an incoming slot: tasks a drop brings back, and habits it sets aside into the list. */
+  const incomingIds = useMemo(
+    () => (groupPaused || pausingIds.size === 0 ? landingIds : new Set([...landingIds, ...pausingIds])),
+    [groupPaused, landingIds, pausingIds]
+  );
 
   /**
    * The list as it will read after the drop: the same membership and filters,
@@ -604,17 +626,18 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
    * the row lands is decided by the list, not by the pointer.
    */
   const shownRows = useMemo(() => {
-    if (landingIds.size === 0) return rows;
+    const arriving = groupPaused ? [] : pausingRows.filter((h) => !inList.some((p) => p.id === h.id));
+    if (landingIds.size === 0 && arriving.length === 0) return rows;
     const landed = tasks.map((t) =>
       landingIds.has(t.id)
         ? { ...t, isScheduled: false, timeBucket: undefined, startTime: undefined, startDate: undefined }
         : t
     );
-    return braindumpRows(landed, habits, suppressedIds, braindumpFilters, goalMemberIds).rows.filter(
+    return braindumpRows(landed, habits, suppressedIds, braindumpFilters, goalMemberIds, [...inList, ...arriving]).rows.filter(
       (r) => !fromTripIds.has(r.item.id)
     );
-  }, [landingIds, rows, tasks, habits, suppressedIds, braindumpFilters, goalMemberIds, fromTripIds]);
-  const landingShown = landingIds.size > 0 && shownRows.some((r) => landingIds.has(r.item.id));
+  }, [landingIds, rows, tasks, habits, suppressedIds, braindumpFilters, goalMemberIds, fromTripIds, groupPaused, pausingRows, inList]);
+  const landingShown = incomingIds.size > 0 && shownRows.some((r) => incomingIds.has(r.item.id));
 
   /**
    * The header's count: OPEN items, "23 undated", or "8 of 23" while a filter
@@ -653,8 +676,15 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
     if (!previewEditable || !root) return;
     return installPreviewEditGate(root);
   }, [previewEditable]);
-  const openTotal = useMemo(() => base.filter((r) => !isRowCompletedOn(r, null)).length, [base]);
-  const openShown = useMemo(() => rows.filter((r) => !isRowCompletedOn(r, null)).length, [rows]);
+  // Set-aside habits ride in the list but are not waiting on a day, so they
+  // are not counted, and Do stuff never deals them.
+  const parkedIds = useMemo(() => new Set(inList.map((h) => h.id)), [inList]);
+  const waiting = useMemo(() => (parkedIds.size ? rows.filter((r) => !parkedIds.has(r.item.id)) : rows), [rows, parkedIds]);
+  const openTotal = useMemo(
+    () => base.filter((r) => !parkedIds.has(r.item.id) && !isRowCompletedOn(r, null)).length,
+    [base, parkedIds]
+  );
+  const openShown = useMemo(() => waiting.filter((r) => !isRowCompletedOn(r, null)).length, [waiting]);
   const narrowed = narrowingClauseCount(braindumpFilters, goalMemberIds) > 0;
   // "0 undated" beside the empty state's own line reads flat, so an empty,
   // unfiltered list keeps the word. A filter that leaves nothing still counts
@@ -750,9 +780,9 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
 
   // The first incoming row scrolls itself into view, so a slot below the fold
   // still shows. Only one: several revealing at once would fight.
-  const firstLanding = grouped.flatMap((g) => g.rows).find((r) => landingIds.has(r.item.id))?.item.id;
+  const firstLanding = grouped.flatMap((g) => g.rows).find((r) => incomingIds.has(r.item.id))?.item.id;
   const renderRow = (row: RowItem) =>
-    landingIds.has(row.item.id) ? (
+    incomingIds.has(row.item.id) ? (
       <LandingRow key={row.item.id} title={row.item.title} reveal={row.item.id === firstLanding} />
     ) : (
       <TaskRow key={row.item.id} row={row} context="braindump" />
@@ -765,14 +795,14 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
    * walk to.
    */
   const doStuffRows = useMemo(
-    () => (doingStuff ? orderRows(rows, braindumpSortBy, null, completedAs) : rows),
-    [doingStuff, rows, braindumpSortBy, completedAs]
+    () => (doingStuff ? orderRows(waiting, braindumpSortBy, null, completedAs) : waiting),
+    [doingStuff, waiting, braindumpSortBy, completedAs]
   );
-  const showDoStuffRow = doStuffOn && visible && (doingStuff || wantsDoStuffRow(rows));
+  const showDoStuffRow = doStuffOn && visible && (doingStuff || wantsDoStuffRow(waiting));
   // The dock carries the key (and make it so) in the sidebar once the
   // braindump wants it (components/sidebar/do-stuff-dock.tsx): published for
   // it here, since the dock has no rows. The phone's tab keeps its own key.
-  const wantsKey = doStuffOn && visible && wantsDoStuffRow(rows);
+  const wantsKey = doStuffOn && visible && wantsDoStuffRow(waiting);
   useEffect(() => {
     if (isMobile) return;
     useDoStuffStore.setState({ available: wantsKey });
@@ -1008,7 +1038,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
           ((visible && shownRows.length === 0) || (drawer && isMobile)) && 'flex-1',
           // The whole list lights only when what is landing will be hidden by
           // the Display filters, so there is no row slot to show instead.
-          landingIds.size > 0 && !landingShown && 'drop-armed'
+          incomingIds.size > 0 && !landingShown && 'drop-armed'
         )}
       >
         {/* No bottom padding: the quick-add row below is the list's next row,
@@ -1033,7 +1063,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
                   label={g.label}
                   gate={g.gate}
                   className="pt-5 first:pt-1"
-                  forceOpen={landingIds.size > 0 && g.rows.some((r) => landingIds.has(r.item.id))}
+                  forceOpen={incomingIds.size > 0 && g.rows.some((r) => incomingIds.has(r.item.id))}
                 >
                   <ReorderSection id={`braindump:${g.key}`} rows={g.rows} dateStr={null} completedAs={completedAs} enabled={canReorder}>
                     {g.rows.map(renderRow)}
