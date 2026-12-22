@@ -50,6 +50,7 @@ export function PropertyChip({
   onCloseAutoFocus,
   onClear,
   clearLabel,
+  clearIcon: ClearIcon = X,
   compactIcon,
   atRest = false,
 }: {
@@ -96,6 +97,9 @@ export function PropertyChip({
   onClear?: () => void;
   /** The ×'s accessible name — "Remove from Chores". Defaults to "Clear <label>". */
   clearLabel?: string;
+  /** The glyph on that button: × unless the action is not a clearing (the
+   *  Paused chip's play, which resumes). */
+  clearIcon?: LucideIcon;
   /** The icon an unset chip shows inside PropertyChipCompact, when `icon`
    *  only makes sense beside its noun (a container's "+ Project"). */
   compactIcon?: LucideIcon;
@@ -235,7 +239,7 @@ export function PropertyChip({
           'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50'
         )}
       >
-        <X className="size-3" aria-hidden />
+        <ClearIcon className="size-3" aria-hidden />
       </button>
     </span>
   );
