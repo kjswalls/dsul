@@ -65,6 +65,15 @@ describe('useDisplayDip', () => {
     expect(played).toHaveLength(1);
   });
 
+  it("answers Show skipped, which lives there too", () => {
+    const { el, played } = target();
+    renderHook(() => useDisplayDip('canvas', { current: el }));
+    usePlannerStore.getState().setShowSkippedOnGrid(false);
+    flush();
+    usePlannerStore.getState().setShowSkippedOnGrid(true);
+    expect(played).toHaveLength(1);
+  });
+
   it("never dips for the other surface's settings or a scope switch", () => {
     const { el, played } = target();
     renderHook(() => useDisplayDip('braindump', { current: el }));

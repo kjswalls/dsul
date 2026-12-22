@@ -40,6 +40,8 @@ export interface DayItemsInput {
   timezone: string;
   typeFilter: 'all' | 'tasks' | 'habits';
   showCompletedTasks: boolean;
+  /** Display's Show skipped. Off drops every occurrence skipped on this day; absent means on. */
+  showSkipped?: boolean;
   /** Optional canvas filters (priority/container/goal/hide-finished); defaults to none. */
   filters?: DayItemFilters;
   /**
@@ -162,13 +164,14 @@ export function deriveDayItems(input: DayItemsInput): DayItems {
   // hideFinished stacks on the existing showCompletedTasks preference
   const hideDoneTasks = !showCompletedTasks || filters.hideFinished;
   /**
-   * Skips hang on the Display toggle ALONE, never on showCompletedTasks.
+   * Skips hang on the Display menu's own toggles (Show skipped off, or Hide
+   * finished on), never on showCompletedTasks.
    *
    * That global's settings copy promises "Tasks only — habits always stay", and
    * a skip is overwhelmingly a habit gesture; folding it in would make a
    * tasks-only setting start hiding habits.
    */
-  const hideSkipped = filters.hideFinished;
+  const hideSkipped = input.showSkipped === false || filters.hideFinished;
 
   // Tasks that belong to this day
   const dayTasks =

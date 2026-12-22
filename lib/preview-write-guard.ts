@@ -37,7 +37,7 @@ export const PREVIEW_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'setTimelineItemFilter', 'setNavDirection', 'setHoveredItem',
   // preferences (user_settings, never planner rows, never computed from cached rows)
   'setCompactMode', 'setChillMode', 'setShowCurrentTimeIndicator', 'setShowCompletedTasks',
-  'setShowPausedOnGrid', 'setDefaultView', 'setDefaultTimeBucket', 'setAnimationsEnabled',
+  'setShowPausedOnGrid', 'setShowSkippedOnGrid', 'setDefaultView', 'setDefaultTimeBucket', 'setAnimationsEnabled',
   'setWeekStartDay', 'setTimeFormat',
 ]);
 

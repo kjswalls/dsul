@@ -192,6 +192,19 @@ describe('useDayItemsForDates', () => {
     );
   });
 
+  it('drops a skipped occurrence from its own column only, when Show skipped is off', () => {
+    seed();
+    const skipped = { ...HABIT, pausedUntil: undefined, pausedAt: undefined, skippedDates: ['2026-07-17'] } as never;
+    usePlannerStore.setState({ items: [skipped], habits: [skipped], tasks: [] });
+    const shown = () => idsOf(week()[FRI]).includes('h-stretch');
+
+    expect(shown()).toBe(true);
+    usePlannerStore.setState({ showSkippedOnGrid: false });
+    expect(shown()).toBe(false);
+    expect(idsOf(week()[FRI + 1])).toContain('h-stretch');
+    usePlannerStore.setState({ showSkippedOnGrid: true });
+  });
+
   it('narrows every column by the canvas filters, not just the selected day', () => {
     seed({ filters: { ...EMPTY_VIEW_FILTERS, containers: ['project:Work'] } });
     const days = week();

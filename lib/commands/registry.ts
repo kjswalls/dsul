@@ -1422,6 +1422,18 @@ export const STATIC_COMMANDS: Command[] = [
     run: () => planner().setShowCompletedTasks(!planner().showCompletedTasks),
   },
   {
+    id: 'settings.showSkipped',
+    label: 'Toggle skipped items',
+    dynamicLabel: () =>
+      planner().showSkippedOnGrid ? 'Hide skipped items' : 'Show skipped items',
+    description: 'What you skipped, gathered at the foot of each day',
+    group: 'settings',
+    icon: SkipForward,
+    keywords: 'skipped skip hide show rest day planner',
+    aliases: ['skipped'],
+    run: () => planner().setShowSkippedOnGrid(!planner().showSkippedOnGrid),
+  },
+  {
     id: 'settings.showPaused',
     label: 'Toggle the Paused line',
     dynamicLabel: () =>

@@ -209,6 +209,12 @@ interface PlannerStore {
    */
   showPausedOnGrid: boolean;
   setShowPausedOnGrid: (show: boolean) => void;
+  /**
+   * Draw the day's skipped occurrences (its Skipped line, a fold's skipped
+   * chips). Off, a skipped row is off the planner until it is switched back on.
+   */
+  showSkippedOnGrid: boolean;
+  setShowSkippedOnGrid: (show: boolean) => void;
   defaultView: 'day' | 'week';
   setDefaultView: (view: 'day' | 'week') => void;
   defaultTimeBucket: TimeBucket;
@@ -308,15 +314,15 @@ interface PlannerStore {
    * Drop the persisted PREFERENCES slice — see lib/local-state.ts.
    *
    * Its sibling `clearStore` above drops the DATA (items, containers, goals,
-   * history) and is called on sign-out. It has never touched the thirteen
-   * fields `planner-storage` writes to localStorage, and three of them —
-   * `groupBy`, `timelineItemFilter`, `showPausedOnGrid` — have no
+   * history) and is called on sign-out. It has never touched the fourteen
+   * fields `planner-storage` writes to localStorage, and four of them —
+   * `groupBy`, `timelineItemFilter`, `showPausedOnGrid`, `showSkippedOnGrid` — have no
    * `user_settings` column, so `hydrateSettings` never overwrites them either.
-   * Those three survived every sign-out and every account switch this app has
+   * Those four survived every sign-out and every account switch this app has
    * ever done.
    *
-   * Every one of the thirteen is INERT in lib/local-state.ts' sense — density,
-   * which slice of time is on screen, the grouping axis, four visibility
+   * Every one of the fourteen is INERT in lib/local-state.ts' sense — density,
+   * which slice of time is on screen, the grouping axis, five visibility
    * toggles, which day a week starts on, 12h/24h. Booleans and closed enums
    * throughout; no free text, nothing derived from the account's own rows. So
    * they say what the screen looks like and nothing about who was sitting at
@@ -1941,6 +1947,7 @@ const PERSISTED_SETTINGS_DEFAULTS = {
   timelineItemFilter: 'all',
   showCompletedTasks: true,
   showPausedOnGrid: true,
+  showSkippedOnGrid: true,
   defaultView: 'day',
   defaultTimeBucket: 'anytime',
   animationsEnabled: true,
@@ -2766,6 +2773,9 @@ export const usePlannerStore = create<PlannerStore>()(
       // screen". It rides planner-storage's partialize, which is where the rest
       // of the view preferences already live.
       setShowPausedOnGrid: (show) => set({ showPausedOnGrid: show }),
+      // On by default (Kirby, 2026-12-22). Local-only, as Show paused is.
+      showSkippedOnGrid: true,
+      setShowSkippedOnGrid: (show) => set({ showSkippedOnGrid: show }),
       defaultView: 'day',
       setDefaultView: (view) => {
         set({ defaultView: view, viewMode: view });
@@ -6066,6 +6076,7 @@ export const usePlannerStore = create<PlannerStore>()(
         timelineItemFilter: state.timelineItemFilter,
         showCompletedTasks: state.showCompletedTasks,
         showPausedOnGrid: state.showPausedOnGrid,
+        showSkippedOnGrid: state.showSkippedOnGrid,
         defaultView: state.defaultView,
         defaultTimeBucket: state.defaultTimeBucket,
         animationsEnabled: state.animationsEnabled,

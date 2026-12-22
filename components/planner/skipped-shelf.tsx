@@ -34,6 +34,9 @@ import { cn } from '@/lib/utils';
  * "skipped"`, `item-unskip-button`) and its settle key, so a skip or an unskip
  * still lands through the planner's settle pass like any other row change.
  *
+ * Display's Show skipped (on by default) draws all of this; off, a skipped
+ * occurrence never reaches a view (lib/day-items.ts), fold members included.
+ *
  * Under it, the day's PAUSED line (Kirby's pick A, 2026-12-11, widened
  * 2026-12-13): everything paused that would have landed on this day
  * (DayItems' `paused`), each a chip of the same shape, a moon and its name | a
@@ -168,7 +171,7 @@ function PausedChip({
         title={`${name}. ${hint}`}
         className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
       >
-        <Moon className="size-3 shrink-0" aria-hidden />
+        <Moon className="size-2.5 shrink-0" aria-hidden />
         <span data-chip-name className="max-w-[190px] truncate">{name}</span>
       </button>
       <button
@@ -179,7 +182,7 @@ function PausedChip({
         onClick={onResume}
         className="text-muted-foreground/80 hover:text-foreground hover-wash border-muted-foreground/25 focus-visible:ring-ring inline-grid w-[22px] shrink-0 place-items-center rounded-r-[5px] border-l focus-visible:ring-2 focus-visible:outline-none"
       >
-        <Play className="size-3" aria-hidden />
+        <Play className="size-2.5" aria-hidden />
       </button>
     </span>
   );
@@ -288,7 +291,7 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
           onClick={() => setItemSkipped(item.id, false, date)}
           className="text-muted-foreground/80 hover:text-foreground hover-wash border-muted-foreground/25 focus-visible:ring-ring inline-grid w-[22px] shrink-0 place-items-center rounded-r-[5px] border-l focus-visible:ring-2 focus-visible:outline-none"
         >
-          <CornerUpLeft className="size-3" aria-hidden />
+          <CornerUpLeft className="size-2.5" aria-hidden />
         </button>
       </span>
     </ItemContextMenu>
