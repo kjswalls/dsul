@@ -119,6 +119,13 @@ struct AskView: View {
             Text(greeting(now: now) + ".")
                 .font(.system(.title2, design: .serif))
                 .multilineTextAlignment(.center)
+            // The tab is drawn before the planner says whether chat answers
+            // (`askTabShown`); a tap meanwhile lands here and sends nothing.
+            if planner.chatPending {
+                Text("Checking your AI connection…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }

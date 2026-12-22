@@ -216,6 +216,15 @@ final class SamplePlanner {
     /// too). The sample shows Ask, as it shows every other tab: it is a
     /// walk-through, and nothing on it reaches a model.
     private(set) var chatAvailable: Bool
+    /// The answer to `chatAvailable` is still on its way: signed in, and the
+    /// first fetch has neither landed nor failed. The bar draws Ask meanwhile
+    /// (Kirby, 2026-12-22: "show the ask tab by default before the check
+    /// finishes"), so it never grows a tab after it has settled; nothing is
+    /// sent until the answer is yes. A failed first fetch is not pending: it
+    /// offers nothing, and the tab goes.
+    var chatPending: Bool { userId != nil && !hasLoaded && loadError == nil }
+    /// Whether bar D's row draws Ask: chat answers, or the answer is pending.
+    var askTabShown: Bool { chatAvailable || chatPending }
     /// (R2-4) Who answers chat (`ai.target`), sent as POST /api/chat's
     /// `target`. Nil exactly when chat is off.
     private(set) var aiTarget: ChatTarget? = nil

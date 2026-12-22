@@ -41,6 +41,28 @@ import Testing
         #expect(AppTab.shown(chatAvailable: false) == [.braindump, .today])
     }
 
+    /// Kirby, 2026-12-22: the bar draws Ask before the first fetch answers,
+    /// and drops it when the answer is no (or the fetch fails).
+    @Test func askIsDrawnWhileTheAnswerIsPendingAndGoesOnANo() async {
+        let server = FakeServer()
+        await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: nil)))
+        let planner = makeLivePlanner(server)
+        #expect(planner.chatPending)
+        #expect(planner.askTabShown)
+        #expect(!planner.chatAvailable)
+        await planner.refresh()
+        #expect(!planner.chatPending)
+        #expect(!planner.askTabShown)
+
+        let failing = FakeServer()
+        await failing.on(plannerRoute, .status(500, "{}"))
+        let unread = makeLivePlanner(failing)
+        await unread.refresh()
+        #expect(!unread.askTabShown)
+
+        #expect(!SamplePlanner().chatPending)
+    }
+
     @Test func aLivePlannerHidesAskUntilTheServerSaysYes() async {
         let server = FakeServer()
         await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: nil)))

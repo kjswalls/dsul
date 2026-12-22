@@ -1,5 +1,6 @@
 'use client';
 
+import { useAskTab } from '@/lib/use-ask-tab';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
@@ -15,7 +16,6 @@ import { useShellVar } from '@/hooks/use-shell-var';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { ORGANIZE_PAGE } from '@/lib/console-door';
 import {
-  chatOffered,
   setupPageShown,
   shownMobileTab,
   useMobileNavStore,
@@ -68,10 +68,9 @@ export function MobileBottomDock() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const dockRef = useRef<HTMLDivElement>(null);
 
-  const caps = useAICapabilities();
+  const { caps, drawn, reachable } = useAskTab();
   const { canChat } = caps;
-  const offered = chatOffered(caps);
-  const activeTab = shownMobileTab(storedTab, offered);
+  const activeTab = shownMobileTab(storedTab, reachable);
   /**
    * The chat tab, and only while something can answer. The shell shows the
    * setup page there while the gate offers it, or Today for a chat tab that
@@ -204,7 +203,7 @@ export function MobileBottomDock() {
 
         <IconTabs
           activeTab={activeTab}
-          showAsk={canChat || caps.askFix}
+          showAsk={drawn}
           setupShown={setupPageShown(caps)}
         />
       </div>
@@ -268,9 +267,9 @@ function PlusKey() {
  */
 export function PhoneTabs({ floating = false }: { floating?: boolean }) {
   const storedTab = useMobileNavStore((s) => s.activeTab);
-  const caps = useAICapabilities();
-  const activeTab = shownMobileTab(storedTab, chatOffered(caps));
-  const tabs = <IconTabs activeTab={activeTab} showAsk={caps.canChat || caps.askFix} setupShown={setupPageShown(caps)} />;
+  const { caps, drawn, reachable } = useAskTab();
+  const activeTab = shownMobileTab(storedTab, reachable);
+  const tabs = <IconTabs activeTab={activeTab} showAsk={drawn} setupShown={setupPageShown(caps)} />;
   if (!floating) return tabs;
   return (
     <div
