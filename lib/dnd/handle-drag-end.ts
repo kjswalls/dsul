@@ -31,6 +31,8 @@ export type DropCommand =
   | { kind: 'move-task-to-project-block'; taskId: string }
   | { kind: 'move-task-to-date'; taskId: string; dateStr: string }
   | { kind: 'pause-item'; itemId: string }
+  /** A habit set aside in the braindump, dropped on a list day: it comes back. */
+  | { kind: 'resume-item'; itemId: string }
   /**
    * `atlas:{kind}:{id}`: file the item into that card's container. `source` is
    * the card a row was picked up from (an `atlasrow:` drag), absent for a row
@@ -49,6 +51,11 @@ export type DropCommand =
  */
 export interface DragPlacement {
   placed: boolean;
+  /**
+   * A habit set aside in the braindump (lib/braindump-habits.ts isParkedHabit).
+   * placementOf cannot answer it (it needs today), so the caller adds it.
+   */
+  parked?: boolean;
   /**
    * The task's `startDate` as a bare `yyyy-MM-dd` (legacy rows can hold a full
    * ISO string; lib/day-items.ts cuts those at 'T' too). Habits carry no date.
@@ -106,7 +113,7 @@ export function listDropCommand(
   placement: DragPlacement,
   dateStr: string
 ): DropCommand | null {
-  if (itemType === 'habit') return null;
+  if (itemType === 'habit') return placement.parked ? { kind: 'resume-item', itemId } : null;
   if (!placement.placed) return { kind: 'schedule-task', taskId: itemId, bucket: 'anytime', dateStr };
   if (placement.recurring || placement.dateStr === dateStr) return null;
   return { kind: 'move-task-to-date', taskId: itemId, dateStr };
@@ -335,8 +342,9 @@ export function resolveDrop(
   // only where Move to Braindump would take it (the shared rule: not repeating,
   // finished, in a project block or a milestone); a braindump row writes the
   // braindump's shape again. A habit on the canvas recurs and has no day to
-  // take away, so it is paused instead and shows in Organize's Paused section
-  // (the braindump's moon); one already in the braindump stays put. Whether it
+  // take away, so it is paused with no return day instead, which is what sets
+  // it aside in the braindump's Paused group (lib/braindump-habits.ts); one
+  // already in the braindump stays put. Whether it
   // CAN pause (capability, not already paused) is the store's check, and the
   // shell asks it through sidebarDropPlan (lib/dnd/sidebar-drop.ts).
   if (targetId === 'sidebar') {

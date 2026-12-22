@@ -5,6 +5,8 @@ import { useDroppable } from '@dnd-kit/core';
 import { useDragStore } from '@/lib/drag-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useSelectionStore } from '@/lib/selection-store';
+import { isParkedHabit } from '@/lib/braindump-habits';
+import { toDateStr } from '@/lib/recurrence';
 import { listDropCommand, listGroupMovers, placementOf } from '@/lib/dnd/handle-drag-end';
 import { milestoneItemIds } from '@/lib/goals';
 import { cn } from '@/lib/utils';
@@ -17,7 +19,7 @@ import { cn } from '@/lib/utils';
  * group branch in app-shell.tsx's handleDragEnd.
  */
 function dropActs(activeId: string, dateStr: string): boolean {
-  const { tasks, habits, goals } = usePlannerStore.getState();
+  const { tasks, habits, goals, userTimezone } = usePlannerStore.getState();
   const { selectedIds } = useSelectionStore.getState();
   if (selectedIds.has(activeId) && selectedIds.size >= 2) {
     // An unactionable group falls through to the dragged row alone, as the
@@ -28,7 +30,9 @@ function dropActs(activeId: string, dateStr: string): boolean {
   const habit = task ? undefined : habits.find((h) => h.id === activeId);
   const item = task ?? habit;
   if (!item) return false;
-  return listDropCommand(activeId, task ? 'task' : 'habit', placementOf(item), dateStr) !== null;
+  const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const parked = !!habit && isParkedHabit(habit, toDateStr(new Date(), tz), tz);
+  return listDropCommand(activeId, task ? 'task' : 'habit', { ...placementOf(item), parked }, dateStr) !== null;
 }
 
 /**

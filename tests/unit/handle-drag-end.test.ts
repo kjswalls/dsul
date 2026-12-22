@@ -123,6 +123,18 @@ describe('resolveDrop — droppable ID grammar (lib/dnd/CONTRACT.md)', () => {
     });
   });
 
+  describe('a habit set aside in the braindump', () => {
+    const parked = { placed: true, recurring: true, parked: true };
+    it('comes back when dropped on a list day, and only then', () => {
+      expect(
+        resolveDrop('h1', 'list:2026-12-22', ctx({ itemType: 'habit', draggedPlacement: parked }))
+      ).toEqual({ kind: 'resume-item', itemId: 'h1' });
+      expect(
+        resolveDrop('h1', 'list:2026-12-22', ctx({ itemType: 'habit', draggedPlacement: { placed: true, recurring: true } }))
+      ).toBeNull();
+    });
+  });
+
   describe('projectblock:{date}:{name}', () => {
     it('moves a task into its own project block', () => {
       const cmd = resolveDrop('t1', 'projectblock:2026-07-06:Website', ctx({ draggedTaskProject: 'Website' }));
@@ -438,6 +450,8 @@ describe('resolveDrop: block drops follow the shared drop rule (PR 11)', () => {
         return clean({ ...it, inProjectBlock: true });
       case 'pause-item':
         return clean({ ...it, paused: true });
+      case 'resume-item':
+        return clean({ ...it, paused: false });
       case 'file-into-container':
         // Membership only: the row itself keeps every scheduling field.
         return clean(it);

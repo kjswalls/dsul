@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDroppable } from '@dnd-kit/core';
-import { FolderOpen, Moon, ChevronRight, Palmtree } from 'lucide-react';
+import { FolderOpen, ChevronRight, Palmtree } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
 import { GroupSection } from '@/components/primitives/group-section';
@@ -58,6 +58,7 @@ import { useDisplayDip } from '@/hooks/use-display-dip';
 import { RELAY } from '@/lib/relay-config';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { pausedShelf } from '@/lib/paused-shelf';
+import { parkedHabits } from '@/lib/braindump-habits';
 import { toDateStr } from '@/lib/recurrence';
 import { useDragStore } from '@/lib/drag-store';
 import { useSelectionStore } from '@/lib/selection-store';
@@ -346,39 +347,6 @@ function FromTripSection({ rows, days }: { rows: RowItem[]; days: Readonly<Recor
   );
 }
 
-/**
- * The braindump header's moon, drawn ONLY mid-drag: `arriving` is the habits a
- * drop on the sidebar would pause. They have no row slot in this list to land
- * in, so the moon appears, lit, counting them in, as the drag's answer to
- * "where will this go?". At rest it is not drawn at all.
- *
- * It used to sit here at rest too, counting what was paused and opening
- * Organize's Paused section. Kirby took it out (2026-10-23): its pill padding
- * never matched the icon buttons beside it, and a key that only opens
- * Organize belongs inside Organize, whose rail's Paused row now carries the
- * count (console-rail.tsx). The folder button is the door.
- *
- * Quiet, per the guilt-free law: muted ink, no badge, no colour.
- */
-function PausedKey({ count, arriving, touch }: { count: number; arriving: number; touch: boolean }) {
-  if (arriving === 0) return null;
-  return (
-    <span
-      data-testid="braindump-paused"
-      data-count={count}
-      data-arriving=""
-      aria-hidden
-      className={cn(
-        'bg-accent text-foreground inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs leading-none',
-        touch && 'h-7'
-      )}
-    >
-      <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="font-num">{count + arriving}</span>
-    </span>
-  );
-}
-
 const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
 const ORGANIZE_OFF_SHORT = 'Off. Switch it on in Settings → Extensions';
 
@@ -457,6 +425,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
   // the Goals extension is off, rather than sectioning the whole list under
   // one "No goal" heading. See lib/extension-gates.ts.
   const braindumpGroupBy = useBraindumpGroupBy();
+  const showPaused = useViewStore((s) => s.braindumpShowPaused);
   const organizeOn = useOrganizeEnabled();
   /**
    * Do stuff (lib/do-stuff.ts). Switched off, the braindump is exactly the old
@@ -592,11 +561,10 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
   }, [isOver, tasks, habits, goals, suppressedIds, userTimezone]);
 
   /**
-   * The habits a drop here would PAUSE (see sidebarDropPlan). They have no row
-   * slot in this list to land in, so the header's moon says it instead: it
-   * shows (even with nothing paused yet), lights, and counts them in, so the
-   * drag says where the habit will go. Same read-at-render bargain as
-   * landingIds above.
+   * The habits a drop here would set aside (see sidebarDropPlan). Each lands
+   * in the Paused group below, as a slot like a task's (Kirby, 2026-12-22;
+   * the header's moon that counted them in before is gone). Same
+   * read-at-render bargain as landingIds above.
    */
   const pausingRows = useMemo(() => {
     if (!isOver) return [];
@@ -612,6 +580,20 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
     const { pause } = sidebarDropPlan(ids, tasks, habits, milestoneItemIds(goals), todayStr, tz);
     return habits.filter((h) => pause.includes(h.id));
   }, [isOver, tasks, habits, goals, userTimezone]);
+
+  /**
+   * Habits set aside here (Kirby's pick, 2026-12-22): paused with no return
+   * day, which is what a drop here writes (lib/braindump-habits.ts). Drawn in
+   * their own Paused group under Display's Show paused, with the habits a drop
+   * here would set aside landing in it.
+   */
+  const parked = useMemo(() => {
+    const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const todayStr = toDateStr(new Date(), tz);
+    return parkedHabits(habits, todayStr, tz).filter((h) => !('parentItemId' in h && h.parentItemId));
+  }, [habits, userTimezone]);
+  const pausedShown = showPaused ? parked : [];
+  const pausedGroup = pausedShown.length > 0 || pausingRows.length > 0;
 
   /**
    * The list as it will read after the drop: the same membership and filters,
@@ -707,8 +689,8 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
     ) : undefined;
 
   /**
-   * How many things are set aside right now: the count the drag's moon counts
-   * up from, and whether the folder button stays live with Organize off.
+   * How many things are set aside right now: whether the folder button stays
+   * live with Organize off.
    *
    * The same derivation the section lists (lib/paused-shelf.ts), handed the
    * suppressed set this list already resolved at today.
@@ -937,8 +919,6 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
         <span className={cn('flex', isMobile && '[&>button]:size-7')}>
           <DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="start" />
         </span>
-        {/* Only mid-drag, while a drop here would pause a habit. */}
-        <PausedKey count={pausedCount} arriving={pausingRows.length} touch={isMobile} />
         {/* A disabled button takes no pointer events (disabled:pointer-events-none
             in ui/button), so while Organize is off the tooltip hangs on a span
             around it — hover-only, not a tab stop, since the button it wraps is
@@ -1075,12 +1055,33 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
             )
           )}
 
+          {visible && !doingStuff && pausedGroup && (
+            <GroupSection
+              key="paused"
+              groupKey="paused"
+              label="Paused"
+              className="pt-5 first:pt-1"
+              forceOpen={pausingRows.length > 0}
+            >
+              <div data-testid="braindump-paused-habits">
+                {pausingRows.map((h, n) => (
+                  <LandingRow key={`landing:${h.id}`} title={h.title} reveal={n === 0 && landingIds.size === 0} testId="braindump-paused-landing" />
+                ))}
+                {pausedShown
+                  .filter((h) => !pausingRows.some((p) => p.id === h.id))
+                  .map((h) => (
+                    <TaskRow key={h.id} row={{ itemType: 'habit', item: h }} context="braindump" />
+                  ))}
+              </div>
+            </GroupSection>
+          )}
+
           {visible && shownRows.length === 0 && drawer && isMobile && (
             <p data-testid="braindump-empty" className="px-1.5 pt-2 text-[15px] leading-snug text-muted-foreground">
               {BRAINDUMP_DRAWER_EMPTY}
             </p>
           )}
-          {visible && shownRows.length === 0 && !(drawer && isMobile) && (
+          {visible && shownRows.length === 0 && !pausedGroup && !(drawer && isMobile) && (
             <div className="relative flex min-h-[220px] flex-col items-center justify-center gap-2 py-12 text-center">
               {RELAY.emptyState && (
                 // pitch matches the dock capsule (20) — tile size derives from it.

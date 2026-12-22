@@ -164,17 +164,16 @@ describe('braindump: where a dragged item will land', () => {
     expect(screen.getByTestId('braindump').dataset.dndActs).toBe('false');
   });
 
-  it('lights the header moon for a habit from the canvas, which a drop pauses', () => {
+  it('lands a habit from the canvas in the Paused group, which a drop sets it aside in', () => {
     useDragStore.getState().startDrag('h', 'pointer');
     over.add('sidebar');
     renderBraindump();
 
-    // Nothing is paused yet, so the moon exists only because of the drag, and
-    // counts the habit in. No landing row: a paused habit has no slot here.
-    const moon = screen.getByTestId('braindump-paused');
-    expect(moon.dataset.arriving).toBe('');
-    expect(moon.textContent).toBe('1');
+    // Nothing is set aside yet, so the group exists only because of the drag,
+    // and the habit's slot is drawn in it. No task slot: it is not a task.
+    expect(screen.getByTestId('braindump-paused-landing').textContent).toBe(items[3].title);
     expect(screen.queryByTestId('braindump-landing')).toBeNull();
+    expect(screen.queryByTestId('braindump-paused')).toBeNull();
     expect(screen.getByTestId('braindump').dataset.dndActs).toBe('true');
   });
 
@@ -198,7 +197,7 @@ describe('braindump: where a dragged item will land', () => {
 
     const landings = screen.getAllByTestId('braindump-landing').map((el) => el.textContent);
     expect(landings).toEqual(['Mango']);
-    expect(screen.getByTestId('braindump-paused').dataset.arriving).toBe('');
+    expect(screen.getByTestId('braindump-paused-landing').textContent).toBe(items[3].title);
   });
 
   it('drops the empty-state poem while a row is landing in an empty list', () => {
@@ -297,5 +296,34 @@ describe('list drop zone', () => {
     over.add('list:2026-10-01');
     renderZone('2026-10-01');
     expect(zone().dataset.dndActs).toBe('true');
+  });
+});
+
+describe('braindump: habits set aside here', () => {
+  const parked = { ...items[3], pausedAt: '2020-01-01T00:00:00Z' } as Item;
+  const seedParked = (h: Item) => {
+    const next = [...items.slice(0, 3), h];
+    usePlannerStore.setState({ items: next, habits: [h] as never });
+  };
+
+  it('shows a habit paused with no return day in its own Paused group', () => {
+    seedParked(parked);
+    renderBraindump();
+    const group = screen.getByTestId('braindump-paused-habits');
+    expect(group.textContent).toContain('Stretch');
+  });
+
+  it('leaves out a habit paused until a day', () => {
+    seedParked({ ...parked, pausedUntil: '2999-01-01' } as Item);
+    renderBraindump();
+    expect(screen.queryByTestId('braindump-paused-habits')).toBeNull();
+  });
+
+  it('hides them when Display › Show paused is off', () => {
+    seedParked(parked);
+    useViewStore.setState({ braindumpShowPaused: false });
+    renderBraindump();
+    expect(screen.queryByTestId('braindump-paused-habits')).toBeNull();
+    useViewStore.setState({ braindumpShowPaused: true });
   });
 });

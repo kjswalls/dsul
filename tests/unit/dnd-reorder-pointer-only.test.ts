@@ -45,6 +45,7 @@ const COMMAND_INTENT: Record<DropCommand['kind'], 'move' | 'reorder'> = {
   'move-task-to-project-block': 'move',
   'move-task-to-date': 'move',
   'pause-item': 'move',
+  'resume-item': 'move',
   'file-into-container': 'move',
 };
 

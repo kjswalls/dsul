@@ -500,7 +500,7 @@ describe('Ordering', () => {
 });
 
 describe('each surface renders only what it can honour', () => {
-  it('withholds Type and Show paused from the braindump', async () => {
+  it('withholds Type from the braindump, and gives it its own Show paused', async () => {
     render(<DisplayMenu surface="braindump" trigger="icon" align="start" />);
 
     openMenu('braindump');
@@ -509,8 +509,13 @@ describe('each surface renders only what it can honour', () => {
     // Type: the braindump's corpus is single-type today, and grouping by Type
     // already answers "what is in here" at that size.
     expect(within(menu).queryByRole('menuitem', { name: /Type/ })).toBeNull();
-    // Show paused is a canvas-grid preference; the braindump is dateless.
-    expect(within(menu).queryByRole('menuitemcheckbox', { name: /Show paused/ })).toBeNull();
+    // Show paused here is the braindump's own (the habits set aside in it,
+    // Kirby 2026-12-22), never the canvas's app-wide one.
+    const before = usePlannerStore.getState().showPausedOnGrid;
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /Show paused/ }));
+    expect(useViewStore.getState().braindumpShowPaused).toBe(false);
+    expect(usePlannerStore.getState().showPausedOnGrid).toBe(before);
+    useViewStore.setState({ braindumpShowPaused: true });
     // But the two axes it CAN answer are both there.
     expect(within(menu).getByRole('menuitem', { name: /Priority/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /Project/ })).toBeInTheDocument();
@@ -1260,7 +1265,7 @@ describe('the touch shell', () => {
     await screen.findByTestId('display-sheet-pane');
 
     expect(screen.queryByTestId('display-section-type')).toBeNull();
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Show paused/ })).toBeNull();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Show paused/ })).toBeInTheDocument();
     expect(screen.getByTestId('display-section-priority')).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: /Hide finished/ })).toBeInTheDocument();
   });

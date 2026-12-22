@@ -429,4 +429,49 @@ test.describe('Drag and drop flows', { tag: '@exclusive-dnd' }, () => {
       await cleanupTestData(page, ids);
     }
   });
+
+  test('a habit carried onto the braindump is set aside there, and comes back on a day', async ({ page }) => {
+    // Kirby, 2026-12-22: a habit dropped on the braindump shows there as a
+    // habit, off the days until it is dragged back onto one.
+    const title = testTitle('bd_habit');
+    const habitId = await createTestHabit(page, { title, repeatFrequency: 'daily', timeBucket: 'morning' });
+    // The day's own Paused line names it too (#798), with a Resume key.
+    const resumeKey = page.getByRole('button', { name: `Resume ${title}` });
+    const ids = [habitId];
+    try {
+      await reloadApp(page);
+      await page.getByRole('button', { name: 'Layout', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'List' }).click();
+      const row = itemCard(page, habitId);
+      await expect(row).toBeVisible();
+      let box = (await row.boundingBox())!;
+      let from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 10, from.y, { steps: 3 });
+      const sidebar = (await page.getByTestId('sidebar-column').boundingBox())!;
+      await page.mouse.move(sidebar.x + sidebar.width / 2, sidebar.y + sidebar.height / 2, { steps: 20 });
+      await expect(page.getByTestId('braindump-paused-landing')).toHaveCount(1);
+      await page.mouse.up();
+
+      const parked = page.getByTestId('braindump-paused-habits').locator(`[data-item-id="${habitId}"]`);
+      await expect(parked).toHaveCount(1);
+      await expect(resumeKey).toHaveCount(1);
+
+      // Back onto the day: it resumes, and leaves the braindump.
+      box = (await parked.boundingBox())!;
+      from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const day = (await page.locator('[data-dnd-id^="list:"]').first().boundingBox())!;
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 10, from.y, { steps: 3 });
+      await page.mouse.move(day.x + day.width / 2, day.y + Math.min(day.height / 2, 200), { steps: 20 });
+      await page.mouse.up();
+      await expect(page.getByTestId('braindump-paused-habits')).toHaveCount(0);
+      await expect(resumeKey).toHaveCount(0);
+      await expect(itemCard(page, habitId)).toBeVisible();
+    } finally {
+      await cleanupTestData(page, ids);
+    }
+  });
 });
