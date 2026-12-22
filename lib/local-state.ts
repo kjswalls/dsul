@@ -261,6 +261,8 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       'zenMoving',
       // Display › On the planner: four booleans about what the screen draws.
       'plannerShows',
+      // The braindump's Display › Show paused: a boolean about what it draws.
+      'braindumpShowPaused',
     ],
     clear: ({ scope }) => useViewStore.getState().clearUserScopedState(scope),
   },
