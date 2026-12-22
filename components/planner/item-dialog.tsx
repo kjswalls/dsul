@@ -27,7 +27,6 @@ import {
   Clock,
   Flag,
   Folder,
-  Moon,
   Bell,
   Pause as PauseIcon,
   Play as PlayIcon,
@@ -99,6 +98,7 @@ import { PrepStatus } from '@/components/ai/ai-work-badge';
 import { AgentStatus, ItemDetailSections } from '@/components/planner/item-detail-sections';
 import { ItemBoxAsks } from '@/components/planner/item-box-asks';
 import { StreakChip } from '@/components/planner/streak-chip';
+import { PausedChip } from '@/components/planner/paused-chip';
 import { HistoryChip } from '@/components/planner/item-history';
 import { RailHeader } from '@/components/ai/rail/rail-header';
 import { BoundComposer } from '@/components/ai/bound-composer';
@@ -194,7 +194,7 @@ import {
   shouldShowOnDate,
   toDateStr,
 } from '@/lib/recurrence';
-import { isPausedOn, suppressionReason, suppressionLabel } from '@/lib/active';
+import { isPausedOn, suppressionReason } from '@/lib/active';
 import { makeIconToken } from '@/lib/category-icons';
 import { heldByTrash, useTrashedNames } from '@/components/planner/organize/use-trashed-names';
 import { useEscapeLadder } from '@/components/planner/organize/escape-ladder';
@@ -3986,10 +3986,20 @@ function ItemDialogInner({
       ? renderChips(
           activeTypeName,
           activeDraft,
-          // The streak is one more property (StreakChip), with its week and Reset.
-          streaksOn && editConfig?.counters.streak && editItem?.type === 'habit' ? (
-            <StreakChip habit={editItem} today={paneToday} onReset={() => setShowResetConfirm(true)} />
-          ) : undefined,
+          <>
+            {/* Why it is on none of your days, first in the row (PausedChip). */}
+            {mode === 'edit' && editItem && activationReason && (
+              <PausedChip
+                reason={activationReason}
+                since={editItem.pausedAt ? toDateStr(new Date(editItem.pausedAt), activationTz) : undefined}
+                onResume={activationReason.kind === 'paused' ? () => handleSetPaused(false) : undefined}
+              />
+            )}
+            {/* The streak is one more property (StreakChip), with its week and Reset. */}
+            {streaksOn && editConfig?.counters.streak && editItem?.type === 'habit' && (
+              <StreakChip habit={editItem} today={paneToday} onReset={() => setShowResetConfirm(true)} />
+            )}
+          </>,
           // Notes leads the seed while the docked panel hides the empty field.
           hideEmptyNotes && !showNotes && editItem && activeConfig.fields.includes('notes')
             ? [{ key: 'notes', label: 'Notes', icon: AlignLeft, onSelect: () => setNotesSummonedFor(editItem.id) }]
@@ -4270,31 +4280,6 @@ function ItemDialogInner({
                   // included (dark:bg-input/30 survives tailwind-merge).
                   className={SERIF_NOTES_CLASS}
                 />
-              )}
-
-              {/* Why an item you can see isn't anywhere else. Without this, a
-                  paused item found through search opens, edits and schedules
-                  normally while never appearing on the grid — every gesture a
-                  silent no-op with nothing on screen to explain it. Muted, no
-                  warning colour: it states a fact, it doesn't scold. */}
-              {mode === 'edit' && editItem && activationReason && (
-                <div
-                  data-testid="item-dialog-paused-note"
-                  data-reason={activationReason.kind}
-                  className="flex items-center gap-2.5 rounded-md bg-surface-2 px-2.5 py-2"
-                >
-                  <Moon className="size-4 shrink-0 text-muted-foreground" />
-                  {/* suppressionLabel, not a local ternary. A hand-rolled one
-                      here had only a `routine` arm, so a season-caused
-                      suppression fell through to the item-pause wording and
-                      told the user "Paused until Sep 1" about an item they
-                      never paused — while the overflow menu beside it offered
-                      Pause, not Resume. Every new cause the resolver learns has
-                      to reach this line without anyone remembering to come. */}
-                  <span className="text-xs text-muted-foreground">
-                    {suppressionLabel(activationReason, { long: true })}
-                  </span>
-                </div>
               )}
 
               {!deck && clearingField()}
