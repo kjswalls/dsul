@@ -97,11 +97,11 @@ export function useDisplayDip(
     const offView = useViewStore.subscribe((s, prev) => {
       if (keys.some((k) => !Object.is(s[k], prev[k]))) schedule();
     });
-    // Show paused lives on the planner store, but it is a Display row too.
+    // Show paused and Show skipped live on the planner store, but they are Display rows too.
     const offPlanner =
       surface === 'canvas'
         ? usePlannerStore.subscribe((s, prev) => {
-            if (s.showPausedOnGrid !== prev.showPausedOnGrid) schedule();
+            if (s.showPausedOnGrid !== prev.showPausedOnGrid || s.showSkippedOnGrid !== prev.showSkippedOnGrid) schedule();
           })
         : () => {};
     return () => {

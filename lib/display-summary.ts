@@ -451,10 +451,10 @@ export function useDisplaySummary(surface: DisplaySurface): DisplaySummary {
  * "Reset display" row and the shelf's Reset (the ↺ that ends its last line)
  * are both this function, so the two cannot come apart.
  *
- * `showPausedOnGrid` is deliberately excluded, and the menu captions its row
- * "Everywhere" for the same reason — it is an app-wide setting that happens to
- * be reachable there, not a display preference of this surface, and resetting
- * one surface must not silently change what the other five show.
+ * `showPausedOnGrid` and `showSkippedOnGrid` are deliberately excluded: they are
+ * app-wide settings that happen to be reachable there, not display preferences
+ * of this surface, and resetting one surface must not silently change what the
+ * other five show.
  *
  * Reads the stores and the Goals gate when it is called rather than closing
  * over a render, so a button outside the menu gets the answer the row inside

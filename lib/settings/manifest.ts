@@ -1239,6 +1239,19 @@ export const SETTINGS: SettingRecord[] = [
     defaultValue: true,
   },
   {
+    id: 'look.showSkipped',
+    pane: 'look',
+    label: 'Skipped items on the planner',
+    description: 'Gather what you skipped at the foot of each day.',
+    control: 'switch',
+    advanced: true,
+    keywords: ['skip', 'skips', 'rest day', 'shelf', 'hidden'],
+    // Local-only, like look.showPaused below: no user_settings column exists.
+    read: () => planner().showSkippedOnGrid,
+    write: (v) => planner().setShowSkippedOnGrid(Boolean(v)),
+    defaultValue: true,
+  },
+  {
     id: 'look.showPaused',
     pane: 'look',
     label: 'Paused line on the planner',

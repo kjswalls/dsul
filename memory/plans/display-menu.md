@@ -1281,7 +1281,7 @@ that name to undo it under. The shelf names what is SET, never what reaches the 
 outside List, or grouping by Time bucket on Buckets, is named like any other setting, as the
 dot counts it. Notes saying so ("Sorted by Priority · List only") were designed and dropped,
 and what a later version must get right closes this addendum. Never named, as on the
-braindump: Show paused (app-wide, and the menu captions its row so) and the palette's Hide
+braindump: Show paused and Show skipped (app-wide) and the palette's Hide
 completed tasks (a planner setting, not a Display one). Palette commands change the named
 settings with no menu open, and the shelf follows them; "Clear canvas filters" clears the
 filters only, so any grouping, ordering or type stays named.

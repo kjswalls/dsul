@@ -339,7 +339,7 @@ function SettingsSurface() {
   const plannerTick = usePlannerStore(
     (s) =>
       `${s.timeFormat}|${s.weekStartDay}|${s.defaultTimeBucket}|${s.showCompletedTasks}|` +
-      `${s.animationsEnabled}|${s.showCurrentTimeIndicator}|${s.showPausedOnGrid}|${s.userTimezone}`
+      `${s.animationsEnabled}|${s.showCurrentTimeIndicator}|${s.showPausedOnGrid}|${s.showSkippedOnGrid}|${s.userTimezone}`
   );
   const viewTick = useViewStore((s) => `${s.typeMode}|${s.bucketStyle}`);
   const sidebarTick = useSidebarStore((s) => s.leftSidebarHoverEnabled);

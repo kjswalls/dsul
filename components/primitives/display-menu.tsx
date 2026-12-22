@@ -17,6 +17,7 @@ import {
   Moon,
   RotateCcw,
   Rows3,
+  SkipForward,
   SlidersHorizontal,
   Target,
   type LucideIcon,
@@ -536,6 +537,8 @@ export function DisplayMenu({
   const getProjectColor = usePlannerStore((s) => s.getProjectColor);
   const showPausedOnGrid = usePlannerStore((s) => s.showPausedOnGrid);
   const setShowPausedOnGrid = usePlannerStore((s) => s.setShowPausedOnGrid);
+  const showSkippedOnGrid = usePlannerStore((s) => s.showSkippedOnGrid);
+  const setShowSkippedOnGrid = usePlannerStore((s) => s.setShowSkippedOnGrid);
   const goals = usePlannerStore((s) => s.goals);
   const goalsAvailable = usePlannerStore((s) => s.goalsAvailable);
   /**
@@ -1010,14 +1013,24 @@ export function DisplayMenu({
       onToggle: () => patch({ hideFinished: !filters.hideFinished }),
     }),
     // One Show section (Kirby, 2026-12-10): every row answers what appears on
-    // the planner. Hide finished and Show paused first, then the containers
+    // the planner. Hide finished, Show skipped and Show paused first, then the containers
     // the day views draw as structure of their own (lib/planner-shows.ts):
     // routines and projects fold, seasons a band over the day, goals a row
     // while something is due this week. Each under its container's own gate.
     ...(isCanvas
       ? [
-          // A planner-store setting every canvas surface reads, not a
-          // preference of this one; its behaviour is unchanged here.
+          // Show skipped and Show paused are planner-store settings every
+          // canvas surface reads, not preferences of this one, so Reset
+          // leaves both alone. In the order the day's foot draws their lines.
+          rowEntry({
+            key: 'show-skipped',
+            icon: SkipForward,
+            label: 'Show skipped',
+            hint: 'Gather them at the foot of each day',
+            checked: showSkippedOnGrid,
+            keepOpen: true,
+            onToggle: () => setShowSkippedOnGrid(!showSkippedOnGrid),
+          }),
           rowEntry({
             key: 'show-paused',
             icon: Moon,

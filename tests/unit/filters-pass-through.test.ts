@@ -275,6 +275,26 @@ describe('hide finished covers skipped occurrences', () => {
   });
 });
 
+describe('show skipped', () => {
+  it('off hides what was skipped on this date, and nothing done or open', () => {
+    const skippedHabit = habit({ skippedDates: [DATE_STR] });
+    const doneHabit = habit({ completedDates: [DATE_STR] });
+    const skippedElsewhere = habit({ skippedDates: ['2020-01-01'] });
+    const skippedTask = task({ repeatFrequency: 'daily', skippedDates: [DATE_STR] } as Partial<Task>);
+    const openTask = task({ repeatFrequency: 'daily' } as Partial<Task>);
+    const rows = { habits: [skippedHabit, doneHabit, skippedElsewhere], tasks: [skippedTask, openTask] };
+
+    const off = morningIds(deriveDayItems(input({ ...rows, showSkipped: false })));
+    expect(off.habits).toEqual([doneHabit.id, skippedElsewhere.id]);
+    expect(off.tasks).toEqual([openTask.id]);
+
+    // Absent means on.
+    const on = morningIds(deriveDayItems(input(rows)));
+    expect(on.habits).toHaveLength(3);
+    expect(on.tasks).toHaveLength(2);
+  });
+});
+
 /* ── the unit-level rule ────────────────────────────────────────────────── */
 
 describe('the predicates themselves', () => {

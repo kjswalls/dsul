@@ -333,6 +333,7 @@ describe('settings manifest — persistence contract', () => {
     const localOnly = [
       'look.typeface',
       'look.buckets',
+      'look.showSkipped',
       'look.showPaused',
       'look.celebrate',
       'beacon.provider',

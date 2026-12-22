@@ -79,11 +79,11 @@ describe('PREVIEW_ALLOWED_ACTIONS', () => {
         'setTimelineItemFilter', 'setNavDirection', 'setHoveredItem',
         // preferences
         'setCompactMode', 'setChillMode', 'setShowCurrentTimeIndicator', 'setShowCompletedTasks',
-        'setShowPausedOnGrid', 'setDefaultView', 'setDefaultTimeBucket', 'setAnimationsEnabled',
+        'setShowPausedOnGrid', 'setShowSkippedOnGrid', 'setDefaultView', 'setDefaultTimeBucket', 'setAnimationsEnabled',
         'setWeekStartDay', 'setTimeFormat',
       ].sort()
     );
-    expect(PREVIEW_ALLOWED_ACTIONS.size).toBe(27);
+    expect(PREVIEW_ALLOWED_ACTIONS.size).toBe(28);
   });
 
   it('names only actions the real store has', () => {

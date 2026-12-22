@@ -378,6 +378,23 @@ describe('Reset display', () => {
     expect(usePlannerStore.getState().showPausedOnGrid).toBe(true);
   });
 
+  it('Show skipped starts on, switches off, and Reset leaves it alone', async () => {
+    seed({ canvasFilters: { ...EMPTY_VIEW_FILTERS, hideFinished: true } });
+    expect(usePlannerStore.getInitialState().showSkippedOnGrid).toBe(true);
+    usePlannerStore.setState({ showSkippedOnGrid: true });
+    render(<DisplayMenu surface="canvas" />);
+
+    openMenu();
+    const toggle = await screen.findByRole('menuitemcheckbox', { name: /Show skipped/ });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    expect(usePlannerStore.getState().showSkippedOnGrid).toBe(false);
+
+    fireEvent.click(screen.getByTestId('display-reset'));
+    expect(usePlannerStore.getState().showSkippedOnGrid).toBe(false);
+    usePlannerStore.setState({ showSkippedOnGrid: true });
+  });
+
   it('is mounted and disabled at rest, so the panel cannot jump height', async () => {
     render(<DisplayMenu surface="canvas" />);
 
@@ -1070,13 +1087,14 @@ describe('the touch shell', () => {
     );
   });
 
-  it('draws one Show section: Hide finished and Show paused first, then the containers', async () => {
+  it('draws one Show section: Hide finished, Show skipped and Show paused first, then the containers', async () => {
     render(<DisplayMenu surface="canvas" />);
     openSheet();
     const rows = (await screen.findAllByRole('menuitemcheckbox')).map((r) => r.textContent ?? '');
     const at = (label: string) => rows.findIndex((t) => t.startsWith(label));
     expect(at('Hide finished')).toBeGreaterThanOrEqual(0);
-    expect(at('Show paused')).toBe(at('Hide finished') + 1);
+    expect(at('Show skipped')).toBe(at('Hide finished') + 1);
+    expect(at('Show paused')).toBe(at('Show skipped') + 1);
     expect(at('Routines')).toBe(at('Show paused') + 1);
     expect(at('Projects')).toBe(at('Routines') + 1);
     expect(screen.queryByText('On the planner')).toBeNull();

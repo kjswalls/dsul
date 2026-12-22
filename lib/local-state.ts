@@ -209,6 +209,7 @@ export const PERSISTED_USER_STORES: readonly PersistedUserStore[] = [
       'timelineItemFilter',
       'showCompletedTasks',
       'showPausedOnGrid',
+      'showSkippedOnGrid',
       'defaultView',
       'defaultTimeBucket',
       'animationsEnabled',

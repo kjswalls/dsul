@@ -35,8 +35,9 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
     goals,
     showCompletedTasks,
     showPausedOnGrid,
+    showSkippedOnGrid,
     userTimezone,
-  } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, projects: s.projects, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, showCompletedTasks: s.showCompletedTasks, showPausedOnGrid: s.showPausedOnGrid, userTimezone: s.userTimezone })));
+  } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, projects: s.projects, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, showCompletedTasks: s.showCompletedTasks, showPausedOnGrid: s.showPausedOnGrid, showSkippedOnGrid: s.showSkippedOnGrid, userTimezone: s.userTimezone })));
   const typeFilter = useViewStore((s) => s.typeFilter);
   const away = useAwayStore((s) => s.periods);
   const canvasFilters = useViewStore((s) => s.canvasFilters);
@@ -96,6 +97,7 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
           timezone,
           typeFilter,
           showCompletedTasks,
+          showSkipped: showSkippedOnGrid,
           filters: canvasFilters,
           goalMemberIds,
           // Resolved against THIS column's date, not the store's selectedDate: a
@@ -116,7 +118,7 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
     // array as well would re-derive on every render for the array-literal
     // callers, which is every caller.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dateKey, tasks, habits, projects, items, routines, seasons, away, timezone, typeFilter, showCompletedTasks, showPausedOnGrid, canvasFilters, goalMemberIds]
+    [dateKey, tasks, habits, projects, items, routines, seasons, away, timezone, typeFilter, showCompletedTasks, showPausedOnGrid, showSkippedOnGrid, canvasFilters, goalMemberIds]
   );
 }
 

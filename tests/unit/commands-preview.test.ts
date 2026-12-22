@@ -128,6 +128,7 @@ const GATED_DURING_PREVIEW: Record<string, boolean> = {
   'settings.darkMode': false,
   'settings.theme': false,
   'settings.showCompleted': false,
+  'settings.showSkipped': false,
   'settings.showPaused': false,
   'settings.timeFormat': false,
   'settings.typeface': false,
