@@ -210,3 +210,37 @@ describe('plannerCollision: Atlas cards (PR4)', () => {
     expect(ids).toEqual(['sidebar']);
   });
 });
+
+describe('the braindump column', () => {
+  // Kirby, 2026-12-22: the braindump lit only once the dragged row's centre
+  // reached its list; the pointer in the sidebar column is enough now.
+  function column() {
+    const col = document.createElement('div');
+    col.setAttribute('data-testid', 'sidebar-column');
+    col.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 700, right: 400, bottom: 700, x: 0, y: 0, toJSON: () => null }) as DOMRect;
+    const list = document.createElement('div');
+    col.appendChild(list);
+    document.body.appendChild(col);
+    return list;
+  }
+  const rects = { sidebar: rect(40, 500, 10, 380), 'list:2026-12-22': rect(40, 600, 480, 720) };
+  // The row's own box is still far right, over the planner list.
+  const row = rect(300, 30, 360, 720);
+
+  it('the pointer anywhere in the column, its dock included, is over the braindump', () => {
+    const list = column();
+    expect(run(rects, row, { x: 380, y: 310 }, { sidebar: list })).toEqual(['sidebar']);
+    expect(run(rects, row, { x: 200, y: 650 }, { sidebar: list })).toEqual(['sidebar']);
+  });
+
+  it('outside the column, the rules below answer as before', () => {
+    const list = column();
+    expect(run(rects, row, { x: 500, y: 310 }, { sidebar: list })).toEqual(['list:2026-12-22']);
+  });
+
+  it('with no column (the phone drawer), the pointer alone never picks the braindump', () => {
+    const drawer = document.createElement('div');
+    document.body.appendChild(drawer);
+    expect(run(rects, row, { x: 500, y: 310 }, { sidebar: drawer })).toEqual(['list:2026-12-22']);
+  });
+});

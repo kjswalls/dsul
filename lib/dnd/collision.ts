@@ -87,6 +87,28 @@ function atlasCardUnderPointer(args: Parameters<CollisionDetection>[0]) {
 }
 
 /**
+ * The braindump takes the drop the moment the POINTER is in its column
+ * (Kirby, 2026-12-22: it lit only once the dragged row's centre reached the
+ * braindump list, which for a wide row grabbed near its start was well after
+ * the pointer was over it). The column is the sidebar's whole height, header
+ * and dock included, so most of the sidebar is one target. Off the desktop
+ * shell (the phone's drawer, which sinks while a row is carried out of it)
+ * there is no column, and the rules below answer as before.
+ */
+function sidebarUnderPointer(args: Parameters<CollisionDetection>[0]) {
+  const p = args.pointerCoordinates;
+  if (!p) return null;
+  const container = args.droppableContainers.find((c) => c.id === 'sidebar' && !c.disabled);
+  if (!container) return null;
+  const node = container.node?.current;
+  const column = node?.closest?.('[data-testid="sidebar-column"]');
+  if (!column) return null;
+  const r = column.getBoundingClientRect();
+  if (r.width === 0 || !inside(p, r)) return null;
+  return [{ id: container.id, data: { droppableContainer: container, value: 0 } }];
+}
+
+/**
  * The Atlas card containment and the list-day containment above, then `closestCenter`, minus the Week ×
  * Schedule hour cells hidden under a pinned column head.
  *
@@ -103,6 +125,8 @@ function atlasCardUnderPointer(args: Parameters<CollisionDetection>[0]) {
 export const plannerCollision: CollisionDetection = (input) => {
   const atlas = atlasCardUnderPointer(input);
   if (atlas) return atlas;
+  const braindump = sidebarUnderPointer(input);
+  if (braindump) return braindump;
   // Atlas cards answer by containment only, never by a nearest centre.
   const args = input.droppableContainers.some((c) => String(c.id).startsWith('atlas:'))
     ? { ...input, droppableContainers: input.droppableContainers.filter((c) => !String(c.id).startsWith('atlas:')) }
