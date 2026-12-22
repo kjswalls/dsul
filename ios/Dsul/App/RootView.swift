@@ -84,15 +84,16 @@ struct RootView: View {
     @AppStorage(TodayScope.storageKey) private var todayScope: TodayScope = .day
     @Environment(\.openURL) private var openURL
 
-    /// Ask only while the planner says chat is available (false until it
-    /// knows): with nothing to answer, Braindump and Today.
-    private var tabs: [AppTab] { AppTab.shown(chatAvailable: planner.chatAvailable) }
+    /// Ask while the planner says chat is available, and while that answer is
+    /// still on its way (`askTabShown`): with nothing to answer, Braindump and
+    /// Today.
+    private var tabs: [AppTab] { AppTab.shown(chatAvailable: planner.askTabShown) }
 
     /// The pages the shell draws: Today, Ask while it shows, and Organize
     /// (pushed over the tab it was opened from). Braindump is drawn over
     /// Today, not as a page of its own.
     private var pageTabs: [AppTab] {
-        planner.chatAvailable ? [.today, .ask, .organize] : [.today, .organize]
+        planner.askTabShown ? [.today, .ask, .organize] : [.today, .organize]
     }
 
     /// The tab with the plate in bar D's row: Braindump while its page is
@@ -219,8 +220,9 @@ struct RootView: View {
             fieldFocused = false
             planner.pagesHosted = Self.hostsPages(newTab)
         }
-        // Chat went away (a model disconnected on the web): Ask goes with it.
-        .onChange(of: planner.chatAvailable) { _, available in
+        // Chat went away (a model disconnected on the web), or the first fetch
+        // answered that nothing answers after the tab was drawn: Ask goes.
+        .onChange(of: planner.askTabShown) { _, available in
             if !available {
                 ask.stop()
                 if tab == .ask { tab = .today }
@@ -575,7 +577,8 @@ struct RootView: View {
             // (R2-4) Sent to POST /api/chat; the reply streams onto Ask's
             // thread. One at a time: while one is coming the key is Stop.
             let trimmed = askText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !ask.isStreaming else { return }
+            // Not while the answer is pending: the words stay in the field.
+            guard !trimmed.isEmpty, !ask.isStreaming, planner.chatAvailable else { return }
             ask.send(trimmed, planner: planner)
             askText = ""
             fieldFocused = false

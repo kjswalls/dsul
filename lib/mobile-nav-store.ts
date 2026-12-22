@@ -40,6 +40,26 @@ export function chatOffered(c: ChatOffer): boolean {
 }
 
 /**
+ * Whether the bar DRAWS the Ask tab: Ask, the fix home, or the gate's answer
+ * still on its way (`pending`, the connection store's phase 'unknown'). The
+ * tab is there from the first frame and leaves only once the server says
+ * nothing answers (Kirby, 2026-12-22: "show the ask tab by default before the
+ * check finishes"), so a slow status read no longer pops a tab in after the
+ * bar has settled. A FAILED read is not pending: it offers nothing, and the
+ * tab goes. Only the tab is drawn early. What it opens to while pending is a
+ * quiet waiting page (AskPendingTab), never Ask itself, so nothing reaches a
+ * model before the gate says yes.
+ */
+export function askTabDrawn(c: ChatOffer, pending: boolean): boolean {
+  return c.canChat || c.askFix || pending;
+}
+
+/** The connection store's phase that still owes an answer. */
+export function askPending(phase: 'unknown' | 'ready' | 'error'): boolean {
+  return phase === 'unknown';
+}
+
+/**
  * The `chat` tab holds the setup page or the fix home rather than Ask:
  * offered, and nothing answers. The rule the shell mounts that page by, and
  * the one the phone's palette runs ask before moving off `chat` to reach the

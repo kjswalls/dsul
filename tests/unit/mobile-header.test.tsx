@@ -234,7 +234,7 @@ describe('the title menu (E2)', () => {
   });
 
   it.each<[string, SeedAI | undefined]>([
-    ['the gate has not answered', undefined],
+    ['the gate could not be read', { phase: 'error' }],
     ['the account has said No AI', AI_HIDDEN],
   ])('follows the tab the shell shows: a stored chat tab that is not offered is Today, keys and all (%s)', (_, s) => {
     // The shell renders Today for it (shownMobileTab); a dateless header over

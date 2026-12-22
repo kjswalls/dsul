@@ -1,5 +1,6 @@
 'use client';
 
+import { useAskTab } from '@/lib/use-ask-tab';
 import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -31,8 +32,7 @@ import { PartTrack } from '@/components/mobile/part-track';
 import { usePhonePart } from '@/hooks/use-phone-part';
 import { useShellVar } from '@/hooks/use-shell-var';
 import { usePlannerStore } from '@/lib/planner-store';
-import { chatOffered, useMobileNavStore, shownMobileTab } from '@/lib/mobile-nav-store';
-import { useAICapabilities } from '@/lib/ai-connection-store';
+import { useMobileNavStore, shownMobileTab } from '@/lib/mobile-nav-store';
 import { useSessionUserStore } from '@/lib/session-user-store';
 import { useViewStore, type PhoneDensity, type ViewLayout } from '@/lib/view-store';
 import { goToDate, goToDay } from '@/lib/nav-commands';
@@ -102,7 +102,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   // The tab on screen, not the stored one: while the gate offers no chat tab
   // the shell shows Today for a stored 'chat', and Today needs its dated row.
   const storedTab = useMobileNavStore((s) => s.activeTab);
-  const activeTab = shownMobileTab(storedTab, chatOffered(useAICapabilities()));
+  const activeTab = shownMobileTab(storedTab, useAskTab().reachable);
   const braindumpOpen = useMobileNavStore((st) => st.braindumpOpen);
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

@@ -1,9 +1,11 @@
 'use client';
 
+import { useAskTab } from '@/lib/use-ask-tab';
 import { memo, useEffect, useRef } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
+import { AskPendingTab } from '@/components/mobile/ask-pending-tab';
 import { AvatarKey, MobileHeader } from '@/components/mobile/mobile-header';
 import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
 import { MobileViewRouter } from '@/components/mobile/mobile-view-router';
@@ -25,14 +27,12 @@ import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import { PreviewReplayLine } from '@/components/shell/preview-replay-line';
 import {
-  chatOffered,
   setupPageShown,
   shownMobileTab,
   useMobileNavStore,
 } from '@/lib/mobile-nav-store';
 import { useUIStore } from '@/lib/ui-store';
 import { useViewStore } from '@/lib/view-store';
-import { useAICapabilities } from '@/lib/ai-connection-store';
 import { useRailStore } from '@/lib/rail-store';
 import { rowSwipeActive, closeAllRowSwipes } from '@/lib/row-swipe';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
@@ -101,9 +101,8 @@ export const MobileShell = memo(function MobileShell() {
     countVisit(local, session);
   }, []);
   const density = useViewStore((s) => s.phoneDensity);
-  const caps = useAICapabilities();
+  const { caps, offered, pending, reachable, drawn } = useAskTab();
   const { known, canChat } = caps;
-  const offered = chatOffered(caps);
   // Offered and nothing answers: the chat tab hosts the setup page (or the
   // fix home), which is not Ask and wears none of Ask's markers.
   const setupShown = setupPageShown(caps);
@@ -119,12 +118,27 @@ export const MobileShell = memo(function MobileShell() {
    * actually answered. Not while it is unknown: a session start is not news
    * that chat went away, and the store's tab is the user's place.
    */
-  const activeTab = shownMobileTab(storedTab, offered);
+  const activeTab = shownMobileTab(storedTab, reachable);
   useEffect(() => {
     if (known && !offered && storedTab === 'chat') {
       useMobileNavStore.getState().setActiveTab('today');
     }
   }, [known, offered, storedTab]);
+  /**
+   * A tap on the Ask tab while the gate was still answering, and the answer
+   * draws no tab (no model: the bar keeps two tabs): back to Today rather
+   * than onto the setup page, which the bar would show with no tab lit. The
+   * setup page's own doors (`?` with nothing connected) are untouched: they
+   * arrive after the answer, not across it.
+   */
+  const wasPending = useRef(pending);
+  useEffect(() => {
+    const crossed = wasPending.current && !pending;
+    wasPending.current = pending;
+    if (crossed && !drawn && useMobileNavStore.getState().activeTab === 'chat') {
+      useMobileNavStore.getState().setActiveTab('today');
+    }
+  }, [pending, drawn]);
 
   // Close any open row swipe-actions, and a peek, when switching tabs.
   useEffect(() => {
@@ -287,6 +301,7 @@ export const MobileShell = memo(function MobileShell() {
           <SectionBoundary label={activeTab === 'chat' ? 'chat' : 'day'}>
           {activeTab === 'chat' && canChat && <AskTab headerAccessory={<AvatarKey href="/settings" />} />}
           {activeTab === 'chat' && setupShown && <SetupTab headerAccessory={userMenu} />}
+          {activeTab === 'chat' && pending && <AskPendingTab headerAccessory={<AvatarKey href="/settings" />} />}
 
           {/* Straight onto the paper. `canvas-container` already narrows its
               2rem desktop gutter to the artboards' 14px under 768px, so the

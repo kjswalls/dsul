@@ -224,7 +224,7 @@ describe('the icon tabs', () => {
 
   it.each<[string, SeedAI | undefined]>([
     ['the account has said No AI', AI_HIDDEN],
-    ['the gate has not answered', undefined],
+    ['the gate could not be read', { phase: 'error' }],
   ])('has no Ask key, and never says it is on Ask, while it is not offered: %s', (_, s) => {
     unseed();
     unseed = seedAI(s);

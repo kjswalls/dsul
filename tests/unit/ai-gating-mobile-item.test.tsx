@@ -214,9 +214,23 @@ describe("the tab pill's Ask key", () => {
     expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '2');
   });
 
+  // Drawn from the first frame while the answer is on its way (Kirby,
+  // 2026-12-22), so the bar never grows a tab after it has settled.
+  it('is drawn while the gate has not answered yet, and goes once it says no', () => {
+    seed();
+    render(<MobileBottomDock />);
+    expect(askKey()).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '3');
+    act(() => {
+      unseed();
+      unseed = seedAI(NOTHING_CONNECTED);
+    });
+    expect(askKey()).toBeNull();
+    expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '2');
+  });
+
   it.each<[string, SeedAI | undefined]>([
     ['the account has said No AI', AI_HIDDEN],
-    ['the gate has not answered yet', undefined],
     ['the gate could not be read', { phase: 'error' }],
   ])('is gone while %s (fail closed)', (_, s) => {
     seed(s);
@@ -288,14 +302,48 @@ describe('the shell', () => {
     expect(tab()).toBe('chat');
   });
 
-  it('shows Today for a stored chat tab while the gate is unknown, without moving it', () => {
+  it('shows the waiting page for a stored chat tab while the gate is unknown, never Ask itself', () => {
     seed();
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileShell />);
 
-    // Same frame: no chat panel, Today in its place. But an unanswered gate is
-    // not news that chat went away, so the stored tab is left where it was.
-    expect(screen.queryByTestId('surface-chat')).toBeNull();
+    // The tab is drawn before the answer (Kirby, 2026-12-22), so it opens to
+    // a page that sends nothing; Ask mounts only once something answers.
+    expect(screen.getByTestId('ask-pending-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('surface-today')).toBeNull();
+    expect(tab()).toBe('chat');
+  });
+
+  it('moves a stored chat tab to Today once the gate answers that nothing is offered', () => {
+    seed();
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileShell />);
+    act(() => {
+      unseed();
+      unseed = seedAI(AI_HIDDEN);
+    });
+    expect(screen.queryByTestId('ask-pending-tab')).toBeNull();
+    expect(screen.getByTestId('surface-today')).toBeInTheDocument();
+    expect(tab()).toBe('today');
+  });
+
+  it('takes a tap made while pending back to Today when the answer draws no tab (no model)', () => {
+    seed();
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileShell />);
+    act(() => {
+      unseed();
+      unseed = seedAI(NOTHING_CONNECTED);
+    });
+    expect(tab()).toBe('today');
+    expect(screen.getByTestId('surface-today')).toBeInTheDocument();
+  });
+
+  it('shows Today for a stored chat tab when the gate could not be read, without moving it', () => {
+    seed({ phase: 'error' });
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileShell />);
+    expect(screen.queryByTestId('ask-pending-tab')).toBeNull();
     expect(screen.getByTestId('surface-today')).toBeInTheDocument();
     expect(tab()).toBe('chat');
   });
