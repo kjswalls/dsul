@@ -38,13 +38,13 @@ export const surelyOffline = (): boolean => typeof navigator !== 'undefined' && 
  * What may run on a planner opened from this browser's copy, besides the view
  * and preference setters every preview allows (lib/preview-write-guard.ts).
  *
- * Item verbs, because lib/unsaved.ts keeps an item change until the server has
- * it. A project, routine, season, goal or type has no such keeping yet (step
- * 4), so a change to one would look saved and be gone after a reload. DENY BY
- * DEFAULT, exact names: a verb added tomorrow is refused offline until
+ * Changes to items and to projects, routines, seasons and goals, because
+ * lib/unsaved.ts keeps those until the server has them. An item type, the Trash
+ * and a proposal have no such keeping, so a change there would look saved and be
+ * gone after a reload. DENY BY DEFAULT, exact names: a verb added tomorrow is refused offline until
  * someone checks that all it writes is kept.
  */
-export const OFFLINE_ITEM_VERBS: ReadonlySet<string> = new Set([
+export const OFFLINE_VERBS: ReadonlySet<string> = new Set([
   'addItem', 'addTask', 'addTasksBulk', 'addHabit', 'refileItems', 'settleLandedRows',
   'updateTask', 'updateHabit', 'changeItemType',
   'deleteTask', 'deleteHabit', 'deleteItems',
@@ -54,5 +54,10 @@ export const OFFLINE_ITEM_VERBS: ReadonlySet<string> = new Set([
   'moveTaskToDate', 'moveTasksToDate', 'letGoItems', 'reorderItems',
   'setItemsPriority', 'setItemsSize', 'setItemsProject', 'setItemsReminder', 'setItemPaused', 'resetHabitStreak',
   'moveTaskToProjectBlock', 'moveTasksToProjectBlock', 'moveTaskOutOfProjectBlock',
+  'addProject', 'updateProject', 'removeProject',
+  'addRoutine', 'updateRoutine', 'removeRoutine', 'setRoutinePaused',
+  'addSeason', 'updateSeason', 'removeSeason', 'setSeasonState', 'swapToSeason',
+  'addGoal', 'updateGoal', 'removeGoal', 'setGoalState',
+  'setItemsCollected', 'setItemsGoal',
   'undo', 'redo',
 ]);

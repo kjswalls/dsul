@@ -15,6 +15,9 @@
  * Nothing here rejects. A write says whether it is on the disk.
  */
 import type { UnsavedEntry } from './unsaved';
+import type { ContainerEntry } from './unsaved-containers';
+
+type Kept = UnsavedEntry | ContainerEntry;
 
 const DB = 'dsul-unsaved';
 const STORE = 'changes';
@@ -26,7 +29,7 @@ interface UnsavedRecord {
   tab: string;
   /** Which server these belong to: a local database and the real one share an origin on a dev machine. */
   server: string;
-  entry: UnsavedEntry;
+  entry: Kept;
 }
 
 const SERVER = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -145,7 +148,7 @@ const rangeOf = (userId: string) => IDBKeyRange.bound(`${userId}:`, `${userId}:\
 /** Put and drop this tab's records for one account, together. True once they are on the disk. */
 export function writeUnsaved(
   userId: string,
-  changes: ReadonlyMap<string, UnsavedEntry | null>,
+  changes: ReadonlyMap<string, Kept | null>,
 ): Promise<boolean> {
   const owner = thisTab();
   return write((store) => {
@@ -193,7 +196,7 @@ async function readAll(userId: string): Promise<Found[]> {
   );
 }
 
-/** The items this account has something kept for, in any tab. */
+/** The items and containers this account has something kept for, in any tab. */
 export async function unsavedOnDisk(userId: string): Promise<Set<string>> {
   return new Set((await readAll(userId)).map(([, r]) => r.entry.id));
 }
@@ -205,7 +208,7 @@ export async function unsavedOnDisk(userId: string): Promise<Set<string>> {
  */
 export async function takeUnsaved(
   userId: string,
-): Promise<{ entries: UnsavedEntry[]; done: () => Promise<boolean> }> {
+): Promise<{ entries: Kept[]; done: () => Promise<boolean> }> {
   const others = (rows: Found[]) => rows.filter(([, r]) => r.tab !== tab);
   const names = [...new Set(others(await readAll(userId)).map(([, r]) => r.tab))];
   const held = new Map<string, () => void>();

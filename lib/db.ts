@@ -1021,6 +1021,58 @@ export async function fetchItemsAnyState(
   return found;
 }
 
+/** A container as the server has it now, the trashed ones too. */
+export interface ContainerNow {
+  row: Project | Routine | Season | Goal;
+  deleted: boolean;
+  updatedAt: number | null;
+}
+
+/**
+ * The containers of one kind under `ids`, with what they hold, whether each is
+ * in the bin and when it last changed: what lib/unsaved.ts reads before it
+ * sends a container change that waited. Throws the client's error.
+ */
+export async function fetchContainersAnyState(
+  userId: string,
+  kind: 'project' | 'routine' | 'season' | 'goal',
+  ids: readonly string[],
+): Promise<Map<string, ContainerNow>> {
+  const supabase = createClient();
+  const table = { project: 'projects', routine: 'routines', season: 'seasons', goal: 'goals' }[kind];
+  const read = async (query: PromiseLike<{ data: unknown; error: unknown }>) => {
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as Record<string, unknown>[];
+  };
+  const members = (from: string, ordered: boolean) => {
+    const mine = supabase.from(from).select('*').eq('user_id', userId).in(`${kind}_id`, [...ids]);
+    const inOrder = ordered ? mine.order('sort_order', { ascending: true, nullsFirst: false }) : mine;
+    return read(inOrder.order(from === 'season_routines' ? 'routine_id' : 'item_id', { ascending: true }));
+  };
+  const held =
+    kind === 'project' ? [] : await Promise.all(
+      kind === 'season'
+        ? [members('season_items', false), members('season_routines', false)]
+        : [members(`${kind}_items`, true)],
+    );
+  const rows = await read(supabase.from(table).select('*').eq('user_id', userId).in('id', [...ids]));
+  const mapped: ContainerNow['row'][] =
+    kind === 'project'
+      ? projectsFromRows(rows as unknown as ProjectRow[])
+      : kind === 'routine'
+        ? assembleRoutines(rows as unknown as RoutineRow[], held[0] as unknown as RoutineMemberRow[])
+        : kind === 'season'
+          ? assembleSeasons(rows as unknown as SeasonRow[], held[0] as Record<string, string>[], held[1] as Record<string, string>[])
+          : assembleGoals(rows as unknown as GoalRow[], held[0] as unknown as GoalMemberRow[]);
+  return new Map(
+    mapped.map((row, i) => {
+      const changed = Date.parse(String(rows[i].updated_at ?? ''));
+      return [row.id, { row, deleted: !!rows[i].deleted_at, updatedAt: Number.isNaN(changed) ? null : changed }];
+    }),
+  );
+}
+
 /** One item's agent columns, as `fetchAgentStates` reads them. */
 export interface AgentStateRow {
   id: string;

@@ -379,6 +379,8 @@ export interface ReplaySkip {
   what: IntentWhat;
   /** Put the person's own back: offered for a change that waited to be saved and gave way (lib/unsaved.ts). */
   useMine?: () => void;
+  /** A project, routine, season or goal: it has no row to say it on, and nothing for "Show" to open. */
+  container?: true;
 }
 
 /** Read what an intent did off its facets: the note says "your tick", not "your change", where it can. */

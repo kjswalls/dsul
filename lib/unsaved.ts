@@ -38,6 +38,10 @@ import { create } from 'zustand';
 import type { Item } from './planner-types';
 import { isTransientDbError } from './db-errors';
 import type { IntentWhat } from './preview-intents';
+import {
+  adoptContainers, clearContainers, containerIsNew, containerWaits, discardContainers, hostContainers,
+  isContainerEntry, sendContainers, unsavedContainerIds, waitingContainers, type ContainerEntry,
+} from './unsaved-containers';
 import { judge, kinOf, same, valueOf } from './unsaved-clash';
 import { diskPresent, forgetUnsaved, takeUnsaved, writeUnsaved } from './unsaved-disk';
 
@@ -229,9 +233,13 @@ interface UnsavedState {
 }
 export const useUnsaved = create<UnsavedState>(() => ({ waiting: 0, since: null, sending: 0, onDisk: true }));
 
+/** What is waiting for one account: items, and the containers of lib/unsaved-containers.ts. */
+const everythingOf = (user: string | null): { since: number }[] =>
+  user ? [...[...entries.values()].filter((e) => e.userId === user), ...waitingContainers(user)] : [];
+
 function publish(): void {
   const user = config?.userId() ?? null;
-  const mine = [...entries.values()].filter((e) => e.userId === user);
+  const mine = everythingOf(user);
   const since = mine.length > 0 ? Math.min(...mine.map((e) => e.since)) : null;
   const was = useUnsaved.getState();
   if (was.waiting !== mine.length || was.since !== since) useUnsaved.setState({ waiting: mine.length, since });
@@ -271,6 +279,9 @@ function keep(
     entries.set(id, entry);
   }
   putOn(entry, change, parts, at, notBefore);
+  // The project may have been renamed while this was on its way.
+  const shown = config?.itemOf(id) as { project?: string; projectId?: string } | undefined;
+  if (entry.fields.projectId && entry.fields.projectId === shown?.projectId) entry.fields.project = shown.project;
   remember(entry, known);
   touch(entry);
 }
@@ -486,7 +497,7 @@ export function sendChange(
   joinFlights(id, change, parts, at);
 
   const waiting = entries.get(id);
-  if ((waiting && waiting.userId === userId) || behind.some((b) => entries.get(b)?.create)) {
+  if ((waiting && waiting.userId === userId) || behind.some((b) => entries.get(b)?.create) || filedInto(change, containerWaits)) {
     keep(userId, id, change, parts, at);
     const done = waitFor(id, parts);
     publish();
@@ -553,6 +564,24 @@ export function sendChange(
   });
 }
 
+/** Whether a change files its item into a project that is itself still to be saved. */
+function filedInto(change: Change, isNew: (id: string) => boolean): boolean {
+  const to = change.kind === 'fields' ? change.fields : change.kind === 'create' || change.kind === 'type' ? change.row : {};
+  const id = (to as { projectId?: string }).projectId;
+  return !!id && isNew(id);
+}
+
+/** A project has a new name here: what waits to be filed in it goes under that one. */
+export function projectRenamed(projectId: string, name: string): void {
+  for (const entry of entries.values()) {
+    if (entry.fields.projectId === projectId) entry.fields.project = name;
+    for (const holds of [entry.create, entry.retype]) {
+      if (holds && (holds.row as { projectId?: string }).projectId === projectId) holds.row = { ...holds.row, project: name } as Item;
+    }
+    touch(entry);
+  }
+}
+
 /** What a change says for one of its parts. */
 function saidBy(change: Change, part: string): unknown {
   if (change.kind === 'fields') return change.fields[part.slice('field:'.length)] ?? null;
@@ -575,14 +604,14 @@ let looking: { id: string; sent: Sent }[] | null = null;
 /* ── on the disk ─────────────────────────────────────────────────────── */
 
 /** Records to write, by account, gathered over one tick so a burst is one transaction. */
-let toWrite = new Map<string, Map<string, UnsavedEntry | null>>();
+let toWrite = new Map<string, Map<string, UnsavedEntry | ContainerEntry | null>>();
 let writing: Promise<void> = Promise.resolve();
 /** Records that should be gone and could not be dropped: asked again with the next write. */
 const undropped = new Map<string, Set<string>>();
 /** What was taken from tabs that are gone and is not dropped yet: see `adoptUnsaved`. */
 let taken: (() => Promise<boolean>)[] = [];
 
-function toDisk(userId: string, record: string, entry: UnsavedEntry | null): void {
+function toDisk(userId: string, record: string, entry: UnsavedEntry | ContainerEntry | null): void {
   if (!diskPresent()) {
     // Nowhere to keep it but this tab, and the line says so.
     if (entry) setOnDisk(false);
@@ -682,8 +711,10 @@ export function adoptUnsaved(userId: string): Promise<void> | null {
 let adopting: Promise<void> | null = null;
 
 async function adopt(userId: string): Promise<void> {
-  const { entries: found, done } = await takeUnsaved(userId);
-  if (found.length === 0) return;
+  const { entries: all, done } = await takeUnsaved(userId);
+  if (all.length === 0) return;
+  adoptContainers(userId, all.filter(isContainerEntry));
+  const found = all.filter((e): e is UnsavedEntry => !isContainerEntry(e));
   const byId = new Map<string, UnsavedEntry>();
   for (const entry of found) {
     const other = byId.get(entry.id);
@@ -722,7 +753,7 @@ let draining: Promise<void> | null = null;
 
 function schedule(): void {
   const user = config?.userId() ?? null;
-  if (timer || draining || ![...entries.values()].some((e) => e.userId === user)) return;
+  if (timer || draining || everythingOf(user).length === 0) return;
   timer = setTimeout(
     () => {
       timer = null;
@@ -742,7 +773,7 @@ export function sendUnsaved(): Promise<void> {
     draining = null;
     if (useUnsaved.getState().sending > 0) useUnsaved.setState({ sending: 0 });
     // This device would not take a copy, so the old one went undropped. It is no use now.
-    if (entries.size === 0 && taken.length > 0) void dropTaken();
+    if (entries.size === 0 && unsavedContainerIds().length === 0 && taken.length > 0) void dropTaken();
     publish();
     schedule();
   });
@@ -771,16 +802,26 @@ async function pass(): Promise<void> {
   // Once more for what the device would not keep.
   if (!useUnsaved.getState().onDisk && diskPresent()) {
     for (const e of entries.values()) if (e.userId === user) touch(e);
+    for (const e of waitingContainers(user)) toDisk(user, e.id, e);
   }
+  underSend = everythingOf(user).length;
+  // Projects before the items filed into them, and the rest after the items they hold.
+  if ((await sendContainers('first', user)) && (await sendItems(user))) await sendContainers('last', user);
+}
+/** How many waited when the pass began. */
+let underSend = 0;
+
+/** False when the server stopped answering, and nothing else would get through. */
+async function sendItems(user: string): Promise<boolean> {
   const lost: NotKept[] = [];
   looking = [];
   try {
     const rows = await lookFirst(user);
     if (!rows) {
       tries += 1;
-      return;
+      return false;
     }
-    await sendAll(user, rows, lost);
+    return await sendAll(user, rows, lost);
   } finally {
     looking = null;
     if (lost.length > 0) config!.notKept?.(lost);
@@ -789,7 +830,8 @@ async function pass(): Promise<void> {
 
 /** Whether anything about the item can go now. */
 const isDue = (e: UnsavedEntry, user: string): boolean =>
-  e.userId === user && e.notBefore <= Date.now() && !creating.has(e.id) && !waitsForParent(e);
+  e.userId === user && e.notBefore <= Date.now() && !creating.has(e.id) && !waitsForParent(e) &&
+  ![e.create?.row, e.retype?.row, e.fields].some((r) => containerIsNew((r as { projectId?: string } | undefined)?.projectId ?? ''));
 
 /**
  * The rows about to be written, as they are now. Null when there was no answer:
@@ -903,9 +945,8 @@ function asOfNow(id: string, row: Item): Item {
   }, row);
 }
 
-async function sendAll(user: string, rows: Map<string, ServerRow>, lost: NotKept[]): Promise<void> {
+async function sendAll(user: string, rows: Map<string, ServerRow>, lost: NotKept[]): Promise<boolean> {
   let failures = 0;
-  const count = [...entries.values()].filter((e) => e.userId === user).length;
   for (const id of [...entries.keys()]) {
     const entry = entries.get(id);
     if (!entry || !isDue(entry, user)) continue;
@@ -927,11 +968,11 @@ async function sendAll(user: string, rows: Map<string, ServerRow>, lost: NotKept
     try {
       await sendEntry(entry);
       tries = 0;
-      useUnsaved.setState({ sending: count });
+      useUnsaved.setState({ sending: underSend });
     } catch (err) {
       if (!isUnanswered(err)) console.error('an unsaved change could not be sent', err);
       tries += 1;
-      if (isUnreachable(err) || (failures += 1) >= FAILURES_A_PASS) return;
+      if (isUnreachable(err) || (failures += 1) >= FAILURES_A_PASS) return false;
       // The server is there and this one item fails: the others go ahead of it.
       if (entries.get(id) === entry) {
         entries.delete(id);
@@ -941,6 +982,7 @@ async function sendAll(user: string, rows: Map<string, ServerRow>, lost: NotKept
     }
     publish();
   }
+  return true;
 }
 
 /** Nobody there to answer, so nothing else would get through either. */
@@ -1261,7 +1303,7 @@ export function withUnsaved(userId: string, items: Item[]): Item[] {
 }
 
 /** The items with a change waiting, for a merge that must not touch them. */
-export const unsavedIds = (): ReadonlySet<string> => new Set(entries.keys());
+export const unsavedIds = (): ReadonlySet<string> => new Set([...entries.keys(), ...unsavedContainerIds()]);
 
 /** Look at who is signed in again: a load for an account with something waiting. */
 export function resumeUnsaved(): void {
@@ -1281,6 +1323,7 @@ export async function discardUnsaved(userId: string): Promise<void> {
       creating.delete(f.id);
     }
   }
+  discardContainers(userId);
   publish();
   await writing;
   await forgetUnsaved(userId);
@@ -1307,5 +1350,35 @@ export function clearUnsaved(): void {
   creating.clear();
   wrote.clear();
   taken = [];
+  clearContainers();
   publish();
 }
+
+hostContainers({
+  userId: () => (OUTBOX_MODE === 'off' ? null : (config?.userId() ?? null)),
+  ready: () => config!.ready(),
+  mayWrite: async (userId) => {
+    const stopped = { name: 'AbortError', message: 'aborted: not this account' };
+    if (config!.userId() !== userId || !config!.ready()) throw stopped;
+    if ((await config!.sessionUserId().catch(() => null)) !== userId) throw stopped;
+  },
+  isUnanswered,
+  isUnreachable: (err) => isUnreachable(err),
+  toDisk,
+  changed: () => {
+    publish();
+    schedule();
+  },
+  heard: (answered) => {
+    if (!answered) tries += 1;
+    else {
+      tries = 0;
+      useUnsaved.setState({ sending: underSend });
+    }
+  },
+  itemWaits: (id) => !!entries.get(id)?.create,
+  itemIsNew: (id) => creating.has(id) || !!entries.get(id)?.create,
+  settleMs: SETTLE_MS,
+  reachedMs: REACHED_SERVER_MS,
+  unansweredMs: UNANSWERED_MS,
+});
