@@ -1,0 +1,121 @@
+/*
+ * The dot with eyes (components/primitives/mascot.tsx): the lime square mark
+ * with a face, from the pixel mascot rounds (ink look: eyes drawn on, beveled
+ * body). Geometry is in percent of the body, so one rule set serves any size.
+ *
+ * Its idle loop is "just vibing": the eyes and mouth glance left, right and up
+ * on one slow cycle, the eyes blink on another, and the body breathes like
+ * lime-breathe. Everything is transform-only and stops under reduced motion.
+ * Nothing here puts opacity on the body: the lime never dims (CLAUDE.md).
+ */
+
+.mascot {
+  --mascot-body: oklch(0.87 0.19 125);
+  --mascot-eye: oklch(0.24 0.045 135);
+  position: relative;
+  flex: none;
+  /* The body's foot and glow are sized off the mascot's own width (cqw). */
+  container-type: size;
+}
+
+.mascot-body {
+  position: absolute;
+  inset: 0;
+  border-radius: 18%;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--mascot-body), white 14%),
+    var(--mascot-body) 35%,
+    color-mix(in oklch, var(--mascot-body), black 14%)
+  );
+  box-shadow:
+    inset 0 -6cqw 0 color-mix(in oklch, var(--mascot-body), black 22%),
+    0 0 50cqw -10cqw color-mix(in oklch, var(--mascot-body), transparent 55%);
+  transform-origin: 50% 100%;
+  animation: mascot-live 3.2s ease-in-out infinite;
+}
+
+.mascot-face {
+  position: absolute;
+  inset: 0;
+  animation: mascot-glance 9s ease-in-out infinite;
+}
+
+.mascot-eye {
+  position: absolute;
+  top: 24%;
+  width: 23%;
+  height: 40%;
+  background: var(--mascot-eye);
+  border-radius: 44% 44% 40% 40% / 34% 34% 30% 30%;
+  animation: mascot-blink 4.6s ease-in-out infinite;
+}
+.mascot-eye[data-side='l'] {
+  left: 13.5%;
+}
+.mascot-eye[data-side='r'] {
+  left: 63.5%;
+}
+
+.mascot-mouth {
+  position: absolute;
+  left: 36%;
+  top: 61%;
+  width: 28%;
+  height: 14%;
+  overflow: visible;
+}
+
+@keyframes mascot-live {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.015, 0.985);
+  }
+}
+
+/* Rest, glance left, rest, glance right, rest, a peek up. */
+@keyframes mascot-glance {
+  0%,
+  14%,
+  30%,
+  44%,
+  60%,
+  74%,
+  100% {
+    transform: translate(0, 0);
+  }
+  18%,
+  26% {
+    transform: translate(-9%, 0);
+  }
+  48%,
+  56% {
+    transform: translate(9%, 0);
+  }
+  78%,
+  86% {
+    transform: translate(0, -5%);
+  }
+}
+
+@keyframes mascot-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-body,
+  .mascot-face,
+  .mascot-eye {
+    animation: none;
+  }
+}
