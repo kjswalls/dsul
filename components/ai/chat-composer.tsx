@@ -247,12 +247,14 @@ export function ChatComposer({
     const ta = textareaRef.current;
     if (!ta || !awake) return;
     ta.style.height = 'auto';
-    if (ta.scrollHeight === 0) {
+    // The phone's field is taller while it has the caret, so an empty one
+    // measured then would keep that height after the keyboard drops.
+    if (ta.scrollHeight === 0 || (variant === 'dock' && !input)) {
       ta.style.height = '';
       return;
     }
     ta.style.height = Math.min(ta.scrollHeight, MAX_HEIGHT_PX) + 'px';
-  }, [input, awake]);
+  }, [input, awake, variant]);
 
   // Pictures (lib/chat-images.ts): the panel's attach button or a paste, only
   // while the connected model answers, and sent with the next message only.
