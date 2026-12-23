@@ -943,7 +943,15 @@ export function resumeUnsaved(): void {
 /** Throw away what is waiting for an account, on the disk too: a sign-out the person was asked about, a deleted account. */
 export async function discardUnsaved(userId: string): Promise<void> {
   for (const id of [...entries.keys()]) if (entries.get(id)!.userId === userId) forget(id);
-  for (const set of [...flights.values()]) for (const f of [...set]) if (f.userId === userId) land(f);
+  for (const set of [...flights.values()]) {
+    for (const f of [...set]) {
+      if (f.userId !== userId) continue;
+      land(f);
+      // Failing after this, it would be kept again: it is thrown away with the rest.
+      forget(f.id);
+      creating.delete(f.id);
+    }
+  }
   publish();
   await writing;
   await forgetUnsaved(userId);

@@ -143,6 +143,20 @@ describe('what is waiting, on the disk', () => {
     expect(second.unsavedIds().size).toBe(0);
   });
 
+  it('thrown away while its first try is out, it is not kept when that fails', async () => {
+    const page = await openPage();
+    let fail!: (err: unknown) => void;
+    const slow = page.sendChange('a', fields({ title: 'typed' }), () => new Promise<void>((_, r) => (fail = r)));
+    await page.discardUnsaved(U);
+    fail({ message: 'JWT expired', code: 'PGRST301' });
+    await slow;
+    await written(page);
+    expect(page.unsavedIds().size).toBe(0);
+    const next = await openPage();
+    await next.adoptUnsaved(U);
+    expect(next.unsavedIds().size).toBe(0);
+  });
+
   it('holds a write still without an answer, for a tab closed before one comes', async () => {
     const first = await openPage();
     let answer!: () => void;
