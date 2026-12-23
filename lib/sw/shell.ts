@@ -11,11 +11,30 @@
  *   for that precache. A page kept beside chunks it does not match opens blank.
  * - **The network always goes first.** The kept page answers when there is no
  *   network, when the server fails, or after `PAGE_ANSWER_MS`.
+ * - **Nothing here may hold a page up.** The browser waits on this worker before
+ *   it draws anything, so a wait with no end is a white page (Kirby's phone on
+ *   weak WiFi, 2026-12-23). The network's answer never waits on the cache, every
+ *   fetch and cache read is given up on, and with nothing kept a page that never
+ *   comes is answered with one that says so.
  */
 export const SHELL_CACHE_PREFIX = 'dsul-shell-';
 
 /** How long a page load waits for the network once there is a kept page to open instead. */
 export const PAGE_ANSWER_MS = 4_000;
+
+/** How long a page load waits with nothing kept to open instead, before it is told so. */
+export const PAGE_GIVE_UP_MS = 25_000;
+
+/** How long keeping one page may take. An install waits on it. */
+export const KEEP_ONE_MS = 15_000;
+
+/** The page for a load the network never answered: no script, nothing to fetch. */
+const SLOW_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dsul</title><style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px;box-sizing:border-box;text-align:center;font:16px/1.5 system-ui,sans-serif;background:light-dark(#fafaf9,#18181b);color:light-dark(#27272a,#e4e4e7)}
+p{margin:0;max-width:300px}
+a{padding:10px 18px;border:1px solid light-dark(#d4d4d8,#3f3f46);border-radius:10px;color:inherit;text-decoration:none}
+</style></head><body><p>dsul couldn’t load. The connection may be weak.</p><a href="">Try again</a></body></html>`;
 
 export interface ShellDeps {
   origin: string;
@@ -61,7 +80,12 @@ export function createShell(deps: ShellDeps) {
     if (await cache.match(page)) return;
     // From the worker this reads as a fetch inside the app, which proxy.ts
     // lets through without a session: the page is the same for everyone.
-    const res = await deps.fetch(page, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' });
+    const res = await deps.fetch(page, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      redirect: 'error',
+      signal: AbortSignal.timeout(KEEP_ONE_MS),
+    });
     if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) return;
     const html = await res.text();
     const assets = assetsOf(html);
@@ -109,31 +133,51 @@ export function createShell(deps: ShellDeps) {
     return pageFor(url.pathname) !== null || APP_PAGES.includes(url.pathname.split('/')[1]);
   };
 
-  /** The network's answer, or the kept page when it has none in time. */
-  const answer = async (request: Request): Promise<Response> => {
+  /**
+   * The network's answer, or the kept page when it has none in time. `later`
+   * takes the work to do once the network has answered: with one that has not,
+   * more requests only stand in the way of the next load.
+   */
+  const answer = async (request: Request, later?: (work: Promise<void>) => void): Promise<Response> => {
     const page = pageFor(new URL(request.url).pathname);
-    const network = deps.fetch(request);
-    if (page === null) {
-      return network.catch(async (err: unknown) => {
-        if (await kept('/')) return Response.redirect(new URL('/', deps.origin).href, 302);
+    const stop = new AbortController();
+    const network = deps.fetch(request, { signal: stop.signal });
+    // Looked for beside the network, never ahead of it. A page that is not kept
+    // opens the planner, and only when there is no network at all.
+    const copy = page
+      ? kept(page)
+      : kept('/').then((res) => res && Response.redirect(new URL('/', deps.origin).href, 302));
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const after = (ms: number) => new Promise<void>((resolve) => timers.push(setTimeout(resolve, ms)));
+    let answered = false;
+    // The network's answer, or the kept page once it has failed.
+    const live = network.then(
+      async (res) => {
+        answered = true;
+        if (res.status < 500) later?.(keep());
+        return res.status < 500 || !page ? res : ((await copy) ?? res);
+      },
+      async (err: unknown) => {
+        const mine = await copy;
+        if (mine) return mine;
         throw err;
-      });
-    }
-    const copy = await kept(page);
-    if (!copy) return network;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), PAGE_ANSWER_MS);
-    });
+      }
+    );
     try {
-      const res = await Promise.race([network, late]);
-      return res && res.status < 500 ? res : copy;
-    } catch {
-      return copy;
+      const res = await Promise.race([
+        live,
+        after(PAGE_ANSWER_MS).then(async () => (page && (await copy)) || new Promise<never>(() => {})),
+        after(PAGE_GIVE_UP_MS).then(
+          () => new Response(SLOW_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+        ),
+      ]);
+      // Something else was opened: a request left hanging would hold a connection the next load needs.
+      if (!answered) stop.abort();
+      return res;
     } finally {
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
       // Its failure after the copy went out is nobody's to handle.
-      network.catch(() => {});
+      live.catch(() => {});
     }
   };
 

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assetsOf, createShell, PAGE_ANSWER_MS, SHELL_CACHE_PREFIX } from '@/lib/sw/shell';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assetsOf, createShell, KEEP_ONE_MS, PAGE_ANSWER_MS, PAGE_GIVE_UP_MS, SHELL_CACHE_PREFIX } from '@/lib/sw/shell';
 
 /** The page the service worker keeps for opening with no network (lib/sw/shell.ts). */
 
@@ -112,6 +112,70 @@ describe('answering', () => {
     await shell.keep();
     net.mockRejectedValue(new TypeError('Failed to fetch'));
     expect((await shell.answer(nav('/settings/account'))).headers.get('location')).toBe(`${ORIGIN}/`);
+  });
+
+  describe('never holds a page up', () => {
+    const never = () => new Promise<never>(() => {});
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('gives the network’s answer while the cache says nothing', async () => {
+      box.caches.open = never;
+      const live = new Response('live');
+      net.mockResolvedValue(live);
+      expect(await make().answer(nav('/'))).toBe(live);
+    });
+
+    it.each(['/', '/item/abc', '/settings'])('says so when nothing comes for %s and nothing is kept', async (path) => {
+      net.mockImplementation(never);
+      let got: Response | null = null;
+      void make().answer(nav(path)).then((r) => (got = r));
+      await vi.advanceTimersByTimeAsync(PAGE_GIVE_UP_MS - 50);
+      expect(got).toBeNull();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(got!.status).toBe(503);
+      const html = await got!.text();
+      expect(html).toContain('Try again');
+      expect(html).not.toMatch(/<script|src=/);
+    });
+
+    it('says so when the network failed and the cache never answers', async () => {
+      box.caches.open = never;
+      net.mockRejectedValue(new TypeError('Failed to fetch'));
+      let got: Response | null = null;
+      void make().answer(nav('/')).then((r) => (got = r));
+      await vi.advanceTimersByTimeAsync(PAGE_GIVE_UP_MS + 50);
+      expect(got!.status).toBe(503);
+    });
+
+    it('drops the request it stopped waiting for, and asks for nothing more', async () => {
+      const shell = make();
+      await shell.keep();
+      net.mockClear();
+      net.mockImplementation(never);
+      const later = vi.fn();
+      const got = shell.answer(nav('/'), later);
+      await vi.advanceTimersByTimeAsync(PAGE_ANSWER_MS + 50);
+      expect((await got).status).toBe(200);
+      expect(net).toHaveBeenCalledTimes(1);
+      expect(net.mock.calls[0][1]!.signal!.aborted).toBe(true);
+      expect(later).not.toHaveBeenCalled();
+    });
+
+    it('leaves an answered request alone, and keeps the pages after it', async () => {
+      net.mockResolvedValue(new Response('live'));
+      const later = vi.fn();
+      await make().answer(nav('/'), later);
+      expect(net.mock.calls[0][1]!.signal!.aborted).toBe(false);
+      expect(later).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives up on keeping a page that never comes', async () => {
+      const timeout = vi.spyOn(AbortSignal, 'timeout');
+      await make().keep();
+      expect(timeout).toHaveBeenCalledWith(KEEP_ONE_MS);
+      expect(net.mock.calls.every(([, init]) => init?.signal instanceof AbortSignal)).toBe(true);
+    });
   });
 
   it('leaves sign-in, the API and other sites alone', () => {

@@ -46,12 +46,12 @@ if (OFFLINE_OPEN) {
   self.addEventListener('fetch', (event) => {
     if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
     if (!shell.handles(new URL(event.request.url))) return;
-    const answer = shell.answer(event.request);
-    event.respondWith(answer);
-    event.waitUntil(answer.then(() => shell.keep(), () => {}));
+    event.respondWith(shell.answer(event.request, (work) => event.waitUntil(work)));
   });
 }
-self.addEventListener('activate', (event) => event.waitUntil(shell.tidy(!OFFLINE_OPEN)));
+// Not waited on: a page load waits for the worker to be active, and dropping an
+// old build's pages is no reason to hold one up.
+self.addEventListener('activate', () => void shell.tidy(!OFFLINE_OPEN).catch(() => {}));
 
 serwist.addEventListeners();
 

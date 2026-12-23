@@ -92,6 +92,10 @@ Known gaps: an offer not read yet is lost with a reload. A device whose clock ru
   detail kind, only when every script a page names is in its own precache, so a page never opens beside another
   build's chunks. The network goes first; the kept page answers after 4s, on a 5xx, or with no network. Settings and the
   other pages open the planner instead. Sign-in, `/api` and anything with `?code` are left alone. The desktop app needed no change.
+- **The worker may never hold a page up** (2026-12-23: Kirby's phone, on weak WiFi, sat on a white page until Edge was
+  restarted; a stalled request with nothing kept yet did wait for ever, though which wait it was on the phone is not known). So
+  the network's answer never waits on the cache, activation waits on nothing of ours, every request is given up on and
+  dropped, and after 25s with nothing to show the worker answers with a page that says so and offers "Try again".
 - **Who:** `getSession()` can hold for 30s on a token it cannot refresh, so after 1s the stored sign-in is used as it
   stands (`lib/stored-session.ts`), only for the account this browser's data belongs to.
 - **Nobody signed in reads nothing.** `lib/supabase.ts` refuses every database call under the public key, reads too: an
