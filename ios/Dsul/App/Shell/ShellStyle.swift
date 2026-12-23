@@ -21,10 +21,10 @@ enum ShellMetrics {
     static let tabsBottom: CGFloat = 22
     /// The field above the keyboard while typing.
     static let fieldAboveKeyboard: CGFloat = 8
-    /// The field: 48pt tall (Kirby, 2026-12-22), 16pt corners; a key inside
-    /// sits 6pt in, so it is 36pt and its corners are 10 (16 - 6) and nest
+    /// The field: 46pt tall (Kirby, 2026-12-22, after trying 48), 16pt
+    /// corners; a key inside sits 6pt in, so it is 34pt and its corners are 10 (16 - 6) and nest
     /// with the field's (phone web's --m-field-*).
-    static let fieldHeight: CGFloat = 48
+    static let fieldHeight: CGFloat = 46
     static let fieldCorner: CGFloat = 16
     static let fieldInset: CGFloat = 6
     static let innerKeyCorner: CGFloat = 10
