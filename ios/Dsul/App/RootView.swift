@@ -180,7 +180,7 @@ struct RootView: View {
         @Bindable var planner = planner
         ZStack(alignment: .bottom) {
             Group {
-                pages
+                askWaitingPages
                 if !fieldFocused && !itemPageOnTop {
                     ShellBackdrop()
                         .transition(.opacity)
@@ -253,15 +253,6 @@ struct RootView: View {
             askHeld = false
             planner.pagesHosted = Self.hostsPages(newTab)
         }
-        .task(id: askWaitKey) { await runAskWait() }
-        // The answer is in: a question sent early goes now. An edit, or
-        // leaving Ask, takes it back, and its words stay in the field.
-        .onChange(of: planner.chatAvailable) { _, available in
-            guard askHeld else { return }
-            askHeld = false
-            if available, tab == .ask { submit(.ask) }
-        }
-        .onChange(of: askText) { _, _ in askHeld = false }
         // Chat went away (a model disconnected on the web), or the first fetch
         // answered that nothing answers after the tab was drawn: Ask goes.
         .onChange(of: planner.askTabShown) { _, available in
@@ -368,6 +359,21 @@ struct RootView: View {
         .task(id: ObjectIdentifier(planner)) {
             await keepTodayCurrent()
         }
+    }
+
+    /// The pages, keeping Ask's wait. Its own view: on `body` these three are
+    /// more than the compiler can type-check in time.
+    private var askWaitingPages: some View {
+        pages
+            .task(id: askWaitKey) { await runAskWait() }
+            // The answer is in: a question sent early goes now. An edit, or
+            // leaving Ask, takes it back, and its words stay in the field.
+            .onChange(of: planner.chatAvailable) { _, available in
+                guard askHeld else { return }
+                askHeld = false
+                if available, tab == .ask { submit(.ask) }
+            }
+            .onChange(of: askText) { _, _ in askHeld = false }
     }
 
     /// Every tab built so far, the current one on top. The bar's height is
@@ -547,17 +553,7 @@ struct RootView: View {
                              onAddOther: addToOtherTab)
                     .transition(.opacity)
             }
-            if fieldMode == .ask, askWait == .failed {
-                AskWaitFailedLine(onRetry: retryAsk)
-                    .transition(.opacity)
-            } else if fieldMode == .ask, askHeld {
-                Text(AskWait.heldLine)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .transition(.opacity)
-            }
+            askWaitLine
             if let fieldMode {
                 ShellField(mode: fieldMode, text: fieldText(fieldMode),
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
@@ -581,6 +577,21 @@ struct RootView: View {
         // by a field on a page covers the bar, as it covered the system tab
         // bar, rather than lifting the field and tabs over that page's field.
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
+    }
+
+    /// Over Ask's field: no answer, or an early question being held.
+    @ViewBuilder private var askWaitLine: some View {
+        if fieldMode == .ask, askWait == .failed {
+            AskWaitFailedLine(onRetry: retryAsk)
+                .transition(.opacity)
+        } else if fieldMode == .ask, askHeld {
+            Text(AskWait.heldLine)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .transition(.opacity)
+        }
     }
 
     /// A tap (or a scrub ending) on a tab in bar D's row. Braindump is a page
