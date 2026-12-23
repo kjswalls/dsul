@@ -60,7 +60,7 @@ const APPLE_AUTHORIZE = 'https://ctcspcferkdlzdcqlozq.supabase.co/auth/v1/author
 async function sendEmail(address = 'kirby@example.com') {
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: address } });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /continue with email/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^continue$/i }));
   });
 }
 
@@ -205,7 +205,7 @@ describe('login in the desktop app', () => {
       fireEvent.click(google());
     });
     fireEvent.click(screen.getByRole('button', { name: /sign in another way/i }));
-    expect(screen.getByRole('button', { name: /continue with email/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^continue$/i })).toBeInTheDocument();
   });
 
   it('arms the email sign-in only once the email is on its way', async () => {

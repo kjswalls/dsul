@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { ExternalLink, MailCheck } from 'lucide-react';
 import { Wordmark } from '@/components/primitives/wordmark';
+import { Mascot } from '@/components/primitives/mascot';
 import { createClient } from '@/lib/supabase';
 import { loginErrorMessage, loginRedirectTarget } from '@/lib/auth-redirect';
 import { getDesktopBridge, type DsulDesktop } from '@/lib/desktop';
@@ -50,6 +51,18 @@ const canOpenApple = () => {
  */
 const FROST_RX = 48;
 const FROST_RY = 76;
+
+/**
+ * The sign-in buttons' face (Kirby's "F + frost", 2026-12-23, mocks at
+ * /mnt/project-files/mobile-sign-in/): the app's flat key (rim and a 1px
+ * foot, nothing raised) with its solid face swapped for a light frost, so the
+ * tile field blurs through instead of stopping at an opaque rectangle. The
+ * `!` beats the .key face colour, which sits in the components layer. Taller
+ * on a phone, where it is a thumb target.
+ */
+const FROST_FACE =
+  '![background:rgb(255_255_255/0.5)] dark:![background:rgb(255_255_255/0.055)] backdrop-blur-xl backdrop-saturate-150';
+const SIGN_IN_BUTTON = `h-12 w-full gap-2.5 rounded-[12px] text-[15px] sm:h-10 sm:gap-2 sm:rounded-[10px] sm:text-[13.5px] ${FROST_FACE}`;
 
 /**
  * The ripple's origin, the frost's centre and the sign-in column all share one
@@ -314,7 +327,11 @@ function LoginPageInner({ apple }: { apple: boolean }) {
           The denser pitch is deliberate under a 26px blur — 44px tiles blurred
           that far lose their identity and go to soup, while 30px ones stay a
           legible texture through it. */}
+      {/* On a phone the column is centred and nearly full width, so the tiles
+          keep to the screen's rim instead (the wrapper's mask; masks compose
+          with the field's own), and the frost pane below is off. */}
       {RELAY.auth && (
+        <div className="absolute inset-0 z-0 max-sm:[mask-image:radial-gradient(85%_62%_at_50%_50%,transparent_62%,black_100%)]">
         <RelayField
           className="absolute inset-0 z-0"
           focalX={focal.x}
@@ -330,6 +347,7 @@ function LoginPageInner({ apple }: { apple: boolean }) {
           burst={burst}
           mask="radial-gradient(130% 130% at 50% 50%, black 60%, transparent 100%)"
         />
+        </div>
       )}
 
       {/* The frost pane — full-bleed, not a card. The field's focal point sits
@@ -361,19 +379,22 @@ function LoginPageInner({ apple }: { apple: boolean }) {
       {RELAY.auth && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 z-[5] bg-modal/45 backdrop-blur-[26px] backdrop-saturate-[1.25] dark:bg-modal/34"
+          className="pointer-events-none absolute inset-0 z-[5] max-sm:hidden bg-modal/45 backdrop-blur-[26px] backdrop-saturate-[1.25] dark:bg-modal/34"
           style={{ maskImage: frostMask, WebkitMaskImage: frostMask }}
         />
       )}
 
-      <div className="relative z-10 mx-auto flex w-full max-w-3xl">
+      <div className="relative z-10 mx-auto flex w-full max-w-3xl max-sm:pb-20">
         <div
           ref={columnRef}
-          className="w-full max-w-xs space-y-7 duration-700 animate-in fade-in fill-mode-both motion-reduce:animate-none"
+          className="mx-auto w-full max-w-[340px] space-y-7 text-center sm:mx-0 sm:max-w-xs sm:text-left duration-700 animate-in fade-in fill-mode-both motion-reduce:animate-none"
         >
           {/* Identity — see components/primitives/wordmark.tsx. The fixed
-              height keeps the form still while a larger hover flavor is up. */}
-          <div className="space-y-1.5">
+              height keeps the form still while a larger hover flavor is up.
+              On a phone the dot with eyes stands on top instead, and the
+              wordmark signs the foot of the screen (below). */}
+          <Mascot size={60} className="mx-auto sm:hidden" />
+          <div className="hidden space-y-1.5 sm:block">
             <Wordmark className="h-[13px]" />
             <p className="text-[11.5px] text-muted-foreground">vin sold separately</p>
           </div>
@@ -381,7 +402,7 @@ function LoginPageInner({ apple }: { apple: boolean }) {
           {handoff ? (
             <div className="space-y-3 duration-500 animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none">
               <ExternalLink
-                className="size-6 text-muted-foreground"
+                className="mx-auto size-6 text-muted-foreground sm:mx-0"
                 strokeWidth={1.6}
                 aria-hidden
               />
@@ -395,7 +416,7 @@ function LoginPageInner({ apple }: { apple: boolean }) {
               <div className="space-y-3 pt-2">
                 <Button
                   variant="outline"
-                  className="h-10 w-full rounded-[10px] bg-card/55 text-[13.5px]"
+                  className={SIGN_IN_BUTTON}
                   onClick={handleOpenAgain}
                   disabled={loading}
                 >
@@ -424,7 +445,7 @@ function LoginPageInner({ apple }: { apple: boolean }) {
           ) : sent ? (
             <div className="space-y-3 duration-500 animate-in fade-in slide-in-from-bottom-1 fill-mode-both motion-reduce:animate-none">
               <MailCheck
-                className="size-6 text-success-text"
+                className="mx-auto size-6 text-success-text sm:mx-0"
                 strokeWidth={1.6}
                 aria-hidden
               />
@@ -463,14 +484,13 @@ function LoginPageInner({ apple }: { apple: boolean }) {
                     {deletedNotice}
                   </p>
                 )}
-                {/* bg-card/55 replaces the outline variant's opaque
-                    `bg-background`, which was the one solid patch on the whole
-                    frost — the glass died inside the button's rectangle, which
-                    is exactly where the eye lands first. Dark already ships a
-                    translucent `dark:bg-input/30`, so only light needs saying. */}
+                {/* A frosted face (FROST_FACE), never an opaque one: a solid
+                    face was the one solid patch on the whole frost, and the
+                    glass died inside the button's rectangle, which is exactly
+                    where the eye lands first. */}
                 <Button
                   variant="outline"
-                  className="h-10 w-full gap-2 rounded-[10px] bg-card/55 text-[13.5px]"
+                  className={SIGN_IN_BUTTON}
                   onClick={() => handleOAuth('google')}
                   disabled={loading}
                 >
@@ -501,7 +521,7 @@ function LoginPageInner({ apple }: { apple: boolean }) {
                 {showApple && (
                   <Button
                     variant="outline"
-                    className="h-10 w-full gap-2 rounded-[10px] bg-card/55 text-[13.5px]"
+                    className={SIGN_IN_BUTTON}
                     onClick={() => handleOAuth('apple')}
                     disabled={loading}
                   >
@@ -515,10 +535,10 @@ function LoginPageInner({ apple }: { apple: boolean }) {
                 {/* Two hairlines, not the usual rule-with-a-knockout: the
                     knockout is an opaque `bg-background` chip, which on a
                     translucent pane stamps a solid patch over the frost. */}
-                <div className="flex items-center gap-3 text-[11px] uppercase text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />
-                  or
-                  <span className="h-px flex-1 bg-border" />
+                <div className="flex items-center gap-3 text-[13px] text-muted-foreground sm:text-[11px] sm:uppercase">
+                  <span className="h-px flex-1 bg-border max-sm:hidden" />
+                  <span className="mx-auto sm:mx-0">or</span>
+                  <span className="h-px flex-1 bg-border max-sm:hidden" />
                 </div>
 
                 <form onSubmit={handleMagicLink} className="space-y-3">
@@ -536,15 +556,27 @@ function LoginPageInner({ apple }: { apple: boolean }) {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     disabled={loading}
-                    className="h-10 rounded-[10px] text-[13.5px]"
+                    className="h-12 rounded-[12px] px-4 text-[15px] sm:h-10 sm:rounded-[10px] sm:px-3 sm:text-[13.5px]"
                   />
+                  {/* A frosted flat key like the others, not the raised lime
+                      keycap (Kirby, 2026-12-23: the keys read toy-like here).
+                      Its lime is a small ↵ that lights once there is an
+                      address, its own element so the disabled button's
+                      opacity never fades it (it is neutral then anyway). */}
                   <Button
-                    variant="key"
+                    variant="outline"
                     type="submit"
-                    className="h-10 w-full rounded-[10px] text-[13.5px]"
+                    className={`relative font-semibold ${SIGN_IN_BUTTON}`}
                     disabled={loading || !email}
                   >
-                    {loading ? 'Sending…' : 'Continue with email'}
+                    {loading ? 'Sending…' : 'Continue'}
+                    <span
+                      aria-hidden
+                      data-ready={email && !loading ? 'true' : undefined}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-[5px] bg-foreground/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none text-muted-foreground data-[ready=true]:bg-primary data-[ready=true]:text-primary-foreground"
+                    >
+                      ↵
+                    </span>
                   </Button>
                 </form>
 
@@ -557,6 +589,14 @@ function LoginPageInner({ apple }: { apple: boolean }) {
             </>
           )}
         </div>
+      </div>
+
+      {/* The phone's signature: the wordmark and its line at the foot. */}
+      <div className="absolute inset-x-0 bottom-0 z-10 pb-[max(2rem,env(safe-area-inset-bottom))] text-center sm:hidden">
+        <div className="flex justify-center">
+          <Wordmark className="h-[12px]" />
+        </div>
+        <p className="mt-1 text-[11.5px] text-muted-foreground">vin sold separately</p>
       </div>
     </div>
   );
