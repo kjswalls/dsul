@@ -9,13 +9,10 @@ crossed-out cloud at the right edge (on the phone it takes the date's place unde
 | 0 | `/api/app` answers 503, not 500, when the database is stalled, so the iPhone keeps the tap | #884 |
 | 1a | Web: an item change that got no answer is kept in memory and sent again. No visible change | built |
 | 1b | The same, kept on disk by account through a reload; the line; what a sign-out does | built |
-| 1c | Two devices changed one thing: the clash rules and the row note | |
+| 1c | Two devices changed one thing: the clash rules and the row note | built |
 | 2 | The web and desktop app open with no network | |
 | 3 | iPhone: the planner on disk, and a durable queue | |
 | 4 | Containers and the rest | |
-
-Clash rules for 1c, told to Kirby with the mocks: the newest wins where that can be told, otherwise the
-other device's stands with "Use mine"; ticks merge by day; notes keep both; deleted elsewhere stays deleted.
 
 ## Step 1a: `lib/unsaved.ts`
 
@@ -63,4 +60,27 @@ a slow write overtaken by a newer one that succeeds can still land on top, as it
 - **An older value never comes back over a newer one from this browser.** Each part of an entry carries when it was
   set. Two records merge part by part, a page skips what it has written itself since, and a newer write takes its
   part out of a slower one's note.
-- Until 1c, a change that waited lands over whatever another device did meanwhile.
+
+## Step 1c: two devices changed one thing
+
+The rules were told to Kirby with the mocks, 2026-12-23. `lib/unsaved-clash.ts` holds them, pure and tested.
+
+- **Asked only of a change that waited**, right before it is sent: a pass reads the rows it is about (trashed ones
+  too) and `meet()` settles each. An ordinary write is not checked, as before.
+- **What counts as theirs:** a value the server holds that this browser has never known it to hold. `known` on an
+  entry has, for each part, what the server held first and then every value of ours that may have got there, on the
+  disk before it leaves. No `known` (a row never seen on the server) means nothing is judged.
+- **Newest wins only when it can be told:** the server dates a row, not its fields, so ours stands when it was made
+  over 10s after the row last changed. Otherwise theirs stands, with "Use mine".
+- **Days merge:** done beats skipped, either beats neither; a count takes the higher. **Notes keep both** words, line
+  by line. **Deleted elsewhere stays deleted**; a step added under a deleted task is kept as a task of its own.
+- **Fields that mean one thing go together** (day and time, project and its id). "Use mine" puts the whole place back.
+- **An item in the person's hands waits** (`setItemsInHand`: open, being renamed, dragged), when there is a clash.
+- **The server's side moves with every write it takes** (`noteSaved`), or our own newer edit would read as theirs.
+  What it takes while a catch-up is reading is put onto the next baseline.
+- **Undo:** a snapshot takes theirs for a field that gave way, and for days, counts and streaks takes only what moved,
+  so undoing our tick never takes off another device's.
+- **The note** is the preview's (`lib/preview-replay-notes.ts`): on the row, else the line under the header. An offer
+  stays 30s, is not shown to a page out of sight, and is said again until it has been up.
+
+Known gaps: an offer not read yet is lost with a reload. A device whose clock runs ahead always counts as newest.

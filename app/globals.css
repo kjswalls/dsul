@@ -4913,7 +4913,7 @@ button[data-ai-chip]:focus-visible {
   }
 }
 [data-replay-note] {
-  --replay-note-h: 16px;
+  --replay-note-h: 18px;
 }
 [data-replay-note='in'] {
   margin-bottom: var(--replay-note-h);
@@ -4921,17 +4921,34 @@ button[data-ai-chip]:focus-visible {
 .row-replay-note {
   position: absolute;
   /* Under the title: the row's left padding, the 16px checkbox and its 12px gap. */
-  top: calc(100% - 4px);
+  top: calc(100% - 1px);
   left: calc(0.5rem + 28px);
   right: 0.5rem;
   font-family: var(--font-sans);
   font-size: 11px;
   line-height: 16px;
   color: var(--muted-foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  gap: 8px;
   pointer-events: none;
+}
+/* The one thing in the note that can be pressed, with room around it for a thumb. */
+.row-replay-note-offer {
+  position: relative;
+  flex-shrink: 0;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+  pointer-events: auto;
+}
+.row-replay-note-offer::after {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
+}
+.row-replay-note-offer:hover {
+  text-decoration-color: var(--foreground);
 }
 .row-replay-note[data-phase='out'] {
   opacity: 0;

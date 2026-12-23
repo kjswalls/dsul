@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { dismissLineNote, installReplayNotes, useReplayNotes, type LineNote } from '@/lib/preview-replay-notes';
+import { dismissLineNote, installReplayNotes, putMineBackOnLine, useReplayNotes, type LineNote } from '@/lib/preview-replay-notes';
 import { usePlannerStore } from '@/lib/planner-store';
 import { openEditFor } from '@/lib/ui-store';
 import type { Task } from '@/lib/planner-types';
@@ -67,6 +67,15 @@ export function PreviewReplayLine({ className }: { className?: string }) {
             className="flex-shrink-0 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
           >
             Show
+          </button>
+        )}
+        {note.useMine && (
+          <button
+            type="button"
+            onClick={putMineBackOnLine}
+            className="flex-shrink-0 text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+          >
+            Use mine
           </button>
         )}
         <button
