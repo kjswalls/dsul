@@ -307,7 +307,7 @@ describe('before the server has answered', () => {
   it('unknown: a quiet checking card, a grey Checking… pill, and both anchors', () => {
     cleanupAI = seedAI();
     renderPanel();
-    expect(screen.getByText('Checking your AI connection…')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByText('Finding your AI…')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByTestId('mcp-status')).toHaveTextContent('Checking…');
     expect(screen.getByTestId('mcp-status')).toHaveAttribute('data-tone', 'grey');
     expect(document.querySelector('[data-setting-alias="beacon.apiKey"]')).not.toBeNull();
@@ -320,7 +320,7 @@ describe('before the server has answered', () => {
     cleanupAI = seedAI({ phase: 'error' });
     server.status = () => json({ error: 'server' }, 503);
     renderPanel();
-    expect(await screen.findByText('Couldn’t check your AI connection.')).toBeInTheDocument();
+    expect(await screen.findByText("Can't reach your AI right now.")).toBeInTheDocument();
     expect(document.querySelector('[data-setting-alias="beacon.apiKey"]')).not.toBeNull();
     // Nothing is known, so no word is claimed for it.
     expect(screen.queryByTestId('mcp-status')).toBeNull();

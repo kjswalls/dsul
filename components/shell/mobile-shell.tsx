@@ -1,11 +1,11 @@
 'use client';
 
 import { useAskTab } from '@/lib/use-ask-tab';
+import { useAskWaitClock } from '@/lib/ask-wait';
 import { memo, useEffect, useRef } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
-import { AskPendingTab } from '@/components/mobile/ask-pending-tab';
 import { AvatarKey, MobileHeader } from '@/components/mobile/mobile-header';
 import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
 import { MobileViewRouter } from '@/components/mobile/mobile-view-router';
@@ -103,6 +103,7 @@ export const MobileShell = memo(function MobileShell() {
   const density = useViewStore((s) => s.phoneDensity);
   const { caps, offered, pending, reachable, drawn } = useAskTab();
   const { known, canChat } = caps;
+  useAskWaitClock();
   // Offered and nothing answers: the chat tab hosts the setup page (or the
   // fix home), which is not Ask and wears none of Ask's markers.
   const setupShown = setupPageShown(caps);
@@ -166,7 +167,7 @@ export const MobileShell = memo(function MobileShell() {
     onSwipedRight: (e?: SwipeEventData) => {
       if (rowSwipeActive.current || startedInSideScroller(e)) return;
       const rail = useRailStore.getState();
-      if (activeTab === 'chat' && canChat && rail.stacks.phone.length > 0) rail.back('phone');
+      if (activeTab === 'chat' && (canChat || pending) && rail.stacks.phone.length > 0) rail.back('phone');
     },
     trackMouse: false,
     delta: 50,
@@ -299,9 +300,10 @@ export const MobileShell = memo(function MobileShell() {
               switching tabs remounts it and clears a caught error. The dock
               below stays up either way. */}
           <SectionBoundary label={activeTab === 'chat' ? 'chat' : 'day'}>
-          {activeTab === 'chat' && canChat && <AskTab headerAccessory={<AvatarKey href="/settings" />} />}
+          {/* One element for waiting and answered, so the answer lands without
+              a remount: only the mark lights and the field's words change. */}
+          {activeTab === 'chat' && (canChat || pending) && <AskTab headerAccessory={<AvatarKey href="/settings" />} />}
           {activeTab === 'chat' && setupShown && <SetupTab headerAccessory={userMenu} />}
-          {activeTab === 'chat' && pending && <AskPendingTab headerAccessory={<AvatarKey href="/settings" />} />}
 
           {/* Straight onto the paper. `canvas-container` already narrows its
               2rem desktop gutter to the artboards' 14px under 768px, so the

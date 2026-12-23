@@ -194,6 +194,11 @@ struct ShellField: View {
     var attachEnabled: Bool = false
     /// (2026-12-21) Where a capture lands, for the placeholder.
     var captureTo: String = "Today"
+    /// (2026-12-23) Ask is still finding your AI: the hint, with the hopping
+    /// mark in the +'s place (`AskWait`).
+    var finding: String? = nil
+    /// An early question is waiting for the answer: no ↵ to press again.
+    var held: Bool = false
 
     /// Ask's mic (2026-12-16): shown while the field is empty or listening.
     @State private var dictation = Dictation()
@@ -201,7 +206,7 @@ struct ShellField: View {
     private var placeholder: String {
         switch mode {
         case .capture: "Add to \(captureTo)"
-        case .ask: "Ask about your day"
+        case .ask: finding ?? "Ask about your day"
         }
     }
 
@@ -209,9 +214,16 @@ struct ShellField: View {
         let shape = RoundedRectangle(cornerRadius: ShellMetrics.fieldCorner, style: .continuous)
         HStack(spacing: 6) {
             Button(action: onLeftKey) {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(mode == .ask && !attachEnabled ? Color.secondary : Color.primary)
+                Group {
+                    if mode == .ask, finding != nil {
+                        AskMarkHopping()
+                            .frame(width: 15, height: 15)
+                    } else {
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(mode == .ask && !attachEnabled ? Color.secondary : Color.primary)
+                    }
+                }
                     .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
                     .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
                         .fill(ShellColors.well))
@@ -242,7 +254,7 @@ struct ShellField: View {
                     dictation.toggle(base: text) { text = $0 }
                 }
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
-            } else if !text.isEmpty {
+            } else if !text.isEmpty, !held {
                 ReturnKeycap(label: mode == .ask ? "Ask" : "Add", action: onSubmit)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }

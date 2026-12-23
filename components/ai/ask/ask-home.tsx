@@ -9,6 +9,7 @@ import { AskMark } from '@/components/ai/ask-mark';
 import { NeedsYou } from '@/components/ai/ask/needs-you';
 import { AIActivity } from '@/components/ai/ask/ai-activity';
 import { AskFlowNote, ItWorksCard, useItWorksShown } from '@/components/ai/ask/it-works-card';
+import { useAICapabilities } from '@/lib/ai-connection-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { usePlannerLoaded } from '@/lib/planner-ready';
 import { useNeedsYouStore } from '@/lib/needs-you-store';
@@ -106,6 +107,11 @@ function useScrollsBeneath(ref: RefObject<HTMLElement | null>): boolean {
  */
 export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
   const phone = variant === 'mobile';
+  // The phone shows this home while the gate still owes an answer
+  // (lib/ask-wait.ts): everything on it is the planner's own, so it all draws,
+  // but nothing that asks does, and the mark lights when something answers.
+  const { canChat } = useAICapabilities();
+  const asks = !phone || canChat;
   const items = usePlannerStore((s) => s.items);
   const summaries = useConversationsStore((s) => s.summaries);
   const list = useConversationsStore((s) => s.list);
@@ -167,11 +173,12 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
         data-ask-scroller=""
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-1 pb-1"
       >
-        <ProposalCard surface="chat" />
+        {/* While nothing answers yet the dock hosts the card (useAskHomeShown). */}
+        {asks && <ProposalCard surface="chat" />}
         <div className={cn('flex flex-col', phone ? 'gap-1 pt-3' : 'gap-0.5')}>
           {/* The phone's home leads with the mark over a short greeting (mobile
               overhaul phase 5): its capsule says "Ask" and nothing else. */}
-          {phone && <AskMark data-ask-home-mark="" className="mb-1.5 size-6" />}
+          {phone && <AskMark lit={canChat} data-ask-home-mark="" className="mb-1.5 size-6" />}
           <AskGreeting variant="home" className={phone ? 'text-[22px] leading-tight' : undefined} />
           {load && (
             <p data-ask-load="" className="text-xs text-muted-foreground">
@@ -194,7 +201,7 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
           beneath ? 'border-border' : 'border-transparent'
         )}
       >
-        {!itWorks && <OpenerChips openers={openers} onPick={pick} className="px-2" />}
+        {asks && !itWorks && <OpenerChips openers={openers} onPick={pick} className="px-2" />}
         {!phone && <BoundComposer binding={HOME} />}
       </div>
     </div>

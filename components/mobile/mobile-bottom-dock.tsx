@@ -1,6 +1,7 @@
 'use client';
 
 import { useAskTab } from '@/lib/use-ask-tab';
+import { ASK_WAIT_COPY, retryAskWait, useAskWait } from '@/lib/ask-wait';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
@@ -68,16 +69,18 @@ export function MobileBottomDock() {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const dockRef = useRef<HTMLDivElement>(null);
 
-  const { caps, drawn, reachable } = useAskTab();
+  const { caps, drawn, reachable, pending } = useAskTab();
   const { canChat } = caps;
   const activeTab = shownMobileTab(storedTab, reachable);
   /**
-   * The chat tab, and only while something can answer. The shell shows the
+   * The chat tab, while something can answer or the answer is still on its
+   * way (Ask's own box from the first frame, which holds an early send:
+   * chat-composer.tsx `waiting`). The shell shows the
    * setup page there while the gate offers it, or Today for a chat tab that
    * is not offered at all (components/shell/mobile-shell.tsx), so a composer
    * here would be a field that sends nowhere.
    */
-  const chatBar = activeTab === 'chat' && canChat;
+  const chatBar = activeTab === 'chat' && (canChat || pending);
   // The setup page (or the fix home) is what the chat tab shows: read by the
   // arrival rule below, which must tell arriving on Ask from Ask arriving.
   const onSetupPage = activeTab === 'chat' && setupPageShown(caps);
@@ -589,7 +592,37 @@ function TabKey({
  */
 function AskDockComposer() {
   const { binding, placeholder } = usePhoneComposerBinding();
+  const wait = useAskWait();
   return (
-    <BoundComposer variant="dock" surface="phone" binding={binding} placeholder={placeholder} label={false} labelInField />
+    <>
+      {/* The field says the waiting itself; a screen reader hears it here. */}
+      <div role="status" data-testid="ask-wait" data-step={wait ?? undefined}>
+        {wait === 'failed' ? (
+          <p className="flex items-center gap-2 px-2 pb-2 text-sm text-foreground">
+            {ASK_WAIT_COPY.failed}
+            <button
+              type="button"
+              data-testid="ask-wait-retry"
+              onClick={retryAskWait}
+              // A plain underlined link (Kirby, 2026-12-23), padded out to a thumb's reach.
+              className="-my-2 py-2 underline underline-offset-[3px] active:text-muted-foreground"
+            >
+              {ASK_WAIT_COPY.retry}
+            </button>
+          </p>
+        ) : (
+          wait && <span className="sr-only">{ASK_WAIT_COPY[wait]}</span>
+        )}
+      </div>
+      <BoundComposer
+        variant="dock"
+        surface="phone"
+        binding={binding}
+        placeholder={placeholder}
+        label={false}
+        labelInField
+        waiting={wait}
+      />
+    </>
   );
 }
