@@ -6,8 +6,8 @@ import DsulCore
 // PausedShelf.swift: tests/fixtures/organize/paused.json. O5 pins the shelf
 // (grouped by return day, a container as one entry, a trip's rest left out),
 // the Paused row's line (`pausedNote`), the day headings (`returnDayLabel`,
-// `pausedDayLabel`), each entry's words (`pausedEntryName`, `entryKindLine`,
-// `pausedStateLine`) and what comes back on a day (`backOn`).
+// `pausedDayLabel`) and each entry's words (`pausedEntryName`, `entryKindLine`,
+// `pausedStateLine`).
 
 private struct Tables: Decodable, Sendable {
     let noDate: String
@@ -80,13 +80,6 @@ private struct KindLineCase: Decodable, Sendable {
     let expected: String
 }
 
-private struct BackOnCase: Decodable, Sendable {
-    let name: String
-    let date: String
-    let timeZone: String
-    let expected: [String]
-}
-
 private struct PausedFixture: Decodable, Sendable {
     let tables: Tables
     let world: World
@@ -94,7 +87,6 @@ private struct PausedFixture: Decodable, Sendable {
     let pausedNote: [NoteCase]
     let returnDayLabel: [DayLabelCase]
     let entryKindLine: [KindLineCase]
-    let backOn: [BackOnCase]
 }
 
 private func load() throws -> PausedFixture {
@@ -117,7 +109,6 @@ private func shelf(_ c: ShelfCase) throws -> (shelf: PausedShelf, today: DayStri
         #expect(f.pausedShelf.count >= 4)
         #expect(f.pausedNote.count >= 6)
         #expect(f.returnDayLabel.count >= 7)
-        #expect(f.backOn.count >= 4)
         #expect(f.entryKindLine.count >= 5)
         // At least one case of every entry kind, and an undated group.
         let entries = f.pausedShelf.flatMap { $0.expected.days.flatMap(\.entries) }
@@ -203,17 +194,6 @@ private func shelf(_ c: ShelfCase) throws -> (shelf: PausedShelf, today: DayStri
         for c in try load().returnDayLabel {
             let today = try #require(DayString(c.today), "\(c.name): bad today")
             #expect(returnDayLabel(c.day, today: today) == c.expected, "\(c.name)")
-        }
-    }
-
-    @Test func backOnMatchesTheWeb() throws {
-        let f = try load()
-        for c in f.backOn {
-            let day = try #require(DayString(c.date), "\(c.name): bad date")
-            let names = backOn(
-                f.world.items, on: day, timeZone: c.timeZone, routines: f.world.routines, seasons: f.world.seasons
-            )
-            #expect(names == c.expected, "\(c.name)")
         }
     }
 

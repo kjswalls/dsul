@@ -1545,39 +1545,5 @@
       ],
       "expected": "Errand"
     }
-  ],
-  "backOn": [
-    {
-      "name": "tomorrow: the passport",
-      "date": "2026-10-24",
-      "timeZone": "America/New_York",
-      "expected": [
-        "Renew passport"
-      ]
-    },
-    {
-      "name": "a week on: each named once, in the store’s order",
-      "date": "2026-10-30",
-      "timeZone": "America/New_York",
-      "expected": [
-        "Cold shower",
-        "Read Dune",
-        "Evening"
-      ]
-    },
-    {
-      "name": "the season’s first day names the season",
-      "date": "2026-11-01",
-      "timeZone": "America/New_York",
-      "expected": [
-        "Winter"
-      ]
-    },
-    {
-      "name": "a day nothing comes back",
-      "date": "2026-10-25",
-      "timeZone": "America/New_York",
-      "expected": []
-    }
   ]
 }

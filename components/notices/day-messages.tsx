@@ -1,12 +1,11 @@
 'use client';
 
 import { useRef, useState, type ComponentType, type MouseEvent } from 'react';
-import { Palmtree, Sunrise } from 'lucide-react';
+import { Palmtree } from 'lucide-react';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { DayHeaderNotice, useDayHeaderNotices } from '@/components/notices/notice-slot';
 import { AwayNotice, useAwayLine } from '@/components/views/away-notice';
-import { BackNotice, useBackToday } from '@/components/notices/back-notice';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,8 +18,10 @@ import { cn } from '@/lib/utils';
  * Schedule and List day views. Kirby asked for one place, and picked this one
  * (2026-10-17): a glyph per message at the end of the capsule's date row, and
  * the sentences in a popover on click. At rest the canvas says nothing; the
- * glyphs are the only sign. A fourth joined on 2026-10-23: "Back today", what
- * a pause hands back on this day (components/notices/back-notice.tsx).
+ * glyphs are the only sign. A fourth, "Back today" under a sunrise, came on
+ * 2026-10-23 and left on 2026-12-23: what a pause hands back is already in the
+ * list, and the Paused line's chips say the day ahead of it, on hover
+ * (components/planner/skipped-shelf.tsx).
  *
  * The season's line and its moon left on 2026-12-10 (Kirby's pick B for
  * paused things): a season that is off now stays in the planner's season band
@@ -71,14 +72,11 @@ export function DayMessages({
   };
   const dayNotices = useDayHeaderNotices(scope);
   const away = useAwayLine();
-  const back = useBackToday(scope);
 
-  // Most pressing first: an answerable anchored notice, then what comes
-  // back today, then the trip, which is about you rather than the day.
+  // Most pressing first: an answerable anchored notice, then the trip, which
+  // is about you rather than the day.
   const glyphs: { key: string; Icon: ComponentType<{ className?: string }>; className?: string }[] = [
     ...dayNotices.map((n) => ({ key: n.id, Icon: n.icon, className: n.iconClassName })),
-    // What a pause hands back on this day (Kirby, 2026-10-23).
-    ...(back ? [{ key: 'back', Icon: Sunrise }] : []),
     ...(away ? [{ key: 'away', Icon: Palmtree }] : []),
   ];
   if (glyphs.length === 0) return null;
@@ -138,7 +136,6 @@ export function DayMessages({
           />
         )}
         <DayHeaderNotice scope={scope} />
-        <BackNotice scope={scope} className="min-h-[26px] px-2 py-1.5" />
         <AwayNotice className="h-[26px] px-2" />
       </PopoverContent>
     </Popover>

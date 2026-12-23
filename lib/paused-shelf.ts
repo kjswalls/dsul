@@ -1,5 +1,4 @@
 import { formatDay, inactiveItemIdsOn, suppressionLabel, suppressionReason, type ActivationContext } from './active';
-import { addDays } from './away';
 import { getItemTypeConfig, itemTypeName } from './item-registry';
 import { toDateOnly } from './overdue';
 import type { Item, Routine, Season } from './planner-types';
@@ -203,51 +202,4 @@ export function pausedStateLine(entry: PausedEntry, todayStr: string, ctx: Activ
 export function pausedEntryName(entry: PausedEntry): string {
   if (entry.kind === 'item') return entry.item.title;
   return entry.kind === 'routine' ? entry.routine.name : entry.season.name;
-}
-
-/**
- * What comes back ON `dateStr`: set aside the day before, live on the day, and
- * the reason named this very day as its return. The date capsule says so on
- * that day ("Back today"). A trip's return is the trip's own line, so it is
- * left out here exactly as it is left out of the shelf.
- *
- * Containers are named once, like the shelf names them. Only the day before is
- * asked, and only of the items hidden on it, so a browsed week costs one pass
- * per column rather than one per item per path.
- */
-export function backOn(
-  items: readonly Item[],
-  dateStr: string,
-  ctx: ActivationContext,
-): string[] {
-  const day = toDateOnly(dateStr);
-  const before = addDays(day, -1);
-  const hiddenBefore = inactiveItemIdsOn(items, before, ctx);
-  if (hiddenBefore.size === 0) return [];
-
-  const names: string[] = [];
-  const seen = new Set<string>();
-  for (const item of items) {
-    if (!hiddenBefore.has(item.id)) continue;
-    if ('parentItemId' in item && item.parentItemId) continue;
-    const reason = suppressionReason(item, before, ctx);
-    if (!reason || reason.kind === 'away' || !reason.until || toDateOnly(reason.until) !== day) continue;
-    if (suppressionReason(item, day, ctx)) continue;
-    const key =
-      reason.kind === 'routine'
-        ? `routine:${reason.routine.id}`
-        : reason.kind === 'season'
-          ? `season:${reason.season.id}`
-          : `item:${item.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    names.push(
-      reason.kind === 'routine'
-        ? reason.routine.name
-        : reason.kind === 'season'
-          ? reason.season.name
-          : item.title,
-    );
-  }
-  return names;
 }

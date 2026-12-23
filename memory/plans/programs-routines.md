@@ -1315,7 +1315,7 @@ Decision 10 still holds: every paused item has a browsable home. What changed is
   second time. A switched-off container that hides nothing (an empty routine, a season
   past its dates) is no longer listed anywhere but its own Organize section, which is
   the honest place for a thing that has nothing set aside.
-- **"Back today"** joins the date capsule's popover (`components/notices/back-notice.tsx`,
-  `backOn` in `lib/paused-shelf.ts`): on the day a pause ends, a sunrise glyph and the
-  names of what came back. Day scope only, like the season line.
+- **"Back today"** joined the date capsule's popover here (a sunrise glyph naming what a
+  pause handed back) and was removed on 2026-12-23 (Kirby): the rows are already in the
+  list. Hovering a chip on the day's Paused line says when it comes back instead.
 - The word stays **Paused** (Kirby), matching the verb that put things there.

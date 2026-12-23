@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, CornerUpLeft, Moon, Play } from 'lucide-reac
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
 import type { RowItem } from '@/components/primitives/task-row';
+import { RailTooltip } from '@/components/primitives/pills';
 import { usePlannerStore } from '@/lib/planner-store';
 import { openEditFor } from '@/lib/ui-store';
 import { useSelectionStore, rangeIds } from '@/lib/selection-store';
@@ -14,7 +15,7 @@ import type { PausedOnDay } from '@/lib/day-items';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
-import { formatDay, suppressionLabel } from '@/lib/active';
+import { formatDay, seasonResumeDate } from '@/lib/active';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useViewStore } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
@@ -119,7 +120,7 @@ export function SkippedShelf({
             <PausedRoutineChip key={routine.id} routine={routine} />
           ))}
           {paused.seasons.map((season) => (
-            <PausedSeasonChip key={season.id} season={season} />
+            <PausedSeasonChip key={season.id} season={season} dateStr={dateStr} />
           ))}
           {paused.items.map((row) => (
             <PausedItemChip key={row.item.id} row={row} date={date} />
@@ -134,12 +135,14 @@ export function SkippedShelf({
  * One chip on the Paused line: the Skipped chip's shape with a moon before the
  * name. The name opens the thing (an item in the sidebar, a container in the
  * right rail or the phone's sheet); the play key resumes it through the same
- * write Organize's Resume makes. Guilt-free law: the hover says when it comes
- * back, never how long it has been away.
+ * write Organize's Resume makes. Hovering the name says when it comes back, and
+ * only when it has a day to (Kirby, 2026-12-23). Touch has no hover: a tap opens
+ * the thing, which says the same date. Guilt-free law: never how long it has
+ * been away.
  */
 function PausedChip({
   name,
-  hint,
+  until,
   onOpen,
   onResume,
   opener,
@@ -147,13 +150,27 @@ function PausedChip({
   attrs,
 }: {
   name: string;
-  hint: string;
+  /** The day it comes back on its own; absent when it waits to be resumed. */
+  until?: string;
   onOpen: (e: ReactMouseEvent) => void;
   onResume: () => void;
   opener?: string;
   selected?: boolean;
   attrs: Record<string, string>;
 }) {
+  const opens = (
+    <button
+      type="button"
+      data-container-opener={opener}
+      onClick={onOpen}
+      // With a day, the tooltip carries the full name; without one there is only a cut-off name to spell out.
+      title={until ? undefined : name}
+      className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
+    >
+      <Moon className="size-2.5 shrink-0" aria-hidden />
+      <span data-chip-name className="max-w-[190px] truncate">{name}</span>
+    </button>
+  );
   return (
     <span
       data-testid="paused-chip"
@@ -164,16 +181,13 @@ function PausedChip({
         selected ? 'bg-[var(--row-selected)]' : 'bg-secondary'
       )}
     >
-      <button
-        type="button"
-        data-container-opener={opener}
-        onClick={onOpen}
-        title={`${name}. ${hint}`}
-        className="text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-l-[5px] pr-1.5 pl-2 focus-visible:ring-2 focus-visible:outline-none"
-      >
-        <Moon className="size-2.5 shrink-0" aria-hidden />
-        <span data-chip-name className="max-w-[190px] truncate">{name}</span>
-      </button>
+      {until ? (
+        <RailTooltip label={name} detail={`Back ${formatDay(until)}`}>
+          {opens}
+        </RailTooltip>
+      ) : (
+        opens
+      )}
       <button
         type="button"
         title="Resume"
@@ -193,7 +207,7 @@ function PausedRoutineChip({ routine }: { routine: Routine }) {
     <ContainerContextMenu kind="routine" id={routine.id}>
       <PausedChip
         name={routine.name}
-        hint={suppressionLabel({ kind: 'paused', until: routine.pausedUntil })}
+        until={routine.pausedUntil}
         opener={`routine:${routine.id}`}
         onOpen={() => openContainer({ kind: 'routine', id: routine.id })}
         onResume={() => setGateOn('routine', routine.id, true)}
@@ -203,12 +217,12 @@ function PausedRoutineChip({ routine }: { routine: Routine }) {
   );
 }
 
-function PausedSeasonChip({ season }: { season: Season }) {
+function PausedSeasonChip({ season, dateStr }: { season: Season; dateStr: string }) {
   return (
     <ContainerContextMenu kind="season" id={season.id}>
       <PausedChip
         name={season.name}
-        hint={season.state === 'auto' && season.startsOn ? `Back ${formatDay(season.startsOn)}` : 'Season off'}
+        until={seasonResumeDate(season, dateStr)}
         opener={`season:${season.id}`}
         onOpen={() => openContainer({ kind: 'season', id: season.id })}
         onResume={() => setGateOn('season', season.id, true)}
@@ -226,7 +240,7 @@ function PausedItemChip({ row, date }: { row: PausedOnDay['items'][number]; date
     <ItemContextMenu item={item} date={date}>
       <PausedChip
         name={item.title}
-        hint={suppressionLabel({ kind: 'paused', until: (item as { pausedUntil?: string }).pausedUntil })}
+        until={(item as { pausedUntil?: string }).pausedUntil}
         onOpen={(e) => openRow(e, row as RowItem)}
         onResume={() => setItemPaused(item.id, false)}
         selected={selected}
