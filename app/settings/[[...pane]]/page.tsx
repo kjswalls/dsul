@@ -31,7 +31,6 @@ import { useUIStore } from '@/lib/ui-store';
 import { flushSettings } from '@/lib/settings-service';
 import { settingsBelongToUser } from '@/lib/settings/hydration';
 import { resetOnboardingComplete } from '@/lib/user-profile';
-import { createClient } from '@/lib/supabase';
 import { usePushSubscription } from '@/hooks/use-push-subscription';
 import { applyThemeChange } from '@/lib/theme-transition';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -50,6 +49,7 @@ import { consoleSectionExtension } from '@/components/planner/organize/console-r
 import { extensionEnabled } from '@/lib/extension-gates';
 import { sendTestPush } from '@/lib/reminders/test-push';
 import { MARKETING_URL } from '@/lib/marketing-site';
+import { signOutOnPurpose } from '@/lib/sign-out';
 
 /**
  * Settings, as a route.
@@ -403,12 +403,7 @@ function SettingsSurface() {
   const modsTick = useModsStore((s) => s.available);
 
   const signOut = useCallback(async () => {
-    // Anything still buffered has to land while the session is alive, or RLS
-    // rejects it and the change is lost.
-    await flushSettings();
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push('/login');
+    if (await signOutOnPurpose()) router.push('/login');
   }, [router]);
 
   const replayTour = useCallback(async () => {

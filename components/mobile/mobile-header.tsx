@@ -38,6 +38,8 @@ import { useViewStore, type PhoneDensity, type ViewLayout } from '@/lib/view-sto
 import { goToDate, goToDay } from '@/lib/nav-commands';
 import { phoneLayouts, phoneView, weekOf, weekRangeLabel, weekStartIndex } from '@/lib/phone-today';
 import { cn } from '@/lib/utils';
+import { savedHereText, useSavedHere } from '@/hooks/use-saved-here';
+import { SavedHereWords } from '@/components/shell/saved-here-line';
 import { useOpenConsole } from '@/lib/console-door';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
 import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
@@ -129,6 +131,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   const title = scope === 'week' ? weekRangeLabel(week[0], week[6]) : (relativeDay ?? format(selectedDate, 'EEEE'));
   const subtitle =
     scope === 'week' ? `Week · ${layoutLabel}` : `${format(selectedDate, 'EEE, MMM d')} · ${layoutLabel}`;
+  const savedHere = useSavedHere();
   const Chevron = menuOpen ? ChevronUp : ChevronDown;
 
   // Braindump is a page of its own over Today, with its own top row.
@@ -171,7 +174,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
               aria-controls={menuOpen ? 'mobile-title-menu' : undefined}
               // Composed FROM the visible words, not instead of them (WCAG
               // 2.5.3): the readout is the whole of what this button says.
-              aria-label={mounted ? `${title}, ${subtitle}. Layout and date.` : 'Layout and date'}
+              aria-label={mounted ? `${title}, ${savedHere ? savedHereText(savedHere, 'phone') : subtitle}. Layout and date.` : 'Layout and date'}
               onClick={() => setMenuOpen((o) => !o)}
               className="pointer-events-auto flex min-w-0 select-none flex-col items-center rounded-lg px-2 py-0.5 text-center [-webkit-touch-callout:none]"
             >
@@ -181,8 +184,18 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
                     {title}
                   </span>
                   <span className="flex max-w-full items-center gap-0.5 text-[13px] leading-4 text-muted-foreground">
-                    <span className="truncate">{subtitle}</span>
-                    <Chevron aria-hidden className="size-3 flex-none" strokeWidth={2} />
+                    {savedHere ? (
+                      // Changes waiting to reach the server take the date's
+                      // place (Kirby's A); the date is in the title menu.
+                      <span data-testid="saved-here" className="flex min-w-0 items-center gap-1">
+                        <SavedHereWords state={savedHere} where="phone" />
+                      </span>
+                    ) : (
+                      <>
+                        <span className="truncate">{subtitle}</span>
+                        <Chevron aria-hidden className="size-3 flex-none" strokeWidth={2} />
+                      </>
+                    )}
                   </span>
                 </>
               ) : (

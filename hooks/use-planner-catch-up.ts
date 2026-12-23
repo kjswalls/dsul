@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { catchUpPlanner, storeHoldsItem, usePlannerStore } from '@/lib/planner-store';
 import { itemFromChangeRow } from '@/lib/db';
 import { createClient } from '@/lib/supabase';
-import { sendUnsaved } from '@/lib/unsaved';
+import { adoptUnsaved, sendUnsaved } from '@/lib/unsaved';
 import { subscribePlannerChanges, type LiveChange } from '@/lib/planner-live';
 import { useUIStore } from '@/lib/ui-store';
 import { useRenameStore } from '@/lib/item-rename';
@@ -107,7 +107,8 @@ export function usePlannerCatchUp() {
     const onReturn = () => {
       if (document.visibilityState !== 'visible') return;
       // What never reached the server goes first, without waiting out its timer.
-      void sendUnsaved();
+      // What a tab closed since left behind comes along (lib/unsaved-disk.ts).
+      void Promise.resolve(adoptUnsaved(userId)).then(sendUnsaved);
       if (waiting) return settle();
       if (Date.now() - last < CATCH_UP_GAP_MS) return;
       run();
