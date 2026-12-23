@@ -77,7 +77,7 @@ export function modRuntimeReady(): boolean {
   const p = planner();
   if (mods.safeMode || !mods.available || !mods.loaded) return false;
   if (!p.userId || mods.hydratedUserId !== p.userId) return false;
-  return selectPlannerSettled(p) && p.loadFailedUserId !== p.userId;
+  return selectPlannerSettled(p) && p.loadFailedUserId !== p.userId && !p.isOffline;
 }
 
 /** The row as the store holds it now, only while it is a switched-on mod. */

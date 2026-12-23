@@ -145,7 +145,7 @@ const landFresh = async (loading: Promise<void>) => {
 };
 
 const failLoad = async (loading: Promise<void>) => {
-  pendingLoads.shift()!.reject({ message: 'boom' });
+  pendingLoads.shift()!.reject({ message: 'boom', code: '42501' });
   await loading;
 };
 
@@ -624,6 +624,7 @@ describe('the skeleton hold', () => {
     });
     store().identifyUser(A);
     const loading = store().initializeStore(A, { preview: () => true });
+    await flush();
     expect(held()).toBe(false);
     await landFresh(loading);
   });

@@ -47,6 +47,9 @@ import { fetchContainersSeeded, fetchTrashedNames, markContainersSeeded } from '
 import { runFirstRunSeed } from '@/lib/seed-containers';
 import { withoutReleasedCaptures } from '@/lib/held-captures';
 import { routeNeedsItems } from '@/lib/route-data';
+import { BACK_ONLINE_DELAYS_MS, OFFLINE_OPEN, SESSION_ANSWER_MS, surelyOffline } from '@/lib/offline-mode';
+import { storedSessionUser } from '@/lib/stored-session';
+import { useBackOnline } from '@/hooks/use-back-online';
 import { useTheme } from 'next-themes';
 import type { TimeBucket } from '@/lib/planner-types';
 import type { User } from '@supabase/supabase-js';
@@ -243,10 +246,14 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
     return startPlannerSnapshotWriter();
   }, []);
 
+  useBackOnline();
+
   useEffect(() => {
     const supabase = createClient();
+    let settingsRetry: ReturnType<typeof setTimeout> | undefined;
 
-    const hydrateSettings = async (userId: string) => {
+    /** `again`: the second reading, after a first the server did not answer. */
+    const hydrateSettings = async (userId: string, again = false) => {
       // Skip if we've already hydrated for this user — prevents Supabase auth events
       // (TOKEN_REFRESHED, duplicate SIGNED_IN) from overwriting user's in-session theme changes
       if (hydratedUserId.current === userId) return;
@@ -274,7 +281,10 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
       // one nothing in memory can check after a reload. The persisted owner
       // stamp can, so the plain-page-load case is now decided rather than
       // assumed, and a returning user still gets no wipe and no banner flash.
-      const settings = await loadSettings(userId);
+      let stale = false;
+      const settings = await loadSettings(userId, () => {
+        stale = true;
+      });
 
       // A slower response for a PREVIOUS account must never land on the current
       // one. If a sign-in raced us, `hydratedUserId.current` has already moved
@@ -282,6 +292,18 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
       // to the wrong person, so it is dropped wholesale rather than partially
       // applied.
       if (hydratedUserId.current !== userId) return;
+
+      // Not from the server: these are what this browser last knew. Shown at
+      // once, and read again until the server says what stands.
+      if (stale) {
+        clearTimeout(settingsRetry);
+        settingsRetry = setTimeout(() => {
+          if (hydratedUserId.current !== userId) return;
+          hydratedUserId.current = null;
+          void hydrateSettings(userId, true);
+        }, BACK_ONLINE_DELAYS_MS[1]);
+        if (again) return;
+      }
 
       usePlannerStore.setState({
         compactMode: settings.compact_mode ?? false,
@@ -293,7 +315,8 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
         defaultView: (settings.default_view as 'day' | 'week') ?? 'day',
         defaultTimeBucket: (settings.default_time_bucket as TimeBucket) ?? 'anytime',
         timeFormat: (settings.time_format as '12h' | '24h') ?? '12h',
-        viewMode: (settings.default_view as 'day' | 'week') ?? 'day',
+        // The view it opens on. Read again, the person may have moved on.
+        ...(again ? null : { viewMode: (settings.default_view as 'day' | 'week') ?? 'day' }),
         userTimezone: settings.timezone?.trim() || null,
       });
 
@@ -313,7 +336,8 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
         // settings land: an unknown never draws the fold.
         morningCheckEnabled: settings.morning_check_enabled ?? false,
         morningCheckTime: settings.morning_check_time ?? '08:00',
-        morningAutoAgeEnabled: settings.morning_auto_age_enabled ?? false,
+        // Never on an old copy's word: it moves things by itself.
+        morningAutoAgeEnabled: !stale && (settings.morning_auto_age_enabled ?? false),
         morningAutoAgeDays: settings.morning_auto_age_days ?? 30,
         // The auto-age last-run stamp is deliberately local-only and per-user
         // (morningAutoAgeLastRunByUser) — not hydrated.
@@ -548,7 +572,8 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
           // empty arrays that mean "the fetch broke", decide the account is
           // brand new, and write a starter set into an account that already has
           // containers it could not see.
-          if (!state.error) void seedIfFirstRun(userId);
+          // Nor on this browser's own copy, which may be days old.
+          if (!state.error && !state.isOffline) void seedIfFirstRun(userId);
         },
         // Kept as belt and braces: if the store's catch is ever removed, this
         // is what stops the latch becoming permanent again.
@@ -653,9 +678,42 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
     // route renders items; a lean route has no load to preview.
     if (needsItemsRef.current) warmPlannerSnapshot(localStateOwner());
 
+    // With no network getSession can hold for 30s on a token to refresh, so
+    // after a moment the sign-in this browser holds is taken as it stands
+    // (lib/stored-session.ts). Only the account whose planner is on this
+    // browser already: anyone else waits to be confirmed.
+    let settled = false;
+    const early = OFFLINE_OPEN
+      ? setTimeout(
+          () => {
+            void storedSessionUser(supabase).then((user) => {
+              if (settled || !user || user.id !== localStateOwner()) return;
+              if (usePlannerStore.getState().userId === null) adoptUser(user);
+            });
+          },
+          surelyOffline() ? 0 : SESSION_ANSWER_MS
+        )
+      : undefined;
+
+    // What the server could not say while the planner was opened offline.
+    const stopOffline = usePlannerStore.subscribe((s, prev) => {
+      if (!prev.isOffline || s.isOffline || s.isLoading || !s.userId || s.userId !== prev.userId) return;
+      const userId = s.userId;
+      // Not inside the planner's own set().
+      queueMicrotask(() => {
+        if (usePlannerStore.getState().userId !== userId) return;
+        void useAwayStore.getState().load(userId);
+        void useExtensionsStore.getState().hydrate(userId);
+        void useAIConnectionStore.getState().hydrate(userId);
+        hydrateAfterLoad(userId);
+        void seedIfFirstRun(userId);
+      });
+    });
+
     // Check current session on mount
     supabase.auth.getSession().then(
       ({ data: { session }, error }) => {
+        settled = true;
         if (session?.user) adoptUser(session.user);
         // NOTHING STORED, and nothing will ever say so: supabase-js emits
         // SIGNED_OUT only for a session it held, so a page that never had one
@@ -700,7 +758,11 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
         // an event naming someone else is not an account switch; SIGNED_IN is.
         const s = useSessionUserStore.getState();
         if (s.user?.id === session.user.id) s.setUser(sessionUserFrom(session.user));
+        // Nobody adopted yet: the refresh that getSession gave up waiting for
+        // came through at last.
+        else if (!s.user && usePlannerStore.getState().userId === null) adoptUser(session.user);
       } else if (event === 'SIGNED_OUT') {
+        settled = true;
         hydratedUserId.current = null;
         loadedUserId.current = null;
         clearStore();
@@ -745,7 +807,13 @@ export function SupabaseProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      settled = true;
+      clearTimeout(early);
+      clearTimeout(settingsRetry);
+      stopOffline();
+      subscription.unsubscribe();
+    };
     // setTheme is deliberately absent — see setThemeRef above. Both remaining
     // deps are zustand actions, created once by the store creator and stable
     // for its lifetime, so this effect now runs exactly once per mount.

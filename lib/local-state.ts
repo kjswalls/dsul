@@ -6,6 +6,7 @@ import { clearAtlasLocalState } from './atlas-positions';
 import { clearAtlasActivity } from './atlas-activity';
 import { useAISettingsStore } from './ai-settings-store';
 import { clearKeptQuestionState } from './ask-pending';
+import { clearKeptPeriods } from './away-store';
 import { useCommandUsageStore } from './command-usage-store';
 import { clearChatState } from './conversations-store';
 import { clearItemNotesState } from './item-notes-store';
@@ -15,6 +16,7 @@ import { clearPlannerSnapshot } from './planner-snapshot';
 import { usePlannerStore } from './planner-store';
 import { releaseThisBrowserPush } from './push-release';
 import { useSidebarStore } from './sidebar-store';
+import { clearKeptSettings } from './settings-kept';
 import { clearReleased } from './sweep-grace';
 import { forgetUserThemePicks } from './user-themes/forget-picks';
 import { clearUserThemeCache } from './user-themes/store';
@@ -339,6 +341,8 @@ function clearRetiredEodStore(): void {
  * are disclosive and go too; a sign-out before 087 forgets that device's map.
  * Atlas's activity cache (lib/atlas-activity.ts, memory only) holds the
  * account's item ids and when each was last touched, so it goes as well.
+ * The trips and the settings kept for opening offline (`dsul-away-kept`,
+ * `dsul-settings-kept`) are the account's rows, so they go too.
  */
 const RAW_CLEARERS: readonly (() => void)[] = [
   clearRetiredEodStore,
@@ -353,6 +357,8 @@ const RAW_CLEARERS: readonly (() => void)[] = [
   clearAtlasUiState,
   clearAtlasLocalState,
   clearAtlasActivity,
+  clearKeptPeriods,
+  clearKeptSettings,
 ];
 
 /** The account whose local state is on disk right now, or null for none. */

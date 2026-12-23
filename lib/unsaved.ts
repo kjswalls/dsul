@@ -71,7 +71,7 @@ export const SETTLE_MS = 20_000;
  * try), and a body that is no database error at all (a gateway's JSON, which
  * carries a message and no code). An Error thrown by our own code is neither.
  */
-function isUnanswered(err: unknown): boolean {
+export function isUnanswered(err: unknown): boolean {
   if (isTransientDbError(err)) return true;
   if (typeof err !== 'object' || err === null) return false;
   const code = codeOf(err);

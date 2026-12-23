@@ -1,6 +1,6 @@
 import { useExtensionsStore } from './extensions-store';
 import { localStateOwner } from './local-state';
-import { selectPlannerLoaded } from './planner-ready';
+import { selectPlannerFresh } from './planner-ready';
 import {
   PREVIEW_MODE,
   expectPreview,
@@ -68,6 +68,7 @@ type WritableState = {
   isLoading: boolean;
   isPreview: boolean;
   error: string | null;
+  isOffline?: boolean;
   loadFailedUserId: string | null;
   items: readonly unknown[];
 };
@@ -80,7 +81,7 @@ const SLICES = ['items', 'projects', 'itemTypes', 'routines', 'seasons', 'goals'
 export function snapshotWritable(s: WritableState, owner: string | null, base: Base | null): boolean {
   return (
     !!s.userId &&
-    selectPlannerLoaded(s) &&
+    selectPlannerFresh(s) &&
     !s.isPreview &&
     owner === s.userId &&
     base?.userId === s.userId &&
@@ -237,10 +238,15 @@ export function startPlannerSnapshotWriter(): () => void {
       if ((s.isPreview && !prev.isPreview) || (prev.isLoading && !s.isLoading)) expectPreview(false);
       // The first landing and a successful Retry. A failed load is settled but
       // not loaded, and never moves the base.
-      const landed = prev.isLoading && !s.isLoading && selectPlannerLoaded(s);
+      // Opened offline, the copy is older than it looks and is never written
+      // back; the catch-up that ends that is as good as a landing.
+      const landed = selectPlannerFresh(s) && ((prev.isLoading && !s.isLoading) || !!prev.isOffline);
       if (landed && s.userId) base = { userId: s.userId, at: Date.now() };
+      // A catch-up the server answered is as good a date as a landing.
+      const synced = s.syncedAt !== prev.syncedAt && s.syncedAt !== null && base?.userId === s.userId;
+      if (synced && s.userId) base = { userId: s.userId, at: s.syncedAt! };
       if (s.userId !== base?.userId) base = null;
-      if (SLICES.some((key) => s[key] !== prev[key])) {
+      if (landed || synced || SLICES.some((key) => s[key] !== prev[key])) {
         // A preview at the landing means a settle is running; keep its 2s.
         if (landed && !prev.isPreview) soon();
         else schedule();

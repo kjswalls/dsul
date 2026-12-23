@@ -64,6 +64,9 @@ export default function ItemPage() {
   );
   const userId = usePlannerStore((s) => s.userId);
   const isLoading = usePlannerStore((s) => s.isLoading);
+  // Opened from this browser's copy (planner-store): the server's answer
+  // replaces what the editor was seeded from, so it is seeded again.
+  const isOffline = usePlannerStore((s) => s.isOffline);
   // The thread column exists only while something can answer in it.
   const { canChat } = useAICapabilities();
   // The phone opens the item in its own frame (mobile overhaul phase 4).
@@ -74,7 +77,7 @@ export default function ItemPage() {
      re-seed the draft under the cursor mid-edit. */
   const itemKey = item?.id;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const editState = useMemo<ItemDialogState | null>(() => (item ? { mode: 'edit', item } : null), [itemKey]);
+  const editState = useMemo<ItemDialogState | null>(() => (item ? { mode: 'edit', item } : null), [itemKey, isOffline]);
 
   if (!item || !editState) {
     // initializeStore stamps userId BEFORE the items fetch resolves, so
@@ -96,7 +99,9 @@ export default function ItemPage() {
       <main className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
         <h1 className="text-foreground text-lg font-semibold">Item not found</h1>
         <p className="text-muted-foreground text-sm">
-          It may have been deleted, or the link is from another account.
+          {isOffline
+            ? 'It isn’t on this device yet. It will open when you’re back online.'
+            : 'It may have been deleted, or the link is from another account.'}
         </p>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">
@@ -115,7 +120,7 @@ export default function ItemPage() {
     return <PhoneOrDesktopFrame testId="phone-item-page-missing">{message}</PhoneOrDesktopFrame>;
   }
 
-  if (isMobile) return <PhoneItemPage item={item} />;
+  if (isMobile) return <PhoneItemPage key={String(isOffline)} item={item} />;
 
   const config = getItemTypeConfig(itemTypeName(item));
 
@@ -144,6 +149,7 @@ export default function ItemPage() {
             fires here when the item is gone — deleted from its own ⋯ or from
             anywhere else — and a page about nothing goes home. */}
         <ItemDialog
+          key={String(isOffline)}
           presentation="inline"
           state={editState}
           withDetailSections={false}

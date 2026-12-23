@@ -1,3 +1,6 @@
+import { isTransientDbError } from '@/lib/db-errors';
+import { OFFLINE_OPEN, surelyOffline } from '@/lib/offline-mode';
+import { keptEpoch, readKept, writeKept } from '@/lib/settings-kept';
 import { createClient } from '@/lib/supabase';
 
 export interface UserSettingsRow {
@@ -187,7 +190,42 @@ function isMissingColumnError(error: { code?: string; message?: string } | null)
   return /column\b.*\bdoes not exist/i.test(error.message ?? '');
 }
 
-export async function loadSettings(userId: string): Promise<UserSettingsRow> {
+/** With a kept copy to use, a read is given this long. */
+export const SETTINGS_ANSWER_MS = 4_000;
+
+/**
+ * This account's settings, from the server, or as this browser last knew them
+ * when it does not answer (`onStale`, so the caller reads again later).
+ */
+export async function loadSettings(userId: string, onStale?: () => void): Promise<UserSettingsRow> {
+  const kept = OFFLINE_OPEN ? readKept(userId) : null;
+  const began = keptEpoch();
+  // The answer may predate a write on its way now, or made before it comes.
+  _sinceRead = _sending?.userId === userId ? { ..._sending } : { userId, patch: {} };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    if (kept) timer = setTimeout(() => resolve(null), surelyOffline() ? 0 : SETTINGS_ANSWER_MS);
+  });
+  let answered = true;
+  const read = readSettings(userId, () => {
+    answered = false;
+  });
+  const settings = await Promise.race([read, late]);
+  clearTimeout(timer);
+  if (settings && answered) {
+    // Read again: a change can have been made, or kept, while the read was out.
+    const unsent = { ...readKept(userId)?.unsent, ...(_pendingUserId === userId ? _pending : null) };
+    const row = { ...settings, ...unsent, ...(_sinceRead?.userId === userId ? _sinceRead.patch : null) };
+    if (OFFLINE_OPEN && keptEpoch() === began) writeKept({ userId, row, ...(Object.keys(unsent).length ? { unsent } : null) });
+    if (Object.keys(unsent).length) saveSettings(userId, unsent);
+    return row;
+  }
+  onStale?.();
+  return kept ? { ...DEFAULT_SETTINGS, ...(readKept(userId) ?? kept).row } : (settings ?? DEFAULT_SETTINGS);
+}
+
+/** `onFailed` hears a read that failed, whose answer is only the defaults. */
+async function readSettings(userId: string, onFailed: () => void): Promise<UserSettingsRow> {
   const supabase = createClient();
 
   const read = async (columns: string) => {
@@ -219,6 +257,7 @@ export async function loadSettings(userId: string): Promise<UserSettingsRow> {
 
   if (error) {
     console.error('[settings] loadSettings error:', error.message);
+    onFailed();
     return DEFAULT_SETTINGS;
   }
 
@@ -243,6 +282,10 @@ export async function loadSettings(userId: string): Promise<UserSettingsRow> {
 let _saveTimer: ReturnType<typeof setTimeout> | null = null;
 let _pending: Partial<UserSettingsRow> = {};
 let _pendingUserId: string | null = null;
+/** The patch whose write is out. */
+let _sending: { userId: string; patch: Partial<UserSettingsRow> } | null = null;
+/** Every change since the last read began, which its answer may not have. */
+let _sinceRead: { userId: string; patch: Partial<UserSettingsRow> } | null = null;
 
 /**
  * Debounced settings write. Calls within the window MERGE rather than replace.
@@ -262,6 +305,9 @@ export function saveSettings(userId: string, patch: Partial<UserSettingsRow>): v
 
   _pendingUserId = userId;
   _pending = { ..._pending, ...patch };
+  if (_sinceRead?.userId === userId) _sinceRead.patch = { ..._sinceRead.patch, ...patch };
+  const kept = readKept(userId);
+  if (kept) writeKept({ ...kept, row: { ...kept.row, ...patch } });
 
   if (_saveTimer) clearTimeout(_saveTimer);
   _saveTimer = setTimeout(flushSettings, 500);
@@ -287,6 +333,8 @@ export function flushSettings(): Promise<void> {
 
   if (!userId || Object.keys(patch).length === 0) return Promise.resolve();
 
+  const sending = { userId, patch };
+  _sending = sending;
   return (async () => {
     const supabase = createClient();
     let { error } = await supabase
@@ -318,5 +366,23 @@ export function flushSettings(): Promise<void> {
     }
 
     if (error) console.error('[settings] saveSettings error:', error.message);
+    if (_sending === sending) _sending = null;
+
+    const kept = readKept(userId);
+    if (!kept) return;
+    if (error && isTransientDbError(error)) {
+      // It never got there: the next read that does sends it. Not the pledge
+      // settings: switched late, they would settle days nobody meant them to.
+      // Nor a value since changed again, whose own write says what stands.
+      const unsent = Object.fromEntries(
+        Object.entries(patch).filter(
+          ([key, value]) => !key.startsWith('stakes_') && kept.row[key as keyof UserSettingsRow] === value
+        )
+      );
+      if (Object.keys(unsent).length) writeKept({ ...kept, unsent: { ...kept.unsent, ...unsent } });
+    } else if (kept.unsent) {
+      const unsent = Object.fromEntries(Object.entries(kept.unsent).filter(([key]) => !(key in patch)));
+      writeKept({ userId, row: kept.row, ...(Object.keys(unsent).length ? { unsent } : null) });
+    }
   })();
 }

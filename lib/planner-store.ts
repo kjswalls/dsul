@@ -99,7 +99,16 @@ import { celebrateCompletion } from './completion-confetti';
 import { cueSound } from './sounds/cue';
 // Already reached through completion-confetti, so this adds no cycle.
 import { useExtensionsStore } from './extensions-store';
-import { PREVIEW_EDIT_MAX_AGE_MS, expectPreview, markPreviewPending, previewEditableAt, readPlannerSnapshot, type PlannerSnapshotRead } from './planner-snapshot';
+import { SNAPSHOT_TTL_MS, PREVIEW_EDIT_MAX_AGE_MS, expectPreview, markPreviewPending, previewEditableAt, readPlannerSnapshot, type PlannerSnapshotRead } from './planner-snapshot';
+import {
+  CATCH_UP_ANSWER_MS,
+  isLockStolen,
+  LOAD_ANSWER_MS,
+  OFFLINE_ITEM_VERBS,
+  OFFLINE_OPEN,
+  OFFLINE_REFUSED,
+  surelyOffline,
+} from './offline-mode';
 import { guardPreviewWrites, type QueuedRunner } from './preview-write-guard';
 import { isLandingHeld, landingFree } from './landing-hold';
 import {
@@ -139,7 +148,7 @@ import { recordReleased } from './sweep-grace';
 import { reportBulkFiled } from './filed-rows';
 import { wakeIfHandedOff } from './handoff-wake';
 import { createClient } from './supabase';
-import { adoptUnsaved, configureUnsaved, resumeUnsaved, sendChange, unsavedIds, withDay, withUnsaved, type Change, type NotKept, type Settled } from './unsaved';
+import { adoptUnsaved, configureUnsaved, isUnanswered, resumeUnsaved, sendChange, unsavedIds, withDay, withUnsaved, type Change, type NotKept, type Settled } from './unsaved';
 import { agentKey, itemKey, syncSheen, type SyncKey } from './sync-sheen';
 // Type-only, so it is erased at compile time and lib/local-state.ts importing
 // this store back does not make a runtime cycle.
@@ -252,6 +261,22 @@ interface PlannerStore {
    * cleared in every set() that clears `isPreview`. Never persisted.
    */
   previewEditable: boolean;
+  /**
+   * The planner opened from this browser's copy because the server could not be
+   * reached (memory/plans/offline.md, step 2). Settled and usable, unlike a
+   * preview: items change, and lib/unsaved.ts keeps each change until the
+   * server has it. Containers refuse (lib/offline-mode.ts). Nothing unattended
+   * runs on it, and it is never written back as the copy, so anything that acts
+   * by itself asks `selectPlannerFresh` (lib/planner-ready.ts). Cleared by the
+   * first catch-up the server answers, or a load. Never persisted.
+   */
+  isOffline: boolean;
+  /**
+   * When the server last answered a catch-up, to the hour. The kept copy is
+   * dated by it (lib/planner-snapshot-writer.ts), or a page left open for a week
+   * would keep a copy too old to open. Null until the first. Never persisted.
+   */
+  syncedAt: number | null;
   error: string | null;
   /**
    * The account whose most recent load FAILED, or null.
@@ -786,6 +811,8 @@ const emptyPlannerData = () => ({
  */
 const emptyAccountData = () => ({
   ...emptyPlannerData(),
+  isOffline: false,
+  syncedAt: null,
   error: null,
   loadFailedUserId: null,
   canUndo: false,
@@ -2074,6 +2101,88 @@ const PERSISTED_SETTINGS_DEFAULTS = {
   timeFormat: '12h',
 } satisfies Partial<PlannerStore>;
 
+/** The extension toggles the copy was drawn with. Display only: grouped by the manifest's defaults, it still opens. */
+function seedExtensions(userId: string, snap: PlannerSnapshotRead, opts?: { offline: true }): void {
+  if (!snap.extensionsEnabled) return;
+  try {
+    useExtensionsStore.getState?.()?.seedPreviewEnabled?.(userId, snap.extensionsEnabled, opts);
+  } catch {
+    /* a grouping by the defaults is still a planner */
+  }
+}
+
+/** How long the disk has to hand the copy over. */
+const COPY_READ_MS = 5_000;
+
+/** This browser's copy of the planner, or null. A copy that cannot be read never fails the load. */
+const readCopy = async (userId: string): Promise<PlannerSnapshotRead | null> => {
+  try {
+    return await readPlannerSnapshot(userId);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The load's answer, or this browser's own copy when none comes: at once with
+ * no network, after LOAD_ANSWER_MS with one, or when the read fails for want of
+ * an answer. A coded refusal from the database, or no copy to open, fails the
+ * load as it always has. The late answer of a load given up on is dropped; the
+ * catch-up that ends being offline reads again.
+ */
+async function answeredOrCached(
+  answer: Promise<PlannerData>,
+  copy: () => Promise<PlannerSnapshotRead | null>,
+): Promise<{ data: PlannerData; offline: PlannerSnapshotRead | null }> {
+  if (!OFFLINE_OPEN) return { data: await answer, offline: null };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let failure: unknown;
+  const answered = answer.then(
+    (data) => data,
+    (err: unknown) => {
+      failure = err;
+      if (!isUnanswered(err) && !isLockStolen(err)) throw err;
+      return null;
+    }
+  );
+  // Given up on, its failure is nobody's to handle.
+  answered.catch(() => {});
+  const waited = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), surelyOffline() ? 0 : LOAD_ANSWER_MS);
+  });
+  try {
+    const data = await Promise.race([answered, waited]);
+    if (data) return { data, offline: null };
+  } finally {
+    clearTimeout(timer);
+  }
+  let stuck: ReturnType<typeof setTimeout> | undefined;
+  const snap = await Promise.race([
+    copy(),
+    new Promise<null>((resolve) => {
+      stuck = setTimeout(() => resolve(null), COPY_READ_MS);
+    }),
+  ]);
+  clearTimeout(stuck);
+  if (snap) {
+    return {
+      data: {
+        items: snap.items,
+        projects: snap.projects,
+        itemTypes: snap.itemTypesAvailable ? snap.itemTypes : null,
+        routines: snap.collectionsAvailable ? snap.routines : null,
+        seasons: snap.collectionsAvailable ? snap.seasons : null,
+        goals: snap.goalsAvailable ? snap.goals : null,
+      },
+      offline: snap,
+    };
+  }
+  // Nothing of theirs here: wait the server out, as before.
+  const late = await answered;
+  if (late) return { data: late, offline: null };
+  throw failure;
+}
+
 /**
  * The per-table load: six fetchers, ten requests. initializeStore hands this to
  * loadPlannerData as the fallback for a database without migration 050's
@@ -2764,15 +2873,13 @@ export const usePlannerStore = create<PlannerStore>()(
        * Whatever the outcome, the offer ends the skeleton's hold (expectPreview): applied,
        * declined, nothing on disk or thrown, no preview can come after it.
        */
-      const offerPreview = (userId: string, generation: number, allowed: () => boolean): void => {
-        let read: Promise<PlannerSnapshotRead | null>;
+      const offerPreview = (
+        userId: string,
+        generation: number,
+        allowed: () => boolean,
+        read: Promise<PlannerSnapshotRead | null>
+      ): void => {
         let sent: Promise<unknown>;
-        try {
-          read = readPlannerSnapshot(userId);
-        } catch {
-          expectPreview(false);
-          return;
-        }
         // Nothing on disk to show: the bars need not wait for the requests as well.
         read.then(
           (snap) => {
@@ -2790,6 +2897,8 @@ export const usePlannerStore = create<PlannerStore>()(
             // The same ownership questions the landing asks, plus two of its own: the
             // load is still out, and nothing has been put in the store since it began.
             if (!snap || loadGeneration !== generation) return;
+            // Kept longer for opening offline, where there is nothing better.
+            if (snap.baseAt !== undefined && Date.now() - snap.baseAt >= SNAPSHOT_TTL_MS) return;
             const s = get();
             if (s.userId !== userId || !s.isLoading || s.isPreview) return;
             // Paint over EMPTY only: anything already here is newer than the cache.
@@ -2800,13 +2909,7 @@ export const usePlannerStore = create<PlannerStore>()(
             if (!allowed()) return;
             // Custom types must be resolvable before any item renders — the landing's rule.
             hydrateCustomTypes(snap.itemTypes);
-            if (snap.extensionsEnabled) {
-              try {
-                useExtensionsStore.getState?.()?.seedPreviewEnabled?.(userId, snap.extensionsEnabled);
-              } catch {
-                /* display-only: a preview grouped by manifest defaults is still a preview */
-              }
-            }
+            seedExtensions(userId, snap);
             markPreviewPending(true); // crash marker — removed on the isPreview true→false edge
             // Never a history entry, never the baseline. The load holds the suppressor
             // for its whole window already; saved and restored rather than assumed.
@@ -2935,6 +3038,8 @@ export const usePlannerStore = create<PlannerStore>()(
       isLoading: false,
       isPreview: false,
       previewEditable: false,
+      isOffline: false,
+      syncedAt: null,
       error: null,
       loadFailedUserId: null,
 
@@ -3476,6 +3581,7 @@ export const usePlannerStore = create<PlannerStore>()(
         set({
           userId,
           isLoading: true,
+          isOffline: false,
           error: null,
           loadFailedUserId: null,
           // The published side of the reset just above. A first load follows
@@ -3506,8 +3612,15 @@ export const usePlannerStore = create<PlannerStore>()(
           // for the request to leave (plannerRequestsSent) before applying.
           // The cache read races the fetch and never delays it.
           const dataPromise = loadPlannerData(userId, () => loadPlannerTables(userId));
-          if (opts?.preview) offerPreview(userId, generation, opts.preview);
+          // One read for the preview and the offline opening: the preview's crash
+          // marker makes a second one, taken while it is up, drop a good copy.
+          const cached = opts?.preview ? readCopy(userId) : null;
+          if (opts?.preview && cached) offerPreview(userId, generation, opts.preview, cached);
           const adopting = adoptUnsaved(userId);
+          const { data, offline } = await answeredOrCached(
+            dataPromise,
+            () => cached ?? readCopy(userId)
+          );
           const {
             items: serverItems,
             projects,
@@ -3515,7 +3628,7 @@ export const usePlannerStore = create<PlannerStore>()(
             routines: routinesResult,
             seasons: seasonsResult,
             goals: goalsResult,
-          } = await dataPromise;
+          } = data;
           if (adopting) await adopting;
           // A drag or a resize on the cached rows finishes first, so its move
           // is queued and replayed rather than the rows swapped under the hand
@@ -3563,6 +3676,7 @@ export const usePlannerStore = create<PlannerStore>()(
 
           // Custom types must be resolvable before any item renders.
           hydrateCustomTypes(itemTypes);
+          if (offline) seedExtensions(userId, offline, { offline: true });
 
           // A change still waiting to be saved stays on screen over the rows it
           // has not reached yet (lib/unsaved.ts).
@@ -3581,7 +3695,8 @@ export const usePlannerStore = create<PlannerStore>()(
           // Set prevStateJson so the subscriber doesn't double-save
           prevStateJson = JSON.stringify(snapshot);
           // What the server held at this load: a catch-up tells another
-          // device's change from this one's by comparing against it.
+          // device's change from this one's by comparing against it. Offline it
+          // is this browser's copy, the last the server was known to hold.
           serverBaseline = baselineOf(userId, { ...snapshot, items: serverItems, itemTypes: itemTypesResult });
 
           isUpdatingUndoRedo = true;
@@ -3603,6 +3718,7 @@ export const usePlannerStore = create<PlannerStore>()(
             // fresh rows marked as cache, or cached rows marked as fresh.
             isPreview: false,
             previewEditable: false,
+            isOffline: offline !== null,
             canUndo: false,
             canRedo: false,
             actionLog: [...actionLog].reverse(),
@@ -6179,7 +6295,11 @@ export const usePlannerStore = create<PlannerStore>()(
       // The look-only preview's write barrier: every action off the allowlist refuses while
       // isPreview. Persist merges only the prefs `partialize` names — no functions — so the
       // wrapped actions survive rehydration.
-      return guardPreviewWrites(store, () => get().isPreview, { names: QUEUED_VERB_NAMES, run: runQueued });
+      return guardPreviewWrites(store, () => get().isPreview, { names: QUEUED_VERB_NAMES, run: runQueued }, {
+        isOffline: () => get().isOffline,
+        allowed: OFFLINE_ITEM_VERBS,
+        refused: () => toast(OFFLINE_REFUSED, { id: 'offline-refused' }),
+      });
     },
     {
       name: 'planner-storage',
@@ -6815,6 +6935,8 @@ function mergeSlice<T extends Keyed>(
   base: Map<string, T>,
   opts: {
     held: (id: string) => boolean;
+    /** Of the held, one the store may still be given when it has no row for it. */
+    missing?: (id: string) => boolean;
     inHistory: (id: string) => boolean;
     wholeRow?: (a: T, b: T) => boolean;
   },
@@ -6828,7 +6950,7 @@ function mergeSlice<T extends Keyed>(
   for (const row of server) {
     const was = base.get(row.id);
     const mine = localById.get(row.id);
-    if (opts.held(row.id)) {
+    if (opts.held(row.id) && (mine || was || !opts.missing?.(row.id))) {
       if (was) next.set(row.id, was);
       continue;
     }
@@ -7019,6 +7141,9 @@ function sayNotKept(lost: NotKept[]): void {
   );
 }
 
+/** `syncedAt` moves at most this often: it only dates the kept copy. */
+const SYNCED_STEP_MS = 3_600_000;
+
 let catchUpInFlight: Promise<string[]> | null = null;
 
 /**
@@ -7064,17 +7189,34 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
   takenMeanwhile = new Set();
 
   let data: PlannerData;
+  let hung: ReturnType<typeof setTimeout> | undefined;
   try {
-    data = await loadPlannerData(userId, () => loadPlannerTables(userId));
+    data = await Promise.race([
+      loadPlannerData(userId, () => loadPlannerTables(userId)),
+      // One at a time, so a read left hanging on a dead connection would keep
+      // every later one out.
+      new Promise<never>((_, reject) => {
+        hung = setTimeout(() => reject(new Error('no answer in time')), CATCH_UP_ANSWER_MS);
+      }),
+    ]);
   } catch (err) {
     console.warn('[planner] catch-up read failed', err);
     return [];
+  } finally {
+    clearTimeout(hung);
   }
 
   const s = usePlannerStore.getState();
   if (loadGeneration !== generation || s.userId !== userId || s.isLoading || s.isPreview) return [];
   // A reset or a load since the read went out owns the baseline now.
   if (serverBaseline !== base) return [];
+  // The server answered: from here this is an ordinary planner. Cleared after
+  // the merge below, so whatever waits for fresh rows never sees the old ones.
+  const backOnline = () => {
+    const { isOffline, syncedAt } = usePlannerStore.getState();
+    const at = Date.now();
+    if (isOffline || at - (syncedAt ?? 0) >= SYNCED_STEP_MS) usePlannerStore.setState({ isOffline: false, syncedAt: at });
+  };
 
   const held = opts?.heldItemIds?.() ?? new Set<string>();
   // Rows this tab changed while the read was out: the read may predate them.
@@ -7091,6 +7233,8 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
   const leave = (id: string) => held.has(id) || waiting.has(id) || takenMeanwhile.has(id) || itemsMoved(id);
   const items = mergeSlice(s.items, data.items, baseItems, {
     held: leave,
+    // Open on its own page and not here yet: there is nothing of it to protect.
+    missing: (id) => !waiting.has(id) && !takenMeanwhile.has(id) && !itemsMoved(id),
     inHistory: inHistory('items'),
     wholeRow: changedItemType,
   });
@@ -7137,6 +7281,7 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
 
   const touched = (m: SliceMerge<Keyed> | null) => !!m && (m.put.size > 0 || m.drop.size > 0);
   if (![items, projects, routines, seasons, goals].some((m) => touched(m as SliceMerge<Keyed> | null)) && !typesChanged) {
+    backOnline();
     return [];
   }
 
@@ -7167,6 +7312,7 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
   } finally {
     isUpdatingUndoRedo = wasSuppressed;
   }
+  backOnline();
   // The other device's words, caught up: a pass of light over each title that
   // changed or arrived, and over each agent state that moved (lib/sync-sheen.ts).
   const sheen: SyncKey[] = [];

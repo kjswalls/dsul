@@ -156,7 +156,7 @@ describe('the provider, on a page with no session', () => {
   it('adopts a session and goes nowhere', async () => {
     answer = { data: { session: { user: { id: 'user-a' } } }, error: null };
     await mountAt('/');
-    await waitFor(() => expect(vi.mocked(loadSettings)).toHaveBeenCalledWith('user-a'));
+    await waitFor(() => expect(vi.mocked(loadSettings)).toHaveBeenCalledWith('user-a', expect.any(Function)));
     expect(usePlannerStore.getState().userId).toBe('user-a');
     expect(replace).not.toHaveBeenCalled();
   });

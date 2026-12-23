@@ -214,7 +214,7 @@ describe('settled ⇒ not previewing: the real store', () => {
     expect(isPlannerPreviewing()).toBe(true);
     expect(isPlannerLoaded()).toBe(false);
     if (outcome === 'land') release([]);
-    else fail({ message: 'boom' });
+    else fail({ message: 'refused', code: '42501' });
     heldItems = null;
     await loading;
     unsub();

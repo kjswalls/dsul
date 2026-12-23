@@ -1,3 +1,4 @@
+import { OFFLINE_REFUSED } from './offline-mode';
 import type { Goal, Item, Project, Routine, Season } from './planner-types';
 import { canBulkCollect, canBulkSetProject } from './bulk-edit';
 import { sameContainerName } from './container-registry';
@@ -207,6 +208,10 @@ export function fileIntoContainer(
 ): FilingOutcome {
   const store = usePlannerStore.getState();
   if (isPlannerPreviewing() || !selectPlannerSettled(store)) return { wrote: false };
+  // Offline a container refuses (lib/offline-mode.ts); a project is only a field on the item.
+  if (store.isOffline && (target.kind !== 'project' || (source && source.kind !== 'project'))) {
+    return { wrote: false, message: OFFLINE_REFUSED };
+  }
   const plan = planFiling(store, ids, target, source);
   if (plan.kind === 'refused') return { wrote: false, message: plan.message };
   if (plan.kind !== 'file') return { wrote: false };

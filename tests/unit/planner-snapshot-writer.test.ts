@@ -173,7 +173,7 @@ const landFresh = async (loading: Promise<void>) => {
   await loading;
 };
 const failLoad = async (loading: Promise<void>) => {
-  pendingLoads.shift()!.reject({ message: 'boom' });
+  pendingLoads.shift()!.reject({ message: 'boom', code: '42501' });
   await loading;
 };
 

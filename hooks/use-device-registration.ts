@@ -26,7 +26,7 @@ import { usePlannerStore } from '@/lib/planner-store';
  */
 export function useDeviceRegistration() {
   const userId = usePlannerStore((s) => s.userId);
-  const isLoading = usePlannerStore((s) => s.isLoading);
+  const isLoading = usePlannerStore((s) => s.isLoading || s.isOffline);
   const done = useRef<string | null>(null);
 
   useEffect(() => {

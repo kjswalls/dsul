@@ -10,7 +10,7 @@ crossed-out cloud at the right edge (on the phone it takes the date's place unde
 | 1a | Web: an item change that got no answer is kept in memory and sent again. No visible change | built |
 | 1b | The same, kept on disk by account through a reload; the line; what a sign-out does | built |
 | 1c | Two devices changed one thing: the clash rules and the row note | built |
-| 2 | The web and desktop app open with no network | |
+| 2 | The web and desktop app open with no network | built |
 | 3 | iPhone: the planner on disk, and a durable queue | |
 | 4 | Containers and the rest | |
 
@@ -84,3 +84,33 @@ The rules were told to Kirby with the mocks, 2026-12-23. `lib/unsaved-clash.ts` 
   stays 30s, is not shown to a page out of sight, and is said again until it has been up.
 
 Known gaps: an offer not read yet is lost with a reload. A device whose clock runs ahead always counts as newest.
+
+## Step 2: opening with no network
+
+- **The page** (`lib/sw/shell.ts`, wired in `app/sw.ts`): the worker keeps the prerendered planner and one page per
+  detail kind, only when every script a page names is in its own precache, so a page never opens beside another
+  build's chunks. The network goes first; the kept page answers after 4s, on a 5xx, or with no network. Settings and the
+  other pages open the planner instead. Sign-in, `/api` and anything with `?code` are left alone. The desktop app needed no change.
+- **Who:** `getSession()` can hold for 30s on a token it cannot refresh, so after 1s the stored sign-in is used as it
+  stands (`lib/stored-session.ts`), only for the account this browser's data belongs to.
+- **Nobody signed in reads nothing.** `lib/supabase.ts` refuses every database call under the public key, reads too: an
+  empty answer would read as an account with nothing in it.
+- **The planner** (`isOffline` in planner-store): a load with no answer (none in 12s, or at once with no network) opens this
+  browser's copy as an ordinary planner, with the copy as the catch-up's baseline. A coded refusal still fails the load.
+  The copy may be 30 days old here (a preview's limit is 7), dated by the last catch-up the server answered.
+- **Nothing acts by itself on it.** Whatever runs unasked gates on `selectPlannerFresh`, never `selectPlannerLoaded`.
+- **Only item verbs run** (`OFFLINE_ITEM_VERBS`, deny by default). A container change is refused with a word about why,
+  until step 4 can keep one. A verb joins the list only if all it writes goes through the item doors.
+- **Back online** (`hooks/use-back-online.ts`, in the provider, since a detail page has no AppShell): tries on a clock, `online`
+  and focus. The first catch-up answered ends it. An item's own page is not held then, or it would keep the copy for good; it
+  waits for the typing to stop and is seeded again.
+- **A stolen sign-in lock** leaves a page that can never reach the server (auth-js answers every call with the failed
+  start-up), so such a page reloads itself once nothing is open and everything is on the disk.
+- **Settings and trips** are kept in localStorage. A settings change that never got there is sent by the next read that
+  does (never the pledge settings). An item added during a trip stays on the trip's keep list until the server is told.
+- **Kill switch:** `NEXT_PUBLIC_OFFLINE_SHELL=off` drops the kept pages and goes back to a failed load.
+- **Testing:** `next dev` has no worker. Build and start with `.env.test`, then `E2E_BUILT=1 E2E_BASE_URL=… playwright test offline`.
+
+Known gaps: a routine, season or goal named while adding an item offline is lost if the page reloads before it is sent
+(step 4). An unsent setting always wins over one changed later on another device. The first visit to a new build has to
+finish installing before that build opens offline.

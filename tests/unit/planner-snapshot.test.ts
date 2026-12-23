@@ -175,7 +175,7 @@ describe('a record that may not be painted is discarded AND deleted', () => {
 
   it('past the TTL, measured from baseAt rather than savedAt', async () => {
     // savedAt is NOW: a days-old tab that just flushed is still days old.
-    await write(U, data(), Date.now() - snap.SNAPSHOT_TTL_MS - 1);
+    await write(U, data(), Date.now() - snap.OFFLINE_COPY_TTL_MS - 1);
     await expectDiscarded();
   });
 

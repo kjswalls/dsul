@@ -917,11 +917,19 @@ describe('nothing persists per-user state outside the registry', () => {
       // container ids, so clearAtlasLocalState is in RAW_CLEARERS (own test
       // above), and another owner's blob reads as empty.
       'lib/atlas-positions.ts',
+      // `dsul-away-kept` and `dsul-settings-kept`: the trips and the settings
+      // row as last read, `{userId, …}`, for opening with no network. Both are
+      // in RAW_CLEARERS, and another owner's reads as nothing.
+      'lib/away-store.ts',
+      'lib/settings-kept.ts',
       // `dsul.phone.visits` (localStorage) and `dsul.phone.visit-counted`
       // (sessionStorage): how many browser sessions this device has opened the
       // phone layout in, for the home-screen hint's third visit. One count per
       // device on purpose, and it says nothing about anyone.
       'lib/phone-web.ts',
+      // `dsul-offline-reloaded` (sessionStorage): when this tab last reloaded
+      // itself after another took its sign-in lock. One time, nothing about anyone.
+      'hooks/use-back-online.ts',
     ].sort());
   });
 

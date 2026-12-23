@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useDayStore } from '@/lib/day-clock';
-import { selectPlannerLoaded } from '@/lib/planner-ready';
+import { selectPlannerFresh } from '@/lib/planner-ready';
 import { useAwayStore } from '@/lib/away-store';
 import { awayInputsNow } from '@/lib/away-actions';
 
@@ -20,7 +20,7 @@ import { awayInputsNow } from '@/lib/away-actions';
  */
 export function useAwaySettle(): void {
   const userId = usePlannerStore((s) => s.userId);
-  const plannerLoaded = usePlannerStore(selectPlannerLoaded);
+  const plannerLoaded = usePlannerStore(selectPlannerFresh);
   const awayReady = useAwayStore((s) => s.loaded && s.available && s.userId === userId);
   const periods = useAwayStore((s) => s.periods);
   // A trip that ends while the page is open settles when the day turns over.
