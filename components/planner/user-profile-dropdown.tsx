@@ -15,9 +15,8 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { VacationMenuItem } from '@/components/planner/vacation-menu-item';
-import { createClient } from '@/lib/supabase';
 import { useSessionUserStore } from '@/lib/session-user-store';
-import { flushSettings } from '@/lib/settings-service';
+import { signOutOnPurpose } from '@/lib/sign-out';
 
 interface UserProfileDropdownProps {
   /**
@@ -62,11 +61,7 @@ export function UserProfileDropdown({ settingsHref, onOpenBugReport }: UserProfi
   const avatarUrl = sessionUser?.avatarUrl ?? null;
 
   const handleSignOut = async () => {
-    // See user-card.tsx — flush the debounced settings patch first.
-    await flushSettings();
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push('/login');
+    if (await signOutOnPurpose()) router.push('/login');
   };
 
   const initials = email ? getInitials(email, displayName) : '??';

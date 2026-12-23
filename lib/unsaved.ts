@@ -26,11 +26,15 @@
  * The promise a door returns settles when its change is delivered or refused,
  * so what is chained behind a create (its memberships) still runs after it.
  *
+ * What is waiting is also on the disk, by account (lib/unsaved-disk.ts), and is
+ * taken up again by the next load (`adoptUnsaved`).
+ *
  * Nothing here imports planner-store or db: planner-store configures it.
  */
 import { create } from 'zustand';
 import type { Item } from './planner-types';
 import { isTransientDbError } from './db-errors';
+import { diskPresent, forgetUnsaved, takeUnsaved, writeUnsaved } from './unsaved-disk';
 
 export type OutboxMode = 'on' | 'off';
 
@@ -51,6 +55,8 @@ export const RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 30_000, 60_000] as const;
  * newer is sent, so the old write cannot land on top of it.
  */
 export const REACHED_SERVER_MS = 2_000;
+/** A write this long without an answer goes on the disk too, in case the tab closes before one comes. */
+export const UNANSWERED_MS = 1_000;
 /** Longer than PostgREST's pool wait plus the database's statement timeout. */
 export const SETTLE_MS = 20_000;
 
@@ -96,6 +102,8 @@ export interface UnsavedEntry {
   fields: Record<string, unknown>;
   by?: 'ai';
   dates: Record<string, { on: boolean; adjustStreak: boolean }>;
+  /** When each part (see `partsOf`) was last set. */
+  at: Record<string, number>;
 }
 
 /** The db calls a pass makes, each resolving once the server has confirmed it. */
@@ -161,8 +169,12 @@ interface UnsavedState {
   waiting: number;
   /** When the oldest of them was made, or null. */
   since: number | null;
+  /** How many were waiting when the pass now getting through began, or 0. */
+  sending: number;
+  /** Whether what is waiting is on this device's disk, and not only in this tab. */
+  onDisk: boolean;
 }
-export const useUnsaved = create<UnsavedState>(() => ({ waiting: 0, since: null }));
+export const useUnsaved = create<UnsavedState>(() => ({ waiting: 0, since: null, sending: 0, onDisk: true }));
 
 function publish(): void {
   const user = config?.userId() ?? null;
@@ -192,15 +204,25 @@ const slot = (id: string, part: string) => `${id}|${part}`;
 
 /** Put the parts of `change` named by `parts` on the item's entry, making one if there is none. */
 function keep(userId: string, id: string, change: Change, parts: readonly string[], at: number, notBefore = 0): void {
-  const type =
-    change.kind === 'create' ? typeOf(change.row) : change.kind === 'type' ? change.from : change.type;
   let entry = entries.get(id);
   if (!entry || entry.userId !== userId) {
-    entry = { id, userId, type, since: at, notBefore, fields: {}, dates: {} };
+    entry = blankEntry(userId, id, change, at);
     entries.set(id, entry);
   }
+  putOn(entry, change, parts, at, notBefore);
+  touch(entry);
+}
+
+function blankEntry(userId: string, id: string, change: Change, at: number): UnsavedEntry {
+  const type =
+    change.kind === 'create' ? typeOf(change.row) : change.kind === 'type' ? change.from : change.type;
+  return { id, userId, type, since: at, notBefore: 0, fields: {}, dates: {}, at: {} };
+}
+
+function putOn(entry: UnsavedEntry, change: Change, parts: readonly string[], at: number, notBefore: number): void {
   entry.since = Math.min(entry.since, at);
   entry.notBefore = Math.max(entry.notBefore, notBefore);
+  for (const part of parts) entry.at[part] = at;
   switch (change.kind) {
     case 'create':
       entry.create = { row: change.row, by: change.by };
@@ -268,6 +290,73 @@ function settle(id: string, part: string, err?: unknown): void {
   }
 }
 
+/**
+ * When each part was last written from this page, delivered or not. A record of
+ * an older value, from a tab that is gone, is not taken up over it.
+ */
+const wrote = new Map<string, number>();
+
+/**
+ * A first try that has no answer yet. After UNANSWERED_MS it is written down on
+ * the disk as a note for the next load, and dropped with the answer. A later
+ * write to the same part takes that part out of the note, or the next load
+ * would put the older value back; a change made to an item whose insert is
+ * still out goes on the insert's note, since on its own it finds no row.
+ */
+interface Flight {
+  userId: string;
+  id: string;
+  record: string;
+  changes: { change: Change; parts: string[]; at: number }[];
+  timer: ReturnType<typeof setTimeout>;
+  noted: boolean;
+}
+const flights = new Map<string, Set<Flight>>();
+
+function takeOff(userId: string, id: string, change: Change, parts: string[], at: number, mark: number): Flight {
+  const flight: Flight = {
+    userId,
+    id,
+    record: `${id}~${mark}`,
+    changes: [{ change, parts: [...parts], at }],
+    timer: setTimeout(() => {
+      flight.noted = true;
+      noteFlight(flight);
+    }, UNANSWERED_MS),
+    noted: false,
+  };
+  const mine = flights.get(id) ?? new Set();
+  flights.set(id, mine.add(flight));
+  return flight;
+}
+
+function noteFlight(flight: Flight): void {
+  const said = flight.changes.filter((c) => c.parts.length > 0);
+  if (!flight.noted) return;
+  if (said.length === 0) return toDisk(flight.userId, flight.record, null);
+  const entry = blankEntry(flight.userId, flight.id, said[0].change, said[0].at);
+  for (const { change, parts, at } of said) putOn(entry, change, parts, at, at + SETTLE_MS);
+  toDisk(flight.userId, flight.record, entry);
+}
+
+function joinFlights(id: string, change: Change, parts: string[], at: number): void {
+  for (const flight of flights.get(id) ?? []) {
+    for (const c of flight.changes) c.parts = c.parts.filter((p) => !parts.includes(p));
+    if (flight.changes.some((c) => c.change.kind === 'create' && c.parts.length > 0)) {
+      flight.changes.push({ change, parts: [...parts], at });
+    }
+    noteFlight(flight);
+  }
+}
+
+function land(flight: Flight): void {
+  clearTimeout(flight.timer);
+  const mine = flights.get(flight.id);
+  mine?.delete(flight);
+  if (mine?.size === 0) flights.delete(flight.id);
+  if (flight.noted) toDisk(flight.userId, flight.record, null);
+}
+
 interface SendOptions {
   /** Items whose own inserts come first (a parent): while one of them waits, so does this. */
   behind?: readonly string[];
@@ -291,7 +380,11 @@ export function sendChange(
   if (parts.length === 0 || (!config!.ready() && entries.get(id)?.userId !== userId)) return write();
   const at = Date.now();
   const mark = ++clock;
-  for (const part of parts) newest.set(slot(id, part), mark);
+  for (const part of parts) {
+    newest.set(slot(id, part), mark);
+    wrote.set(slot(id, part), at);
+  }
+  joinFlights(id, change, parts, at);
 
   const waiting = entries.get(id);
   if ((waiting && waiting.userId === userId) || behind.some((b) => entries.get(b)?.create)) {
@@ -309,7 +402,13 @@ export function sendChange(
     if (change.kind === 'create') creating.delete(id);
     for (const part of parts) if (newest.get(slot(id, part)) === mark) newest.delete(slot(id, part));
   };
-  return write().then(forget, (err: unknown) => {
+  const flight = diskPresent() ? takeOff(userId, id, change, parts, at, mark) : null;
+  const answered = () => flight && land(flight);
+  return write().then(() => {
+    answered();
+    forget();
+  }, (err: unknown) => {
+    answered();
     if (!isUnanswered(err)) {
       forget();
       throw err;
@@ -334,6 +433,139 @@ export function sendChange(
     return done;
   });
 }
+
+/* ── on the disk ─────────────────────────────────────────────────────── */
+
+/** Records to write, by account, gathered over one tick so a burst is one transaction. */
+let toWrite = new Map<string, Map<string, UnsavedEntry | null>>();
+let writing: Promise<void> = Promise.resolve();
+/** Records that should be gone and could not be dropped: asked again with the next write. */
+const undropped = new Map<string, Set<string>>();
+/** What was taken from tabs that are gone and is not dropped yet: see `adoptUnsaved`. */
+let taken: (() => Promise<boolean>)[] = [];
+
+function toDisk(userId: string, record: string, entry: UnsavedEntry | null): void {
+  if (!diskPresent()) {
+    // Nowhere to keep it but this tab, and the line says so.
+    if (entry) setOnDisk(false);
+    return;
+  }
+  if (toWrite.size === 0) {
+    writing = writing.then(async () => {
+      const batch = toWrite;
+      toWrite = new Map();
+      for (const [user, records] of batch) {
+        for (const record of undropped.get(user) ?? []) if (!records.has(record)) records.set(record, null);
+        const kept = await writeUnsaved(user, records);
+        const left = [...records].flatMap(([record, entry]) => (entry ? [] : [record]));
+        if (kept || left.length === 0) undropped.delete(user);
+        else undropped.set(user, new Set(left));
+        if (user === config?.userId()) setOnDisk(kept);
+      }
+    });
+  }
+  let records = toWrite.get(userId);
+  if (!records) toWrite.set(userId, (records = new Map()));
+  records.set(record, entry);
+}
+
+/** For tests, and for a sign-out that must not race a write. */
+export const unsavedWritten = (): Promise<void> => writing;
+
+const setOnDisk = (onDisk: boolean) => {
+  if (useUnsaved.getState().onDisk !== onDisk) useUnsaved.setState({ onDisk });
+};
+
+/** An entry changed, or is over. */
+function touch(entry: UnsavedEntry): void {
+  const now = entries.get(entry.id);
+  toDisk(entry.userId, entry.id, now === entry ? entry : null);
+}
+
+/** Two records of one item, from two tabs: each part as it was last set. */
+function mergeEntries(a: UnsavedEntry, b: UnsavedEntry): UnsavedEntry {
+  const later = (part: string) => ((b.at[part] ?? -1) >= (a.at[part] ?? -1) ? b : a);
+  const out: UnsavedEntry = {
+    ...a,
+    since: Math.min(a.since, b.since),
+    notBefore: Math.max(a.notBefore, b.notBefore),
+    create: a.create ?? b.create,
+    live: later('live').live,
+    fields: {},
+    dates: {},
+    by: a.by ?? b.by,
+    at: {},
+  };
+  for (const part of new Set([...Object.keys(a.at), ...Object.keys(b.at)])) {
+    const from = later(part);
+    out.at[part] = from.at[part];
+    if (part.startsWith('field:')) {
+      const key = part.slice('field:'.length);
+      out.fields[key] = from.fields[key];
+    } else if (part in from.dates) out.dates[part] = from.dates[part];
+  }
+  const switched = later('type');
+  const other = switched === a ? b : a;
+  if (switched.retype) {
+    const when = out.at.type;
+    out.retype = {
+      ...switched.retype,
+      // From where the server has it: the first of the two.
+      from: other.retype?.from ?? switched.retype.from,
+      over: Object.keys(out.fields).filter((k) => !DATE_LISTS.has(k) && out.at[`field:${k}`] <= when),
+    };
+  } else delete out.retype;
+  return out;
+}
+
+/**
+ * Take up what pages that are gone left on the disk for this account: at a
+ * load, and when this one is looked at again, since another tab may have closed
+ * meanwhile. Null when there is no disk to ask, so a load without one keeps its
+ * timing. Capped: a load never waits longer than ADOPT_MS for it, and what comes
+ * later is sent without having been laid over that load.
+ */
+export function adoptUnsaved(userId: string): Promise<void> | null {
+  if (OUTBOX_MODE === 'off' || !diskPresent()) return null;
+  adopting ??= adopt(userId)
+    .catch((err: unknown) => console.warn('[unsaved] could not read what was kept', err))
+    .finally(() => (adopting = null));
+  return Promise.race([adopting, new Promise<void>((resolve) => setTimeout(resolve, ADOPT_MS))]);
+}
+let adopting: Promise<void> | null = null;
+
+async function adopt(userId: string): Promise<void> {
+  const { entries: found, done } = await takeUnsaved(userId);
+  if (found.length === 0) return;
+  const byId = new Map<string, UnsavedEntry>();
+  for (const entry of found) {
+    const other = byId.get(entry.id);
+    byId.set(entry.id, other ? mergeEntries(other, entry) : entry);
+  }
+  for (const entry of byId.values()) {
+    for (const [part, at] of Object.entries(entry.at)) {
+      if ((wrote.get(slot(entry.id, part)) ?? -1) > at) drop(entry, part);
+    }
+    const mine = entries.get(entry.id);
+    if (isEmpty(entry) || (mine && mine.userId !== userId)) continue;
+    const next = mine ? mergeEntries(entry, mine) : entry;
+    entries.set(entry.id, next);
+    touch(next);
+  }
+  publish();
+  schedule();
+  // Dropped only once this tab has them, so a crash in between leaves two copies and never none.
+  taken.push(done);
+  await writing;
+  if (useUnsaved.getState().onDisk) await dropTaken();
+}
+
+async function dropTaken(): Promise<void> {
+  const olds = taken;
+  taken = [];
+  for (const done of olds) if (!(await done())) taken.push(done);
+}
+const ADOPT_MS = 1_500;
 
 /* ── sending what is waiting ─────────────────────────────────────────── */
 
@@ -361,6 +593,9 @@ function schedule(): void {
 export function sendUnsaved(): Promise<void> {
   draining ??= pass().finally(() => {
     draining = null;
+    if (useUnsaved.getState().sending > 0) useUnsaved.setState({ sending: 0 });
+    // This device would not take a copy, so the old one went undropped. It is no use now.
+    if (entries.size === 0 && taken.length > 0) void dropTaken();
     publish();
     schedule();
   });
@@ -384,7 +619,12 @@ async function pass(): Promise<void> {
   }
   const user = config?.userId() ?? null;
   if (!user || !config!.ready()) return;
+  // Once more for what the device would not keep.
+  if (!useUnsaved.getState().onDisk && diskPresent()) {
+    for (const e of entries.values()) if (e.userId === user) touch(e);
+  }
   let failures = 0;
+  const count = [...entries.values()].filter((e) => e.userId === user).length;
   for (const id of [...entries.keys()]) {
     const entry = entries.get(id);
     if (!entry || entry.userId !== user || entry.notBefore > Date.now()) continue;
@@ -392,6 +632,7 @@ async function pass(): Promise<void> {
     try {
       await sendEntry(entry);
       tries = 0;
+      useUnsaved.setState({ sending: count });
     } catch (err) {
       if (!isUnanswered(err)) console.error('an unsaved change could not be sent', err);
       tries += 1;
@@ -434,6 +675,7 @@ async function exchange(entry: UnsavedEntry, write: () => Promise<void>): Promis
   } catch (err) {
     if (!isUnanswered(err)) return { refusal: err ?? new Error('refused') };
     if (Date.now() - sentAt >= REACHED_SERVER_MS) entry.notBefore = sentAt + SETTLE_MS;
+    touch(entry);
     throw err;
   }
 }
@@ -450,6 +692,7 @@ function finish(entry: UnsavedEntry, marks: Marks, refusal?: unknown): void {
     drop(entry, part);
     settle(entry.id, part, refusal);
   }
+  touch(entry);
 }
 
 /** Send one write about `parts`, and finish them whichever way it was answered. False when refused. */
@@ -461,6 +704,7 @@ async function attempt(entry: UnsavedEntry, parts: string[], write: () => Promis
 }
 
 function drop(entry: UnsavedEntry, part: string): void {
+  delete entry.at[part];
   if (part === 'create') delete entry.create;
   else if (part === 'live') delete entry.live;
   else if (part === 'type') delete entry.retype;
@@ -579,7 +823,10 @@ async function sendEntry(entry: UnsavedEntry): Promise<void> {
 
   if (entry.live === false) await attempt(entry, ['live'], () => w.remove(id, entry.type));
 
-  if (isEmpty(entry) && entries.get(id) === entry) entries.delete(id);
+  if (isEmpty(entry) && entries.get(id) === entry) {
+    entries.delete(id);
+    touch(entry);
+  }
 }
 
 /**
@@ -693,15 +940,33 @@ export function resumeUnsaved(): void {
   schedule();
 }
 
-/** Forget everything waiting (a chosen sign-out, a deleted account, a test). */
+/** Throw away what is waiting for an account, on the disk too: a sign-out the person was asked about, a deleted account. */
+export async function discardUnsaved(userId: string): Promise<void> {
+  for (const id of [...entries.keys()]) if (entries.get(id)!.userId === userId) forget(id);
+  for (const set of [...flights.values()]) for (const f of [...set]) if (f.userId === userId) land(f);
+  publish();
+  await writing;
+  await forgetUnsaved(userId);
+}
+
+function forget(id: string): void {
+  entries.delete(id);
+  for (const key of newest.keys()) if (key.startsWith(`${id}|`)) newest.delete(key);
+  for (const list of waiters.get(id)?.values() ?? []) for (const w of list) w.resolve();
+  waiters.delete(id);
+}
+
+/** Forget everything this tab has waiting. The disk is `discardUnsaved`'s. */
 export function clearUnsaved(): void {
   if (timer) clearTimeout(timer);
   timer = null;
   tries = 0;
-  entries.clear();
+  for (const id of [...entries.keys()]) forget(id);
+  for (const set of [...flights.values()]) for (const f of set) clearTimeout(f.timer);
+  flights.clear();
   newest.clear();
   creating.clear();
-  for (const byPart of waiters.values()) for (const list of byPart.values()) for (const w of list) w.resolve();
-  waiters.clear();
+  wrote.clear();
+  taken = [];
   publish();
 }

@@ -25,6 +25,7 @@ import { PageTabs, Ribbon } from '@/components/shell/page-tabs';
 import { DayTabs } from '@/components/shell/day-tabs';
 import { PageCount, StatusBar } from '@/components/shell/status-bar';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
+import { SavedHereLine } from '@/components/shell/saved-here-line';
 import { PreviewReplayLine } from '@/components/shell/preview-replay-line';
 import { HelpMenu } from '@/components/shell/help-menu';
 import { RightRail } from '@/components/ai/rail/right-rail';
@@ -282,6 +283,10 @@ export const DesktopShell = memo(function DesktopShell() {
                 today (do-stuff-today.tsx). h-8, so the row never grows. */}
             <DoStuffToday className="mt-2 h-8 min-w-0 max-w-[560px]" />
             <WeekScale className="ml-auto" />
+            {/* Changes waiting to reach the server: on the date's line, before
+                whatever holds the row's far end, whose own ml-auto it takes
+                over while it shows (saved-here-line.tsx). */}
+            <SavedHereLine tight={weekScaleShown} className={cn('mt-2', !weekScaleShown && 'not-empty:ml-auto [&:not(:empty)~*]:ml-0')} />
             {/* The Ask button, while Ask is closed: the row's far end, its key
                 on the date's line, past WeekScale in the week views (which hold
                 the far end themselves). It gives way to everything else here

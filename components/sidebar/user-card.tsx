@@ -21,11 +21,10 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useUIStore } from '@/lib/ui-store';
 import { RELAY } from '@/lib/relay-config';
 import { VacationMenuItem } from '@/components/planner/vacation-menu-item';
-import { createClient } from '@/lib/supabase';
 import { useSessionUserStore } from '@/lib/session-user-store';
-import { flushSettings } from '@/lib/settings-service';
 import { useStreaksEnabled } from '@/lib/extension-gates';
 import { cn } from '@/lib/utils';
+import { signOutOnPurpose } from '@/lib/sign-out';
 
 function getInitials(email: string, name?: string | null): string {
   if (name) {
@@ -63,12 +62,7 @@ export function UserCard() {
   const [burst, setBurst] = useState(false);
 
   const handleSignOut = async () => {
-    // Settings writes are debounced 500ms. Anything still buffered has to land
-    // while the session is alive, or RLS rejects it and the change is lost.
-    await flushSettings();
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push('/login');
+    if (await signOutOnPurpose()) router.push('/login');
   };
 
   const initials = email ? getInitials(email, displayName) : '??';

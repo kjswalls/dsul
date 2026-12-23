@@ -138,7 +138,7 @@ import { recordReleased } from './sweep-grace';
 import { reportBulkFiled } from './filed-rows';
 import { wakeIfHandedOff } from './handoff-wake';
 import { createClient } from './supabase';
-import { configureUnsaved, resumeUnsaved, sendChange, unsavedIds, withUnsaved } from './unsaved';
+import { adoptUnsaved, configureUnsaved, resumeUnsaved, sendChange, unsavedIds, withUnsaved } from './unsaved';
 import { agentKey, itemKey, syncSheen, type SyncKey } from './sync-sheen';
 // Type-only, so it is erased at compile time and lib/local-state.ts importing
 // this store back does not make a runtime cycle.
@@ -3494,6 +3494,7 @@ export const usePlannerStore = create<PlannerStore>()(
           // The cache read races the fetch and never delays it.
           const dataPromise = loadPlannerData(userId, () => loadPlannerTables(userId));
           if (opts?.preview) offerPreview(userId, generation, opts.preview);
+          const adopting = adoptUnsaved(userId);
           const {
             items: serverItems,
             projects,
@@ -3502,6 +3503,7 @@ export const usePlannerStore = create<PlannerStore>()(
             seasons: seasonsResult,
             goals: goalsResult,
           } = await dataPromise;
+          if (adopting) await adopting;
           // A drag or a resize on the cached rows finishes first, so its move
           // is queued and replayed rather than the rows swapped under the hand
           // (lib/landing-hold.ts; capped, so a lost release never keeps it out).

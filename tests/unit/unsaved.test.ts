@@ -105,7 +105,7 @@ describe('a write that got no answer', () => {
     await vi.advanceTimersByTimeAsync(3_000);
     expect(calls).toEqual(['update a {"title":"x"}']);
     expect(done).toBe(true);
-    expect(useUnsaved.getState()).toEqual({ waiting: 0, since: null });
+    expect(useUnsaved.getState()).toMatchObject({ waiting: 0, since: null, sending: 0 });
   });
 
   it('keeps a lapsed session and a gateway page too', async () => {

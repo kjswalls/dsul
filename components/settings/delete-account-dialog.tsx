@@ -20,7 +20,10 @@ import {
   requestAccountDeletion,
 } from '@/lib/account-client';
 import { ACCOUNT_CONFIRM_WORD, type AccountFacts, type AppleRevocation } from '@/lib/account-types';
+import { usePlannerStore } from '@/lib/planner-store';
+import { useSessionUserStore } from '@/lib/session-user-store';
 import { createClient } from '@/lib/supabase';
+import { discardUnsaved } from '@/lib/unsaved';
 import { signedOutNav } from '@/lib/signed-out-redirect';
 
 /**
@@ -107,6 +110,8 @@ export function DeleteAccountDialog({
   const finish = useCallback((apple: AppleRevocation, hadApple: boolean) => {
     rememberDeletion(apple, hadApple);
     deletedRef.current = true;
+    const gone = usePlannerStore.getState().userId ?? useSessionUserStore.getState().user?.id;
+    if (gone) void discardUnsaved(gone);
     // Gone already (Back pressed while the delete was out): nobody is left to
     // press Done, so end the session here.
     if (unmountedRef.current) {

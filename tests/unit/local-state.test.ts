@@ -928,11 +928,15 @@ describe('nothing persists per-user state outside the registry', () => {
   it('every IndexedDB database in the app is accounted for', () => {
     // IndexedDB is invisible to every scan above. The planner snapshot is
     // wholly disclosive and the OpenClaw chat pairing is a credential; both are
-    // cleared through RAW_CLEARERS. A third entry here is per-user state that
-    // nothing has been told to clear.
+    // cleared through RAW_CLEARERS. The unsaved changes are keyed by account and
+    // read for no other: a session that ends by itself must NOT clear them (they
+    // are the only copy), a sign-out on purpose asks and then does
+    // (lib/sign-out.ts). Another entry here is per-user state that nothing has
+    // been told to clear.
     expect(filesMatching(/\bindexedDB\.(open|deleteDatabase)\(/)).toEqual([
       'lib/openclaw-browser/device-store.ts',
       'lib/planner-snapshot.ts',
+      'lib/unsaved-disk.ts',
     ]);
   });
 });

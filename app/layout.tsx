@@ -3,6 +3,7 @@ import { DM_Mono, Geist, IBM_Plex_Mono, Inter, JetBrains_Mono, Nunito, Source_Se
 import { Analytics } from '@vercel/analytics/next'
 import { ThemeProvider } from '@/components/theme-provider'
 import { SupabaseProvider } from '@/components/providers/supabase-provider'
+import { UnsavedSignOut } from '@/components/providers/unsaved-sign-out'
 import { ConsoleSlotGuard } from '@/components/providers/console-slot-guard'
 import { DesktopBridge } from '@/components/providers/desktop-bridge'
 import { FaviconSync } from '@/components/providers/favicon-sync'
@@ -180,6 +181,8 @@ export default function RootLayout({
             {/* Route-level, not shell-level, because its whole job is to notice
                 that you have LEFT the shell. See the component. */}
             <ConsoleSlotGuard />
+            {/* Asked before a sign-out that would lose unsynced changes. See the component. */}
+            <UnsavedSignOut />
             {/* Nothing in a browser; the desktop app's quick capture,
                 sign-in notice and Dock icon. See the component. */}
             <DesktopBridge />

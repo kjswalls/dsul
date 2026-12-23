@@ -8,7 +8,7 @@ crossed-out cloud at the right edge (on the phone it takes the date's place unde
 |---|---|---|
 | 0 | `/api/app` answers 503, not 500, when the database is stalled, so the iPhone keeps the tap | #884 |
 | 1a | Web: an item change that got no answer is kept in memory and sent again. No visible change | built |
-| 1b | The same, kept on disk by account through a reload; the line; what a sign-out does | |
+| 1b | The same, kept on disk by account through a reload; the line; what a sign-out does | built |
 | 1c | Two devices changed one thing: the clash rules and the row note | |
 | 2 | The web and desktop app open with no network | |
 | 3 | iPhone: the planner on disk, and a durable queue | |
@@ -44,5 +44,23 @@ other device's stands with "Use mine"; ticks merge by day; notes keep both; dele
 - **Kill switch:** `NEXT_PUBLIC_OUTBOX=off` sends every write once and forgets it, as before.
 
 Known gaps: containers and their memberships are not kept (a membership named at creation is, with its item);
-a slow write overtaken by a newer one that succeeds can still land on top, as it always could; what is waiting
-is lost when the tab closes, until 1b.
+a slow write overtaken by a newer one that succeeds can still land on top, as it always could.
+
+## Step 1b: the disk, the line, signing out
+
+- **`lib/unsaved-disk.ts`**, a database of its own (`dsul-unsaved`), keyed by account, tab and item. Never cleared
+  in doubt: it is the only copy. A different account signing in neither sees nor drops it.
+- **One sender.** A record names its tab, which holds a Web Lock while it lives. A load, or coming back to the
+  page, takes over records whose tab is gone (`adoptUnsaved`), writes them as its own, then drops the old ones.
+- **A write still unanswered after 1s is on the disk too** (`UNANSWERED_MS`), in case the tab closes on a stalled
+  server. It goes with the answer.
+- **The line** (`hooks/use-saved-here.ts`, `components/shell/saved-here-line.tsx`): after 10s of waiting, "Saved on
+  this device" and the cloud; on the phone it takes the date's place. Then "Syncing 3 changes", then nothing. A
+  change that got through sooner is never mentioned. If the device would not keep it: "Not saved yet. Keep dsul open."
+- **Signing out on purpose** goes through `lib/sign-out.ts` from every button: one more try, then a question, and
+  only a sign-out that worked throws anything away. It counts the disk too: Settings opened by its own address
+  never loads the planner, and another tab may be keeping something. A session that ends by itself keeps everything.
+- **An older value never comes back over a newer one from this browser.** Each part of an entry carries when it was
+  set. Two records merge part by part, a page skips what it has written itself since, and a newer write takes its
+  part out of a slower one's note.
+- Until 1c, a change that waited lands over whatever another device did meanwhile.
