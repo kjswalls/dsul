@@ -25,8 +25,8 @@ async function shellKept(page: Page): Promise<boolean> {
     if (!(await navigator.serviceWorker?.getRegistration())) {
       await navigator.serviceWorker?.register('/sw.js').catch(() => {});
     }
-    const until = Date.now() + 20_000;
-    while (Date.now() < until) {
+    const until = performance.now() + 20_000;
+    while (performance.now() < until) {
       if (navigator.serviceWorker?.controller) {
         for (const name of await caches.keys()) {
           if (!name.startsWith('dsul-shell-')) continue;
@@ -134,7 +134,7 @@ test('opens at once with a sign-in past its hour, which nothing can refresh', as
   const env = testEnv();
   const { id } = await seed(page, 'expired');
   const session = await passwordGrant(env.supabaseUrl, env.anonKey, env.email, env.password);
-  const past = Math.floor(Date.now() / 1000) - 3_600;
+  const past = Math.floor(new Date().getTime() / 1000) - 3_600;
   await context.addCookies(sessionCookies(env.supabaseUrl, { ...session, expires_at: past }));
 
   await context.setOffline(true);
