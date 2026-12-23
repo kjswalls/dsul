@@ -1260,7 +1260,8 @@
      (the phone's type ramp, above). */
   --m-row-text: var(--text-sm);
   --m-row-leading: var(--text-sm--line-height);
-  --m-field-h: 44px;
+  /* 48 on every tab, Ask too (Kirby, 2026-12-22). */
+  --m-field-h: 48px;
   /* The field while it has the caret: a text line over a line of keys. */
   --m-field-open-h: 88px;
   --m-field-radius: 16px;
