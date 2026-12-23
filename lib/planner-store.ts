@@ -57,8 +57,8 @@ import {
   createItemType as dbCreateItemType,
   updateItemType as dbUpdateItemType,
   deleteItemType as dbDeleteItemType,
-  createItem as dbCreateItem,
-  createItems as dbCreateItems,
+  createItem as rawCreateItem,
+  createItems as rawCreateItems,
   updateItem as rawUpdateItem,
   deleteItem as rawDeleteItem,
   changeItemType as rawChangeItemType,
@@ -137,6 +137,8 @@ import { conversionBlock, convertItem, type ConvertRepeat } from './item-convert
 import { recordReleased } from './sweep-grace';
 import { reportBulkFiled } from './filed-rows';
 import { wakeIfHandedOff } from './handoff-wake';
+import { createClient } from './supabase';
+import { configureUnsaved, resumeUnsaved, sendChange, unsavedIds, withUnsaved } from './unsaved';
 import { agentKey, itemKey, syncSheen, type SyncKey } from './sync-sheen';
 // Type-only, so it is erased at compile time and lib/local-state.ts importing
 // this store back does not make a runtime cycle.
@@ -902,7 +904,9 @@ function persistNewItem(
   memberships: Memberships | undefined,
   get: () => PlannerStore,
 ) {
-  const created = sendItemCreate([row.id], insertWaitsFor([row], get().items), () => dbCreateItem(userId, row));
+  const created = sendItemCreate([row.id], insertWaitsFor([row], get().items), (ctx) =>
+    dbCreateItem(userId, row, ctx)
+  );
   created.catch(console.error);
 
   // Vacation mode: anything you add in the app while away keeps going, so
@@ -915,6 +919,12 @@ function persistNewItem(
   const goalIds = memberships?.goalIds ?? [];
   if (routineIds.length === 0 && seasonIds.length === 0 && goalIds.length === 0) return;
 
+  // A load since then (the insert was kept while the person signed in again)
+  // brought containers that never heard of this item, so it is added back.
+  const generation = loadGeneration;
+  const withRow = (ids: string[]) =>
+    loadGeneration !== generation && !ids.includes(row.id) ? [...ids, row.id] : ids;
+
   created
     .then(() =>
       Promise.all([
@@ -925,7 +935,7 @@ function persistNewItem(
         ...routineIds.map((rid) => {
           const routine = get().routines.find((r) => r.id === rid);
           return routine
-            ? dbUpdateRoutine(userId, rid, { itemIds: routine.itemIds }, undefined, {
+            ? dbUpdateRoutine(userId, rid, { itemIds: withRow(routine.itemIds) }, undefined, {
                 itemIds: routine.itemIds.filter((x) => x !== row.id),
               })
             : undefined;
@@ -933,7 +943,7 @@ function persistNewItem(
         ...seasonIds.map((pid) => {
           const season = get().seasons.find((p) => p.id === pid);
           return season
-            ? dbUpdateSeason(userId, pid, { itemIds: season.itemIds }, undefined, {
+            ? dbUpdateSeason(userId, pid, { itemIds: withRow(season.itemIds) }, undefined, {
                 itemIds: season.itemIds.filter((x) => x !== row.id),
               })
             : undefined;
@@ -943,7 +953,11 @@ function persistNewItem(
         // membership is the cheapest way to be certain the new item lands in
         // the role the payload asked for without the other two drifting.
         ...goalIds.map((gid) => {
-          const goal = get().goals.find((g) => g.id === gid);
+          const held = get().goals.find((g) => g.id === gid);
+          const goal =
+            held && loadGeneration !== generation
+              ? withGoalMembership([held], row.id, [gid], memberships?.goalRole)[0]
+              : held;
           return goal
             ? dbUpdateGoal(userId, gid, {
                 memberIds: goal.memberIds,
@@ -1577,6 +1591,15 @@ const pendingItemCreates = new Map<string, Promise<void>>();
  */
 const heldItemCreates = new Map<string, Promise<void>>();
 
+/**
+ * The same creates, settled as soon as each one's FIRST try is over: landed,
+ * refused, or kept to be sent again (lib/unsaved.ts). A write that only has to
+ * leave after an insert waits on this, so that while an insert is being kept
+ * the ones behind it are kept too, instead of waiting where nothing knows of
+ * them. A container waits for the insert itself (`awaitItemCreates`).
+ */
+const triedItemCreates = new Map<string, Promise<void>>();
+
 export function awaitItemCreates(ids: readonly string[]): Promise<void> {
   const waits = ids.map((id) => pendingItemCreates.get(id)).filter((p): p is Promise<void> => !!p);
   return waits.length ? Promise.all(waits).then(() => undefined) : Promise.resolve();
@@ -1591,28 +1614,47 @@ function afterItemCreates<T>(ids: readonly string[], write: () => Promise<T>): P
   return ids.some((id) => pendingItemCreates.has(id)) ? awaitItemCreates(ids).then(write) : write();
 }
 
+/** The same, for a write that joins an insert being kept (lib/unsaved.ts) instead of waiting for it to land. */
+function afterItemCreatesTried<T>(ids: readonly string[], write: () => Promise<T>): Promise<T> {
+  const waits = ids.map((id) => triedItemCreates.get(id)).filter((p): p is Promise<void> => !!p);
+  return waits.length > 0 ? Promise.all(waits).then(write) : write();
+}
+
+/** What an insert is told: the ids it waited behind, and whom to tell if it has to be kept. */
+interface InsertContext {
+  behind: readonly string[];
+  onKept: () => void;
+}
+
 /**
- * Send the insert that creates `ids` once everything in `waitOn` has landed
- * (at once when none of it is in flight), and track each id as in flight
- * until it settles: held as well when it had to wait.
+ * Send the insert that creates `ids` once everything in `waitOn` has been tried
+ * (at once, in this same tick, when none of it is in flight), and track each id
+ * as in flight until it settles: held as well when it had to wait.
  */
-function sendItemCreate<T>(ids: readonly string[], waitOn: readonly string[], insert: () => Promise<T>): Promise<T> {
-  const held = waitOn.some((id) => pendingItemCreates.has(id));
-  const created = afterItemCreates(waitOn, insert);
+function sendItemCreate<T>(
+  ids: readonly string[],
+  waitOn: readonly string[],
+  insert: (ctx: InsertContext) => Promise<T>
+): Promise<T> {
+  const held = waitOn.some((id) => triedItemCreates.has(id));
+  let onKept!: () => void;
+  const kept = new Promise<void>((resolve) => (onKept = resolve));
+  const ctx: InsertContext = { behind: waitOn, onKept };
+  const created = afterItemCreatesTried(waitOn, () => insert(ctx));
   const settled = created.then(
     () => undefined,
     () => undefined
   );
-  for (const id of ids) {
-    pendingItemCreates.set(id, settled);
-    if (held) heldItemCreates.set(id, settled);
-  }
-  void settled.then(() => {
-    for (const id of ids) {
-      if (pendingItemCreates.get(id) === settled) pendingItemCreates.delete(id);
-      if (heldItemCreates.get(id) === settled) heldItemCreates.delete(id);
-    }
-  });
+  const tried = Promise.race([settled, kept]);
+  const track = (map: Map<string, Promise<void>>, until: Promise<void>) => {
+    for (const id of ids) map.set(id, until);
+    void until.then(() => {
+      for (const id of ids) if (map.get(id) === until) map.delete(id);
+    });
+  };
+  track(pendingItemCreates, settled);
+  track(triedItemCreates, tried);
+  if (held) track(heldItemCreates, tried);
   return created;
 }
 
@@ -1657,7 +1699,7 @@ function insertNewRows(
   const tasks = rows.filter((r) => r.type === 'task');
   const together = tasks.length > 1 ? tasks : [];
   if (together.length > 0) {
-    sendItemCreate(together.map((r) => r.id), waitOn, () => dbCreateItems(userId, together)).catch((err) =>
+    sendItemCreate(together.map((r) => r.id), waitOn, (ctx) => dbCreateItems(userId, together, ctx)).catch((err) =>
       onError(err, together)
     );
   }
@@ -1665,7 +1707,7 @@ function insertNewRows(
   let prev: readonly string[] = waitOn;
   for (const row of rows) {
     if (sent.has(row.id)) continue;
-    sendItemCreate([row.id], prev, () => dbCreateItem(userId, row)).catch((err) => onError(err, [row]));
+    sendItemCreate([row.id], prev, (ctx) => dbCreateItem(userId, row, ctx)).catch((err) => onError(err, [row]));
     prev = [row.id];
   }
 }
@@ -1680,23 +1722,87 @@ function insertNewRows(
 // During a preview's DISPLAY pass (previewPass, lib/preview-intents.ts) every
 // one of them sends nothing: the verb is showing on cached rows, and its write
 // is the replay's, once fresh data has landed.
-const dbUpdateItem: typeof rawUpdateItem = (id, ...rest) =>
+//
+// And every one of them goes through lib/unsaved.ts, which keeps a change the
+// server never answered and sends it again. The promise each returns then
+// settles when the change is delivered or refused, not when it was first tried.
+const dbUpdateItem: typeof rawUpdateItem = (id, type, updates, ...rest) =>
   previewPass === 'display'
     ? Promise.resolve()
-    : afterHeldItemCreate(id, () => rawUpdateItem(id, ...rest)).then((result) => {
-        wakeIfHandedOff(id, rest[1]);
+    : afterHeldItemCreate(id, () =>
+        sendChange(id, { kind: 'fields', type, fields: { ...updates }, by: byAI(rest[2]?.by) }, () =>
+          rawUpdateItem(id, type, updates, ...rest)
+        )
+      ).then((result) => {
+        wakeIfHandedOff(id, updates);
         return result;
       });
-const dbDeleteItem: typeof rawDeleteItem = (id, ...rest) =>
-  afterHeldItemCreate(id, () => rawDeleteItem(id, ...rest));
-const dbRestoreItem: typeof rawRestoreItem = (id, ...rest) =>
-  afterHeldItemCreate(id, () => rawRestoreItem(id, ...rest));
-const dbChangeItemType: typeof rawChangeItemType = (id, ...rest) =>
-  afterHeldItemCreate(id, () => rawChangeItemType(id, ...rest));
-const dbSetItemCompletion: typeof rawSetItemCompletion = (id, ...rest) =>
-  afterHeldItemCreate(id, () => rawSetItemCompletion(id, ...rest));
-const dbSetItemSkip: typeof rawSetItemSkip = (id, ...rest) =>
-  afterHeldItemCreate(id, () => rawSetItemSkip(id, ...rest));
+const dbDeleteItem: typeof rawDeleteItem = (id, type, ...rest) =>
+  afterHeldItemCreate(id, () =>
+    sendChange(id, { kind: 'live', type, live: false }, () => rawDeleteItem(id, type, ...rest))
+  );
+const dbRestoreItem: typeof rawRestoreItem = (id, type, ...rest) =>
+  afterHeldItemCreate(id, () =>
+    sendChange(id, { kind: 'live', type, live: true }, () => rawRestoreItem(id, type, ...rest))
+  );
+/** `onKept` is queueTypeSwitch's. */
+const dbChangeItemType = (id: string, from: string, row: Item, userId?: string, onKept?: () => void): Promise<void> =>
+  afterHeldItemCreate(id, () =>
+    sendChange(
+      id,
+      { kind: 'type', from, to: row.type === 'custom' ? row.customType : row.type, row },
+      () => rawChangeItemType(id, from, row, userId),
+      { onKept }
+    )
+  );
+const dbSetItemCompletion: typeof rawSetItemCompletion = (id, type, date, on, ...rest) =>
+  afterHeldItemCreate(id, () =>
+    sendChange(id, { kind: 'date', type, list: 'completed', date, on, adjustStreak: rest[0] ?? true }, () =>
+      rawSetItemCompletion(id, type, date, on, ...rest)
+    )
+  );
+const dbSetItemSkip: typeof rawSetItemSkip = (id, type, date, on, ...rest) =>
+  afterHeldItemCreate(id, () =>
+    sendChange(id, { kind: 'date', type, list: 'skipped', date, on, adjustStreak: false }, () =>
+      rawSetItemSkip(id, type, date, on, ...rest)
+    )
+  );
+const byAI = (by: unknown): 'ai' | undefined => (by === 'ai' ? 'ai' : undefined);
+
+/** The doors the inserts leave by. Called only from inside sendItemCreate, which gives them `ctx`. */
+const dbCreateItem = (userId: string, row: Item, ctx: InsertContext, by?: 'ai'): Promise<void> =>
+  sendChange(
+    row.id,
+    { kind: 'create', row, by },
+    () => (by ? rawCreateItem(userId, row, undefined, { by }) : rawCreateItem(userId, row)),
+    ctx
+  );
+/** One statement for all of them; the rows it could not send are kept one by one. */
+const dbCreateItems = (userId: string, rows: Item[], ctx: InsertContext): Promise<void> => {
+  let sent: Promise<void> | null = null;
+  const write = () => (sent ??= rawCreateItems(userId, rows));
+  return Promise.all(rows.map((row) => sendChange(row.id, { kind: 'create', row }, write, ctx))).then(() => undefined);
+};
+
+configureUnsaved({
+  writers: {
+    create: (userId, row, by) => rawCreateItem(userId, row, undefined, { by }),
+    update: (id, type, fields, by) =>
+      rawUpdateItem(id, type, fields as Partial<Task>, undefined, undefined, { by }),
+    complete: (id, type, date, on, adjustStreak) => rawSetItemCompletion(id, type, date, on, adjustStreak),
+    skip: (id, type, date, on) => rawSetItemSkip(id, type, date, on),
+    remove: (id, type) => rawDeleteItem(id, type),
+    restore: (id, type) => rawRestoreItem(id, type),
+    retype: (id, from, row, userId) => rawChangeItemType(id, from, row, userId),
+  },
+  userId: () => usePlannerStore.getState().userId,
+  ready: () => {
+    const s = usePlannerStore.getState();
+    return !s.isLoading && s.loadFailedUserId !== s.userId;
+  },
+  sessionUserId: async () => (await createClient().auth.getSession()).data.session?.user.id ?? null,
+  itemOf: (id) => usePlannerStore.getState().items.find((i) => i.id === id),
+});
 
 function afterHeldItemCreate<T>(id: string, write: () => Promise<T>): Promise<T> {
   if (previewPass === 'display') return Promise.resolve(undefined as T);
@@ -1912,7 +2018,7 @@ function writeOver(userId: string, saved: Item, merged: Item): void {
     return patch;
   };
   if (itemDbType(saved) !== itemDbType(merged)) {
-    queueTypeSwitch(merged.id, () => dbChangeItemType(merged.id, itemDbType(saved), merged, userId)).then(
+    queueTypeSwitch(merged.id, (onKept) => dbChangeItemType(merged.id, itemDbType(saved), merged, userId, onKept)).then(
       () => send(datePatch()),
       () => {}
     );
@@ -3389,7 +3495,7 @@ export const usePlannerStore = create<PlannerStore>()(
           const dataPromise = loadPlannerData(userId, () => loadPlannerTables(userId));
           if (opts?.preview) offerPreview(userId, generation, opts.preview);
           const {
-            items,
+            items: serverItems,
             projects,
             itemTypes: itemTypesResult,
             routines: routinesResult,
@@ -3443,6 +3549,9 @@ export const usePlannerStore = create<PlannerStore>()(
           // Custom types must be resolvable before any item renders.
           hydrateCustomTypes(itemTypes);
 
+          // A change still waiting to be saved stays on screen over the rows it
+          // has not reached yet (lib/unsaved.ts).
+          const items = withUnsaved(userId, serverItems);
           const snapshot = { items, projects, routines, seasons, goals };
 
           // Manually push the initial state to history (session start)
@@ -3458,7 +3567,7 @@ export const usePlannerStore = create<PlannerStore>()(
           prevStateJson = JSON.stringify(snapshot);
           // What the server held at this load: a catch-up tells another
           // device's change from this one's by comparing against it.
-          serverBaseline = baselineOf(userId, { ...snapshot, itemTypes: itemTypesResult });
+          serverBaseline = baselineOf(userId, { ...snapshot, items: serverItems, itemTypes: itemTypesResult });
 
           isUpdatingUndoRedo = true;
           set({
@@ -3488,6 +3597,7 @@ export const usePlannerStore = create<PlannerStore>()(
           // What the person did to the preview (or to a preview before a failed
           // load), replayed on the rows that just landed.
           replayPreviewIntents(userId);
+          resumeUnsaved();
         } catch (err) {
           // Both bow-out conditions from the success path, in the same order
           // and for the same reasons.
@@ -3890,7 +4000,7 @@ export const usePlannerStore = create<PlannerStore>()(
         // exactly what is changing. applyHistoryState keys by id for the same
         // reason, so ⌘Z switches it back rather than deleting it.
         set((s) => projectItems(s.items.map((i) => (i.id === id ? target : i))));
-        queueTypeSwitch(id, () => dbChangeItemType(id, fromType, target, state.userId ?? undefined));
+        queueTypeSwitch(id, (onKept) => dbChangeItemType(id, fromType, target, state.userId ?? undefined, onKept));
       },
 
       deleteTask: (id) => {
@@ -4330,7 +4440,7 @@ export const usePlannerStore = create<PlannerStore>()(
           const userId = get().userId;
           if (userId) {
             // `by: 'ai'`: the timeline says the AI made these (lib/item-timeline.ts).
-            created.forEach((item) => dbCreateItem(userId, item, undefined, { by: 'ai' }).catch(console.error));
+            created.forEach((item) => sendItemCreate([item.id], insertWaitsFor([item], get().items), (ctx) => dbCreateItem(userId, item, ctx, 'ai')).catch(console.error));
           }
           // dbType per item: a custom-type row is matched on .eq('type', slug),
           // so passing 'task' would silently write nothing.
@@ -6102,18 +6212,26 @@ function weekStartOf(dateStr: string, weekStartDay: 'sunday' | 'monday' | 'satur
  * leaving the table on the new type while the store shows the old. A failed
  * switch is said out loud: the store has already moved, and every later write
  * to the item would miss until a reload put the saved type back.
+ *
+ * What it returns, and what the next switch waits for, is the switch having been
+ * TRIED: landed, or kept to be sent again (lib/unsaved.ts). Later writes then
+ * join a kept one instead of queueing here, where a newer edit would pass them.
  */
 const typeSwitchChain = new Map<string, Promise<void>>();
-function queueTypeSwitch(id: string, write: () => Promise<void>): Promise<void> {
+function queueTypeSwitch(id: string, write: (onKept: () => void) => Promise<void>): Promise<void> {
   const prev = typeSwitchChain.get(id) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(write);
+  let onKept!: () => void;
+  const kept = new Promise<void>((resolve) => (onKept = resolve));
+  const saved = prev.catch(() => {}).then(() => write(onKept));
+  const next = Promise.race([saved, kept]);
   typeSwitchChain.set(id, next);
-  next.then(
-    () => {
-      if (typeSwitchChain.get(id) === next) typeSwitchChain.delete(id);
-    },
+  const done = () => {
+    if (typeSwitchChain.get(id) === next) typeSwitchChain.delete(id);
+  };
+  next.then(done, done);
+  saved.then(
+    () => {},
     (err) => {
-      if (typeSwitchChain.get(id) === next) typeSwitchChain.delete(id);
       console.error(err);
       toast.error('Couldn’t save the type change', {
         description: 'Reload to see the saved version before editing this item again.',
@@ -6189,7 +6307,7 @@ function applyHistoryState(
     // in flight (a fast ⌘Z of a create): sent first, it matches zero rows and
     // the row comes back live on the next reload.
     if (!cur) {
-      afterItemCreates([item.id], () => dbRestoreItem(item.id, dbType(item))).catch(console.error);
+      afterItemCreatesTried([item.id], () => dbRestoreItem(item.id, dbType(item))).catch(console.error);
       return;
     }
     // completedDates/skippedDates must never be written as an absolute array
@@ -6223,7 +6341,7 @@ function applyHistoryState(
       // A type switch is undone by switching back with the snapshot's whole
       // row, which carries every other column that moved alongside it. The
       // date intents wait for it: they are addressed by the restored type.
-      queueTypeSwitch(item.id, () => dbChangeItemType(item.id, dbType(cur), item, userId)).then(replayDates, () => {});
+      queueTypeSwitch(item.id, (onKept) => dbChangeItemType(item.id, dbType(cur), item, userId, onKept)).then(replayDates, () => {});
       return;
     }
     const patch = diffItem(cur, item);
@@ -6232,12 +6350,12 @@ function applyHistoryState(
     delete patch.skippedDates;
     if (datesMoved) replayDates();
     if (Object.keys(patch).length > 0) {
-      afterItemCreates([item.id], () => dbUpdateItem(item.id, dbType(item), patch)).catch(console.error);
+      afterItemCreatesTried([item.id], () => dbUpdateItem(item.id, dbType(item), patch)).catch(console.error);
     }
   });
   currentState.items.forEach((item) => {
     if (!restoredById.has(key(item))) {
-      afterItemCreates([item.id], () => dbDeleteItem(item.id, dbType(item))).catch(console.error);
+      afterItemCreatesTried([item.id], () => dbDeleteItem(item.id, dbType(item))).catch(console.error);
     }
   });
 
@@ -6724,7 +6842,12 @@ function mergeSlice<T extends Keyed>(
     if (fields.length > 0) put.set(row.id, { before: mine, after: merged, fields });
   }
   for (const row of local) {
-    if (!serverIds.has(row.id) && base.has(row.id) && !opts.held(row.id)) drop.add(row.id);
+    const was = base.get(row.id);
+    if (serverIds.has(row.id) || !was) continue;
+    // Deleted elsewhere. A held row keeps its baseline, or the next catch-up
+    // would take it for this tab's own insert and never let it go.
+    if (opts.held(row.id)) next.set(row.id, was);
+    else drop.add(row.id);
   }
   return { put, drop, base: next };
 }
@@ -6804,6 +6927,9 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
   const base = serverBaseline;
   if (!userId || start.isLoading || start.isPreview || !base || base.userId !== userId) return [];
   const generation = loadGeneration;
+  // Items with a change the server has not had yet, or may have had only after
+  // this read: they keep what this tab shows (lib/unsaved.ts).
+  const waiting = new Set(unsavedIds());
 
   let data: PlannerData;
   try {
@@ -6829,8 +6955,9 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
     historyStack.some((snap) => (snap[key] as Keyed[] | undefined)?.some((r) => r.id === id));
 
   const itemsMoved = movedSince(start.items, s.items);
+  for (const id of unsavedIds()) waiting.add(id);
   const items = mergeSlice(s.items, data.items, base.items, {
-    held: (id) => held.has(id) || itemsMoved(id),
+    held: (id) => held.has(id) || waiting.has(id) || itemsMoved(id),
     inHistory: inHistory('items'),
     wholeRow: changedItemType,
   });
