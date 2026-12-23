@@ -235,7 +235,7 @@ struct SettingsPage: View {
                       change: { .leftovers($0) })
             SettingsDivider()
             valueRow("Vacation mode", systemImage: "paperplane", value: vacationValue,
-                     detail: vacationOn ? nil : "Set a trip on the computer")
+                     detail: (currentTrip ?? upcomingTrip) == nil ? "Set a trip on the computer" : nil)
         }
     }
 
@@ -247,12 +247,23 @@ struct SettingsPage: View {
         }
     }
 
-    private var vacationOn: Bool { currentTrip != nil }
+    /// A trip that has not started yet (`upcomingAway`, lib/away.ts).
+    private var upcomingTrip: AwayPeriod? {
+        let today = planner.today.description
+        return planner.awayPeriods.first { $0.startsOn > today }
+    }
 
     private var vacationValue: String {
-        guard let trip = currentTrip else { return "Off" }
+        guard let trip = currentTrip else {
+            guard let first = upcomingTrip.flatMap({ DayString($0.startsOn) }) else { return "Off" }
+            return "From \(shortDay(first))"
+        }
         guard let back = trip.endsOn.flatMap({ DayString($0) }) else { return "Away" }
-        return "Back \(back.localDate().formatted(.dateTime.month(.abbreviated).day()))"
+        return "Back \(shortDay(back))"
+    }
+
+    private func shortDay(_ day: DayString) -> String {
+        day.localDate().formatted(.dateTime.month(.abbreviated).day())
     }
 
     // MARK: AI

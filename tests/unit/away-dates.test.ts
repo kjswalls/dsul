@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatAwayDay, parseBackOn, shortAwayDay } from '@/lib/away-dates';
+import { formatAwayDay, parseBackOn, parseTrip, shortAwayDay } from '@/lib/away-dates';
 
 // 2026-10-11 is a Sunday.
 const today = '2026-10-11';
@@ -47,5 +47,29 @@ describe('formatting', () => {
     expect(formatAwayDay('2026-10-20')).toBe('Tue, Oct 20');
     expect(shortAwayDay('2026-10-13', today)).toBe('Tue');
     expect(shortAwayDay('2026-10-20', today)).toBe('Oct 20');
+  });
+});
+
+describe('parseTrip: both days, either one optional', () => {
+  it('reads a day on its own as the day back', () => {
+    expect(parseTrip('until tue', today)).toEqual({ endsOn: '2026-10-13' });
+    expect(parseTrip('2 weeks', today)).toEqual({ endsOn: '2026-10-25' });
+  });
+
+  it('reads a start with no end', () => {
+    expect(parseTrip('today', today)).toEqual({ startsOn: today });
+    expect(parseTrip('from fri', today)).toEqual({ startsOn: '2026-10-16' });
+    expect(parseTrip('starting oct 20', today)).toEqual({ startsOn: '2026-10-20' });
+  });
+
+  it('reads both, the end counted from the start', () => {
+    expect(parseTrip('fri to tue', today)).toEqual({ startsOn: '2026-10-16', endsOn: '2026-10-20' });
+    expect(parseTrip('from Oct 20 until Oct 27', today)).toEqual({ startsOn: '2026-10-20', endsOn: '2026-10-27' });
+    expect(parseTrip('dec 30 - jan 2', today)).toEqual({ startsOn: '2026-12-30', endsOn: '2027-01-02' });
+    expect(parseTrip('from fri for 2 weeks', today)).toEqual({ startsOn: '2026-10-16', endsOn: '2026-10-30' });
+  });
+
+  it('refuses what it cannot read', () => {
+    for (const s of ['', 'soon', 'from soon', 'fri to soon', 'until today']) expect(parseTrip(s, today)).toBeNull();
   });
 });

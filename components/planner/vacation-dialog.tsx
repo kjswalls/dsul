@@ -32,7 +32,8 @@ import { toDateStr } from '@/lib/recurrence';
 import { cn } from '@/lib/utils';
 
 /**
- * Vacation mode's card: one date, one sentence about what keeps going, and a
+ * Vacation mode's card: two optional dates (no first day = today, no day back =
+ * until you say so), one sentence about what keeps going, and a
  * picker behind "Change what's paused". Opened from the user menu, the ⌘K
  * line's chip, the toast and the line beside the date.
  *
@@ -58,6 +59,8 @@ export function VacationDialog({
   const todayStr = toDateStr(new Date(), tz);
   const trip = activeTrip(periods, todayStr);
 
+  // '' in either is a real answer: leaving today, and no day back yet.
+  const [leaveOn, setLeaveOn] = useState('');
   const [backOn, setBackOn] = useState('');
   const [keep, setKeep] = useState<AwayKeep>(EMPTY_KEEP);
   const [picking, setPicking] = useState(false);
@@ -67,7 +70,8 @@ export function VacationDialog({
     if (!open) return;
     const now = awayInputsNow();
     const t = activeTrip(useAwayStore.getState().periods, now.todayStr);
-    setBackOn(t?.endsOn ?? addDays(now.todayStr, 7));
+    setLeaveOn(t && t.startsOn > now.todayStr ? t.startsOn : '');
+    setBackOn(t?.endsOn ?? '');
     setKeep(t?.keep ?? defaultKeep(now.items, now.todayStr));
     setPicking(!!editKeep);
   }, [open, editKeep]);
@@ -75,10 +79,20 @@ export function VacationDialog({
   const choices = useMemo(() => keepChoices(items), [items]);
   const sentence = keepSentence(keep, items, routines);
   const staked = useMemo(() => beeminderHeld(keep, items, routines), [keep, items, routines]);
-  const validDay = /^\d{4}-\d{2}-\d{2}$/.test(backOn) && backOn > todayStr;
+  // A trip that is under way keeps its first day; only its end can move.
+  const underWay = !!trip && trip.startsOn < todayStr;
+  const startsOn = underWay ? trip.startsOn : leaveOn || todayStr;
+  const firstDay = startsOn > todayStr ? startsOn : todayStr;
+  const dateError =
+    !underWay && startsOn < todayStr
+      ? 'The first day away can’t be in the past.'
+      : backOn && backOn <= firstDay
+        ? `The day you’re back needs to be after ${startsOn > todayStr ? 'you leave' : 'today'}.`
+        : null;
   const changed =
     !!trip &&
-    (trip.endsOn !== backOn ||
+    (trip.startsOn !== startsOn ||
+      (trip.endsOn ?? '') !== backOn ||
       JSON.stringify(trip.keep.itemIds) !== JSON.stringify(keep.itemIds) ||
       JSON.stringify(trip.keep.routineIds) !== JSON.stringify(keep.routineIds));
 
@@ -86,12 +100,8 @@ export function VacationDialog({
     setKeep((k) => ({ ...k, [field]: on ? [...k[field], id] : k[field].filter((x) => x !== id) }));
 
   const submit = () => {
-    if (!validDay) return;
-    if (trip) {
-      if (changed) startVacation(backOn, keep, trip.startsOn);
-    } else {
-      startVacation(backOn, keep);
-    }
+    if (dateError) return;
+    if (!trip || changed) startVacation({ startsOn, endsOn: backOn || undefined, keep });
     onOpenChange(false);
   };
 
@@ -103,7 +113,18 @@ export function VacationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={DECK_DIALOG.content} data-testid="vacation-dialog">
+      <DialogContent
+        className={DECK_DIALOG.content}
+        data-testid="vacation-dialog"
+        // Never the first date: a caret there hides what empty means. Enter
+        // starts a trip as it stands; on a trip there is nothing to save yet.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          const card = e.currentTarget as HTMLElement;
+          const start = trip ? null : card.querySelector<HTMLElement>('[data-testid="vacation-submit"]');
+          (start ?? card).focus();
+        }}
+      >
         <form
           className="flex min-h-0 flex-col"
           onSubmit={(e) => {
@@ -118,19 +139,36 @@ export function VacationDialog({
                 Pauses your habits and dated tasks while you’re away, then brings them back gently.
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-1.5">
-              <Label htmlFor="vacation-back-on" className="text-sm">
-                Back on
-              </Label>
-              <Input
-                id="vacation-back-on"
-                type="date"
-                value={backOn}
-                min={addDays(todayStr, 1)}
-                onChange={(e) => setBackOn(e.target.value)}
-                className="w-44 text-sm"
-                data-testid="vacation-back-on"
-              />
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-3">
+                {!underWay && (
+                  <OptionalDay
+                    id="vacation-leave-on"
+                    label="Leaving"
+                    empty="Today"
+                    value={leaveOn}
+                    min={todayStr}
+                    onChange={setLeaveOn}
+                  />
+                )}
+                <OptionalDay
+                  id="vacation-back-on"
+                  label="Back on"
+                  empty="Not sure yet"
+                  value={backOn}
+                  min={addDays(firstDay, 1)}
+                  onChange={setBackOn}
+                />
+              </div>
+              {(dateError || !backOn) && (
+                <p
+                  className={cn('text-xs', dateError ? 'text-destructive' : 'text-muted-foreground')}
+                  role={dateError ? 'alert' : undefined}
+                  data-testid="vacation-date-note"
+                >
+                  {dateError ?? 'With no day back, it stays on until you end it.'}
+                </p>
+              )}
             </div>
 
             <p className="text-sm text-foreground" data-testid="vacation-keep-sentence">
@@ -215,7 +253,7 @@ export function VacationDialog({
                   {trip.startsOn > todayStr ? 'Cancel vacation' : 'End vacation'}
                 </Button>
               )}
-              <Button type="submit" disabled={!validDay || (!!trip && !changed)} data-testid="vacation-submit">
+              <Button type="submit" disabled={!!dateError || (!!trip && !changed)} data-testid="vacation-submit">
                 {trip ? 'Save' : 'Start vacation'}
                 <ButtonKey />
               </Button>
@@ -224,6 +262,68 @@ export function VacationDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * A date that may be left empty, saying in words what empty means. A browser
+ * draws an empty date as "mm/dd/yyyy", and an iPhone draws nothing at all, so
+ * the words sit over the field until it has a value or the caret.
+ */
+function OptionalDay({
+  id,
+  label,
+  empty,
+  value,
+  min,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  empty: string;
+  value: string;
+  min: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={id} className="text-sm">
+          {label}
+        </Label>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            aria-label={`Clear ${label.toLowerCase()}`}
+            className="relative text-xs text-muted-foreground after:absolute after:-inset-2 hover:text-foreground"
+            data-testid={`${id}-clear`}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <div className="relative">
+        <Input
+          id={id}
+          type="date"
+          value={value}
+          min={min}
+          onChange={(e) => onChange(e.target.value)}
+          aria-describedby={value ? undefined : `${id}-empty`}
+          className={cn('peer text-sm', !value && 'not-focus:text-transparent')}
+          data-testid={id}
+        />
+        {!value && (
+          <span
+            id={`${id}-empty`}
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground peer-focus:hidden"
+          >
+            {empty}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

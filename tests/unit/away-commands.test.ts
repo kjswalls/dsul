@@ -55,7 +55,7 @@ describe('the ⌘K line', () => {
       expect(matchCommands(q, ctx).map((r) => r.command.id)).toContain('app.vacation');
     }
     const arg = findCommand('app.vacation', ctx)?.argument;
-    expect(arg?.kind === 'text' && arg.validate?.('soon')).toBe('Try a day like tue, oct 20 or 2 weeks');
+    expect(arg?.kind === 'text' && arg.validate?.('soon')).toBe('Try tue, 2 weeks, fri to tue or from fri');
   });
 
   it('starts the trip from today on Enter, and turns into the card and "I\'m back" while on it', () => {
@@ -66,6 +66,16 @@ describe('the ⌘K line', () => {
     expect(ids).toContain('app.vacation-open');
     expect(ids).not.toContain('app.vacation');
     expect(matchCommands('back', ctx).map((r) => r.command.id)).toContain('app.vacation-end');
+  });
+
+  it('takes a later start, and no end', () => {
+    const vacation = findCommand('app.vacation', ctx)!;
+    const label = (v: string) => vacation.argument?.kind === 'text' && vacation.argument.preview?.(v, ctx)?.label;
+    expect(label('fri to tue')).toBe('Vacation mode from Fri, Oct 16 until Tue, Oct 20');
+    expect(label('from fri')).toBe('Vacation mode from Fri, Oct 16');
+    expect(label('today')).toBe('Vacation mode until you’re back');
+    vacation.run(ctx, 'from fri');
+    expect(useAwayStore.getState().periods[0]).toMatchObject({ startsOn: '2026-10-16', endsOn: undefined, returns: {} });
   });
 
   it('stays hidden while trips are unavailable', () => {
