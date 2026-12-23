@@ -2178,7 +2178,9 @@ account made with Sign in with Apple, removes dsul from Sign in with Apple."
   or the item sheet's `skip`, `move`, `pause`, `title`, `notes`, `delete`,
   `addSubtask` and `resetStreak`, above). Bearer Supabase access token only;
   RLS on a user-scoped client is the tenant guard; an Auth outage is 503,
-  never 401, and the phone never signs out on a 503.
+  never 401, and the phone never signs out on a 503. A stalled database is 503
+  too (`isTransientDbError`, lib/db-errors.ts): the phone reads a 500 as a
+  refusal, and used to throw away a Done tapped on a notification.
 - **The day** is the stored timezone, trimmed, else the device's
   (`timezone?.trim() || device`), as the web resolves it. So is "now" (the
   web's `useNowMinutes(timezone)`), and `today` turns at that zone's

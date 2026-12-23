@@ -1278,8 +1278,8 @@ describe('GET /api/app/planner', () => {
       });
       const res = await get();
       error.mockRestore();
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: 'failed' });
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: 'unavailable' });
     });
   });
 
@@ -1368,12 +1368,12 @@ describe('GET /api/app/planner', () => {
     expect((await get()).status).toBe(401);
   });
 
-  it('500s anything else, without the database’s words', async () => {
+  it('503s a stall and 500s anything else, without the database’s words', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     rpc.mockResolvedValue({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
     const res = await get();
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'failed' });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'unavailable' });
 
     respondWith({ user_settings: { data: null, error: { code: '42501', message: 'permission denied for table user_settings' } } });
     rpc.mockResolvedValue({ data: BUNDLE, error: null });

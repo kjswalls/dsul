@@ -960,7 +960,7 @@ describe('skip, on a recurring task', () => {
   it('a completion that fails stops there: no report, no skip', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     rpc.mockResolvedValueOnce({ data: null, error: { code: '57014', message: 'timeout' } });
-    expect((await write({ action: 'skip', date: DATE, skipped: true })).status).toBe(500);
+    expect((await write({ action: 'skip', date: DATE, skipped: true })).status).toBe(503);
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(['set_item_completion']);
     expect(h.after).not.toHaveBeenCalled();
     spy.mockRestore();
@@ -971,7 +971,7 @@ describe('skip, on a recurring task', () => {
     rpc
       .mockResolvedValueOnce({ data: null, error: null })
       .mockResolvedValueOnce({ data: null, error: { code: '57014', message: 'timeout' } });
-    expect((await write({ action: 'skip', date: DATE, skipped: true })).status).toBe(500);
+    expect((await write({ action: 'skip', date: DATE, skipped: true })).status).toBe(503);
     await runAfter();
     expect(h.reportLiveCompletion.mock.calls[0][1]).toMatchObject({ completed: false });
     spy.mockRestore();
@@ -1300,21 +1300,21 @@ describe('unschedule', () => {
       },
     );
 
-    it('500s any other failed read, and writes nothing', async () => {
+    it('503s any other failed read, and writes nothing', async () => {
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
       goalItemsResult = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
       const res = await write({ action: 'unschedule' });
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: 'failed' });
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: 'unavailable' });
       expect(writes('items', 'update')).toEqual([]);
       spy.mockRestore();
     });
 
-    it('500s a failed read of the goals, and writes nothing', async () => {
+    it('503s a failed read of the goals, and writes nothing', async () => {
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
       goalItemsResult = { data: [{ goal_id: GOAL }], error: null };
       goalsResult = { data: null, error: { code: '57014', message: 'timeout' } };
-      expect((await write({ action: 'unschedule' })).status).toBe(500);
+      expect((await write({ action: 'unschedule' })).status).toBe(503);
       expect(writes('items', 'update')).toEqual([]);
       spy.mockRestore();
     });
@@ -1518,8 +1518,8 @@ describe('pause: the zone "today" is read in', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     settingsResult = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     const res = await write({ action: 'pause', paused: false, timeZone: 'America/New_York' });
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'failed' });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'unavailable' });
     settingsResult = { data: null, error: { code: 'PGRST303', message: 'JWT expired' } };
     expect((await write({ action: 'pause', paused: false })).status).toBe(401);
     expect(writes('items', 'update')).toEqual([]);
@@ -1969,8 +1969,8 @@ describe('delete', () => {
           ? { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
           : base(q);
       const res = await write({ action: 'delete' });
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: 'failed' });
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: 'unavailable' });
       spy.mockRestore();
     });
   });
@@ -1980,7 +1980,7 @@ describe('delete', () => {
     const base = respond;
     respond = (q) =>
       selected(q) === 'id, type' ? { data: null, error: { code: '57014', message: 'timeout' } } : base(q);
-    expect((await write({ action: 'delete' })).status).toBe(500);
+    expect((await write({ action: 'delete' })).status).toBe(503);
     expect(writes('items', 'update')).toEqual([]);
     spy.mockRestore();
   });
@@ -2177,8 +2177,8 @@ describe('addSubtask', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     recheck = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     const res = await write(ADD);
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'failed' });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'unavailable' });
     expect(writes('items', 'insert')).toHaveLength(1);
     expect(deletedIds()).toEqual([]);
     spy.mockRestore();
@@ -2775,11 +2775,11 @@ describe('project', () => {
     expect(await res.json()).toEqual({ error: 'project_gone' });
   });
 
-  it('500s a failed read of the project, as any read error', async () => {
+  it('503s a failed read of the project, when the database stalls', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     projectsResult = { data: null, error: { code: '57014', message: 'timeout' } };
     const res = await write({ action: 'project', projectId: PROJECT });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     expect(writes('items', 'update')).toEqual([]);
     spy.mockRestore();
   });
@@ -2920,11 +2920,11 @@ describe('collect', () => {
     expect(await res.json()).toEqual({ error: 'container_gone' });
   });
 
-  it('500s a failed read of the container, as any read error', async () => {
+  it('503s a failed read of the container, when the database stalls', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     containerResult = { data: null, error: { code: '57014', message: 'timeout' } };
     const res = await write({ action: 'collect', kind: 'routine', containerId: ROUTINE, member: true });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     expect(reads('routine_items')).toEqual([]);
     spy.mockRestore();
   });
@@ -3333,7 +3333,7 @@ describe('failures', () => {
     // The RPC landed, so the day IS complete; the report is about that.
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     updateResult = { data: null, error: { code: '57014', message: 'timeout' } };
-    expect((await write({ action: 'complete', date: DATE, done: true })).status).toBe(500);
+    expect((await write({ action: 'complete', date: DATE, done: true })).status).toBe(503);
     await runAfter();
     expect(h.reportLiveCompletion).toHaveBeenCalledTimes(1);
     spy.mockRestore();
