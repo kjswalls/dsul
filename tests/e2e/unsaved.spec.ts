@@ -75,6 +75,11 @@ test('a rename that waited gives way to the one made on another device, and can 
   await page.keyboard.type(mine);
   await page.keyboard.press('Enter');
   await expect(itemCard(page, id)).toContainText(mine);
+  // The first click of the two may have opened the item, and an open item is
+  // left alone until it is closed.
+  const panel = page.getByRole('complementary', { name: 'Task details' });
+  if (await panel.isVisible()) await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
 
   await patchTestTask(page, id, { title: theirs });
   await mend();
