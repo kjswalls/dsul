@@ -153,6 +153,9 @@ final class SamplePlanner {
     /// (Mobile overhaul R2-1) The Undo toast after a sorting swipe, above bar
     /// D's field: one at a time, a new move replaces it (`runMove`).
     var moveUndo: MoveUndoToast? = nil
+    /// What waited and gave way to another device, until it is seen or put
+    /// back (ClashModel.swift).
+    var notKept: NotKeptToast? = nil
     /// (R2-1) The Pick a day sheet up now was opened by a swipe, so the move
     /// it makes offers Undo as the swipe's own would.
     var pickDayFromSwipe = false
@@ -257,6 +260,12 @@ final class SamplePlanner {
     /// Sends this planner's writes and fetches its data. Nil for the sample,
     /// whose changes last until the app quits.
     @ObservationIgnored private(set) var sync: PlannerSync? = nil
+    /// How many changes the server doesn't have yet (`noteUnsent`).
+    private(set) var unsentCount = 0
+    /// What the line under Today's title says about them; nil, nearly always.
+    private(set) var savedHere: SavedHere? = nil
+    @ObservationIgnored private var unsent: (since: Date?, sending: Int, onDisk: Bool) = (nil, 0, true)
+    @ObservationIgnored private var savedHereTimer: Task<Void, Never>?
     /// The server's snoozes (`PlannerPayload.snoozes`): what this iPhone's
     /// notification plan arms besides the cues. Empty for the sample, and
     /// when the server couldn't read them.
@@ -311,8 +320,11 @@ final class SamplePlanner {
     /// `isDragging` holds fetched data back while a braindump row is in the
     /// air (ScheduleDrag's `DragHold`). `backgroundTime` is what its writes
     /// ask iOS for when the app leaves the screen (AppGate passes UIKit's).
+    /// `keep` is what the last launch left on disk, shown at once, and where
+    /// this one's planner and unsent writes go (AppGate passes the files).
     init(userId: UUID, api: APIClient, isDragging: @escaping @MainActor () -> Bool, todayString: String? = nil,
-         now: @escaping () -> Date = { Date() }, backgroundTime: BackgroundTime = .foregroundOnly) {
+         now: @escaping () -> Date = { Date() }, backgroundTime: BackgroundTime = .foregroundOnly,
+         keep: PlannerKeep? = nil) {
         let anchor: DayString = todayString.flatMap { DayString($0) } ?? DayString(date: now())
         self.today = anchor
         selectedDay = anchor
@@ -327,7 +339,8 @@ final class SamplePlanner {
         self.now = now
         chatAPI = api
         sync = PlannerSync(planner: self, api: api, userId: userId, isDragging: isDragging, now: now,
-                           backgroundTime: backgroundTime)
+                           backgroundTime: backgroundTime, keep: keep)
+        sync?.openKept()
     }
 
     nonisolated static func uuid(_ n: Int) -> UUID {
@@ -1002,14 +1015,22 @@ final class SamplePlanner {
     /// put right by the refetch every failed write sets off.
     func setGoalMembership(_ id: UUID, goalId: String, member: Bool, role: String?) {
         guard let current = item(id), current.parentItemId == nil,
-              let g = goals?.firstIndex(where: { $0.id.lowercased() == goalId.lowercased() }),
-              var goal = goals?[g]
+              placeInGoal(id, goalId: goalId, member: member, role: role)
         else { return }
+        let stored = goals?.first(where: { $0.id.lowercased() == goalId.lowercased() })?.id ?? goalId
+        sync?.enqueue(.goal(id: id, goalId: stored, member: member, role: member ? role : nil), snapshot: current)
+    }
+
+    /// `setGoalMembership`'s step, unsent. False when it changes nothing.
+    func placeInGoal(_ id: UUID, goalId: String, member: Bool, role: String?) -> Bool {
+        guard let g = goals?.firstIndex(where: { $0.id.lowercased() == goalId.lowercased() }),
+              var goal = goals?[g]
+        else { return false }
         let held: String? = goal.milestoneIds.contains(id) ? "milestone"
             : goal.checkinIds.contains(id) ? "checkin" : goal.memberIds.contains(id) ? "member" : nil
         // No role is a plain member, as the route reads it.
         let next: String? = member ? (role ?? "member") : nil
-        guard next != held else { return }
+        guard next != held else { return false }
         goal.memberIds.removeAll { $0 == id }
         goal.milestoneIds.removeAll { $0 == id }
         goal.checkinIds.removeAll { $0 == id }
@@ -1020,7 +1041,7 @@ final class SamplePlanner {
         default: break
         }
         goals?[g] = goal
-        sync?.enqueue(.goal(id: id, goalId: goal.id, member: member, role: member ? role : nil), snapshot: current)
+        return true
     }
 
     /// (R3) A habit or a custom-type item from a chat card, made at once under
@@ -1847,9 +1868,15 @@ final class SamplePlanner {
     // MARK: The server (signed in only)
 
     /// Fetches now: sign-in and pull to refresh. The sample has nothing to fetch.
-    func refresh() async {
+    /// `quiet` when nobody asked: with no connection it then says nothing.
+    func refresh(quiet: Bool = false) async {
         guard let sync else { return }
-        await sync.refresh()
+        await sync.refresh(quiet: quiet)
+    }
+
+    /// The phone has a network again (AppGate's NetworkWatch).
+    func networkReturned() {
+        sync?.networkReturned()
     }
 
     /// Returning to the app: fetches unless the last fetch is under a minute old.
@@ -1866,8 +1893,10 @@ final class SamplePlanner {
     }
 
     /// A fetched planner replaces what is held. PlannerSync calls this only
-    /// when no write and no drag could be undone by it.
-    func apply(_ payload: PlannerPayload) {
+    /// when no write and no drag could be undone by it. `playing` puts the
+    /// writes the payload doesn't have on top of it, before anyone hears of
+    /// either; `isKept` is the phone's own copy of an earlier answer.
+    func apply(_ payload: PlannerPayload, isKept: Bool = false, playing: () -> Void = {}) {
         let zoneChanged = Self.storedZone(payload.settings.timezone) != Self.storedZone(settings.timezone)
         items = payload.items
         projectRecords = payload.projects
@@ -1886,10 +1915,11 @@ final class SamplePlanner {
         typeLabels = Dictionary((payload.itemTypes ?? []).map { ($0.name, $0) },
                                 uniquingKeysWith: { first, _ in first })
         itemTypes = payload.itemTypes
-        if freshAtFirstRead == nil { freshAtFirstRead = payload.items.isEmpty }
+        if freshAtFirstRead == nil && !isKept { freshAtFirstRead = payload.items.isEmpty }
         hasLoaded = true
         loadError = nil
         if zoneChanged { refreshToday() }
+        playing()
         closeSheetIfItsItemIsGone()
         noteChanged(fetched: true)
     }
@@ -1925,6 +1955,37 @@ final class SamplePlanner {
     /// run's own writes, FirstRunModel.swift, send it themselves).
     func applyLocally(_ change: SettingChange) {
         change.apply(to: &settings)
+    }
+
+    /// What waits to be sent, as PlannerSync counts it, for the line under
+    /// Today's title (DsulCore `SavedHere`, hooks/use-saved-here.ts) and the
+    /// question a sign-out asks.
+    func noteUnsent(_ count: Int, since: Date?, sending: Int, onDisk: Bool) {
+        if unsentCount != count { unsentCount = count }
+        unsent = (since, sending, onDisk)
+        stepSavedHere()
+    }
+
+    private func stepSavedHere() {
+        savedHereTimer?.cancel()
+        savedHereTimer = nil
+        let left = unsent.since.map { SavedHere.after - now().timeIntervalSince($0) } ?? 0
+        let next = SavedHere.next(said: savedHere, waiting: unsentCount, sending: unsent.sending,
+                                  due: unsent.since != nil && left <= 0, onDisk: unsent.onDisk)
+        if next != savedHere { savedHere = next }
+        if case .syncing? = next, unsentCount == 0 {
+            savedHereTimer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(SavedHere.syncingAtLeast))
+                guard !Task.isCancelled else { return }
+                self?.savedHere = nil
+            }
+        } else if next == nil, unsentCount > 0 {
+            savedHereTimer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(max(left, 0) + 0.05))
+                guard !Task.isCancelled else { return }
+                self?.stepSavedHere()
+            }
+        }
     }
 
     /// Says the notification plan's inputs may have moved (`onChange`).

@@ -50,6 +50,7 @@ import {
   type WriteContext,
   type WriteRow,
 } from './item-intents';
+import { withChangedAt } from './item-created';
 import { getItemTypeConfig, isCheckinEligible, isCollectible, isMilestoneEligible } from './item-registry';
 import { firstRepeatDayFrom, toDateStr } from './recurrence';
 import {
@@ -541,7 +542,8 @@ export interface AppPlannerPayload {
    * absent from an older server, which could not take the phone's chat).
    */
   ai: AppAI | null;
-  items: Item[];
+  /** Each with its row's `updatedAt`: what the phone weighs a change it kept offline against. */
+  items: (Item & { updatedAt?: string })[];
   projects: Project[];
   routines: Routine[] | null;
   seasons: Season[] | null;
@@ -820,7 +822,7 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
       containerWrites: containerWrites(),
       settingsWrites: [...SETTINGS_WRITES],
       ai: aiChat === null ? null : { chat: aiChat.chat, target: aiChat.target },
-      items: data.items,
+      items: data.items.map(withChangedAt),
       projects: data.projects,
       routines: data.routines,
       seasons: data.seasons,

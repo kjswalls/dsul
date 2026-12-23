@@ -40,3 +40,22 @@ export function createdDayOf(item: object, tz: string, todayStr: string): string
   if (Number.isNaN(d.getTime())) return null;
   return toDateStr(d, tz);
 }
+
+/**
+ * When the row last changed (`items.updated_at`), for the iPhone's payload
+ * alone (lib/app-api.ts): the phone asks it whose change is newer
+ * (memory/plans/offline.md, step 3b). Kept off the item, since the web's store
+ * compares items whole and this moves with every write.
+ */
+const changedAt = new WeakMap<object, string>();
+
+export function noteChangedAt<T extends object>(item: T, updatedAt: string | null | undefined): T {
+  if (updatedAt) changedAt.set(item, updatedAt);
+  return item;
+}
+
+/** The item with its row's `updatedAt` beside its fields, when it was read from one. */
+export function withChangedAt<T extends object>(item: T): T & { updatedAt?: string } {
+  const at = changedAt.get(item);
+  return at ? { ...item, updatedAt: at } : item;
+}

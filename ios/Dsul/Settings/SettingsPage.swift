@@ -25,6 +25,7 @@ struct SettingsPage: View {
     /// rests (`lastCallSend`).
     @State private var lastCallDraft: Date? = nil
     @State private var lastCallSend: Task<Void, Never>? = nil
+    @State private var asksToSignOut = false
 
     private var look: AppLook { AppLook(rawValue: lookRaw) ?? .system }
     private var keysTop: CGFloat { max(ShellMetrics.keysTop, safeTop - 12) }
@@ -289,12 +290,10 @@ struct SettingsPage: View {
     private var signOutGroup: some View {
         SettingsGroup(nil) {
             Button {
-                onClose()
-                if planner.isLive {
-                    let store = auth
-                    Task { await store.signOut() }
+                if planner.isLive && planner.unsentCount > 0 {
+                    asksToSignOut = true
                 } else {
-                    auth.leaveSample()
+                    leave()
                 }
             } label: {
                 Text(planner.isLive ? "Sign out" : "Leave sample data")
@@ -304,6 +303,22 @@ struct SettingsPage: View {
             }
             .buttonStyle(.plain)
             .settingsRow()
+            .alert(UnsentSignOutCopy.title(planner.unsentCount), isPresented: $asksToSignOut) {
+                Button(UnsentSignOutCopy.stay, role: .cancel) {}
+                Button(UnsentSignOutCopy.leave(planner.unsentCount), role: .destructive) { leave() }
+            } message: {
+                Text(UnsentSignOutCopy.message(planner.unsentCount))
+            }
+        }
+    }
+
+    private func leave() {
+        onClose()
+        if planner.isLive {
+            let store = auth
+            Task { await store.signOut() }
+        } else {
+            auth.leaveSample()
         }
     }
 

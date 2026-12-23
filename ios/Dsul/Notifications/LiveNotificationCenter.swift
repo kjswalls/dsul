@@ -171,6 +171,6 @@ extension NotificationHub {
         makeAPI: { tokens in
             APIClient(origin: AppConfig.apiOrigin, tokens: tokens, transport: HTTP.live, deviceId: DeviceIdentity.id())
         },
-        deviceId: DeviceIdentity.id()
+        deviceId: DeviceIdentity.id(), keep: { PlannerKeep.shared(for: $0) }
     )
 }

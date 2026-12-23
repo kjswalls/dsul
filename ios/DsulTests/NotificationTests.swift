@@ -140,14 +140,15 @@ final class FakeAccount: NotificationAccount {
     }
 
     private func makeHub(_ server: FakeServer, clock: TestClock, account: FakeAccount? = FakeAccount(),
-                         outbox: MemoryOutboxStorage = MemoryOutboxStorage(), deviceId: String? = nil)
+                         outbox: MemoryOutboxStorage = MemoryOutboxStorage(), deviceId: String? = nil,
+                         keep: PlannerKeep? = nil)
         -> (NotificationHub, FakeNotificationCenter) {
         let (scheduler, center) = makeScheduler(clock)
         let hub = NotificationHub(scheduler: scheduler, outbox: ActionOutbox(storage: outbox),
                                   makeAPI: { [origin] tokens in
                                       APIClient(origin: origin, tokens: tokens, transport: server.transport)
                                   },
-                                  now: { clock.now }, zone: { "UTC" }, deviceId: deviceId)
+                                  now: { clock.now }, zone: { "UTC" }, deviceId: deviceId, keep: { _ in keep })
         hub.account = account
         return (hub, center)
     }
@@ -167,6 +168,66 @@ final class FakeAccount: NotificationAccount {
     }
 
     private var medsBase: String { itemIdentifier(PlannerJSON.meds) }
+
+    /// (Offline use, step 3) A wake with no window sends what was ticked in
+    /// the app with no connection, before the outbox, and plans from what the
+    /// server then says.
+    @Test func aWakeWithNoPlannerSendsWhatTheAppKept() async throws {
+        let server = FakeServer()
+        await server.on("GET /api/app/planner", .status(200, payload()), .status(200, payload(medsDone: true)))
+        let route = "POST /api/app/items/" + lowerID(PlannerJSON.meds)
+        await server.on(route, .status(200, ok))
+        let kept = PlannerKeep(userId: testUserID, planner: MemoryOutboxStorage(), writes: MemoryOutboxStorage())
+        kept.append(KeptWrite(id: UUID(), write: .complete(id: PlannerJSON.meds, date: PlannerJSON.today,
+                                                           done: true, count: nil), at: at("06:30")))
+        let (hub, _) = makeHub(server, clock: TestClock(at("07:00")), keep: kept)
+        #expect(await hub.runHeadless())
+        let sent = await bodies(server, route)
+        #expect(sent.count == 1 && sent.first?["done"] as? Bool == true)
+        #expect(kept.unsent.isEmpty)
+    }
+
+    /// A Done sent with no window is on the row when dsul next opens, with a
+    /// connection or without.
+    @Test func aDoneSentWithNoPlannerIsKeptForTheNextLaunch() async throws {
+        let server = FakeServer()
+        await server.on("GET /api/app/planner", .status(200, payload()))
+        await server.on("POST /api/app/items/" + lowerID(PlannerJSON.meds), .status(200, ok))
+        let kept = PlannerKeep(userId: testUserID, planner: MemoryOutboxStorage(), writes: MemoryOutboxStorage())
+        let (hub, _) = makeHub(server, clock: TestClock(at("07:31")), keep: kept)
+        await hub.handle(.done, info(medsBase, date: at("07:30")))
+        let api = APIClient(origin: origin, tokens: FakeTokens(), transport: server.transport)
+        let planner = SamplePlanner(userId: testUserID, api: api, isDragging: { false },
+                                    todayString: PlannerJSON.today, now: { PlannerJSON.noon }, keep: kept)
+        #expect(planner.item(PlannerJSON.meds)?.completedDates.last == PlannerJSON.today)
+        #expect(planner.unsentCount == 0)
+    }
+
+    /// The kept planner has never heard of a habit made on the Mac: a tap on
+    /// its cue waits for the server's answer.
+    @Test func tapsOnWhatTheKeptPlannerLacksWaitForTheServer() async throws {
+        let server = FakeServer()
+        let route = "POST /api/app/items/" + lowerID(PlannerJSON.meds)
+        await server.on("GET /api/app/planner", .status(200, payload()))
+        await server.on(route, .status(200, ok))
+        let kept = PlannerKeep(userId: testUserID, planner: MemoryOutboxStorage(), writes: MemoryOutboxStorage())
+        kept.keep(Data(PlannerJSON.payload().utf8), at: at("06:00"), waiting: [])
+        let clock = TestClock(at("07:31"))
+        let api = APIClient(origin: origin, tokens: FakeTokens(), transport: server.transport)
+        let planner = SamplePlanner(userId: testUserID, api: api, isDragging: { false },
+                                    todayString: PlannerJSON.today, now: { clock.now }, keep: kept)
+        let (hub, _) = makeHub(server, clock: clock)
+        hub.attach(planner)
+        #expect(hub.shouldPresent(info(medsBase, date: at("07:30"))))
+        await hub.handle(.done, info(medsBase, date: at("07:30")))
+        await hub.handle(.open, info(medsBase, date: at("07:30")))
+        #expect(hub.outbox.entries.count == 1)
+        await planner.refresh()
+        await planner.sync?.drain()
+        #expect(await server.count(route) == 1)
+        #expect(hub.outbox.entries.isEmpty)
+        #expect(planner.isShowingItemSheet)
+    }
 
     // MARK: The scheduler
 

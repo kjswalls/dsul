@@ -67,7 +67,7 @@ import Foundation
 /// One typed edit, as the phone sends it (lib/item-edit.ts `ItemEdit`). Each
 /// is its own server action, so a server that doesn't list one in `writes`
 /// never gets it.
-public enum ItemEdit: Sendable, Hashable {
+public enum ItemEdit: Sendable, Hashable, Codable {
     /// The new title, already cleaned (`cleanTitle`).
     case title(String)
     /// The new notes, already cleaned (`cleanNotes`); nil clears them.
@@ -117,7 +117,7 @@ public enum ItemEdit: Sendable, Hashable {
 }
 
 /// A routine or a season, the two containers an item joins by membership (2f-b).
-public enum ContainerKind: String, Sendable, Hashable {
+public enum ContainerKind: String, Sendable, Hashable, Codable {
     case routine, season
 }
 
@@ -620,7 +620,7 @@ public func resettingStreak(_ item: Item) -> Item {
 /// Where an item stood in the planner's list: its index, and the item just
 /// before it (nil at the front). A delete records it, so a failed delete can
 /// put the item back where it was (`reinserting`).
-public struct Place: Sendable, Hashable {
+public struct Place: Sendable, Hashable, Codable {
     public let index: Int
     public let after: UUID?
 
@@ -637,7 +637,7 @@ public struct Place: Sendable, Hashable {
 }
 
 /// An item taken out of the list, with the place it was taken from.
-public struct PlacedItem: Sendable, Hashable {
+public struct PlacedItem: Sendable, Hashable, Codable {
     public let place: Place
     public let item: Item
 

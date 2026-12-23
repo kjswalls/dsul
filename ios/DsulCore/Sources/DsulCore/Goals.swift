@@ -113,7 +113,7 @@ public func milestoneItemIds(_ goals: [Goal]) -> Set<UUID> {
 /// packages/types `GoalStateSchema`: the three values a goal's `state` is
 /// written as. `Goal.state` stays a string, read as the web reads it; an
 /// intent only ever sends one of these.
-public enum GoalState: String, Sendable, Hashable, CaseIterable {
+public enum GoalState: String, Sendable, Hashable, CaseIterable, Codable {
     /// Still live work ("Active").
     case active
     /// Reached ("Achieved"): stamps `achievedAt`.

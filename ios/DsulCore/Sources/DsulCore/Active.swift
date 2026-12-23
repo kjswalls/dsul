@@ -169,7 +169,7 @@ public func isPausedOn<P: Pausable>(_ x: P, on day: DayString, timeZone: String)
 /// has no `ColumnWrite` at all (nil), which keeps the web's three states apart:
 /// a key absent, a key sent as null (`undefined` in a patch, which lib/db.ts
 /// writes as NULL), and a key with a value.
-public enum ColumnWrite: Sendable, Hashable {
+public enum ColumnWrite: Sendable, Hashable, Codable {
     case set(String)
     case clear
 

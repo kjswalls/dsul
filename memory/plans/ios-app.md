@@ -2260,9 +2260,14 @@ account made with Sign in with Apple, removes dsul from Sign in with Apple."
   its owner didn't (a sync dropped with writes queued). So a tick, a
   title saved on `.background` or a delete just before a swipe home gets the
   half minute or so iOS allows. A write still out at expiry fails on resume
-  and is handled as above. The queue lives in memory: an app killed while
-  suspended loses whatever was still queued, and the next fetch shows the
-  server's state.
+  and is handled as above.
+- **Kept on the phone** (offline use, step 3; offline.md has the whole of it).
+  AppGate hands the planner a `PlannerKeep`: the last planner answer as the
+  server sent it, and every write since, on disk from the moment it is made. A
+  write that never got there then isn't a failure: the queue stops at it
+  (`waiting`), and the way out is always a fetch, with what waited played on
+  the answer (`SamplePlanner.replay`) before it is sent. The revert above is
+  for refusals, and for a planner with no `PlannerKeep` (the tests).
 - **The first load shows itself on every layout**: List and Buckets put the
   spinner (or the error and Try again) in the list, and Schedule floats it
   over the grid, since an empty grid alone looks like a free day.

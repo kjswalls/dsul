@@ -184,6 +184,10 @@ final class AuthStore {
                          apiOrigin: origin, deviceId: DeviceIdentity.id(defaults))
     }
 
+    /// Did the last session end without the user signing out? What they hadn't
+    /// sent is then kept for when they are back (AppGate, PlannerKeep).
+    @ObservationIgnored private(set) var sessionLost = false
+
     var session: AuthSession? {
         if case .signedIn(let session) = state { return session }
         return nil
@@ -559,7 +563,7 @@ final class AuthStore {
                     return fresh
                 }
                 if classifyRefreshFailure(status: result.status, body: result.data) == .signedOut {
-                    endSession(message: "You were signed out. Sign in again to see your day.")
+                    endSession(message: "You were signed out. Sign in again to see your day.", lost: true)
                     throw AuthError.signedOut
                 }
             }
@@ -602,7 +606,7 @@ final class AuthStore {
         }
         refreshTask?.cancel()
         refreshTask = nil
-        endSession(message: message)
+        endSession(message: message, lost: message != nil)
         if let deviceId {
             let api = APIClient(origin: apiOrigin, tokens: EndingSessionToken(ending.accessToken),
                                 transport: transport)
@@ -613,7 +617,9 @@ final class AuthStore {
         }
     }
 
-    private func endSession(message: String?) {
+    /// `lost`: the server or Apple ended it, not the user.
+    private func endSession(message: String?, lost: Bool = false) {
+        sessionLost = lost
         tokenStore.clear()
         unsaved = nil
         welcome = nil
