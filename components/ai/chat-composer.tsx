@@ -525,7 +525,7 @@ export function ChatComposer({
           // (app/globals.css, Kirby 2026-12-21).
           data-m-grow="auto"
           className={cn(
-            'relative flex min-h-[var(--m-field-h,48px)] w-full items-center gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
+            'relative flex min-h-[var(--m-field-h,46px)] w-full items-center gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
             'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]'
           )}
         >
@@ -577,8 +577,8 @@ export function ChatComposer({
             data-testid="chat-dock-input"
             data-m-grow-text=""
             aria-label={`Message ${displayName}`}
-            // 16px text, so iOS Safari does not zoom the page on focus; 7 + 22
-            // + 7 is the key's 36px, so one line sits centred in the 48px
+            // 16px text, so iOS Safari does not zoom the page on focus; 6 + 22
+            // + 6 is the key's 34px, so one line sits centred in the 46px
             // field (6px pad), level with the keys (Kirby, 2026-12-22).
             //
             // dark:bg-transparent is load-bearing (same reason as
@@ -586,7 +586,7 @@ export function ChatComposer({
             // dark:bg-input/30, which compiles to `&:is(.dark *)` and outranks a
             // plain bg-transparent on specificity — leaving a lighter rounded-md
             // rectangle floating inside the pill in dark mode.
-            className="my-[7px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
+            className="my-[6px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
             disabled={isLoading}
           />
           {fieldMeta && (
