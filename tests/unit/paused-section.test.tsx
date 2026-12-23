@@ -4,8 +4,7 @@ import { OrganizeConsole } from '@/components/planner/organize/organize-console'
 import { usePlannerStore } from '@/lib/planner-store';
 import { useUIStore } from '@/lib/ui-store';
 import { useAwayStore } from '@/lib/away-store';
-import { backOn, pausedNote, pausedShelf } from '@/lib/paused-shelf';
-import { backList } from '@/components/notices/back-notice';
+import { pausedNote, pausedShelf } from '@/lib/paused-shelf';
 import { enableGoalsAndOrganize } from './support/extensions';
 import type { Item, Routine, Season } from '@/lib/planner-types';
 
@@ -159,27 +158,6 @@ describe('pausedNote', () => {
   it('is just the count with no return day, and null with nothing paused', () => {
     expect(pausedNote(pausedShelf([task('g', 'G', { pausedAt: PAUSED_AT })], TODAY, { userTimezone: 'UTC' }), TODAY)).toBe('1');
     expect(pausedNote(pausedShelf([task('a', 'A')], TODAY, { userTimezone: 'UTC' }), TODAY)).toBeNull();
-  });
-});
-
-describe('backOn', () => {
-  it('names what a pause hands back on its return day, containers once', () => {
-    const f = fixture();
-    expect(backOn(f.items, '2026-10-30', ctx(f))).toEqual(['Gym', 'Morning pages']);
-    expect(backOn(f.items, '2026-11-01', ctx(f))).toEqual(['Morning']);
-  });
-
-  it('says nothing on any other day, including today with everything still away', () => {
-    const f = fixture();
-    expect(backOn(f.items, TODAY, ctx(f))).toEqual([]);
-    expect(backOn(f.items, '2026-10-31', ctx(f))).toEqual([]);
-  });
-
-  it('reads as a sentence', () => {
-    expect(backList(['Gym'])).toBe('Gym');
-    expect(backList(['Gym', 'Stretch'])).toBe('Gym and Stretch');
-    expect(backList(['Gym', 'Stretch', 'Journal'])).toBe('Gym, Stretch and Journal');
-    expect(backList(['A', 'B', 'C', 'D', 'E'])).toBe('A, B and 3 more');
   });
 });
 

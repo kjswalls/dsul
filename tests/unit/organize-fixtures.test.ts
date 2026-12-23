@@ -45,7 +45,6 @@ import {
   NOTHING_PAUSED,
   PAUSED_NO_DATE,
   PAUSED_WELCOME,
-  backOn,
   entryKindLine,
   pausedDayLabel,
   pausedEntryName,
@@ -2479,13 +2478,6 @@ function buildPaused() {
     hydrateCustomTypes(typesBefore);
   }
 
-  const backOnCases = [
-    { name: 'tomorrow: the passport', date: '2026-10-24' },
-    { name: 'a week on: each named once, in the store’s order', date: '2026-10-30' },
-    { name: 'the season’s first day names the season', date: '2026-11-01' },
-    { name: 'a day nothing comes back', date: '2026-10-25' },
-  ].map((c) => ({ ...c, timeZone: ZONE, expected: backOn(PAUSED_ITEMS, c.date, pausedCtx(ZONE)) }));
-
   return {
     tables: { noDate: PAUSED_NO_DATE, nothingPaused: NOTHING_PAUSED, welcome: PAUSED_WELCOME },
     world: { items: PAUSED_ITEMS, routines: PAUSED_ROUTINES, seasons: PAUSED_SEASONS },
@@ -2493,7 +2485,6 @@ function buildPaused() {
     pausedNote: pausedNoteCases,
     returnDayLabel: returnDayLabelCases,
     entryKindLine: entryKindLineCases,
-    backOn: backOnCases,
   };
 }
 

@@ -129,8 +129,8 @@ export function SeasonNotice({
       )}
     >
       <Moon className="mt-px h-3 w-3 shrink-0" aria-hidden />
-      {/* Wraps rather than truncating, like the Back today line beside it: the
-          names are the message, and the popover has the height. */}
+      {/* Wraps rather than truncating: the names are the message, and
+          the popover has the height. */}
       <span className="min-w-0">
         {names} {off.length === 1 ? 'is' : 'are'} off, so {hidden}{' '}
         {hidden === 1 ? 'item is' : 'items are'} hidden

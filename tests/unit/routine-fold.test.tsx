@@ -542,8 +542,26 @@ describe('the views with something paused', () => {
     const chip = within(screen.getByTestId('paused-shelf')).getByTestId('paused-chip');
     expect(chip.getAttribute('data-routine-id')).toBe('r1');
     expect(chip.textContent).toContain('Daily Chinese');
-    expect(chip.querySelector('[title]')?.getAttribute('title')).toBe('Daily Chinese. Paused until Aug 20');
     expect(rowTitles(document)).toEqual(['Gym']);
+  });
+
+  it('hovering a paused chip says when it comes back, only when it has a day to', async () => {
+    const undated = { ...GYM, pausedAt: '2026-08-01T09:00:00Z' };
+    seedStore({ habits: [undated, ...CHINESE], items: [undated, ...CHINESE], routines: [PAUSED_CHINESE], showPausedOnGrid: true });
+    mount(<DayList />);
+    const [routine, gym] = screen.getAllByTestId('paused-chip');
+    const hover = (chip: HTMLElement) => {
+      const name = chip.querySelector('button')!;
+      fireEvent.pointerEnter(name, { pointerType: 'mouse' });
+      fireEvent.pointerMove(name, { pointerType: 'mouse' });
+    };
+    hover(gym);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    hover(routine);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip.textContent).toContain('Daily Chinese');
+    expect(tip.textContent).toContain('Back Aug 20');
   });
 
   it('resumes it from the chip', () => {
