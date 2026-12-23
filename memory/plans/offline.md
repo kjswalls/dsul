@@ -166,16 +166,23 @@ through `hostContainers`. Planner-store's container doors all leave through `sen
   in a project whose insert is not in, and a container holding an item (or a season a routine) whose insert is not in, stays
   behind. Sent early, the first is refused or loses its project, the second loses the member without a word.
 - **A member list is a difference, not a value.** What was put in, taken out or moved here since the server's last known list
-  is laid over the list it holds now (`mergeLists`), so two devices adding to one routine both do. It never clashes. A
+  is laid over the list it holds now (`mergeLists`), so two devices adding to one routine both do. It never clashes. It is judged against every
+  list the server may have held (the last known, then ours that may have landed), never one: a member taken out after a
+  put-in that landed unheard would come back. Two tabs' lists merge the same way. A
   goal's three lists are one: an item put in one of them here leaves whichever it is in there.
 - Fields follow 1c's rules, in the groups that only make sense together (a pause, a season's dates, a goal's state, a
   project's block). Notes keep both. What gave way is said on the header line, since a container has no row.
 - **A new project whose name is taken** meanwhile, in any case, or by one in the Trash, is saved as "Name 2", and that is said.
   A rename onto a taken name is refused: the old name goes back, and the rest of the change is saved.
+  A name one project gives up is sent before the project that takes it.
+- **Undo gives back only its own members** after a merge, as it does a habit's days (`TALLIES` in planner-store).
+- **A refusal never holds up the rest.** Three in one phase end that phase, not the pass; they go to the back of the line.
+  Only an unreachable server ends the pass.
 - A create is behind "tried", not "landed": a write chained on it runs as soon as it is landed, refused or kept, so that a
   membership made with an item is on the disk with it. This closes step 2's gap.
 - The server's side of the catch-up comparison (`serverBaseline`) now moves with container writes as with item writes.
 
 Still refused offline: item types, restoring from the Trash, the first-run starter set, an AI proposal.
 Known gaps: a container open in an editor is not held back from another device's change, as an item is. On the iPhone
-containers and memberships are still last one in wins.
+containers and memberships are still last one in wins. A delete undone with no network shows again after a reload only once
+the server has it (items too).

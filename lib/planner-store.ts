@@ -1928,8 +1928,11 @@ function sendContainerCreate(
 // create when that has not been tried yet (see above), immediate otherwise, and
 // kept until the server has it (lib/unsaved-containers.ts). `known` is what this
 // tab's member lists read before the change.
-const sendUpdate = (kind: HeldKind, id: string, updates: object, was: object | undefined, write: () => Promise<void>) =>
-  sendContainer(kind, id, { kind: 'fields', fields: { ...updates } }, write, { was: { ...was } });
+const sendUpdate = (kind: HeldKind, id: string, updates: object, was: object | undefined, write: () => Promise<void>) => {
+  // The server's own stamp on a season, which an undo sends along with the rest.
+  const { updatedAt: _stamp, ...fields } = { ...updates } as Record<string, unknown>;
+  return sendContainer(kind, id, { kind: 'fields', fields }, write, { was: { ...was } });
+};
 const sendLive = (kind: HeldKind, id: string, live: boolean, write: () => Promise<void>) =>
   sendContainer(kind, id, { kind: 'live', live }, write);
 
@@ -1987,6 +1990,10 @@ configureContainers({
     if (kind === 'season') return rawUpdateSeason(userId, id, fields as Partial<Season>, undefined, was);
     if (kind === 'goal') return rawUpdateGoal(userId, id, fields as Partial<Goal>);
     const updates = fields as Partial<Project>;
+    // As `create`: the index does not know that case is folded.
+    if (updates.name !== undefined && (await findLiveProjectByName(userId, updates.name, createClient(), id))) {
+      throw { code: '23505', message: 'another project has that name' };
+    }
     await rawUpdateProject(userId, id, updates);
     if (updates.name !== undefined) await dbRenameContainerMembers(userId, id, updates.name);
   },
@@ -1999,9 +2006,8 @@ configureContainers({
   look: (kind, userId, ids) => fetchContainersAnyState(userId, kind, ids),
   saved: noteContainerSaved,
   take: takeContainerRow,
-  rename: (id, name) => {
-    const was = usePlannerStore.getState().projects.find((p) => p.id === id)?.name;
-    if (was === undefined) return;
+  rename: (id, was, name) => {
+    if (usePlannerStore.getState().projects.find((p) => p.id === id)?.name !== was) return;
     foldContainer('project', id, (row) => ({ ...row, name }) as Held, { from: was, to: name });
     toast(`“${was}” was taken, so your new ${CONTAINER_KINDS.project.label.toLowerCase()} is “${name}”.`);
   },
@@ -7092,8 +7098,11 @@ function mergeSlice<T extends Keyed>(
   return { put, drop, base: next };
 }
 
-/** Fields made of separate things: days, counts by day, a running number. */
-const TALLIES: ReadonlySet<string> = new Set(['completedDates', 'skippedDates', 'dailyCounts', 'streak']);
+/** Fields made of separate things: days, counts by day, a running number, what a container holds. */
+const TALLIES: ReadonlySet<string> = new Set([
+  'completedDates', 'skippedDates', 'dailyCounts', 'streak',
+  'itemIds', 'routineIds', 'memberIds', 'milestoneIds', 'checkinIds',
+]);
 
 /**
  * `was` moved by what changed between `before` and `after`, and no more. An undo

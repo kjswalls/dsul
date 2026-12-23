@@ -114,7 +114,7 @@ vi.mock('@/lib/planner-snapshot', async () => ({
 import { toast } from 'sonner';
 import { catchUpPlanner, usePlannerStore } from '@/lib/planner-store';
 import { clearUnsaved, sendUnsaved, SETTLE_MS, unsavedIds, useUnsaved } from '@/lib/unsaved';
-import { mergeLists } from '@/lib/unsaved-containers';
+import { adoptContainers, mergeLists, type ContainerEntry } from '@/lib/unsaved-containers';
 import { clearPreviewIntents, usePreviewIntents } from '@/lib/preview-intents';
 import * as db from '@/lib/db';
 
@@ -398,6 +398,168 @@ describe('a catch-up', () => {
   });
 });
 
+describe('a write that landed and was not heard', () => {
+  /** The first change lands without an answer; the second is made with no network. */
+  const twice = async (first: () => void, second: () => void) => {
+    net.deaf = true;
+    first();
+    await flush();
+    net.down = true;
+    second();
+    await flush();
+    await comeBack();
+    expect(unsavedIds().size).toBe(0);
+    expect(notes()).toEqual([]);
+  };
+
+  it('does not bring back a member taken out since, or lose one put back', async () => {
+    await twice(
+      () => store().setItemsCollected(['b'], 'routine', 'r1', true),
+      () => store().setItemsCollected(['b'], 'routine', 'r1', false),
+    );
+    expect(held('routine', 'r1').itemIds).toEqual(['a']);
+    expect(store().routines[0].itemIds).toEqual(['a']);
+    await twice(
+      () => store().setItemsCollected(['a'], 'routine', 'r1', false),
+      () => store().setItemsCollected(['a'], 'routine', 'r1', true),
+    );
+    expect(held('routine', 'r1').itemIds).toEqual(['a']);
+    await twice(() => store().setItemsGoal(['c'], 'g1', true), () => store().undo());
+    expect(held('goal', 'g1').memberIds).toEqual(['a']);
+  });
+
+  it('is not taken for another device', async () => {
+    await twice(() => store().updateRoutine('r1', { name: 'Dawn', notes: 'one' }), () => store().updateRoutine('r1', { name: 'Dusk', notes: 'two' }));
+    expect(held('routine', 'r1')).toMatchObject({ name: 'Dusk', notes: 'two' });
+  });
+
+  it('takes a member out again while the write that put it in is out', async () => {
+    net.down = true;
+    store().setItemsCollected(['b'], 'routine', 'r1', true);
+    await flush();
+    net.down = false;
+    vi.mocked(db.updateRoutine).mockImplementationOnce(async (_u, id, f, _c, known) => {
+      store().setItemsCollected(['b'], 'routine', 'r1', false);
+      update('routine', id, f as never, known as never);
+    });
+    await sendUnsaved();
+    await comeBack();
+    expect(held('routine', 'r1').itemIds).toEqual(['a']);
+  });
+
+  it('keeps the name a project was given', async () => {
+    net.down = true;
+    const id = store().addProject('Garden', 'z')!;
+    await flush();
+    put('project', { id: 'p9', name: 'Garden', emoji: 'g' });
+    net.down = false;
+    net.deaf = true;
+    await sendUnsaved();
+    await comeBack();
+    expect(held('project', id).name).toBe('Garden 2');
+    expect(store().projects.find((p) => p.id === id)!.name).toBe('Garden 2');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+it('undoes only its own change after a merge', async () => {
+  net.down = true;
+  store().setItemsCollected(['b'], 'routine', 'r1', true);
+  await flush();
+  elsewhere('routine', 'r1', { itemIds: ['a', 'c'] });
+  await comeBack();
+  store().undo();
+  await flush();
+  expect(held('routine', 'r1').itemIds).toEqual(['a', 'c']);
+});
+
+it('puts both of two tabs’ additions in', async () => {
+  const left = (id: string, at: number): ContainerEntry => ({
+    id: 'r1', userId: A, container: 'routine', since: at, notBefore: 0,
+    fields: { itemIds: ['a', id] }, at: { 'field:itemIds': at }, known: { itemIds: [['a']] },
+  });
+  adoptContainers(A, [left('b', 5), left('c', 6)]);
+  await comeBack();
+  expect(held('routine', 'r1').itemIds).toEqual(['a', 'c', 'b']);
+
+  store().updateRoutine('r1', { itemIds: ['a', 'c'] });
+  await flush();
+  // Older than what this tab has saved since, and about another member.
+  adoptContainers(A, [left('b', 7)]);
+  await comeBack();
+  expect(held('routine', 'r1').itemIds).toEqual(['a', 'c', 'b']);
+});
+
+it('does not hold up everything behind projects that keep failing', async () => {
+  net.down = true;
+  for (const name of ['X', 'Y', 'Z']) store().addProject(name, 'z');
+  store().updateTask('b', { title: 'Renamed' });
+  store().updateProject('p1', { emoji: 'q' });
+  await flush();
+  vi.mocked(db.createProject).mockRejectedValue({ code: '57014', message: 'canceling statement due to statement timeout' });
+  net.down = false;
+  await sendUnsaved();
+  expect(held('item', 'b').title).toBe('Renamed');
+  await sendUnsaved();
+  expect(held('project', 'p1').emoji).toBe('q');
+  vi.mocked(db.createProject).mockImplementation(async (_u, row) => insert('project', row as unknown as Row));
+  await comeBack();
+  expect(unsavedIds().size).toBe(0);
+});
+
+it('sends what it cannot weigh when the rows will never be read', async () => {
+  net.down = true;
+  store().updateRoutine('r1', { name: 'Dawn' });
+  await flush();
+  net.down = false;
+  vi.mocked(db.fetchContainersAnyState).mockRejectedValueOnce({ code: '42501', message: 'permission denied' });
+  await sendUnsaved();
+  expect(held('routine', 'r1').name).toBe('Dawn');
+});
+
+it('says nothing of a rename on something deleted here, or of a stamp that is the server’s', async () => {
+  net.down = true;
+  store().updateRoutine('r1', { name: 'Dawn' });
+  store().removeRoutine('r1');
+  store().setSeasonState('s1', 'paused');
+  store().removeSeason('s1');
+  store().undo();
+  await flush();
+  elsewhere('routine', 'r1', { name: 'Early' });
+  elsewhere('season', 's1', { icon: 'sun', updatedAt: '2030-01-01T00:00:00Z' });
+  await comeBack();
+  expect(notes()).toEqual([]);
+  expect(tables.routine.get('r1')!.deleted).toBe(true);
+});
+
+it('gives a name up before another takes it, and refuses one that differs only in case', async () => {
+  net.down = true;
+  const id = store().addProject('N', 'z')!;
+  store().updateProject('p1', { name: 'Play' });
+  store().updateProject(id, { name: 'Work' });
+  store().updateProject('p2', { name: 'shed' });
+  await flush();
+  put('project', { id: 'p9', name: 'Shed', emoji: 'g' });
+  await comeBack();
+  expect([held('project', 'p1').name, held('project', id).name, held('project', 'p2').name]).toEqual(['Play', 'Work', 'Home']);
+});
+
+it('leaves a new name alone when the one it was made under turns out to be taken', async () => {
+  net.down = true;
+  const id = store().addProject('Garden', 'z')!;
+  await flush();
+  put('project', { id: 'p9', name: 'Garden', emoji: 'g' });
+  net.down = false;
+  vi.mocked(db.createProject).mockImplementationOnce(async (_u, row) => {
+    store().updateProject(id, { name: 'Yard' });
+    insert('project', row as unknown as Row);
+  });
+  await sendUnsaved();
+  await comeBack();
+  expect(held('project', id).name).toBe('Yard');
+  expect(store().projects.find((p) => p.id === id)!.name).toBe('Yard');
+});
+
 it('waits out a write that may still land before sending anything newer', async () => {
   vi.useFakeTimers();
   vi.mocked(db.updateRoutine).mockImplementationOnce(
@@ -413,12 +575,12 @@ it('waits out a write that may still land before sending anything newer', async 
 
 describe('mergeLists', () => {
   it('keeps our order with their additions after it, and our removals', () => {
-    expect(mergeLists('routine', { itemIds: ['c', 'a'] }, { itemIds: ['a', 'b', 'c'] }, { itemIds: ['a', 'b', 'c', 'd'] }))
+    expect(mergeLists('routine', { itemIds: ['c', 'a'] }, { itemIds: [['a', 'b', 'c']] }, { itemIds: ['a', 'b', 'c', 'd'] }))
       .toEqual({ itemIds: ['c', 'a', 'd'] });
   });
   it('leaves an item in one list of a goal', () => {
     expect(
-      mergeLists('goal', { memberIds: [], milestoneIds: ['a'] }, { memberIds: ['a'], milestoneIds: [] }, { memberIds: [], milestoneIds: [], checkinIds: ['a'] }),
+      mergeLists('goal', { memberIds: [], milestoneIds: ['a'] }, { memberIds: [['a']], milestoneIds: [[]] }, { memberIds: [], milestoneIds: [], checkinIds: ['a'] }),
     ).toEqual({ memberIds: [], milestoneIds: ['a'], checkinIds: [] });
   });
 });

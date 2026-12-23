@@ -74,8 +74,8 @@ export interface ContainerConfig {
   saved: (kind: HeldKind, id: string, change: ContainerChange) => void;
   /** Show `row`: the server's `from` with what still waits over it. Null when it was deleted. */
   take: (kind: HeldKind, id: string, from: Held | null, row: Held | null, settled?: ContainerSettled) => void;
-  /** A name the database would not take, because another project has it: call it something close. */
-  rename: (id: string, name: string) => void;
+  /** The database would not take `from`, because another project has it: call it `name`, if it is still called that. */
+  rename: (id: string, from: string, name: string) => void;
   /** The server refused what waited. `created` when that was the container itself. */
   refused: (kind: HeldKind, id: string, title: string, err: unknown, created: boolean) => void;
   /** Changes that gave way, once a pass. */
@@ -300,10 +300,9 @@ export function sendContainer(
     if (f.entry.create) putOn(f.entry, change, parts, at);
     noteFlight(f);
   }
-  const known = knownOf(kind, id, change, was);
   const lists = change.kind === 'create' ? fieldsOf(change.row) : change.kind === 'fields' ? change.fields : {};
   if (waiting || pointsAt(kind, lists, (m) => host.itemWaits(m) || containerWaits(m))) {
-    keep(userId, kind, id, change, parts, at, known);
+    keep(userId, kind, id, change, parts, at, knownOf(kind, id, change, was));
     const done = waitFor(id, parts);
     host.changed();
     onKept?.();
@@ -315,6 +314,8 @@ export function sendContainer(
     if (change.kind !== 'fields') continue;
     tried.set(slot(id, part), [...(tried.get(slot(id, part)) ?? []), change.fields[part.slice(6)] ?? null]);
   }
+  // With this one in it: found on the server later, it is ours.
+  const known = knownOf(kind, id, change, was);
   const forget = () => {
     if (change.kind === 'create') creating.delete(id);
     for (const part of parts) {
@@ -380,22 +381,31 @@ let looking: Map<string, Fields> | null = null;
 
 /**
  * The server's lists with what this device put in, took out or moved laid over
- * them: `was` is what they read before. Of a goal's three lists an item is in one,
- * so one moved here leaves the list it was in there.
+ * them. `known` is what each may have read there before: the server's own, then
+ * any of ours that may have arrived. A member in some of them and not in ours
+ * was taken out here; one of ours missing from any was put in here. Of a goal's
+ * three lists an item is in one, so one moved here leaves the list it was in there.
  */
-export function mergeLists(kind: HeldKind, ours: Fields, was: Fields, theirs: Fields): Fields {
+export function mergeLists(kind: HeldKind, ours: Fields, known: Record<string, unknown[]>, theirs: Fields): Fields {
   const lists = LISTS[kind].filter((l) => Array.isArray(ours[l]));
   const list = (from: Fields, l: string) => (from[l] as string[] | undefined | null) ?? [];
+  const before = (l: string) => (known[l] ?? []).map((v) => (v as string[] | null) ?? []);
+  const putIn = (from: Fields, l: string) => {
+    const all = before(l);
+    return list(from, l).filter((id) => all.length === 0 || all.some((w) => !w.includes(id)));
+  };
   const out: Fields = {};
   const added = new Set<string>();
   for (const l of lists) {
-    const [o, w, t] = [list(ours, l), list(was, l), list(theirs, l)];
-    const mine = o.filter((id) => !w.includes(id));
+    const [o, t] = [list(ours, l), list(theirs, l)];
+    const mine = putIn(ours, l);
     for (const id of mine) added.add(id);
-    const gone = new Set(w.filter((id) => !o.includes(id)));
+    const gone = new Set(before(l).flat().filter((id) => !o.includes(id)));
     const stay = t.filter((id) => !gone.has(id));
-    const kept = w.filter((id) => o.includes(id));
-    const moved = o.filter((id) => w.includes(id)).some((id, i) => id !== kept[i]);
+    const moved = before(l).some((w) => {
+      const kept = w.filter((id) => o.includes(id));
+      return o.filter((id) => w.includes(id)).some((id, i) => id !== kept[i]);
+    });
     // Moved here: our order, with what only they have after it.
     out[l] = moved
       ? [...o.filter((id) => stay.includes(id) || mine.includes(id)), ...stay.filter((id) => !o.includes(id))]
@@ -403,7 +413,7 @@ export function mergeLists(kind: HeldKind, ours: Fields, was: Fields, theirs: Fi
   }
   if (kind === 'goal') {
     for (const l of LISTS.goal) {
-      const own = new Set(lists.includes(l) ? list(ours, l).filter((id) => !list(was, l).includes(id)) : []);
+      const own = new Set(lists.includes(l) ? putIn(ours, l) : []);
       const now = (out[l] ?? theirs[l]) as string[] | undefined;
       if (now?.some((id) => added.has(id) && !own.has(id))) out[l] = now.filter((id) => !added.has(id) || own.has(id));
     }
@@ -411,6 +421,7 @@ export function mergeLists(kind: HeldKind, ours: Fields, was: Fields, theirs: Fi
   return out;
 }
 
+/** What the member lists read on the server, as far as is known, for the write that changes them. */
 const wasOf = (entry: ContainerEntry): Fields =>
   Object.fromEntries(LISTS[entry.container].filter((l) => entry.known[l]).map((l) => [l, entry.known[l][0]]));
 
@@ -422,7 +433,7 @@ function applyEntry(row: Held, entry: ContainerEntry): Held {
     else next[k] = v;
   }
   if (Object.keys(entry.known).length > 0) {
-    Object.assign(next, mergeLists(entry.container, entry.fields, wasOf(entry), fieldsOf(row)));
+    Object.assign(next, mergeLists(entry.container, entry.fields, entry.known, fieldsOf(row)));
   }
   return next as unknown as Held;
 }
@@ -503,11 +514,12 @@ function meet(entry: ContainerEntry, now: ContainerRow | undefined, lost: Contai
       settle(id, `field:${k}`);
     }
   }
-  if (kinds.length > 0) {
+  // Of a container deleted here, there is nothing left to put back.
+  if (kinds.length > 0 && entry.live !== false) {
     lost.push({ id, container, title: nameOf(row), what: kinds.length === 1 ? kinds[0] : 'change', fields: mine });
   }
   // The lists as they now stand with ours in them, and theirs as where ours starts from.
-  Object.assign(entry.fields, pick(mergeLists(container, entry.fields, wasOf(entry), theirs), entry));
+  Object.assign(entry.fields, pick(mergeLists(container, entry.fields, entry.known, theirs), entry));
   for (const k of Object.keys(entry.known)) entry.known[k] = [theirs[k] ?? null];
   config!.take(container, id, row, entry.live === false ? null : applyEntry(row, entry), settled);
   if (isEmpty(entry)) entries.delete(id);
@@ -536,6 +548,19 @@ const isDue = (e: ContainerEntry, user: string): boolean =>
 /** Failures in one phase, network aside, before it gives the server a rest. */
 const FAILURES_A_PHASE = 3;
 
+/** One that wants a name goes after the one giving it up. */
+function inNameOrder(due: ContainerEntry[]): ContainerEntry[] {
+  const left = [...due];
+  const wants = (e: ContainerEntry) => (e.fields.name as string | undefined) ?? (e.create ? nameOf(e.create.row) : undefined);
+  const gives = (e: ContainerEntry) => (e.fields.name === undefined || e.create ? undefined : nameOf(config!.serverRow(e.container, e.id)));
+  const out: ContainerEntry[] = [];
+  while (left.length > 0) {
+    const next = left.findIndex((e) => !left.some((o) => o !== e && gives(o) !== undefined && gives(o) === wants(e)));
+    out.push(...left.splice(Math.max(next, 0), 1));
+  }
+  return out;
+}
+
 /**
  * Send what waits for one phase: projects before the items filed into them, the
  * rest after the items they hold. False when the server stopped answering.
@@ -547,32 +572,45 @@ export async function sendContainers(phase: 'first' | 'last', user: string): Pro
   const failed = (kind: HeldKind, err: unknown): boolean => {
     if (!host.isUnanswered(err)) console.error(`an unsaved ${kind} could not be sent`, err);
     host.heard(false);
-    return host.isUnreachable(err) || (failures += 1) >= FAILURES_A_PHASE;
+    failures += 1;
+    return host.isUnreachable(err);
   };
   try {
     for (const kind of PHASES[phase]) {
-      const due = [...entries.values()].filter((e) => e.container === kind && isDue(e, user));
+      const due = inNameOrder([...entries.values()].filter((e) => e.container === kind && isDue(e, user)));
       if (due.length === 0) continue;
       looking = new Map();
-      let rows: Map<string, ContainerRow>;
+      let rows: Map<string, ContainerRow> | null;
       try {
         const asked = due.filter((e) => !e.create).map((e) => e.id);
         // Under another session the rows would read as not there.
         await host.mayWrite(user);
         rows = asked.length > 0 ? await config.look(kind, user, asked) : new Map();
       } catch (err) {
-        if (failed(kind, err)) return false;
-        continue;
+        if (host.isUnanswered(err)) {
+          if (failed(kind, err)) return false;
+          continue;
+        }
+        // It will not say, now or later: sent as they are.
+        console.error(`could not read the ${kind}s an unsaved change is about`, err);
+        rows = null;
       }
       for (const entry of due) {
+        // The rest wait for the next pass, and what comes after them is not held up.
+        if (failures >= FAILURES_A_PHASE) return true;
         if (entries.get(entry.id) !== entry) continue;
         const { id } = entry;
         try {
-          if (!entry.create) meet(entry, rows.get(id), lost);
+          if (rows && !entry.create) meet(entry, rows.get(id), lost);
           if (entries.get(id) === entry) await sendEntry(entry);
           host.heard(true);
         } catch (err) {
           if (failed(kind, err)) return false;
+          // The others go ahead of it next time.
+          if (entries.get(id) === entry) {
+            entries.delete(id);
+            entries.set(id, entry);
+          }
         }
         host.changed();
       }
@@ -620,7 +658,12 @@ async function attempt(
   const title = nameOf(config!.rowOf(container, id) ?? entry.create?.row);
   let heard = false;
   for (const [part, mark] of marks) {
-    if (newest.get(slot(id, part)) !== mark) continue;
+    if (newest.get(slot(id, part)) !== mark) {
+      // Changed again meanwhile: that starts from what the server has just taken.
+      const f = part.slice(6);
+      if (refusal === undefined && change.kind === 'fields' && entry.known[f]) entry.known[f] = [change.fields[f] ?? null];
+      continue;
+    }
     newest.delete(slot(id, part));
     tried.delete(slot(id, part));
     drop(entry, part);
@@ -668,8 +711,11 @@ async function sendEntry(entry: ContainerEntry): Promise<void> {
           break;
         } catch (err) {
           if (!isDuplicate(err)) throw err;
-          if ((await w.look(container, userId, [id])).has(id)) {
-            // It had landed after all, and only its answer was lost.
+          const there = (await w.look(container, userId, [id])).get(id);
+          if (there) {
+            // It had landed after all, and only its answer was lost: under the name it was given then.
+            const took = nameOf(there.row);
+            if (took.startsWith(`${name} `) && /^\d+$/.test(took.slice(name.length + 1))) w.rename(id, name, took);
             whole = now();
             return;
           }
@@ -677,7 +723,7 @@ async function sendEntry(entry: ContainerEntry): Promise<void> {
           change.row = { ...change.row, name: `${name} ${n}` } as Held;
         }
       }
-      if (nameOf(change.row) !== name) w.rename(id, nameOf(change.row));
+      if (nameOf(change.row) !== name) w.rename(id, name, nameOf(change.row));
     }, change);
     if (whole) {
       // It has the values it had then: what it reads now goes over them.
@@ -736,15 +782,25 @@ export const waitingContainers = (userId: string | null): ContainerEntry[] =>
 
 export const unsavedContainerIds = (): string[] => [...entries.keys()];
 
+const listsOf = (e: ContainerEntry): Fields =>
+  Object.fromEntries(LISTS[e.container].filter((l) => l in e.fields).map((l) => [l, e.fields[l]]));
+
 /** Take up records left by pages that are gone: each part as it was last set. */
 export function adoptContainers(userId: string, found: ContainerEntry[]): void {
   for (const next of [...found].sort((a, b) => a.since - b.since)) {
-    for (const [part, at] of Object.entries(next.at)) if ((wrote.get(slot(next.id, part)) ?? -1) > at) drop(next, part);
+    const isList = (part: string) => LISTS[next.container].includes(part.slice(6));
+    // A list is what was put in and taken out, and stands beside a later one.
+    for (const [part, at] of Object.entries(next.at)) {
+      if (!isList(part) && (wrote.get(slot(next.id, part)) ?? -1) > at) drop(next, part);
+    }
     const mine = entries.get(next.id);
     if (isEmpty(next) || (mine && mine.userId !== userId)) continue;
     if (!mine) entries.set(next.id, next);
     else {
       const older = next.since < mine.since;
+      const [first, second] = older ? [next, mine] : [mine, next];
+      const lists = mergeLists(mine.container, first.fields, first.known, { ...listsOf(first), ...listsOf(second) });
+      const both = { ...listsOf(second), ...lists };
       mine.create ??= next.create;
       mine.since = Math.min(mine.since, next.since);
       mine.notBefore = Math.max(mine.notBefore, next.notBefore);
@@ -752,18 +808,15 @@ export function adoptContainers(userId: string, found: ContainerEntry[]): void {
         mine.known[f] = older ? [...values, ...(mine.known[f] ?? [])] : [...(mine.known[f] ?? []), ...values];
       }
       for (const [part, at] of Object.entries(next.at)) {
-        if ((mine.at[part] ?? -1) > at) continue;
+        if (!isList(part) && (mine.at[part] ?? -1) > at) continue;
         mine.at[part] = at;
         if (part === 'live') mine.live = next.live;
         else if (part.startsWith('field:')) mine.fields[part.slice(6)] = next.fields[part.slice(6)];
       }
+      Object.assign(mine.fields, both);
     }
     touch(entries.get(next.id)!);
   }
-}
-
-export function rewriteContainers(userId: string): void {
-  for (const e of waitingContainers(userId)) touch(e);
 }
 
 function forget(id: string): void {

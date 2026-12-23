@@ -1,7 +1,16 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginTestUser } from './helpers/auth';
-import { completeButton, expectCompleted, gotoApp, itemCard } from './helpers/app';
-import { cleanupByTitlePrefix, createTestTask, fetchTestTask, patchTestTask, specScope } from './helpers/api';
+import { completeButton, expectCompleted, gotoApp, itemCard, runCommand } from './helpers/app';
+import {
+  cleanupByTitlePrefix,
+  cleanupTestCollections,
+  cleanupTestLabels,
+  createTestTask,
+  fetchTestCollections,
+  fetchTestTask,
+  patchTestTask,
+  specScope,
+} from './helpers/api';
 import { getTodayStr } from './helpers/dates';
 import { testEnv } from './helpers/env';
 import { passwordGrant, sessionCookies } from './helpers/session';
@@ -77,6 +86,8 @@ test.beforeEach(() => {
 test.afterEach(async ({ page }) => {
   await page.context().setOffline(false);
   await cleanupByTitlePrefix(page, scope.title(''));
+  await cleanupTestLabels(scope.prefix);
+  await cleanupTestCollections(scope.prefix);
 });
 
 async function seed(page: Page, name: string): Promise<{ id: string; title: string }> {
@@ -148,4 +159,43 @@ test('opens at once with a sign-in past its hour, which nothing can refresh', as
 
   await context.setOffline(false);
   await expect.poll(async () => (await fetchTestTask(page, id))?.status, { timeout: 60_000 }).toBe('completed');
+});
+
+test('a project and a routine made with no network outlive a reload and reach the server', async ({ page, context }) => {
+  await seed(page, 'containers');
+  const project = scope.title('Garden');
+  const routine = scope.title('Evening');
+  const pane = async (tab: string) => {
+    await runCommand(page, 'app.categories', { query: '/projects' });
+    await page.getByRole('tab', { name: tab }).click();
+  };
+
+  await context.setOffline(true);
+  await page.reload();
+  await pane('Projects');
+  await page.getByTestId('project-new').click();
+  await page.getByTestId('project-new-name').fill(project);
+  await page.getByTestId('project-add').click();
+  const id = await page.getByTestId('project-detail').getAttribute('data-project-id');
+  await page.getByRole('tab', { name: 'Routines' }).click();
+  await page.getByTestId('routine-new').click();
+  await page.getByTestId('routine-new-name').fill(routine);
+  await page.getByTestId('routine-add').click();
+  await expect(page.getByTestId('routine-detail')).toBeVisible();
+
+  // Only on this device, and still there.
+  await expect(page.getByTestId('saved-here').first()).toBeAttached({ timeout: 20_000 });
+  await page.reload();
+  await pane('Projects');
+  await expect(page.locator(`[data-testid="project-row"][data-project-id="${id}"]`)).toBeVisible();
+  expect(await fetchTestCollections('routines', scope.prefix)).toEqual([]);
+
+  await context.setOffline(false);
+  await expect
+    .poll(async () => (await fetchTestCollections('routines', scope.prefix)).map((r) => r.name), { timeout: 40_000 })
+    .toEqual([routine]);
+  await expect(page.getByTestId('saved-here')).toHaveCount(0, { timeout: 30_000 });
+  await page.reload();
+  await pane('Projects');
+  await expect(page.locator(`[data-testid="project-row"][data-project-id="${id}"]`)).toBeVisible();
 });
