@@ -5,6 +5,7 @@ import {
   isAuthSessionMissingError,
   type SupabaseClient,
 } from '@supabase/supabase-js';
+import { isTransientDbError } from './db-errors';
 
 /**
  * Who is calling /api/app/*: the iPhone app, signed in with its own Supabase
@@ -164,9 +165,11 @@ export async function authenticateAppCaller(req: Request): Promise<AppCaller | R
  *
  * PGRST301 (a JWT PostgREST rejects) and PGRST303 (one that expired between
  * the check above and the statement) are the token's fault and answer 401, so
- * the phone refreshes. Anything else is logged and answers a bare 500: a
- * Postgres message can carry row data (`Key (id)=…`), so it never reaches the
- * body.
+ * the phone refreshes. A database that was busy, slow or gone answers 503
+ * (`isTransientDbError`): the phone reads a 500 as a refusal and undoes the
+ * change, or drops a Done tapped on a notification, and a stall refused
+ * nothing. Anything else is a bare 500. Both are logged, never sent: a Postgres
+ * message can carry row data (`Key (id)=…`).
  */
 export function dbErrorResponse(err: unknown, where: string): Response {
   const code =
@@ -175,6 +178,7 @@ export function dbErrorResponse(err: unknown, where: string): Response {
       : undefined;
   if (isRejectedTokenCode(code)) return unauthorized();
   console.error(`[${where}] database call failed:`, code ?? '', err instanceof Error ? err.message : err);
+  if (isTransientDbError(err)) return unavailable();
   return NextResponse.json({ error: 'failed' }, { status: 500 });
 }
 

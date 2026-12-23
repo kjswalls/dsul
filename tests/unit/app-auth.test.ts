@@ -230,6 +230,15 @@ describe('dbErrorResponse', () => {
     expect(res.status).toBe(401);
   });
 
+  it('answers a stalled database with 503, which the phone does not read as a refusal', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = dbErrorResponse({ code: '57014', message: 'canceling statement due to statement timeout' }, 'test');
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'unavailable' });
+    expect(res.headers.get('Retry-After')).toBe('5');
+    spy.mockRestore();
+  });
+
   it('answers anything else with a bare 500 that leaks no database text', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = dbErrorResponse(
