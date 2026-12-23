@@ -96,6 +96,12 @@ Known gaps: an offer not read yet is lost with a reload. A device whose clock ru
   restarted; a stalled request with nothing kept yet did wait for ever, though which wait it was on the phone is not known). So
   the network's answer never waits on the cache, activation waits on nothing of ours, every request is given up on and
   dropped, and after 25s with nothing to show the worker answers with a page that says so and offers "Try again".
+- **Moves inside the app** (2026-12-23, Kirby: moving between pages was slow offline): Next asks for the next page's payload
+  (`RSC: 1`) and loads the whole app again when that fails, so each tap was a cold start, and on a stalled connection it
+  hung. The worker keeps those payloads too (the planner, the detail kinds, Settings and its panes, the ledger), under the
+  same own-build rule, and answers after 400ms, on a 5xx or with no network. Measured on a production build: about 0.1s
+  offline and 0.5s stalled, in Chromium and WebKitGTK. Prefetches are left alone. An extension's own settings page is not
+  kept, and reloading Settings with no network still opens the planner.
 - **Who:** `getSession()` can hold for 30s on a token it cannot refresh, so after 1s the stored sign-in is used as it
   stands (`lib/stored-session.ts`), only for the account this browser's data belongs to.
 - **Nobody signed in reads nothing.** `lib/supabase.ts` refuses every database call under the public key, reads too: an

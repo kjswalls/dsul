@@ -40,7 +40,7 @@ async function shellKept(page: Page): Promise<boolean> {
         for (const name of await caches.keys()) {
           if (!name.startsWith('dsul-shell-')) continue;
           const cache = await caches.open(name);
-          if ((await cache.match('/')) && (await cache.match('/item/_'))) return true;
+          if ((await cache.match('/')) && (await cache.match('/item/_')) && (await cache.match('/settings?payload'))) return true;
         }
       }
       await new Promise((r) => setTimeout(r, 200));
@@ -139,6 +139,31 @@ test('an item page opens with no network, and what changed elsewhere lands after
   await patchTestTask(page, id, { title: renamed });
   await page.goto('/');
   await expect(itemCard(page, id)).toContainText(renamed, { timeout: 30_000 });
+});
+
+test('moves between pages with no network without loading the app again', async ({ page, context }) => {
+  const { id, title } = await seed(page, 'moves');
+  await context.setOffline(true);
+  await page.reload();
+  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  const samePage = () => page.evaluate(() => 'samePage' in window);
+
+  // What every link and button in the app comes down to.
+  const move = (to: string) =>
+    page.evaluate((path) => (window as unknown as { next: { router: { push(to: string): void } } }).next.router.push(path), to);
+
+  await move('/settings');
+  await expect(page).toHaveURL(/\/settings/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(itemCard(page, id)).toBeVisible();
+  expect(await samePage()).toBe(true);
+
+  await move(`/item/${id}`);
+  await expect(page).toHaveURL(new RegExp(`/item/${id}$`));
+  // The planner is kept behind the page, hidden, with the same title in its row.
+  await expect(page.getByTestId('item-dialog-title-input').filter({ visible: true })).toHaveValue(title);
+  expect(await samePage()).toBe(true);
 });
 
 test('opens at once with a sign-in past its hour, which nothing can refresh', async ({ page, context }) => {

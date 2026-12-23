@@ -8,6 +8,7 @@ import {
   handleSubscriptionChange,
   type SwContext,
 } from '../lib/sw/handlers';
+import { ROOT_PANE_PATHS } from '../lib/settings/pane-paths';
 import { createShell } from '../lib/sw/shell';
 
 // This is injected by @serwist/next during build
@@ -21,12 +22,13 @@ declare const self: ServiceWorkerGlobalScope;
 
 const manifest = self.__SW_MANIFEST ?? [];
 
-/** The app's page, so dsul opens with no network. What and when: lib/sw/shell.ts. */
+/** The app's pages, so dsul opens and moves between them with no network. What and when: lib/sw/shell.ts. */
 const shell = createShell({
   origin: self.location.origin,
   assets: manifest.map((entry) => (typeof entry === 'string' ? entry : entry.url)),
   detailKinds: DETAIL_ROUTES,
   detailId: DETAIL_SHELL_ID,
+  movePages: ['/settings', ...ROOT_PANE_PATHS.map((pane) => `/settings/${pane}`), '/ledger'],
   caches: self.caches,
   fetch: (input, init) => fetch(input, init),
 });
@@ -44,6 +46,8 @@ if (OFFLINE_OPEN) {
   // Best effort: a page that could not be kept is tried again at the next load.
   self.addEventListener('install', (event) => event.waitUntil(shell.keep()));
   self.addEventListener('fetch', (event) => {
+    const move = shell.moveOf(event.request);
+    if (move) return event.respondWith(shell.answerMove(event.request, move));
     if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
     if (!shell.handles(new URL(event.request.url))) return;
     event.respondWith(shell.answer(event.request, (work) => event.waitUntil(work)));

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { assetsOf, createShell, KEEP_ONE_MS, PAGE_ANSWER_MS, PAGE_GIVE_UP_MS, SHELL_CACHE_PREFIX } from '@/lib/sw/shell';
+import { assetsOf, createShell, KEEP_ONE_MS, MOVE_ANSWER_MS, PAGE_ANSWER_MS, PAGE_GIVE_UP_MS, SHELL_CACHE_PREFIX } from '@/lib/sw/shell';
 
 /** The page the service worker keeps for opening with no network (lib/sw/shell.ts). */
 
@@ -25,24 +25,40 @@ const page = (script: string) =>
   new Response(`<html><script src="/_next/static/chunks/${script}"></script></html>`, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
+/** What Next answers a move with: most scripts are named without `/_next/`. */
+const payload = (script: string) =>
+  new Response(`1:I[1,["1","static/chunks/${script}"],"x"]`, {
+    headers: { 'Content-Type': 'text/x-component', 'x-nextjs-stale-time': '300', Vary: 'rsc', 'x-other': '1' },
+  });
+const isMove = (init?: RequestInit) => new Headers(init?.headers).get('RSC') === '1';
+const move = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+  new Request(`${ORIGIN}${path}`, { method, headers: { RSC: '1', ...headers } });
 const nav = (path: string) => ({ url: `${ORIGIN}${path}` }) as Request;
 
 let box: ReturnType<typeof fakeCaches>;
 const net = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 const make = (assets = ['/_next/static/chunks/a.js']) =>
-  createShell({ origin: ORIGIN, assets, detailKinds: ['item', 'goal'], detailId: '_', caches: box.caches, fetch: net as typeof fetch });
+  createShell({ origin: ORIGIN, assets, detailKinds: ['item', 'goal'], detailId: '_', movePages: ['/settings'], caches: box.caches, fetch: net as typeof fetch });
 
 beforeEach(() => {
   box = fakeCaches();
   net.mockReset();
-  net.mockImplementation(async () => page('a.js'));
+  net.mockImplementation(async (_, init) => (isMove(init) ? payload('a.js') : page('a.js')));
 });
 
 describe('keeping', () => {
-  it('keeps the planner and one page per kind, and asks once', async () => {
+  it('keeps the planner, one page per kind and what a move to each needs, and asks once', async () => {
     const shell = make();
     await shell.keep();
-    expect([...(box.all.get(shell.cacheName)?.keys() ?? [])].sort()).toEqual(['/', '/goal/_', '/item/_']);
+    expect([...(box.all.get(shell.cacheName)?.keys() ?? [])].sort()).toEqual([
+      '/',
+      '/?payload',
+      '/goal/_',
+      '/goal/_?payload',
+      '/item/_',
+      '/item/_?payload',
+      '/settings?payload',
+    ]);
     net.mockClear();
     await shell.keep();
     expect(net).not.toHaveBeenCalled();
@@ -55,6 +71,21 @@ describe('keeping', () => {
     );
     await shell.keep();
     expect(box.all.get(shell.cacheName)?.size ?? 0).toBe(0);
+  });
+
+  it('asks for nothing more once the planner turns out to be another build’s', async () => {
+    net.mockImplementation(async () => page('newer.js'));
+    await make().keep();
+    expect(net).toHaveBeenCalledTimes(1);
+  });
+
+  it('never keeps a payload of another build, or a page sent in its place', async () => {
+    const shell = make();
+    net.mockImplementation(async (input, init) =>
+      isMove(init) && input !== '/goal/_' ? payload('newer.js') : page('a.js')
+    );
+    await shell.keep();
+    expect([...(box.all.get(shell.cacheName)?.keys() ?? [])].sort()).toEqual(['/', '/goal/_', '/item/_']);
   });
 
   it('drops what another build kept, and only that', async () => {
@@ -108,7 +139,7 @@ describe('answering', () => {
     net.mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(shell.answer(nav('/settings'))).rejects.toThrow();
     await expect(shell.answer(nav('/'))).rejects.toThrow();
-    net.mockImplementation(async () => page('a.js'));
+    net.mockImplementation(async (_, init) => (isMove(init) ? payload('a.js') : page('a.js')));
     await shell.keep();
     net.mockRejectedValue(new TypeError('Failed to fetch'));
     expect((await shell.answer(nav('/settings/account'))).headers.get('location')).toBe(`${ORIGIN}/`);
@@ -175,6 +206,74 @@ describe('answering', () => {
       await make().keep();
       expect(timeout).toHaveBeenCalledWith(KEEP_ONE_MS);
       expect(net.mock.calls.every(([, init]) => init?.signal instanceof AbortSignal)).toBe(true);
+    });
+  });
+
+  describe('a move inside the app', () => {
+    const go = (shell: ReturnType<typeof make>, path: string) => {
+      const request = move(path);
+      return shell.answerMove(request, shell.moveOf(request)!);
+    };
+
+    it('is answered with the page of its address, moves only, never a prefetch', () => {
+      const shell = make();
+      expect(['/', '/?_rsc=1', '/item/abc?_rsc=1', '/settings'].map((path) => shell.moveOf(move(path)))).toEqual([
+        '/',
+        '/',
+        '/item/_',
+        '/settings',
+      ]);
+      expect(['/login', '/api/chat', '/settings/unkept', '/item/a/b'].map((path) => shell.moveOf(move(path)))).toEqual(
+        Array(4).fill(null)
+      );
+      expect(shell.moveOf(move('/', { 'Next-Router-Prefetch': '1' }))).toBeNull();
+      expect(shell.moveOf(move('/', { 'Next-Router-Segment-Prefetch': '/_tree' }))).toBeNull();
+      expect(shell.moveOf(move('/', {}, 'POST'))).toBeNull();
+      expect(shell.moveOf(new Request(`${ORIGIN}/`))).toBeNull();
+      expect(shell.moveOf(new Request('https://x.test/', { headers: { RSC: '1' } }))).toBeNull();
+    });
+
+    it('takes the network’s answer, and the kept payload with none or a failing one', async () => {
+      const shell = make();
+      await shell.keep();
+      const live = payload('newer.js');
+      net.mockResolvedValue(live);
+      expect(await go(shell, '/item/abc')).toBe(live);
+      net.mockResolvedValue(new Response('', { status: 502 }));
+      expect((await go(shell, '/')).status).toBe(200);
+      net.mockRejectedValue(new TypeError('Failed to fetch'));
+      const res = await go(shell, '/item/abc?_rsc=1');
+      expect(await res.text()).toContain('a.js');
+      // As the server says it: Next reads the page's real address off these.
+      expect(Object.fromEntries(res.headers)).toEqual({
+        'content-type': 'text/x-component',
+        'x-nextjs-stale-time': '300',
+        'x-nextjs-rewritten-path': '/item/_',
+        'x-nextjs-rewritten-query': '',
+      });
+      expect((await go(shell, '/settings')).headers.has('x-nextjs-rewritten-path')).toBe(false);
+    });
+
+    it('waits a moment for a slow network, then drops it', async () => {
+      const shell = make();
+      await shell.keep();
+      vi.useFakeTimers();
+      net.mockClear();
+      net.mockImplementation(() => new Promise(() => {}));
+      let got: Response | null = null;
+      void go(shell, '/item/abc').then((r) => (got = r));
+      await vi.advanceTimersByTimeAsync(MOVE_ANSWER_MS - 50);
+      expect(got).toBeNull();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(got!.status).toBe(200);
+      expect(net.mock.calls[0][1]!.signal!.aborted).toBe(true);
+      vi.useRealTimers();
+    });
+
+    it('fails as it would without a worker when nothing is kept', async () => {
+      const shell = make();
+      net.mockRejectedValue(new TypeError('Failed to fetch'));
+      await expect(go(shell, '/')).rejects.toThrow();
     });
   });
 

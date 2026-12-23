@@ -11,6 +11,10 @@
  *   for that precache. A page kept beside chunks it does not match opens blank.
  * - **The network always goes first.** The kept page answers when there is no
  *   network, when the server fails, or after `PAGE_ANSWER_MS`.
+ * - **A move inside the app is kept too.** Next asks for the next page's payload
+ *   and, when that fails, loads the whole app again, so with no network every tap
+ *   was a cold start. The payload is as public as the page and answers after
+ *   `MOVE_ANSWER_MS`: whoever tapped is looking at the screen.
  * - **Nothing here may hold a page up.** The browser waits on this worker before
  *   it draws anything, so a wait with no end is a white page (Kirby's phone on
  *   weak WiFi, 2026-12-23). The network's answer never waits on the cache, every
@@ -21,6 +25,9 @@ export const SHELL_CACHE_PREFIX = 'dsul-shell-';
 
 /** How long a page load waits for the network once there is a kept page to open instead. */
 export const PAGE_ANSWER_MS = 4_000;
+
+/** The same for a move inside the app. A healthy connection answers well inside it. */
+export const MOVE_ANSWER_MS = 400;
 
 /** How long a page load waits with nothing kept to open instead, before it is told so. */
 export const PAGE_GIVE_UP_MS = 25_000;
@@ -43,6 +50,8 @@ export interface ShellDeps {
   /** The kinds with a page per id, and the id that names their prerendered page. */
   detailKinds: readonly string[];
   detailId: string;
+  /** Other prerendered pages of the app that a move may go to. */
+  movePages?: readonly string[];
   caches: CacheStorage;
   fetch: typeof fetch;
 }
@@ -58,10 +67,18 @@ function hash(text: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** Every script and stylesheet a page names, as a path. */
-export function assetsOf(html: string): string[] {
-  return [...new Set([...html.matchAll(/\/_next\/static\/[^"'\\\s?)]+\.(?:js|css)/g)].map((m) => m[0]))];
+/** Every script and stylesheet a page or its payload names, as a path. A payload leaves `/_next/` off most. */
+export function assetsOf(text: string): string[] {
+  return [
+    ...new Set([...text.matchAll(/(?:\/_next\/|["'])(static\/[^"'\\\s?)]+\.(?:js|css))/g)].map((m) => `/_next/${m[1]}`)),
+  ];
 }
+
+/** What Next reads off a payload besides its body. */
+const PAYLOAD_HEADERS = ['content-type', 'x-nextjs-prerender', 'x-nextjs-stale-time'];
+
+/** A payload's key beside its page's. */
+const payloadKey = (page: string): string => `${page}?payload`;
 
 export function createShell(deps: ShellDeps) {
   const known = new Set(deps.assets.map((url) => pathOf(url, deps.origin)));
@@ -76,21 +93,30 @@ export function createShell(deps: ShellDeps) {
     return null;
   };
 
-  const keepOne = async (cache: Cache, page: string): Promise<void> => {
-    if (await cache.match(page)) return;
+  const moves = [...pages, ...(deps.movePages ?? [])];
+
+  /** Whether a page, or its payload, is kept now. */
+  const keepOne = async (cache: Cache, page: string, payload = false): Promise<boolean> => {
+    const key = payload ? payloadKey(page) : page;
+    if (await cache.match(key)) return true;
     // From the worker this reads as a fetch inside the app, which proxy.ts
     // lets through without a session: the page is the same for everyone.
     const res = await deps.fetch(page, {
       cache: 'no-store',
       credentials: 'same-origin',
       redirect: 'error',
+      headers: payload ? { RSC: '1' } : undefined,
       signal: AbortSignal.timeout(KEEP_ONE_MS),
     });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) return;
-    const html = await res.text();
-    const assets = assetsOf(html);
-    if (assets.length === 0 || !assets.every((asset) => known.has(decodeURI(asset)) || known.has(asset))) return;
-    await cache.put(page, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+    const type = payload ? 'text/x-component' : 'text/html';
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes(type)) return false;
+    const text = await res.text();
+    const assets = assetsOf(text);
+    if (assets.length === 0 || !assets.every((asset) => known.has(decodeURI(asset)) || known.has(asset))) return false;
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' });
+    if (payload) for (const name of PAYLOAD_HEADERS) if (res.headers.has(name)) headers.set(name, res.headers.get(name)!);
+    await cache.put(key, new Response(text, { headers }));
+    return true;
   };
 
   /** Keep every page not kept yet. Never rejects: a worker that only does push is still wanted. */
@@ -98,7 +124,13 @@ export function createShell(deps: ShellDeps) {
   const keep = (): Promise<void> => {
     keeping ??= (async () => {
       const cache = await deps.caches.open(cacheName);
-      await Promise.all(pages.map((page) => keepOne(cache, page).catch(() => {})));
+      // The planner first: when it cannot be kept (a newer build is live, a dead
+      // connection), neither can the rest, and asking for each would be waste.
+      if (!(await keepOne(cache, '/'))) return;
+      await Promise.all([
+        ...pages.map((page) => keepOne(cache, page).catch(() => {})),
+        ...moves.map((page) => keepOne(cache, page, true).catch(() => {})),
+      ]);
     })()
       .catch(() => {})
       .finally(() => {
@@ -133,29 +165,45 @@ export function createShell(deps: ShellDeps) {
     return pageFor(url.pathname) !== null || APP_PAGES.includes(url.pathname.split('/')[1]);
   };
 
+  /** The page whose payload answers this request, `null` for one the worker leaves alone. */
+  const moveOf = (request: Request): string | null => {
+    if (request.method !== 'GET' || request.headers.get('RSC') !== '1') return null;
+    // A prefetch asks for a piece of a page, and going without one costs nothing.
+    if (request.headers.has('Next-Router-Prefetch') || request.headers.has('Next-Router-Segment-Prefetch')) return null;
+    const url = new URL(request.url);
+    if (url.origin !== deps.origin) return null;
+    return pageFor(url.pathname) ?? (moves.includes(url.pathname) ? url.pathname : null);
+  };
+
+  /** The kept payload, said to be for this address: the server names the page it rewrote a detail address to. */
+  const keptPayload = async (page: string, request: Request): Promise<Response | undefined> => {
+    const res = await kept(payloadKey(page));
+    if (!res || new URL(request.url).pathname === page) return res;
+    const headers = new Headers(res.headers);
+    headers.set('x-nextjs-rewritten-path', page);
+    headers.set('x-nextjs-rewritten-query', '');
+    return new Response(res.body, { headers });
+  };
+
   /**
-   * The network's answer, or the kept page when it has none in time. `later`
-   * takes the work to do once the network has answered: with one that has not,
-   * more requests only stand in the way of the next load.
+   * The network's answer, or `copy` once it failed, answered 5xx, or took longer
+   * than `wait`. `copy` is looked for beside the network, never ahead of it, so
+   * the caller passes the promise already running.
    */
-  const answer = async (request: Request, later?: (work: Promise<void>) => void): Promise<Response> => {
-    const page = pageFor(new URL(request.url).pathname);
+  const race = async (
+    request: Request,
+    copy: Promise<Response | undefined>,
+    opts: { wait?: number; giveUp: () => Response; answered?: (res: Response) => void }
+  ): Promise<Response> => {
     const stop = new AbortController();
-    const network = deps.fetch(request, { signal: stop.signal });
-    // Looked for beside the network, never ahead of it. A page that is not kept
-    // opens the planner, and only when there is no network at all.
-    const copy = page
-      ? kept(page)
-      : kept('/').then((res) => res && Response.redirect(new URL('/', deps.origin).href, 302));
     const timers: ReturnType<typeof setTimeout>[] = [];
     const after = (ms: number) => new Promise<void>((resolve) => timers.push(setTimeout(resolve, ms)));
     let answered = false;
-    // The network's answer, or the kept page once it has failed.
-    const live = network.then(
+    const live = deps.fetch(request, { signal: stop.signal }).then(
       async (res) => {
         answered = true;
-        if (res.status < 500) later?.(keep());
-        return res.status < 500 || !page ? res : ((await copy) ?? res);
+        opts.answered?.(res);
+        return res.status < 500 || opts.wait === undefined ? res : ((await copy) ?? res);
       },
       async (err: unknown) => {
         const mine = await copy;
@@ -163,23 +211,45 @@ export function createShell(deps: ShellDeps) {
         throw err;
       }
     );
+    const never = new Promise<never>(() => {});
     try {
       const res = await Promise.race([
         live,
-        after(PAGE_ANSWER_MS).then(async () => (page && (await copy)) || new Promise<never>(() => {})),
-        after(PAGE_GIVE_UP_MS).then(
-          () => new Response(SLOW_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
-        ),
+        opts.wait === undefined ? never : after(opts.wait).then(async () => (await copy) ?? never),
+        after(PAGE_GIVE_UP_MS).then(opts.giveUp),
       ]);
-      // Something else was opened: a request left hanging would hold a connection the next load needs.
-      if (!answered) stop.abort();
       return res;
     } finally {
+      // Something else was opened: a request left hanging would hold a connection the next load needs.
+      if (!answered) stop.abort();
       timers.forEach(clearTimeout);
       // Its failure after the copy went out is nobody's to handle.
       live.catch(() => {});
     }
   };
 
-  return { cacheName, keep, tidy, handles, answer };
+  /**
+   * A page load. `later` takes the work to do once the network has answered: with
+   * one that has not, more requests only stand in the way of the next load.
+   */
+  const answer = (request: Request, later?: (work: Promise<void>) => void): Promise<Response> => {
+    const page = pageFor(new URL(request.url).pathname);
+    // A page that is not kept opens the planner, and only when there is no network at all.
+    const copy = page
+      ? kept(page)
+      : kept('/').then((res) => res && Response.redirect(new URL('/', deps.origin).href, 302));
+    return race(request, copy, {
+      wait: page ? PAGE_ANSWER_MS : undefined,
+      giveUp: () => new Response(SLOW_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+      answered: (res) => {
+        if (res.status < 500) later?.(keep());
+      },
+    });
+  };
+
+  /** A move inside the app. With nothing kept it fails in the end, and Next loads the page instead. */
+  const answerMove = (request: Request, page: string): Promise<Response> =>
+    race(request, keptPayload(page, request), { wait: MOVE_ANSWER_MS, giveUp: () => Response.error() });
+
+  return { cacheName, keep, tidy, handles, answer, moveOf, answerMove };
 }

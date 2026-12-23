@@ -1,4 +1,7 @@
 import { OFFICIAL_EXTENSIONS } from '@/lib/extension-registry';
+import { ROOT_PANE_PATHS } from './pane-paths';
+
+export { ROOT_PANE_PATHS };
 
 /**
  * Every /settings address that is built ahead of time, as catch-all segments.
@@ -19,24 +22,9 @@ import { OFFICIAL_EXTENSIONS } from '@/lib/extension-registry';
  * to the manifest's ALL_PANES and PANE_ALIASES, so a new pane cannot be missed.
  * A path not listed still renders (dynamicParams stays on), it just isn't
  * prebuilt.
+ *
+ * One entry per prebuilt address; `[]` is the bare /settings.
  */
-export const ROOT_PANE_PATHS = [
-  'day',
-  'look',
-  'rituals',
-  'notifications',
-  'beacon',
-  'connections',
-  'keyboard',
-  'extensions',
-  'make',
-  'dsul',
-  // Aliases the app links by (PANE_ALIASES): /settings/ai, /settings/account.
-  'ai',
-  'account',
-] as const;
-
-/** One entry per prebuilt address; `[]` is the bare /settings. */
 export function settingsStaticPaths(): string[][] {
   return [
     [],
