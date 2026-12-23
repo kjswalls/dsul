@@ -148,11 +148,11 @@ export function placeNotes(
   const rest: ReplaySkip[] = [];
   for (const skip of replay.skipped) {
     // A deleted row is not there to carry it; one skip per row (the first).
-    const key = skip.reason === 'gone' || rows[skip.itemId] ? null : findRow(skip.itemId);
+    const key = skip.reason === 'gone' || skip.container || rows[skip.itemId] ? null : findRow(skip.itemId);
     if (key) rows[skip.itemId] = { at: replay.at, settleKey: key, text: rowNoteText(skip), useMine: skip.useMine };
     else if (!rows[skip.itemId]) rest.push(skip);
   }
-  const showable = rest.length === 1 && rest[0].reason !== 'gone' ? rest[0].itemId : null;
+  const showable = rest.length === 1 && rest[0].reason !== 'gone' && !rest[0].container ? rest[0].itemId : null;
   const offers = rest.flatMap((s) => (s.useMine ? [s.useMine] : []));
   const useMine = offers.length ? () => offers.forEach((put) => put()) : undefined;
   return {

@@ -53,7 +53,8 @@ vi.mock('sonner', () => ({ toast: vi.fn() }));
 
 import { toast } from 'sonner';
 import { catchUpPlanner, usePlannerStore } from '@/lib/planner-store';
-import { CATCH_UP_ANSWER_MS, LOAD_ANSWER_MS, OFFLINE_ITEM_VERBS } from '@/lib/offline-mode';
+import { CATCH_UP_ANSWER_MS, LOAD_ANSWER_MS, OFFLINE_VERBS } from '@/lib/offline-mode';
+import { clearUnsaved, useUnsaved } from '@/lib/unsaved';
 import { selectPlannerFresh, selectPlannerLoaded } from '@/lib/planner-ready';
 import { readPlannerSnapshot, type PlannerSnapshotRead } from '@/lib/planner-snapshot';
 import * as db from '@/lib/db';
@@ -82,6 +83,7 @@ const copy = (items: Item[]): PlannerSnapshotRead =>
 const GONE = { message: 'TypeError: Failed to fetch', code: '' };
 
 beforeEach(() => {
+  clearUnsaved();
   store().clearStore();
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -142,31 +144,32 @@ describe('opening from the copy', () => {
 });
 
 describe('while offline', () => {
-  it('changes items, and refuses a container with a word about why', async () => {
-    await openOffline();
-    store().updateTask('a', { title: 'Mine' });
-    expect(titleOf('a')).toBe('Mine');
-
-    store().updateProject('p1', { name: 'Play' });
-    expect(store().projects[0].name).toBe('Work');
-    expect(db.updateProject).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses to put an item in a routine: only the item itself is kept', async () => {
+  it('changes items and what holds them, and refuses an item type with a word about why', async () => {
     vi.mocked(readPlannerSnapshot).mockResolvedValue({
       ...copy([task('a')]),
       routines: [{ id: 'r1', name: 'Morning', itemIds: [], status: 'active' }] as never,
     });
+    vi.mocked(db.updateItem).mockRejectedValue(GONE);
+    vi.mocked(db.updateProject).mockRejectedValue(GONE);
+    vi.mocked(db.updateRoutine).mockRejectedValue(GONE);
     await openOffline();
+    store().updateTask('a', { title: 'Mine' });
+    store().updateProject('p1', { name: 'Play' });
     store().setItemsCollected(['a'], 'routine', 'r1', true);
-    expect(store().routines[0].itemIds).toEqual([]);
-    expect(db.updateRoutine).not.toHaveBeenCalled();
+    expect(titleOf('a')).toBe('Mine');
+    expect(store().projects[0].name).toBe('Play');
+    expect(store().routines[0].itemIds).toEqual(['a']);
+    await vi.waitFor(() => expect(useUnsaved.getState().waiting).toBe(3));
+    expect(toast).not.toHaveBeenCalled();
+
+    store().addItemType({ name: 'chore', label: 'Chore' } as never);
+    expect(store().itemTypes).toEqual([]);
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 
   it('allows only verbs the store has', () => {
     const actions = store() as unknown as Record<string, unknown>;
-    expect([...OFFLINE_ITEM_VERBS].filter((name) => typeof actions[name] !== 'function')).toEqual([]);
+    expect([...OFFLINE_VERBS].filter((name) => typeof actions[name] !== 'function')).toEqual([]);
   });
 });
 

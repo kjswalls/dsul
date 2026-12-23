@@ -66,13 +66,15 @@ import {
   setItemCompletion as rawSetItemCompletion,
   setItemSkip as rawSetItemSkip,
   fetchItemsAnyState,
-  createProject as dbCreateProject,
-  updateProject as dbUpdateProject,
-  deleteProject as dbDeleteProject,
-  restoreProject as dbRestoreProject,
+  createProject as rawCreateProject,
+  updateProject as rawUpdateProject,
+  deleteProject as rawDeleteProject,
+  restoreProject as rawRestoreProject,
   renameContainerMembers as dbRenameContainerMembers,
+  findLiveProjectByName,
+  fetchContainersAnyState,
   fetchRoutines,
-  createRoutine as dbCreateRoutine,
+  createRoutine as rawCreateRoutine,
   updateRoutine as rawUpdateRoutine,
   deleteRoutine as rawDeleteRoutine,
   restoreRoutine as rawRestoreRoutine,
@@ -80,12 +82,12 @@ import {
   fetchGoals,
   loadPlannerData,
   plannerRequestsSent,
-  createGoal as dbCreateGoal,
+  createGoal as rawCreateGoal,
   updateGoal as rawUpdateGoal,
   deleteGoal as rawDeleteGoal,
   recordCheckin as dbRecordCheckin,
   restoreGoal as rawRestoreGoal,
-  createSeason as dbCreateSeason,
+  createSeason as rawCreateSeason,
   updateSeason as rawUpdateSeason,
   deleteSeason as rawDeleteSeason,
   restoreSeason as rawRestoreSeason,
@@ -104,7 +106,7 @@ import {
   CATCH_UP_ANSWER_MS,
   isLockStolen,
   LOAD_ANSWER_MS,
-  OFFLINE_ITEM_VERBS,
+  OFFLINE_VERBS,
   OFFLINE_OPEN,
   OFFLINE_REFUSED,
   surelyOffline,
@@ -148,7 +150,17 @@ import { recordReleased } from './sweep-grace';
 import { reportBulkFiled } from './filed-rows';
 import { wakeIfHandedOff } from './handoff-wake';
 import { createClient } from './supabase';
-import { adoptUnsaved, configureUnsaved, isUnanswered, resumeUnsaved, sendChange, unsavedIds, withDay, withUnsaved, type Change, type NotKept, type Settled } from './unsaved';
+import { adoptUnsaved, configureUnsaved, isUnanswered, projectRenamed, resumeUnsaved, sendChange, unsavedIds, withDay, withUnsaved, type Change, type NotKept, type Settled } from './unsaved';
+import {
+  configureContainers,
+  renamedProjects,
+  sendContainer,
+  withUnsavedContainers,
+  type ContainerChange,
+  type ContainerNotKept,
+  type Held,
+  type HeldKind,
+} from './unsaved-containers';
 import { agentKey, itemKey, syncSheen, type SyncKey } from './sync-sheen';
 // Type-only, so it is erased at compile time and lib/local-state.ts importing
 // this store back does not make a runtime cycle.
@@ -935,7 +947,14 @@ function persistNewItem(
   const created = sendItemCreate([row.id], insertWaitsFor([row], get().items), (ctx) =>
     dbCreateItem(userId, row, ctx)
   );
-  created.catch(console.error);
+  let refused = false;
+  created.catch((err) => {
+    refused = true;
+    console.error(err);
+  });
+  // Landed, refused, or kept to be sent again: then the memberships are kept
+  // too, behind it (lib/unsaved-containers.ts).
+  const tried = triedItemCreates.get(row.id) ?? Promise.resolve();
 
   // Vacation mode: anything you add in the app while away keeps going, so
   // planning one thing on the trip just works. A no-op with no current trip.
@@ -953,8 +972,8 @@ function persistNewItem(
   const withRow = (ids: string[]) =>
     loadGeneration !== generation && !ids.includes(row.id) ? [...ids, row.id] : ids;
 
-  created
-    .then(() =>
+  tried
+    .then(() => refused ? undefined :
       Promise.all([
         // Re-read in both loops: the optimistic set() already appended, and
         // these are the arrays the reconciler diffs against. `known` is the
@@ -1212,8 +1231,11 @@ let serverBaseline: ServerBaseline | null = null;
 
 /** Rows this tab inserted, as the server took them, until a catch-up reads them back. */
 const inserted = new Map<string, Item>();
+/** The same for containers. */
+const insertedContainers = new Map<string, Held>();
 /** What the server took while a catch-up's read was out, which that read may not show. */
 let savedMeanwhile: [string, Change][] | null = null;
+let savedContainersMeanwhile: [HeldKind, string, ContainerChange][] | null = null;
 /** Rows lib/unsaved.ts read and showed while a catch-up's read was out: newer than what it will answer. */
 let takenMeanwhile = new Set<string>();
 
@@ -1631,7 +1653,7 @@ const heldItemCreates = new Map<string, Promise<void>>();
  * refused, or kept to be sent again (lib/unsaved.ts). A write that only has to
  * leave after an insert waits on this, so that while an insert is being kept
  * the ones behind it are kept too, instead of waiting where nothing knows of
- * them. A container waits for the insert itself (`awaitItemCreates`).
+ * them.
  */
 const triedItemCreates = new Map<string, Promise<void>>();
 
@@ -1641,15 +1663,11 @@ export function awaitItemCreates(ids: readonly string[]): Promise<void> {
 }
 
 /**
- * Run `write` once every listed item's INSERT has landed — SYNCHRONOUSLY when
- * none is in flight, so the ordinary create keeps its old timing (the write
- * leaves in the same tick as the optimistic set, as it always has).
+ * Run `write` once every listed item's INSERT has been tried: landed, or kept
+ * by lib/unsaved.ts, and then what `write` sends is kept behind it. SYNCHRONOUSLY
+ * when none is in flight, so an ordinary write leaves in the same tick as the
+ * optimistic set, as it always has.
  */
-function afterItemCreates<T>(ids: readonly string[], write: () => Promise<T>): Promise<T> {
-  return ids.some((id) => pendingItemCreates.has(id)) ? awaitItemCreates(ids).then(write) : write();
-}
-
-/** The same, for a write that joins an insert being kept (lib/unsaved.ts) instead of waiting for it to land. */
 function afterItemCreatesTried<T>(ids: readonly string[], write: () => Promise<T>): Promise<T> {
   const waits = ids.map((id) => triedItemCreates.get(id)).filter((p): p is Promise<void> => !!p);
   return waits.length > 0 ? Promise.all(waits).then(write) : write();
@@ -1851,85 +1869,162 @@ function afterHeldItemCreate<T>(id: string, write: () => Promise<T>): Promise<T>
 }
 
 /**
- * Routine / season / goal creates still in flight, by id.
+ * Container creates not tried yet, by id.
  *
- * A container born holding brand-new items waits a round trip before its own
- * INSERT (above) — and in that window the user can already act on it: "Add &
- * open" then an edit, or ⌘Z. Sent straight away, that UPDATE or soft-delete
- * matches zero rows and is lost (and a ⌘Z'd create comes back on reload). So
- * every write to such an id waits behind its create. Settled promises only: a
- * refused create is rolled back separately, and a write queued behind it simply
- * finds nothing, which is the truth.
+ * A routine, season or goal born holding brand-new items waits a round trip
+ * before its own INSERT, and in that window the user can already act on it:
+ * "Add & open" then an edit, or ⌘Z. Sent straight away, that UPDATE or
+ * soft-delete matches zero rows and is lost (and a ⌘Z'd create comes back on
+ * reload). So every write to such an id waits behind its create. One that did
+ * not wait opens no such window, and is not here.
+ *
+ * A project is here whenever its create is on its way. One made and filed into
+ * at once (the right-click menu's "New project…") sends each item's UPDATE,
+ * carrying the new `project_id`, in the same tick as the project's INSERT, and
+ * items_project_id_fkey is not deferrable: an UPDATE that lands first fails, and
+ * the item looks filed until the next load. So a filing write waits behind it.
+ *
+ * Settled promises only, over once the create is landed, refused (it is rolled
+ * back separately) or kept by lib/unsaved-containers.ts, which then keeps what
+ * is behind it as well. Synchronous when nothing is pending.
  */
 const pendingContainerCreates = new Map<string, Promise<void>>();
 
-function trackContainerCreate(id: string, create: Promise<unknown>, memberIds: readonly string[], waitingElsewhere = false) {
-  // Only a create that is WAITING (on new items, or on another container's
-  // create) opens the window. An ordinary create leaves in the same tick as the
-  // optimistic set, and a write right behind it keeps the order it always had.
-  if (!waitingElsewhere && !memberIds.some((m) => pendingItemCreates.has(m))) return;
-  const settled = create.then(
-    () => undefined,
-    () => undefined
-  );
-  pendingContainerCreates.set(id, settled);
-  void settled.then(() => {
-    if (pendingContainerCreates.get(id) === settled) pendingContainerCreates.delete(id);
-  });
-}
-
-function afterContainerCreate<T>(id: string, write: () => Promise<T>): Promise<T> {
-  const pending = pendingContainerCreates.get(id);
+function afterContainerCreate<T>(id: string | undefined, write: () => Promise<T>): Promise<T> {
+  const pending = id ? pendingContainerCreates.get(id) : undefined;
   return pending ? pending.then(write) : write();
 }
+
+const pendingOf = (map: ReadonlyMap<string, Promise<void>>, ids: readonly string[]): Promise<void>[] =>
+  ids.map((id) => map.get(id)).filter((p): p is Promise<void> => !!p);
 
 /**
- * Project creates still in flight, by id. A project made and filed into at
- * once — the right-click menu's "New project…" — sends each item's UPDATE,
- * carrying the new `project_id`, in the same tick as the project's INSERT, and
- * items_project_id_fkey is not deferrable: an UPDATE that lands first fails,
- * and the item looks filed until the next load. So a filing write waits behind
- * its project's create. Settled promises only — a refused project is rolled
- * back separately. Synchronous when nothing is pending.
+ * Insert a container once the inserts it points at have been tried. `created`
+ * settles when it is delivered or refused, `tried` as soon as it is also kept.
  */
-const pendingProjectCreates = new Map<string, Promise<void>>();
+function sendContainerCreate(
+  kind: HeldKind,
+  row: Held,
+  write: () => Promise<void>,
+  waits: readonly Promise<void>[] = [],
+): { created: Promise<void>; tried: Promise<void> } {
+  const { id } = row;
+  let onKept!: () => void;
+  const kept = new Promise<void>((resolve) => (onKept = resolve));
+  const send = () => sendContainer(kind, id, { kind: 'create', row }, write, { onKept });
+  const created = waits.length > 0 ? Promise.all(waits).then(send) : send();
+  const over = () => undefined;
+  const tried = Promise.race([created.then(over, over), kept]);
+  if (waits.length > 0 || kind === 'project') {
+    pendingContainerCreates.set(id, tried);
+    void tried.then(() => {
+      if (pendingContainerCreates.get(id) === tried) pendingContainerCreates.delete(id);
+    });
+  }
+  return { created, tried };
+}
 
-function trackProjectCreate(id: string, create: Promise<unknown>) {
-  const settled = create.then(
-    () => undefined,
-    () => undefined
+// The store's only doors to these writes: each queued behind its container's
+// create when that has not been tried yet (see above), immediate otherwise, and
+// kept until the server has it (lib/unsaved-containers.ts). `known` is what this
+// tab's member lists read before the change.
+const sendUpdate = (kind: HeldKind, id: string, updates: object, was: object | undefined, write: () => Promise<void>) => {
+  // The server's own stamp on a season, which an undo sends along with the rest.
+  const { updatedAt: _stamp, ...fields } = { ...updates } as Record<string, unknown>;
+  return sendContainer(kind, id, { kind: 'fields', fields }, write, { was: { ...was } });
+};
+const sendLive = (kind: HeldKind, id: string, live: boolean, write: () => Promise<void>) =>
+  sendContainer(kind, id, { kind: 'live', live }, write);
+
+const dbUpdateProject = (userId: string, id: string, updates: Partial<Project>, write = () => rawUpdateProject(userId, id, updates)) => {
+  if (updates.name !== undefined) projectRenamed(id, updates.name);
+  return sendUpdate('project', id, updates, undefined, write);
+};
+const dbDeleteProject: typeof rawDeleteProject = (userId, id) =>
+  sendLive('project', id, false, () => rawDeleteProject(userId, id));
+const dbRestoreProject: typeof rawRestoreProject = (userId, id) =>
+  sendLive('project', id, true, () => rawRestoreProject(userId, id));
+const dbUpdateRoutine: typeof rawUpdateRoutine = (userId, id, updates, ...rest) =>
+  afterContainerCreate(id, () =>
+    sendUpdate('routine', id, updates, rest[1], () => rawUpdateRoutine(userId, id, updates, ...rest))
   );
-  pendingProjectCreates.set(id, settled);
-  void settled.then(() => {
-    if (pendingProjectCreates.get(id) === settled) pendingProjectCreates.delete(id);
-  });
-}
+const dbDeleteRoutine: typeof rawDeleteRoutine = (userId, id) =>
+  afterContainerCreate(id, () => sendLive('routine', id, false, () => rawDeleteRoutine(userId, id)));
+const dbRestoreRoutine: typeof rawRestoreRoutine = (userId, id) =>
+  afterContainerCreate(id, () => sendLive('routine', id, true, () => rawRestoreRoutine(userId, id)));
+const dbUpdateSeason: typeof rawUpdateSeason = (userId, id, updates, ...rest) =>
+  afterContainerCreate(id, () =>
+    sendUpdate('season', id, updates, rest[1], () => rawUpdateSeason(userId, id, updates, ...rest))
+  );
+const dbDeleteSeason: typeof rawDeleteSeason = (userId, id) =>
+  afterContainerCreate(id, () => sendLive('season', id, false, () => rawDeleteSeason(userId, id)));
+const dbRestoreSeason: typeof rawRestoreSeason = (userId, id) =>
+  afterContainerCreate(id, () => sendLive('season', id, true, () => rawRestoreSeason(userId, id)));
+const dbUpdateGoal: typeof rawUpdateGoal = (userId, id, updates) =>
+  afterContainerCreate(id, () => sendUpdate('goal', id, updates, undefined, () => rawUpdateGoal(userId, id, updates)));
+const dbDeleteGoal: typeof rawDeleteGoal = (userId, id) =>
+  afterContainerCreate(id, () => sendLive('goal', id, false, () => rawDeleteGoal(userId, id)));
+const dbRestoreGoal: typeof rawRestoreGoal = (userId, id) =>
+  afterContainerCreate(id, () => sendLive('goal', id, true, () => rawRestoreGoal(userId, id)));
 
-function afterProjectCreate<T>(id: string | undefined, write: () => Promise<T>): Promise<T> {
-  const pending = id ? pendingProjectCreates.get(id) : undefined;
-  return pending ? pending.then(write) : write();
-}
+/** The store's list of each kind. */
+const SLICE = { project: 'projects', routine: 'routines', season: 'seasons', goal: 'goals' } as const;
+const containersOf = (kind: HeldKind, s: HistoryState): Held[] => s[SLICE[kind]] ?? [];
+const baselineFor = (kind: HeldKind) => serverBaseline?.[SLICE[kind]] as Map<string, Held> | null | undefined;
 
-// The store's only doors to these nine writes — each queued behind its
-// container's create when one is in flight (see above), immediate otherwise.
-const dbUpdateRoutine: typeof rawUpdateRoutine = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawUpdateRoutine(userId, id, ...rest));
-const dbDeleteRoutine: typeof rawDeleteRoutine = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawDeleteRoutine(userId, id, ...rest));
-const dbRestoreRoutine: typeof rawRestoreRoutine = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawRestoreRoutine(userId, id, ...rest));
-const dbUpdateSeason: typeof rawUpdateSeason = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawUpdateSeason(userId, id, ...rest));
-const dbDeleteSeason: typeof rawDeleteSeason = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawDeleteSeason(userId, id, ...rest));
-const dbRestoreSeason: typeof rawRestoreSeason = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawRestoreSeason(userId, id, ...rest));
-const dbUpdateGoal: typeof rawUpdateGoal = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawUpdateGoal(userId, id, ...rest));
-const dbDeleteGoal: typeof rawDeleteGoal = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawDeleteGoal(userId, id, ...rest));
-const dbRestoreGoal: typeof rawRestoreGoal = (userId, id, ...rest) =>
-  afterContainerCreate(id, () => rawRestoreGoal(userId, id, ...rest));
+configureContainers({
+  create: async (kind, userId, row) => {
+    if (kind === 'routine') return rawCreateRoutine(userId, row as Routine);
+    if (kind === 'season') return rawCreateSeason(userId, row as Season);
+    if (kind === 'goal') return rawCreateGoal(userId, row as Goal);
+    // The index only knows the exact name, and every lookup here folds case:
+    // another device's "work" would be one project with this "Work".
+    const project = row as Project;
+    if (await findLiveProjectByName(userId, project.name, createClient(), project.id)) {
+      throw { code: '23505', message: 'another project has that name' };
+    }
+    return rawCreateProject(userId, project);
+  },
+  update: async (kind, userId, id, fields, was) => {
+    if (kind === 'routine') return rawUpdateRoutine(userId, id, fields as Partial<Routine>, undefined, was);
+    if (kind === 'season') return rawUpdateSeason(userId, id, fields as Partial<Season>, undefined, was);
+    if (kind === 'goal') return rawUpdateGoal(userId, id, fields as Partial<Goal>);
+    const updates = fields as Partial<Project>;
+    // As `create`: the index does not know that case is folded.
+    if (updates.name !== undefined && (await findLiveProjectByName(userId, updates.name, createClient(), id))) {
+      throw { code: '23505', message: 'another project has that name' };
+    }
+    await rawUpdateProject(userId, id, updates);
+    if (updates.name !== undefined) await dbRenameContainerMembers(userId, id, updates.name);
+  },
+  remove: (kind, userId, id) =>
+    ({ project: rawDeleteProject, routine: rawDeleteRoutine, season: rawDeleteSeason, goal: rawDeleteGoal })[kind](userId, id),
+  restore: (kind, userId, id) =>
+    ({ project: rawRestoreProject, routine: rawRestoreRoutine, season: rawRestoreSeason, goal: rawRestoreGoal })[kind](userId, id),
+  rowOf: (kind, id) => containersOf(kind, usePlannerStore.getState()).find((c) => c.id === id),
+  serverRow: (kind, id) => baselineFor(kind)?.get(id) ?? insertedContainers.get(id),
+  look: (kind, userId, ids) => fetchContainersAnyState(userId, kind, ids),
+  saved: noteContainerSaved,
+  take: takeContainerRow,
+  rename: (id, was, name) => {
+    if (usePlannerStore.getState().projects.find((p) => p.id === id)?.name !== was) return;
+    foldContainer('project', id, (row) => ({ ...row, name }) as Held, { from: was, to: name });
+    toast(`“${was}” was taken, so your new ${CONTAINER_KINDS.project.label.toLowerCase()} is “${name}”.`);
+  },
+  refused: (kind, id, title, error, created) => {
+    if (created) {
+      if (kind === 'project') undoFailedCreate(error, null, id, title);
+      else undoFailedContainerCreate(kind, error, id, title);
+      return;
+    }
+    toast.error(
+      kind === 'project' && isUniqueViolation(error)
+        ? `Couldn’t use the name “${title}”. Another ${CONTAINER_KINDS.project.label.toLowerCase()} has it, or a deleted one in the Trash does.`
+        : `Couldn’t save your change to “${title}”.`
+    );
+  },
+  notKept: sayContainersNotKept,
+});
 
 const isUniqueViolation = (error: unknown): boolean => {
   const code = (error as { code?: string } | null)?.code;
@@ -3107,12 +3202,17 @@ export const usePlannerStore = create<PlannerStore>()(
           // routine_items rows point at them), then the seasons' holds (their
           // season_routines rows point at it). Each FK is composite, and a join
           // written early is skipped as "member no longer exists".
-          const waitingOn = full.itemIds.filter((m) => pendingItemCreates.has(m));
-          const created = afterItemCreates(full.itemIds, () => dbCreateRoutine(userId, full));
-          trackContainerCreate(full.id, created, waitingOn);
-          created
+          const { created, tried } = sendContainerCreate(
+            'routine', full, () => rawCreateRoutine(userId, full), pendingOf(triedItemCreates, full.itemIds)
+          );
+          let refused = false;
+          created.catch((error) => {
+            refused = true;
+            undoFailedContainerCreate('routine', error, full.id, full.name, opts?.newItemCount);
+          });
+          tried
             .then(
-              () =>
+              () => refused ? undefined :
                 Promise.all(
                   seasonIds.map((pid) => {
                     const season = get().seasons.find((p) => p.id === pid);
@@ -3130,8 +3230,7 @@ export const usePlannerStore = create<PlannerStore>()(
                         })
                       : undefined;
                   })
-                ),
-              (error) => undoFailedContainerCreate('routine', error, full.id, full.name, opts?.newItemCount)
+                )
             );
         }
         return full.id;
@@ -3245,16 +3344,13 @@ export const usePlannerStore = create<PlannerStore>()(
         else run();
         // Brand-new member items first — see addRoutine.
         if (userId) {
-          const waitingOn = full.itemIds.filter((m) => pendingItemCreates.has(m));
           // A picked routine may itself still be waiting to land (it was just
           // made with new items): its season_routines row would 23503 and be
           // skipped, so the hold would vanish on reload. Wait for it too.
-          const routineWaits = full.routineIds
-            .map((r) => pendingContainerCreates.get(r))
-            .filter((p): p is Promise<void> => !!p);
-          const create = () => afterItemCreates(full.itemIds, () => dbCreateSeason(userId, full));
-          const created = routineWaits.length ? Promise.all(routineWaits).then(create) : create();
-          trackContainerCreate(full.id, created, waitingOn, routineWaits.length > 0);
+          const { created } = sendContainerCreate('season', full, () => rawCreateSeason(userId, full), [
+            ...pendingOf(triedItemCreates, full.itemIds),
+            ...pendingOf(pendingContainerCreates, full.routineIds),
+          ]);
           created.catch((error) =>
             undoFailedContainerCreate('season', error, full.id, full.name, opts?.newItemCount)
           );
@@ -3402,9 +3498,9 @@ export const usePlannerStore = create<PlannerStore>()(
         // Brand-new milestones / check-ins first — see addRoutine.
         if (userId) {
           const ids = [...full.memberIds, ...full.milestoneIds, ...full.checkinIds];
-          const waitingOn = ids.filter((m) => pendingItemCreates.has(m));
-          const created = afterItemCreates(ids, () => dbCreateGoal(userId, full));
-          trackContainerCreate(full.id, created, waitingOn);
+          const { created } = sendContainerCreate(
+            'goal', full, () => rawCreateGoal(userId, full), pendingOf(triedItemCreates, ids)
+          );
           created.catch((error) =>
             undoFailedContainerCreate('goal', error, full.id, full.name, opts?.newItemCount)
           );
@@ -3623,7 +3719,7 @@ export const usePlannerStore = create<PlannerStore>()(
           );
           const {
             items: serverItems,
-            projects,
+            projects: serverProjects,
             itemTypes: itemTypesResult,
             routines: routinesResult,
             seasons: seasonsResult,
@@ -3670,9 +3766,6 @@ export const usePlannerStore = create<PlannerStore>()(
           const itemTypes = itemTypesResult ?? [];
           // null means the table is unreachable, NOT "no rows" — the flag gates
           // the UI so a write can't look like it landed and vanish.
-          const routines = routinesResult ?? [];
-          const seasons = seasonsResult ?? [];
-          const goals = goalsResult ?? [];
 
           // Custom types must be resolvable before any item renders.
           hydrateCustomTypes(itemTypes);
@@ -3680,7 +3773,17 @@ export const usePlannerStore = create<PlannerStore>()(
 
           // A change still waiting to be saved stays on screen over the rows it
           // has not reached yet (lib/unsaved.ts).
-          const items = withUnsaved(userId, serverItems);
+          const renamed = renamedProjects(userId);
+          const items = withUnsaved(
+            userId,
+            renamed.size === 0
+              ? serverItems
+              : serverItems.map((i) => (i.projectId && renamed.has(i.projectId) ? { ...i, project: renamed.get(i.projectId) } as Item : i))
+          );
+          const projects = withUnsavedContainers(userId, 'project', serverProjects);
+          const routines = withUnsavedContainers(userId, 'routine', routinesResult ?? []);
+          const seasons = withUnsavedContainers(userId, 'season', seasonsResult ?? []);
+          const goals = withUnsavedContainers(userId, 'goal', goalsResult ?? []);
           const snapshot = { items, projects, routines, seasons, goals };
 
           // Manually push the initial state to history (session start)
@@ -3697,7 +3800,14 @@ export const usePlannerStore = create<PlannerStore>()(
           // What the server held at this load: a catch-up tells another
           // device's change from this one's by comparing against it. Offline it
           // is this browser's copy, the last the server was known to hold.
-          serverBaseline = baselineOf(userId, { ...snapshot, items: serverItems, itemTypes: itemTypesResult });
+          serverBaseline = baselineOf(userId, {
+            items: serverItems,
+            projects: serverProjects,
+            routines: routinesResult ?? [],
+            seasons: seasonsResult ?? [],
+            goals: goalsResult ?? [],
+            itemTypes: itemTypesResult,
+          });
 
           isUpdatingUndoRedo = true;
           set({
@@ -5109,7 +5219,7 @@ export const usePlannerStore = create<PlannerStore>()(
           )
         );
         targets.forEach((item) =>
-          afterProjectCreate(projectId, () =>
+          afterContainerCreate(projectId, () =>
             dbUpdateItem(item.id, dbTypeOf(item), patchById.get(item.id)!)
           ).catch(console.error)
         );
@@ -5627,8 +5737,7 @@ export const usePlannerStore = create<PlannerStore>()(
 
         const userId = get().userId;
         if (userId) {
-          const created = dbCreateProject(userId, project);
-          trackProjectCreate(project.id, created);
+          const { created } = sendContainerCreate('project', project, () => rawCreateProject(userId, project));
           created.catch((error) => {
             undoFailedCreate(error, entryId, project.id, name);
           });
@@ -5788,7 +5897,7 @@ export const usePlannerStore = create<PlannerStore>()(
         // without this the tab keeps six containers that do not exist — and the
         // first item filed into one is rejected by the composite FK and lost.
         for (const project of projects) {
-          dbCreateProject(userId, project)
+          rawCreateProject(userId, project)
             .then(() => adoptContainerMembers(userId, project.id, project.name))
             .catch((error) => rollbackSeedContainer(error, project.id, project.name));
         }
@@ -5839,9 +5948,9 @@ export const usePlannerStore = create<PlannerStore>()(
           // update that reverts on reload, which is the failure mode every
           // other write in this store already has. A better message needs the
           // trashed names, which arrive with the Trash in Phase 4.
-          const write = dbUpdateProject(userId, id, updates);
-          (renamedTo
-            ? write.then(() => {
+          const write = () => rawUpdateProject(userId, id, updates);
+          dbUpdateProject(userId, id, updates, renamedTo
+            ? () => write().then(() => {
                 // A ROUND TRIP HAS PASSED, so re-check before firing. Chaining
                 // fixed the split write but moved this dispatch AFTER undo's:
                 // undo restores the old name with plain per-item writes and no
@@ -6297,7 +6406,7 @@ export const usePlannerStore = create<PlannerStore>()(
       // wrapped actions survive rehydration.
       return guardPreviewWrites(store, () => get().isPreview, { names: QUEUED_VERB_NAMES, run: runQueued }, {
         isOffline: () => get().isOffline,
-        allowed: OFFLINE_ITEM_VERBS,
+        allowed: OFFLINE_VERBS,
         refused: () => toast(OFFLINE_REFUSED, { id: 'offline-refused' }),
       });
     },
@@ -6989,8 +7098,11 @@ function mergeSlice<T extends Keyed>(
   return { put, drop, base: next };
 }
 
-/** Fields made of separate things: days, counts by day, a running number. */
-const TALLIES: ReadonlySet<string> = new Set(['completedDates', 'skippedDates', 'dailyCounts', 'streak']);
+/** Fields made of separate things: days, counts by day, a running number, what a container holds. */
+const TALLIES: ReadonlySet<string> = new Set([
+  'completedDates', 'skippedDates', 'dailyCounts', 'streak',
+  'itemIds', 'routineIds', 'memberIds', 'milestoneIds', 'checkinIds',
+]);
 
 /**
  * `was` moved by what changed between `before` and `after`, and no more. An undo
@@ -7116,6 +7228,106 @@ function takeServerRow(id: string, from: Item | null, row: Item | null, settled?
   }
 }
 
+/** noteSaved for a container. */
+function noteContainerSaved(kind: HeldKind, id: string, change: ContainerChange): void {
+  if (change.kind === 'create') insertedContainers.set(id, change.row);
+  savedContainersMeanwhile?.push([kind, id, change]);
+  if (change.kind !== 'fields') return;
+  for (const rows of [baselineFor(kind), insertedContainers]) {
+    const row = rows?.get(id);
+    if (row) rows!.set(id, withFields(row, change.fields, Object.keys(change.fields)));
+  }
+}
+
+/** Run a change that is the server's news, not the person's: no undo entry, and the history follows it. */
+function foldQuietly(work: () => void): void {
+  const wasSuppressed = isUpdatingUndoRedo;
+  isUpdatingUndoRedo = true;
+  try {
+    work();
+    updatePrevStateBaseline(historySlice(usePlannerStore.getState()));
+  } finally {
+    isUpdatingUndoRedo = wasSuppressed;
+  }
+}
+
+/** One slice's rows, here and in every snapshot; `renamed` moves the name of a project on the items filed in it. */
+function foldContainers<T extends Held>(
+  kind: HeldKind,
+  id: string,
+  fold: (rows: T[], isSnapshot: boolean) => T[],
+  renamed?: { from: string; to: string },
+): void {
+  const items = (rows: Item[]) =>
+    renamed
+      ? rows.map((i) => (i.projectId === id && i.project === renamed.from ? ({ ...i, project: renamed.to } as Item) : i))
+      : rows;
+  const next = (s: HistoryState, isSnapshot: boolean): Partial<HistoryState> => ({
+    [SLICE[kind]]: fold(containersOf(kind, s) as T[], isSnapshot),
+    ...(renamed ? { items: items(s.items) } : null),
+  });
+  if (renamed) projectRenamed(id, renamed.to);
+  foldQuietly(() => {
+    usePlannerStore.setState((s) => {
+      const change = next(s, false);
+      return change.items ? { ...change, ...projectItems(change.items) } : change;
+    });
+    historyStack = historyStack.map((snapshot) => ({ ...snapshot, ...next(snapshot, true) }));
+  });
+}
+
+const foldContainer = (kind: HeldKind, id: string, to: (row: Held) => Held, renamed?: { from: string; to: string }): void =>
+  foldContainers(kind, id, (rows) => rows.map((c) => (c.id === id ? to(c) : c)), renamed);
+
+/** takeServerRow for a container. */
+function takeContainerRow(kind: HeldKind, id: string, from: Held | null, row: Held | null, settled?: Settled): void {
+  takenMeanwhile.add(id);
+  const base = baselineFor(kind);
+  if (from) base?.set(id, from);
+  else base?.delete(id);
+  const mine = containersOf(kind, usePlannerStore.getState()).find((c) => c.id === id);
+  if (!mine) return;
+  const merge: SliceMerge<Held> = { put: new Map(), drop: new Set(), base: new Map() };
+  if (!row) merge.drop.add(id);
+  else {
+    const fields = changedFields(mine, row);
+    if (fields.length === 0 && Object.keys(settled ?? {}).length === 0) return;
+    merge.put.set(id, { before: mine, after: row, fields, settled });
+  }
+  const names = [mine, row].map((c) => (c as Project | null)?.name);
+  foldContainers(
+    kind,
+    id,
+    (rows, isSnapshot) => foldSlice(rows, merge, isSnapshot),
+    kind === 'project' && row && names[0] !== names[1] ? { from: names[0]!, to: names[1]! } : undefined,
+  );
+}
+
+/** sayNotKept for containers, which have no row to say it on. */
+function sayContainersNotKept(lost: ContainerNotKept[]): void {
+  const s = usePlannerStore.getState();
+  if (!s.userId) return;
+  reportNotKept(
+    s.userId,
+    lost.map(({ id, container, what, title, fields }) => ({
+      itemId: id,
+      container: true,
+      title,
+      reason: fields ? 'changed' : 'gone',
+      what,
+      useMine: fields
+        ? () => {
+            const now = usePlannerStore.getState();
+            if (container === 'project') now.updateProject(id, fields as Partial<Project>);
+            else if (container === 'routine') now.updateRoutine(id, fields as Partial<Routine>);
+            else if (container === 'season') now.updateSeason(id, fields as Partial<Season>);
+            else now.updateGoal(id, fields as Partial<Goal>);
+          }
+        : undefined,
+    })),
+  );
+}
+
 /** Another device's change stood: say so where the item is, and offer the person's own back. */
 function sayNotKept(lost: NotKept[]): void {
   const { userId, items } = usePlannerStore.getState();
@@ -7169,6 +7381,7 @@ export function catchUpPlanner(opts?: { heldItemIds?: () => ReadonlySet<string> 
   catchUpInFlight ??= runCatchUp(opts).finally(() => {
     catchUpInFlight = null;
     savedMeanwhile = null;
+    savedContainersMeanwhile = null;
   });
   return catchUpInFlight;
 }
@@ -7185,7 +7398,14 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
   // Compared against the server as it was when asked: the answer may predate a
   // write it takes meanwhile, which is put onto the next baseline instead.
   const baseItems = new Map(base.items);
+  const then = {
+    projects: new Map(base.projects),
+    routines: base.routines && new Map(base.routines),
+    seasons: base.seasons && new Map(base.seasons),
+    goals: base.goals && new Map(base.goals),
+  };
   savedMeanwhile = [];
+  savedContainersMeanwhile = [];
   takenMeanwhile = new Set();
 
   let data: PlannerData;
@@ -7238,21 +7458,36 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
     inHistory: inHistory('items'),
     wholeRow: changedItemType,
   });
-  const containerSlice = <T extends Keyed, K extends 'projects' | 'routines' | 'seasons' | 'goals'>(
-    key: K,
-    then: readonly T[],
+  const containerSlice = <T extends Held>(
+    kind: HeldKind,
+    before: readonly T[],
     now: readonly T[],
     server: readonly T[] | null,
     was: Map<string, T> | null,
   ): SliceMerge<T> | null => {
-    if (!server || !was) return null;
-    const moved = movedSince(then, now);
-    return mergeSlice(now, server, was, { held: moved, inHistory: inHistory(key) });
+    const newest = baselineFor(kind);
+    if (!server || !was || !newest) return null;
+    const moved = movedSince(before, now);
+    const left = (id: string) => waiting.has(id) || takenMeanwhile.has(id) || moved(id);
+    const merge = mergeSlice(now, server, was, { held: left, inHistory: inHistory(SLICE[kind]) });
+    // As the items below: the newest word on a row left alone, and what was saved since on the rest.
+    for (const id of new Set([...merge.base.keys(), ...newest.keys()])) {
+      if (!left(id)) continue;
+      const row = newest.get(id) as T | undefined;
+      if (row) merge.base.set(id, row);
+      else merge.base.delete(id);
+    }
+    for (const [of, id, change] of savedContainersMeanwhile ?? []) {
+      const row = of === kind && !left(id) && change.kind === 'fields' ? merge.base.get(id) : undefined;
+      if (row && change.kind === 'fields') merge.base.set(id, withFields(row, change.fields, Object.keys(change.fields)));
+    }
+    for (const id of merge.base.keys()) insertedContainers.delete(id);
+    return merge;
   };
-  const projects = containerSlice('projects', start.projects, s.projects, data.projects, base.projects);
-  const routines = containerSlice('routines', start.routines, s.routines, data.routines, base.routines);
-  const seasons = containerSlice('seasons', start.seasons, s.seasons, data.seasons, base.seasons);
-  const goals = containerSlice('goals', start.goals, s.goals, data.goals, base.goals);
+  const projects = containerSlice('project', start.projects, s.projects, data.projects, then.projects);
+  const routines = containerSlice('routine', start.routines, s.routines, data.routines, then.routines);
+  const seasons = containerSlice('season', start.seasons, s.seasons, data.seasons, then.seasons);
+  const goals = containerSlice('goal', start.goals, s.goals, data.goals, then.goals);
   const typesJson = data.itemTypes ? JSON.stringify(data.itemTypes) : null;
   const typesChanged = data.itemTypes !== null && typesJson !== base.itemTypes;
 
