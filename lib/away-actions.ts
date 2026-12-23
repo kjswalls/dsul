@@ -94,21 +94,26 @@ export function openVacationCard(opts: { editKeep?: boolean } = {}): void {
 }
 
 /**
- * Start a trip from today (or `startsOn`) until `endsOn`, keeping `keep` (the
- * month's every-day habits when omitted), and say so with an Undo.
+ * Start a trip from today (or `startsOn`) until `endsOn` (until "I'm back" when
+ * omitted), keeping `keep` (the month's every-day habits when omitted), and say
+ * so with an Undo.
  */
-export function startVacation(endsOn: string, keep?: AwayKeep, startsOn?: string): void {
+export function startVacation({
+  startsOn,
+  endsOn,
+  keep,
+}: { startsOn?: string; endsOn?: string; keep?: AwayKeep } = {}): void {
   const inputs = awayInputsNow();
   const away = useAwayStore.getState();
   const replacing = !!activeTrip(away.periods, inputs.todayStr);
   const first = startsOn ?? inputs.todayStr;
   away.start({ startsOn: first, endsOn, keep: keep ?? defaultKeep(inputs.items, inputs.todayStr) }, inputs);
-  const until = shortAwayDay(endsOn, inputs.todayStr);
+  const until = endsOn && shortAwayDay(endsOn, inputs.todayStr);
   const said =
     first > inputs.todayStr
-      ? `Vacation mode starts ${shortAwayDay(first, inputs.todayStr)}, until ${until}.`
-      : `Vacation mode is on until ${until}. Have a good trip.`;
-  toast(replacing ? `Vacation mode changed. Back ${until}.` : said, {
+      ? `Vacation mode starts ${shortAwayDay(first, inputs.todayStr)}${until ? `, until ${until}` : ''}.`
+      : `Vacation mode is on until ${until ?? 'you’re back'}. Have a good trip.`;
+  toast(replacing ? `Vacation mode changed.${until ? ` Back ${until}.` : ''}` : said, {
     action: replacing
       ? undefined
       : {

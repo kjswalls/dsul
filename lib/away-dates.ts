@@ -1,10 +1,10 @@
 /**
  * away-dates.ts — the words "until tue" and "back on Oct 20", both ways.
  *
- * Vacation mode asks one question, "back on?", in the ⌘K line and in its card.
- * {@link parseBackOn} reads what people type there into the trip's EXCLUSIVE
- * end day (lib/away.ts): "until tue" means you are back, and everything with
- * you, on Tuesday. Pure and string-based like away.ts: callers pass today.
+ * {@link parseTrip} reads what people type after "vacation" in ⌘K: "until tue",
+ * "fri to tue", "from fri", "today". {@link parseBackOn} is its end day, which
+ * is EXCLUSIVE (lib/away.ts): "until tue" means you are back, and everything
+ * with you, on Tuesday. Pure and string-based like away.ts: callers pass today.
  */
 
 import { addDays } from './away';
@@ -81,6 +81,47 @@ export function parseBackOn(text: string, todayStr: string): string | null {
   if (slash) return ok(nextMonthDay(todayStr, Number(slash[1]) - 1, Number(slash[2])));
 
   return null;
+}
+
+/** A trip's days as typed. No startsOn = today; no endsOn = until you say you're back. */
+export interface TripDays {
+  startsOn?: string;
+  endsOn?: string;
+}
+
+/** A first day away: today, or anything {@link parseBackOn} reads. */
+function parseLeaveOn(text: string, todayStr: string): string | null {
+  const s = text.trim().toLowerCase();
+  return s === 'today' || s === 'now' ? todayStr : parseBackOn(s, todayStr);
+}
+
+/**
+ * The days of a trip, from what was typed, or null when they can't be read.
+ *
+ * A day on its own is the day you are back, as it always was ("tue", "until
+ * oct 20", "2 weeks"). "from fri" is a start with no end, "today" starts now
+ * with no end, and "fri to tue" (or "from oct 20 for 2 weeks") is both; the end
+ * is read from the start, so "fri to tue" is the Tuesday after that Friday.
+ */
+export function parseTrip(text: string, todayStr: string): TripDays | null {
+  const s = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (s === 'today' || s === 'now') return { startsOn: todayStr };
+
+  const both = s.match(/^(?:(?:from|starting) )?(.+?) (?:to|until|till|til|for|-|–) (.+)$/);
+  if (both) {
+    const startsOn = parseLeaveOn(both[1], todayStr);
+    const endsOn = startsOn && parseBackOn(both[2], startsOn);
+    if (startsOn && endsOn) return { startsOn, endsOn };
+  }
+
+  const from = s.match(/^(?:from|starting) (.+)$/);
+  if (from) {
+    const startsOn = parseLeaveOn(from[1], todayStr);
+    return startsOn ? { startsOn } : null;
+  }
+
+  const endsOn = parseBackOn(s, todayStr);
+  return endsOn ? { endsOn } : null;
 }
 
 /** "Tue, Oct 20". */

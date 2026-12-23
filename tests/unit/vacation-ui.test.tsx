@@ -60,6 +60,41 @@ describe('the vacation card', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('starts today with no day back when both dates are left empty', () => {
+    render(<VacationDialog open onOpenChange={() => {}} />);
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId('vacation-submit'));
+    expect(screen.getByText('Not sure yet')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    const [trip] = useAwayStore.getState().periods;
+    expect(trip).toMatchObject({ startsOn: TODAY, returns: {} });
+    expect(trip.endsOn).toBeUndefined();
+  });
+
+  it('schedules a trip, and refuses a day back that is not after the first day away', () => {
+    render(<VacationDialog open onOpenChange={() => {}} />);
+    fireEvent.change(screen.getByTestId('vacation-leave-on'), { target: { value: '2026-10-16' } });
+    fireEvent.change(screen.getByTestId('vacation-back-on'), { target: { value: '2026-10-16' } });
+    expect(screen.getByRole('alert').textContent).toContain('after you leave');
+    expect((screen.getByTestId('vacation-submit') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('vacation-back-on'), { target: { value: '2026-10-20' } });
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    expect(useAwayStore.getState().periods[0]).toMatchObject({ startsOn: '2026-10-16', endsOn: '2026-10-20' });
+  });
+
+  it('clears the day back on a trip under way, whose first day stays put', () => {
+    useAwayStore.setState({
+      periods: [{ id: 'p', startsOn: '2026-10-05', endsOn: '2026-10-20', keep: EMPTY_KEEP, returns: { gym: '2026-10-22' }, fromTrip: {} }],
+    });
+    render(<VacationDialog open onOpenChange={() => {}} />);
+    expect(screen.queryByTestId('vacation-leave-on')).toBeNull();
+    fireEvent.click(screen.getByTestId('vacation-back-on-clear'));
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    const [trip] = useAwayStore.getState().periods;
+    expect(trip).toMatchObject({ id: 'p', startsOn: '2026-10-05', returns: {} });
+    expect(trip.endsOn).toBeUndefined();
+  });
+
   it('lets the picker change what keeps going', () => {
     render(<VacationDialog open editKeep onOpenChange={() => {}} />);
     fireEvent.click(screen.getByLabelText('Gym'));

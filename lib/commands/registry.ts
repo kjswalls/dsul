@@ -132,7 +132,7 @@ import type { AtlasLayout, TypeFilter, ViewLayout } from '../view-store';
 import type { GroupBy, Priority, TimeBucket, Routine, Season, Goal } from '../planner-types';
 import { useAwayStore } from '../away-store';
 import { currentAway } from '../away';
-import { formatAwayDay, parseBackOn } from '../away-dates';
+import { formatAwayDay, parseTrip } from '../away-dates';
 import {
   activeTrip,
   awayInputsNow,
@@ -1645,8 +1645,8 @@ export const STATIC_COMMANDS: Command[] = [
     run: () => useUIStore.getState().openDialog({ type: 'organize', section: 'goals' }),
   },
   /*
-   * Vacation mode. One line: "/vacation until tue" previews and Enter starts
-   * it, keeping the month's every-day habits; the chip opens the card's keep
+   * Vacation mode. One line: "/vacation until tue" (or "fri to tue", "from
+   * fri", "today") previews and Enter starts it, keeping the month's every-day habits; the chip opens the card's keep
    * picker instead. While a trip is on or coming, the same words open the card
    * (which holds End vacation) and "I'm back" ends it. Hidden until trips have
    * loaded, and for good without migration 071.
@@ -1664,23 +1664,25 @@ export const STATIC_COMMANDS: Command[] = [
     },
     argument: {
       kind: 'text',
-      placeholder: 'Back on? (tue, oct 20, 2 weeks)',
+      placeholder: 'Back on? (tue, 2 weeks, fri to tue, or just today)',
       validate: (value) =>
-        parseBackOn(value, awayInputsNow().todayStr) ? null : 'Try a day like tue, oct 20 or 2 weeks',
+        parseTrip(value, awayInputsNow().todayStr) ? null : 'Try tue, 2 weeks, fri to tue or from fri',
       preview: (value) => {
         const now = awayInputsNow();
-        const back = parseBackOn(value, now.todayStr);
-        if (!back) return null;
+        const trip = parseTrip(value, now.todayStr);
+        if (!trip) return null;
+        const from = trip.startsOn && trip.startsOn > now.todayStr ? ` from ${formatAwayDay(trip.startsOn)}` : '';
+        const until = trip.endsOn ? ` until ${formatAwayDay(trip.endsOn)}` : from ? '' : ' until you’re back';
         return {
-          label: `Vacation mode until ${formatAwayDay(back)}`,
+          label: `Vacation mode${from}${until}`,
           detail: keepSentence(defaultKeep(now.items, now.todayStr), now.items, now.routines),
         };
       },
       chip: { label: 'Change what’s paused', run: () => openVacationCard({ editKeep: true }) },
     },
     run: (_ctx, value) => {
-      const back = value ? parseBackOn(value, awayInputsNow().todayStr) : null;
-      if (back) startVacation(back);
+      const trip = value ? parseTrip(value, awayInputsNow().todayStr) : null;
+      if (trip) startVacation(trip);
     },
   },
   {

@@ -8,10 +8,12 @@ is memory/handoffs/vacation-mode/plan.md, and is superseded where this file diff
 
 - **Going away.** `/vacation until tue` in ⌘K (also "away", "holiday", "trip")
   previews "Vacation mode until Tue, Oct 13" and what keeps going, and Enter starts
-  it from today. The row's chip, "Change what's paused", opens the card's keep
-  picker instead. The user menu has "Vacation mode…" above Settings, which opens the
-  same card (Back on, the keep sentence, the chip, Start vacation). There is no start
-  date in the UI: a trip starts today. The store and table take a later start.
+  it from today. It also reads "fri to tue", "from fri" (no end) and "today"
+  (no end). The row's chip, "Change what's paused", opens the card's keep picker instead. The user menu has "Vacation mode…" above Settings, which opens the
+  same card (Leaving, Back on, the keep sentence, the chip, Start vacation). Both dates
+  are optional (Kirby, 2026-12-23) and start empty: no Leaving is today, no Back on is
+  until "I'm back" (`ends_on` null; the easing waves are planned when it ends). Leaving is
+  hidden once the trip is past its first day.
 - **What rests.** Everything that falls on a day (recurring items, dated tasks)
   except what the keep list names: items, their subtasks, projects, routines. The keep
   list starts as the habits done on each of the last 30 days. Anything added in the

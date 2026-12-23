@@ -49,8 +49,8 @@ interface AwayStore {
   load: (userId: string) => Promise<void>;
   reset: () => void;
 
-  /** Start (or schedule) a trip. One trip at a time: an existing current or upcoming one is replaced. */
-  start: (trip: { startsOn: string; endsOn: string; keep: AwayKeep }, inputs: AwayInputs) => void;
+  /** Start (or schedule) a trip; no endsOn = away until "I'm back". One trip at a time: an existing current or upcoming one is replaced. */
+  start: (trip: { startsOn: string; endsOn?: string; keep: AwayKeep }, inputs: AwayInputs) => void;
   /** "I'm back": end today, re-planning the waves from today. A trip that has not started is removed. */
   end: (inputs: AwayInputs) => void;
   /** Change what keeps going on the current or upcoming trip. */
@@ -159,7 +159,7 @@ export const useAwayStore = create<AwayStore>()((set, get) => ({
     const { userId, periods } = get();
     if (!userId) return;
     const existing = currentAway(periods, todayStr) ?? upcomingAway(periods, todayStr);
-    const returns = planReturns(items, { startsOn, keep }, endsOn, routines);
+    const returns = endsOn ? planReturns(items, { startsOn, keep }, endsOn, routines) : {};
     if (existing) {
       const next = { ...existing, startsOn, endsOn, keep, returns };
       set({ periods: replace(periods, next) });
