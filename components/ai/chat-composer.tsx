@@ -525,7 +525,7 @@ export function ChatComposer({
           // (app/globals.css, Kirby 2026-12-21).
           data-m-grow="auto"
           className={cn(
-            'relative flex min-h-[var(--m-field-h,50px)] w-full items-end gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
+            'relative flex min-h-[var(--m-field-h,48px)] w-full items-center gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
             'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]'
           )}
         >
@@ -578,7 +578,8 @@ export function ChatComposer({
             data-m-grow-text=""
             aria-label={`Message ${displayName}`}
             // 16px text, so iOS Safari does not zoom the page on focus; 7 + 22
-            // + 7 inside the 7px pad centres one line in the 50px field.
+            // + 7 is the key's 36px, so one line sits centred in the 48px
+            // field (6px pad), level with the keys (Kirby, 2026-12-22).
             //
             // dark:bg-transparent is load-bearing (same reason as
             // components/planner/item-dialog.tsx:2226): Textarea's base carries
