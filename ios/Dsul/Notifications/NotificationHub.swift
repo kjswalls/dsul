@@ -15,7 +15,7 @@ import Observation
 // through its PlannerSync, in order with the rest, and the plan reads the
 // planner. With none, the hub fetches the planner itself with the account's
 // token, sends what the outbox holds straight to the item routes, and plans
-// from that answer. Nothing it fetches is kept on disk (APIClient's rule);
+// from that answer, which it keeps for the app's next launch (PlannerKeep);
 // a background wake with no network plans nothing, and the standing triggers
 // keep ringing.
 
@@ -91,6 +91,9 @@ final class NotificationHub {
     @ObservationIgnored private var headless: Task<Bool, Never>?
     /// The zone last sent to the server, so a mismatch is sent once a launch.
     @ObservationIgnored private var sentZone: String?
+    /// What the phone kept for a user (PlannerKeep), so a wake with no window
+    /// sends the changes that waited too.
+    @ObservationIgnored private let keep: @MainActor (UUID) -> PlannerKeep?
     /// This install's registry id (DeviceIdentity); nil registers nothing.
     @ObservationIgnored private let deviceId: String?
     /// The user this iPhone was registered for this launch, so it posts once.
@@ -103,8 +106,9 @@ final class NotificationHub {
     init(scheduler: NotificationScheduler, outbox: ActionOutbox,
          makeAPI: @escaping @MainActor (any AccessTokenSource) -> APIClient,
          now: @escaping () -> Date = { Date() }, zone: @escaping () -> String = { TimeZone.current.identifier },
-         deviceId: String? = nil) {
+         deviceId: String? = nil, keep: @escaping @MainActor (UUID) -> PlannerKeep? = { _ in nil }) {
         self.deviceId = deviceId
+        self.keep = keep
         self.scheduler = scheduler
         self.outbox = outbox
         self.makeAPI = makeAPI
@@ -149,7 +153,7 @@ final class NotificationHub {
     /// into the same failure, for as long as the phone is offline.
     func plannerChanged() {
         guard let planner, planner.isLive, planner.hasLoaded else { return }
-        if let open = pendingOpen {
+        if let open = pendingOpen, isChecked(planner) || planner.item(open.id) != nil {
             pendingOpen = nil
             openItem(open.id, day: open.day)
         }
@@ -157,6 +161,12 @@ final class NotificationHub {
         syncZone()
         syncDevice()
         requestPlan()
+    }
+
+    /// Has the server answered this planner? Until it has, the planner is what
+    /// the phone kept, and an item it lacks, or holds as done, proves nothing.
+    private func isChecked(_ planner: SamplePlanner) -> Bool {
+        return planner.sync?.hasAnswered ?? true
     }
 
     /// Back in front: the permission asked again (it may have changed in
@@ -213,7 +223,14 @@ final class NotificationHub {
         guard stored != device, sentZone != device, TimeZone(identifier: device) != nil else { return }
         sentZone = device
         let api = makeAPI(account)
-        Task { try? await api.saveTimeZone(device) }
+        Task { [weak self] in
+            do {
+                try await api.saveTimeZone(device)
+            } catch {
+                // Opened with no connection: sent after the next fetch.
+                if PlannerSync.isWorthKeeping(error), self?.sentZone == device { self?.sentZone = nil }
+            }
+        }
     }
 
     /// This iPhone in the device registry, once a launch per user: the web's
@@ -277,7 +294,7 @@ final class NotificationHub {
               let day = info.day(in: zone())
         else { return true }
         guard let id = info.itemId else { return true }
-        guard let item = planner.item(id), let dayString = DayString(day) else { return false }
+        guard let item = planner.item(id), let dayString = DayString(day) else { return !isChecked(planner) }
         let ctx = ActivationContext(timeZone: zone(), routines: planner.routines, seasons: planner.seasons,
                                     away: planner.awayPeriods)
         return wantsDoingOn(item, on: dayString, ctx)
@@ -292,7 +309,7 @@ final class NotificationHub {
             return
         case .open:
             guard let id = info.itemId, let day = info.day(in: zone()) else { return }
-            if let planner, planner.isLive, planner.hasLoaded {
+            if let planner, planner.isLive, planner.hasLoaded, isChecked(planner) || planner.item(id) != nil {
                 openItem(id, day: day)
             } else {
                 pendingOpen = (id, day)
@@ -390,7 +407,7 @@ final class NotificationHub {
             }
             if !sent {
                 inFlight.remove(entry.id)
-                drop.insert(entry.id)
+                if isChecked(planner) { drop.insert(entry.id) }
             }
         }
         if !drop.isEmpty { outbox.remove(drop) }
@@ -446,7 +463,23 @@ final class NotificationHub {
             return false
         }
         let api = makeAPI(account)
-        guard var payload = try? await api.fetchPlanner(), payload.userId == userId else { return false }
+        // What was done in the app with no connection goes first: it was done
+        // first, and the plan below would ring for what it already ticked.
+        if let kept = keep(userId), !kept.unsent.isEmpty {
+            let waiting = SamplePlanner(userId: userId, api: api, isDragging: { false }, now: now, keep: kept)
+            await waiting.refresh(quiet: true)
+            await waiting.sync?.drain()
+            waiting.sync?.stop()
+            // Still not taken: the plan standing now knows them, and one made
+            // from the server's answer would not.
+            guard planner == nil, kept.unsent.isEmpty else { return false }
+        }
+        guard let fetched = try? await api.fetchPlannerAnswer(), fetched.payload.userId == userId else { return false }
+        var payload = fetched.payload
+        // The app opening next, perhaps with no connection, starts from this
+        // and from each Done sent below.
+        let kept = planner == nil && account.signedInUserId == userId ? keep(userId) : nil
+        kept?.keep(fetched.data, at: now(), waiting: kept?.unsent ?? [])
         let ctx = ActivationContext(timeZone: zone(), routines: payload.routines, seasons: payload.seasons,
                                     away: payload.trips)
         var done = Set<UUID>()
@@ -468,6 +501,11 @@ final class NotificationHub {
                     try await api.complete(id: entry.itemId, date: entry.dateStr, done: intent.done,
                                            count: intent.count)
                     payload.items[i] = applying(intent, to: payload.items[i], on: day)
+                    if planner == nil, account.signedInUserId == userId {
+                        kept?.append(KeptWrite(id: UUID(), write: .complete(id: entry.itemId, date: entry.dateStr,
+                                                                            done: intent.done, count: intent.count),
+                                               at: now(), landedAt: now()))
+                    }
                 case .snooze:
                     if let minutes = minutesLeft(entry) {
                         _ = try await api.snooze(id: entry.itemId, date: entry.dateStr, minutes: minutes,

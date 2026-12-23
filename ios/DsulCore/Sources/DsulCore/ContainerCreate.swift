@@ -27,10 +27,16 @@ import Foundation
 // exactly), worded by `OrganizeCopy.refusal(code:for:)`; 404 for a kind with
 // no route. The kind is the path (`ContainerRoutes.create`), never the body.
 
+extension CodingUserInfoKey {
+    /// Set on the encoder that writes the phone's kept writes to disk, so a
+    /// body can add what its route reads from the path.
+    public static let keptOnPhone = CodingUserInfoKey(rawValue: "dsul.keptOnPhone")!
+}
+
 /// One new container, ready to encode: the body of POST
 /// /api/app/containers/:kind, and the container it makes
 /// (`containerCreateRecord`).
-public struct ContainerCreateBody: Encodable, Sendable, Hashable {
+public struct ContainerCreateBody: Codable, Sendable, Hashable {
     /// The kind whose route takes it.
     public let kind: OrganizeKind
     /// The phone's own id, lowercased, as the route's `Id` lowercases it, so
@@ -84,6 +90,9 @@ public struct ContainerCreateBody: Encodable, Sendable, Hashable {
 
     private enum Key: String, CodingKey {
         case id, name, icon, startsOn
+        /// Never on the wire, where the kind is the path: only in the phone's
+        /// kept writes (`CodingUserInfoKey.keptOnPhone`).
+        case kind
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -92,6 +101,21 @@ public struct ContainerCreateBody: Encodable, Sendable, Hashable {
         try c.encode(name, forKey: .name)
         if let icon { try c.encode(icon, forKey: .icon) }
         if let startsOn { try c.encode(startsOn.description, forKey: .startsOn) }
+        if encoder.userInfo[.keptOnPhone] != nil { try c.encode(kind, forKey: .kind) }
+    }
+
+    /// Read back from the phone's kept writes, checked as a new one is.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        let body = ContainerCreateBody(kind: try c.decode(OrganizeKind.self, forKey: .kind),
+                                       id: try c.decode(String.self, forKey: .id),
+                                       name: try c.decode(String.self, forKey: .name),
+                                       icon: try c.decodeIfPresent(String.self, forKey: .icon),
+                                       startsOn: try c.decodeIfPresent(DayString.self, forKey: .startsOn))
+        guard let body else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "not a container the route takes")
+        }
+        self = body
     }
 }
 

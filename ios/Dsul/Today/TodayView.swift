@@ -133,13 +133,16 @@ private struct TodayTitle: View {
                         .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     HStack(spacing: 3) {
-                        Text(dateLine + " \u{00B7} " + layout.title)
+                        // Changes that wait take the date's place: the words,
+                        // then the sign.
+                        Text(planner.savedHere?.text ?? dateLine + " \u{00B7} " + layout.title)
                             .lineLimit(1)
                             .contentTransition(.opacity)
-                        Image(systemName: "chevron.down")
+                        Image(systemName: planner.savedHere?.symbol ?? "chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .rotationEffect(.degrees(menuOpen ? 180 : 0))
+                            .rotationEffect(.degrees(menuOpen && planner.savedHere == nil ? 180 : 0))
                     }
+                    .animation(.default, value: planner.savedHere)
                     .font(.footnote)
                     .foregroundStyle(Color.secondary)
                 }
@@ -155,7 +158,7 @@ private struct TodayTitle: View {
             })
             .sensoryFeedback(.selection, trigger: swipes)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(spokenTitle))
+            .accessibilityLabel(Text(planner.savedHere.map { spokenTitle + ", " + $0.text } ?? spokenTitle))
             .accessibilityValue(Text(layout.spokenValue(scope)))
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(menuOpen ? "Folds the days and layouts" : "Shows the days and layouts")

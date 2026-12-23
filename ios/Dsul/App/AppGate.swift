@@ -19,6 +19,7 @@ struct AppGate: View {
     @Environment(AuthStore.self) private var auth
     @Environment(\.scenePhase) private var scenePhase
     @State private var planner: SamplePlanner? = nil
+    private let network = NetworkWatch.shared
 
     var body: some View {
         content
@@ -58,6 +59,11 @@ struct AppGate: View {
                 let store = auth
                 Task { await store.checkAppleCredential() }
             }
+            // A connection again: what waited goes out now, not at the next
+            // retry.
+            .onChange(of: network.returns) { _, _ in
+                planner?.networkReturned()
+            }
             // The home-screen icon follows the App icon pick, which arrives
             // with each fetch. Nil (the sample, or nothing loaded yet) leaves
             // it alone.
@@ -86,7 +92,8 @@ struct AppGate: View {
     /// Builds, keeps or drops the planner to match the auth state, and hands
     /// the signed-in one to the notification hub. Signing out, switching
     /// user or trying the sample clears every dsul notification on this
-    /// iPhone, and the taps still waiting in the outbox.
+    /// iPhone, the taps still waiting in the outbox, and what the phone kept
+    /// on disk (all but unsent changes, when the server ended the session).
     private func reconcile() {
         let hub = NotificationHub.shared
         switch auth.state {
@@ -97,7 +104,7 @@ struct AppGate: View {
             let api = APIClient(origin: AppConfig.apiOrigin, tokens: auth, transport: HTTP.live,
                                 deviceId: DeviceIdentity.id())
             let live = SamplePlanner(userId: session.userId, api: api, isDragging: { DragHold.shared.isHeld },
-                                     backgroundTime: .uiApplication)
+                                     backgroundTime: .uiApplication, keep: .shared(for: session.userId))
             if let email = auth.takeWelcome() {
                 live.show(email.isEmpty ? "Signed in" : "Signed in as \(email)", isError: false)
             }
@@ -106,7 +113,7 @@ struct AppGate: View {
                 if switching { await hub.detach() }
                 hub.attach(live)
             }
-            Task { await live.refresh() }
+            Task { await live.refresh(quiet: true) }
         case .sample:
             if let current = planner, !current.isLive { return }
             planner?.stopSync()
@@ -115,6 +122,9 @@ struct AppGate: View {
         case .signedOut, .signingIn:
             let wasLive = planner?.isLive == true
             planner?.stopSync()
+            if auth.state == .signedOut, let userId = planner?.userId {
+                PlannerKeep.forget(userId, keepingWrites: auth.sessionLost)
+            }
             planner = nil
             if wasLive || auth.state == .signedOut {
                 Task { await hub.detach() }

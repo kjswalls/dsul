@@ -69,7 +69,7 @@ public func nextHabitOrder(_ items: [Item]) -> Int {
 /// The body of a routine's `addHabit`. `days` is sent only when fewer than
 /// seven are picked: all seven is the row's daily default, sent as no key, as
 /// the web's row sends no rule then.
-public struct RoutineHabitBody: Encodable, Sendable, Hashable {
+public struct RoutineHabitBody: Codable, Sendable, Hashable {
     public let itemId: UUID
     public let title: String
     public let days: [Int]?
@@ -98,6 +98,18 @@ public struct RoutineHabitBody: Encodable, Sendable, Hashable {
         try c.encode(itemId.uuidString.lowercased(), forKey: .itemId)
         try c.encode(title, forKey: .title)
         if let days { try c.encode(days, forKey: .days) }
+    }
+
+    /// Read back from the phone's kept writes (KeptWrite), which hold the wire body.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        let body = RoutineHabitBody(itemId: try c.decode(UUID.self, forKey: .itemId),
+                                    title: try c.decode(String.self, forKey: .title),
+                                    days: try c.decodeIfPresent([Int].self, forKey: .days))
+        guard let body else {
+            throw DecodingError.dataCorruptedError(forKey: .title, in: c, debugDescription: "not a habit the route takes")
+        }
+        self = body
     }
 }
 

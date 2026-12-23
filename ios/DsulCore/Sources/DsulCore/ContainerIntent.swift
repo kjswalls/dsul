@@ -56,7 +56,7 @@ import Foundation
 /// page's route name. The id is kept as the planner holds it and never parsed
 /// as a UUID (the sample's ids are not uuids); a new one is minted lowercase,
 /// so it equals the id the server lowercases.
-public struct ContainerRef: Hashable, Sendable {
+public struct ContainerRef: Hashable, Sendable, Codable {
     public let kind: OrganizeKind
     public let id: String
 
@@ -128,7 +128,7 @@ extension ScheduleContainer {
 /// is written as. `Season.state` stays a string, read as the web reads it
 /// (anything but "active" or "paused" follows the dates); an intent only ever
 /// sends one of these.
-public enum SeasonState: String, Sendable, Hashable, CaseIterable {
+public enum SeasonState: String, Sendable, Hashable, CaseIterable, Codable {
     /// Follows its dates ("Dates").
     case auto
     /// Pinned on ("On").
@@ -206,7 +206,7 @@ public enum ContainerAction: String, Sendable, Hashable, CaseIterable {
 /// route's schema refuses (a blank name, a time that is not "HH:mm", a token
 /// off the ramp, an inverted range) are caught by `isWellFormed`, and no
 /// body is built for them (`ContainerWriteBody`).
-public enum ContainerIntent: Sendable, Hashable {
+public enum ContainerIntent: Sendable, Hashable, Codable {
     /// A routine's Pause (`until` nil) or Pause until `until`, the exclusive
     /// resume day (`{"action":"pause","paused":true,…}`). On a routine paused
     /// today it moves the resume day, or with none keeps it, and never the

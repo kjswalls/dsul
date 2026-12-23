@@ -82,3 +82,20 @@ public func toDateStr(_ date: Date, timeZone id: String) -> DayString? {
     let c = cal.dateComponents([.year, .month, .day], from: date)
     return DayString(year: c.year!, month: c.month!, day: c.day!)
 }
+
+/// "yyyy-MM-dd", as the web writes it.
+extension DayString: Codable {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        let raw = try c.decode(String.self)
+        guard let day = DayString(raw) else {
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "not a day: \(raw)")
+        }
+        self = day
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(description)
+    }
+}

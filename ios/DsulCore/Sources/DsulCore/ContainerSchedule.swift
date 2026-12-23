@@ -31,12 +31,12 @@ import Foundation
 /// `ScheduleContainer`'s `kind`, lib/container-registry.ts' kinds). Not the
 /// item sheet's `ContainerKind` (ItemEdit.swift), which names only the two
 /// membership kinds an item meets there.
-public enum OrganizeKind: String, Hashable, CaseIterable, Sendable {
+public enum OrganizeKind: String, Hashable, CaseIterable, Sendable, Codable {
     case routine, season, goal, project
 }
 
 /// lib/container-schedule.ts `ScheduleContainer`: one container, whole.
-public enum ScheduleContainer: Sendable, Hashable {
+public enum ScheduleContainer: Sendable, Hashable, Codable {
     case routine(Routine)
     case season(Season)
     case goal(Goal)

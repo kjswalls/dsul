@@ -26,8 +26,8 @@ typealias Transport = @Sendable (URLRequest) async throws -> HTTPResult
 
 enum HTTP {
     /// No cookie jar and no disk cache: every route the app calls is
-    /// bearer-only (lib/app-auth.ts never reads a cookie), and nothing it
-    /// fetches should outlive the session on disk. (`nonisolated(unsafe)`
+    /// bearer-only (lib/app-auth.ts never reads a cookie), and what outlives
+    /// the app on disk is PlannerKeep's to decide. (`nonisolated(unsafe)`
     /// only spells out what URLSession already is: safe to share.)
     nonisolated(unsafe) static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -281,9 +281,14 @@ final class APIClient {
 
     /// GET /api/app/planner.
     func fetchPlanner() async throws -> PlannerPayload {
+        return try await fetchPlannerAnswer().payload
+    }
+
+    /// The same, with the bytes it was read from, which PlannerKeep keeps.
+    func fetchPlannerAnswer() async throws -> (payload: PlannerPayload, data: Data) {
         let result = try await send("GET", "/api/app/planner", body: nil)
         do {
-            return try JSONDecoder().decode(PlannerPayload.self, from: result.data)
+            return (try JSONDecoder().decode(PlannerPayload.self, from: result.data), result.data)
         } catch {
             throw APIError.badResponse
         }

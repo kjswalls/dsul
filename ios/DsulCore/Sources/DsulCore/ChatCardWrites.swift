@@ -13,10 +13,10 @@ import Foundation
 // a project) is the ordinary item intents, as a task's are.
 
 /// `POST /api/app/items` for a new habit or custom-type item.
-public struct ItemCreateBody: Encodable, Sendable, Hashable {
+public struct ItemCreateBody: Codable, Sendable, Hashable {
     /// `repeat {frequency, days?, monthDay?}`: days only with Custom, the
     /// month's day only with Monthly, never null.
-    public struct Repeat: Encodable, Sendable, Hashable {
+    public struct Repeat: Codable, Sendable, Hashable {
         public var frequency: String
         public var days: [Int]?
         public var monthDay: Int?

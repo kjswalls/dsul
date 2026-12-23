@@ -11,7 +11,8 @@ crossed-out cloud at the right edge (on the phone it takes the date's place unde
 | 1b | The same, kept on disk by account through a reload; the line; what a sign-out does | built |
 | 1c | Two devices changed one thing: the clash rules and the row note | built |
 | 2 | The web and desktop app open with no network | built |
-| 3 | iPhone: the planner on disk, and a durable queue | |
+| 3a | iPhone: opens and saves with no connection | built |
+| 3b | iPhone: the clash rules, the row note, "Use mine" | |
 | 4 | Containers and the rest | |
 
 ## Step 1a: `lib/unsaved.ts`
@@ -114,3 +115,24 @@ Known gaps: an offer not read yet is lost with a reload. A device whose clock ru
 Known gaps: a routine, season or goal named while adding an item offline is lost if the page reloads before it is sent
 (step 4). An unsent setting always wins over one changed later on another device. The first visit to a new build has to
 finish installing before that build opens offline.
+
+## Step 3a: the iPhone
+
+- **On disk** (`ios/Dsul/Data/PlannerKeep.swift`): the planner route's last answer, byte for byte, and every write since, as
+  intents (`PlannerSync.Write`, now Codable). A write that landed stays until the next answer is kept, or an offline launch would
+  show it undone. The spelling is read by every later version: add cases, never rename one (`theStoredSpelling`).
+- **The queue** (`PlannerSync`): a write that never got there stops it (`waiting`). Writes wait at launch too, until the first
+  fetch. The way out is always a fetch: the answer is applied, what waits is played on it (`SamplePlanner.replay`; what changes
+  nothing there, or is about something gone, is dropped), and then it is sent. So containers and memberships wait like the rest.
+- **What isn't an answer:** no connection, any 5xx, 429, or a refusal with no code of ours (a firewall's page). A coded 4xx is
+  final and goes back as before. A write a working server fails 20 times is given up, or it would hold the rest for good.
+- **Tries** go out on a clock, when a network returns (`NetworkWatch`) and on opening the app. A background refresh with no window
+  sends what waits too, before it plans notifications.
+- **Notifications:** Done is the queue's once it holds it (`Settled.kept`); a snooze stays the outbox's, which knows its minutes.
+  Until the server has answered, an item the kept planner lacks proves nothing: a tap on its cue waits.
+- **Signing out** asks when something waits, then deletes both files. A session the server ended keeps the writes for the same
+  person. Anyone else signing in deletes them.
+- **The line** takes the date's place under Today (`SavedHere`, the port of hooks/use-saved-here.ts).
+
+Known gaps: a pause is stamped when the server gets it, so a pause made offline yesterday starts today. Settings switches and
+Trash restores still need a connection. The app's model code runs on Linux: scripts in the project files, `ios-app/linux-shim`.

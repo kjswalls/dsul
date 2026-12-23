@@ -17,6 +17,17 @@ import Foundation
 ///   drag's hold lets go), or, when they have already landed, after a short
 ///   pause that grows each time. It is never dropped: a refresh abandoned
 ///   under steady ticking would leave a failed write unchecked.
+/// - **A write that never got there waits** (offline use, step 3), given a
+///   `PlannerKeep`: offline, or a server that is down, is not a refusal. The
+///   queue stops at it (`waiting`), with every write behind it, and each is on
+///   disk from the moment it was made, so quitting the app loses nothing. The
+///   way out is always a fetch first: the server's planner is applied, what
+///   waited is played on it again as intents (SamplePlanner `replay`; one
+///   that changes nothing there, or whose item is gone, is dropped), and only
+///   then is it sent. A new sync starts there too, on the kept planner. A
+///   write the server can't take while it answers fetches fails after
+///   `giveUpAfter` tries. With no `PlannerKeep` a write that never got there
+///   fails, by the next rule.
 /// - **A failed write** shows a banner and refetches once the queue drains,
 ///   and the server's answer replaces the guess. If that refetch fails too,
 ///   each subject a failed write touched (`Subject`: an item, or from 2f-b
@@ -153,7 +164,7 @@ final class PlannerSync {
     /// delete, from O11 a new one (POST /api/app/containers/:kind), and from
     /// O12 and O13 one membership of one container (a routine's step moved, a
     /// season's routine put in or taken out), to a field write's own route.
-    enum Write: Sendable, Hashable {
+    enum Write: Sendable, Hashable, Codable {
         case complete(id: UUID, date: String, done: Bool, count: Int?)
         case schedule(id: UUID, date: String, startTime: String)
         case capture(id: UUID, title: String)
@@ -477,6 +488,18 @@ final class PlannerSync {
         case applied, raced, failed, waitingForDrag
     }
 
+    /// A write queued or in flight.
+    private struct Queued {
+        let seq: Int
+        var kept: KeptWrite
+        var before: [Subject: Before]
+        /// How often it was sent and never got there, right after a fetch
+        /// that did.
+        var tries = 0
+
+        var write: Write { kept.write }
+    }
+
     /// How a write ended, for a caller that asked (`enqueue`'s `settled`):
     /// the notification outbox, which keeps a tap until the server has it.
     enum Settled: Sendable, Equatable {
@@ -488,12 +511,22 @@ final class PlannerSync {
         /// It never reached the server, or no one can tell: offline, signed
         /// out, cancelled, or the sync stopped first. Worth sending again.
         case unsent
+        /// It never reached the server, and the queue holds it on disk until it
+        /// does. Nobody else need send it.
+        case kept
     }
 
     /// Returning to the app fetches at most this often.
     static let foregroundInterval: TimeInterval = 60
     /// The longest pause between fetches that writes keep racing.
     static let racePauseCap: Duration = .seconds(4)
+    /// How long after each fetch that found no server the next one goes out,
+    /// while dsul is open and something waits; the last repeats.
+    static let retryDelays: [Duration] = [.seconds(5), .seconds(15), .seconds(30), .seconds(60), .seconds(120)]
+    /// A write the server keeps failing to take, while it answers fetches, is
+    /// given up after this many tries (over half an hour of them), or it would
+    /// hold every later one back for good.
+    static let giveUpAfter = 20
     /// The name iOS is given for the time the queue asks for.
     static let backgroundTaskName = "dsul.writes"
 
@@ -503,13 +536,17 @@ final class PlannerSync {
     private let isDragging: @MainActor () -> Bool
     private let now: () -> Date
     private let backgroundTime: BackgroundTime
+    private let keep: PlannerKeep?
 
     /// Bumped by every write queued, and by a restore from the Trash when it
     /// is sent and when it is answered: a fetch that sees it move knows a
     /// write raced it. Also each queued write's sequence number.
     private(set) var writeGeneration = 0
     /// Writes queued or in flight.
-    private(set) var pending = 0
+    var pending: Int { queue.count }
+    /// Nothing is sent until a fetch lands: the server couldn't be reached, or
+    /// this planner is the kept one and hasn't been checked yet.
+    private(set) var waiting = false
     /// How many fetches landed, and the `fetchedAt` of the last: how a test
     /// tells a discarded fetch from one that was applied.
     private(set) var appliedFetches = 0
@@ -518,9 +555,21 @@ final class PlannerSync {
     /// have all landed; it doubles each time, up to `racePauseCap`. A test
     /// shortens it.
     var racePause: Duration = .milliseconds(500)
+    /// `retryDelays`, for a test to change.
+    var retryPauses = PlannerSync.retryDelays
 
+    private var queue: [Queued] = []
     private var tail: Task<Void, Never>?
+    private var retry: Task<Void, Never>?
+    private var retries = 0
+    /// Bumped when a restore from the Trash is sent or answered: the one
+    /// change a fetch made while waiting can miss.
+    private var restores = 0
     private var fetching: Task<Void, Never>?
+    /// Nobody asked for the fetch out now.
+    private var quietly = false
+    private var lastFetchFailed = false
+    private var saidOffline = false
     private var dragWaiter: Task<Void, Never>?
     /// Writes queued or in flight, by every subject each names or proves.
     private var queuedBySubject: [Subject: Int] = [:]
@@ -543,13 +592,51 @@ final class PlannerSync {
     /// `now` is the planner's clock: a pause's `sentAt`, and how long since
     /// the last fetch.
     init(planner: SamplePlanner, api: APIClient, userId: UUID, isDragging: @escaping @MainActor () -> Bool,
-         now: @escaping () -> Date = { Date() }, backgroundTime: BackgroundTime = .foregroundOnly) {
+         now: @escaping () -> Date = { Date() }, backgroundTime: BackgroundTime = .foregroundOnly,
+         keep: PlannerKeep? = nil) {
         self.planner = planner
         self.api = api
         self.userId = userId
         self.isDragging = isDragging
         self.now = now
         self.backgroundTime = backgroundTime
+        self.keep = keep
+        waiting = keep != nil
+    }
+
+    // MARK: Opening with what was kept
+
+    /// The kept planner, shown at once, with what was done since played on
+    /// it; what the server doesn't have waits for the first fetch. Before
+    /// anything is queued.
+    func openKept() {
+        guard let keep, let planner, queue.isEmpty else { return }
+        keep.claim { [weak self] in self?.stop() }
+        let payload = keep.loadPlanner(now: now())
+        let play = { [self] in
+            for entry in keep.entries {
+                // With no kept planner there is nothing to play it on yet.
+                let played = payload == nil ? nil
+                    : planner.replay(entry.write, at: entry.landedAt ?? entry.at, created: entry.created)
+                guard entry.landedAt == nil else { continue }
+                writeGeneration += 1
+                var kept = entry
+                if let played { kept.write = played.write }
+                let queued = Queued(seq: writeGeneration, kept: kept, before: played?.before ?? [:])
+                hold(queued.write)
+                queue.append(queued)
+            }
+        }
+        if let payload {
+            planner.apply(payload, isKept: true, playing: play)
+        } else {
+            play()
+        }
+        if keep.unreadable > 0 {
+            planner.show("A change kept by an older version of dsul couldn\u{2019}t be read, so it wasn\u{2019}t sent.",
+                         isError: true)
+        }
+        noteQueue()
     }
 
     // MARK: Writes
@@ -562,23 +649,67 @@ final class PlannerSync {
             settled?(.unsent)
             return
         }
+        // A snooze is minutes from now: the outbox that made it sends a late
+        // one again with the minutes left, so it never waits here.
+        if case .snooze = write, waiting {
+            settled?(.unsent)
+            return
+        }
         writeGeneration += 1
         let seq = writeGeneration
         if let settled { settlers[seq] = settled }
+        var created: Item? = nil
+        for case .absent(let made) in before.values { created = made }
+        let queued = Queued(seq: seq, kept: KeptWrite(id: UUID(), write: write, at: now(), created: created),
+                            before: before)
+        queue.append(queued)
+        if case .snooze = write {} else { keep?.append(queued.kept) }
         planner?.noteChanged()
+        hold(write)
+        if waiting {
+            settlers.removeValue(forKey: seq)?(keep?.isOnDisk == true ? .kept : .unsent)
+        } else {
+            beginBackgroundTime()
+            chain(seq)
+        }
+        noteQueue()
+    }
+
+    /// Sends the queued write numbered `seq` once those before it are done.
+    private func chain(_ seq: Int) {
+        let previous = tail
+        tail = Task { [weak self] in
+            await previous?.value
+            await self?.run(seq)
+        }
+    }
+
+    /// Counts `write` among those queued, for a revert to ask.
+    private func hold(_ write: Write) {
         for subject in write.subjects.union(write.proves) {
             queuedBySubject[subject, default: 0] += 1
         }
         if case .delete(let id, _, true) = write {
             queuedCascades[id, default: 0] += 1
         }
-        beginBackgroundTime()
-        pending += 1
-        let previous = tail
-        tail = Task { [weak self] in
-            await previous?.value
-            await self?.run(write, before: before, seq: seq)
+    }
+
+    private func release(_ write: Write) {
+        for subject in write.subjects.union(write.proves) {
+            let left = (queuedBySubject[subject] ?? 1) - 1
+            queuedBySubject[subject] = left > 0 ? left : nil
         }
+        if case .delete(let id, _, true) = write {
+            let left = (queuedCascades[id] ?? 1) - 1
+            queuedCascades[id] = left > 0 ? left : nil
+        }
+    }
+
+    /// Tells the planner what waits, for the line under Today's title.
+    private func noteQueue() {
+        guard keep != nil, !stopped else { return }
+        planner?.noteUnsent(queue.count, since: queue.first?.kept.at, sending: waiting ? 0 : queue.count,
+                            onDisk: keep?.isOnDisk ?? false)
     }
 
     /// A write that changes one item where it stands (every write but
@@ -592,16 +723,18 @@ final class PlannerSync {
     }
 
     /// Waits until every queued write has been sent and any fetch they set off
-    /// has landed. Tests, and pull to refresh, use it.
+    /// has landed, or the queue is waiting for the server. Tests, and a
+    /// background refresh, use it.
     func drain() async {
         for _ in 0..<100 {
             if let tail { await tail.value }
             if let fetching { await fetching.value }
-            if pending == 0 && fetching == nil { return }
+            if (pending == 0 || waiting) && fetching == nil { return }
         }
     }
 
-    /// Sign-out or an account switch: nothing queued is sent, and nothing in
+    /// Sign-out or an account switch: nothing queued is sent (what a
+    /// `PlannerKeep` holds stays there), and nothing in
     /// flight reaches the planner. The background time goes back now: what is
     /// still queued will never be sent, and the queued writes hold the sync
     /// weakly, so once AppGate lets go of the planner they may never run to
@@ -613,45 +746,134 @@ final class PlannerSync {
         for seq in waiting.keys.sorted() { waiting[seq]?(.unsent) }
         dragWaiter?.cancel()
         dragWaiter = nil
+        retry?.cancel()
+        retry = nil
         endBackgroundTime()
     }
 
-    private func run(_ write: Write, before: [Subject: Before], seq: Int) async {
+    private func run(_ seq: Int) async {
+        // Not at the front: the write before it is waiting, and so is this.
+        guard !waiting, let queued = queue.first, queued.seq == seq else { return }
+        let write = queued.write
         var outcome = Settled.unsent
         if !stopped {
             let sentAt = now()
             do {
                 try await perform(write)
                 outcome = .landed
+                retries = 0
                 if !failures.isEmpty {
                     landed.append(Landed(seq: seq, write: write, subjects: write.subjects, proves: write.proves,
                                          sentAt: sentAt))
                 }
+                if !stopped { keep?.landed(queued.kept.id, at: sentAt) }
             } catch is CancellationError {
                 // Signed out while it was out: nothing to say.
             } catch {
                 outcome = Self.settled(error)
-                // A snooze changed nothing on screen, so there is nothing to
-                // revert or to say: the phone's own copy rings regardless.
-                if case .snooze = write {} else {
-                    failed(write, before: before, seq: seq, error: error)
+                if case .snooze = write {
+                    // It changed nothing on screen, so there is nothing to
+                    // revert or to say: the phone's own copy rings regardless.
+                } else if keep != nil, Self.isWorthKeeping(error), queued.tries + 1 < Self.giveUpAfter {
+                    if !stopped, (error as? APIError) != .signedOut {
+                        // Only a server that answers the rest counts against it.
+                        if !lastFetchFailed { queue[0].tries += 1 }
+                        wait()
+                    }
+                    return
+                } else {
+                    if !stopped, (error as? APIError) != .signedOut { keep?.remove(queued.kept.id) }
+                    failed(write, before: queue.first?.before ?? queued.before, seq: seq, error: error)
                 }
             }
         }
         settlers.removeValue(forKey: seq)?(outcome)
-        for subject in write.subjects.union(write.proves) {
-            let left = (queuedBySubject[subject] ?? 1) - 1
-            queuedBySubject[subject] = left > 0 ? left : nil
-        }
-        if case .delete(let id, _, true) = write {
-            let left = (queuedCascades[id] ?? 1) - 1
-            queuedCascades[id] = left > 0 ? left : nil
-        }
-        pending -= 1
+        release(write)
+        queue.removeFirst()
+        noteQueue()
         if pending == 0 {
             endBackgroundTime()
             drained()
         }
+    }
+
+    /// Is a write that failed with this still worth sending? All but one its
+    /// own route refused: a 5xx, a 429 or an answer in no words of ours (a
+    /// firewall's page, a broken deploy) says nothing about the write.
+    static func isWorthKeeping(_ error: Error) -> Bool {
+        guard case .rejected(let status, let code)? = error as? APIError else { return settled(error) == .unsent }
+        return status >= 500 || status == 429 || status == 408 || code == nil
+    }
+
+    /// Has the server answered this planner yet, or is it still the kept one?
+    var hasAnswered: Bool { appliedFetches > 0 }
+
+    // MARK: Waiting for the server
+
+    /// The write at the front never got there: it and all behind it wait for
+    /// a fetch that lands, which is tried again on its own.
+    private func wait() {
+        waiting = true
+        // A snooze goes back to the outbox, which works out its minutes again.
+        for queued in queue {
+            if case .snooze = queued.write {
+                settlers.removeValue(forKey: queued.seq)?(.unsent)
+            } else {
+                settlers.removeValue(forKey: queued.seq)?(keep?.isOnDisk == true ? .kept : .unsent)
+            }
+        }
+        queue.removeAll { if case .snooze = $0.write { true } else { false } }
+        endBackgroundTime()
+        noteQueue()
+        retryLater()
+    }
+
+    private func retryLater() {
+        guard waiting, !stopped, retry == nil else { return }
+        let pause = retryPauses[min(retries, retryPauses.count - 1)]
+        retries += 1
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: pause)
+            guard let self, !Task.isCancelled else { return }
+            self.retry = nil
+            if self.waiting { self.startFetch(quiet: true) }
+        }
+    }
+
+    /// The phone has a network again (AppGate's NetworkWatch).
+    func networkReturned() {
+        guard !stopped, waiting || lastFetchFailed else { return }
+        retry?.cancel()
+        retry = nil
+        retries = 0
+        startFetch(quiet: true)
+    }
+
+    /// Plays what waits on the planner the server just answered, drops what
+    /// it already has or can no longer take, and sends the rest.
+    private func resume(on planner: SamplePlanner) {
+        var left: [Queued] = []
+        for queued in queue {
+            release(queued.write)
+            guard let played = planner.replay(queued.write, at: queued.kept.at, created: queued.kept.created)
+            else { continue }
+            var next = queued
+            next.kept.write = played.write
+            next.before = played.before
+            hold(next.write)
+            left.append(next)
+        }
+        queue = left
+        sendWaiting()
+    }
+
+    private func sendWaiting() {
+        waiting = false
+        retry?.cancel()
+        retry = nil
+        if !queue.isEmpty { beginBackgroundTime() }
+        for queued in queue { chain(queued.seq) }
+        noteQueue()
     }
 
     private func perform(_ write: Write) async throws {
@@ -805,22 +1027,31 @@ final class PlannerSync {
 
     // MARK: Fetching
 
-    /// Fetches now, or joins the fetch already out.
-    func refresh() async {
+    /// Fetches now, or joins the fetch already out. `quiet` when nobody asked
+    /// for it: finding no server then says nothing over a planner that is up.
+    func refresh(quiet: Bool = false) async {
         guard !stopped else { return }
-        await startFetch().value
+        await startFetch(quiet: quiet).value
     }
 
     /// Returning to the app: a fetch, unless one started under a minute ago.
     func refreshIfStale() {
         guard !stopped else { return }
+        if waiting || lastFetchFailed {
+            networkReturned()
+            return
+        }
         if let last = lastFetchStarted, now().timeIntervalSince(last) < Self.foregroundInterval { return }
         startFetch()
     }
 
     @discardableResult
-    private func startFetch() -> Task<Void, Never> {
-        if let running = fetching { return running }
+    private func startFetch(quiet: Bool = false) -> Task<Void, Never> {
+        if let running = fetching {
+            if !quiet { quietly = false }
+            return running
+        }
+        quietly = quiet
         let task = Task { [weak self] in
             guard let self else { return }
             await self.fetchLoop()
@@ -850,13 +1081,14 @@ final class PlannerSync {
             case .raced:
                 break
             }
+            if waiting { continue }
             if pending > 0 {
                 refetchWhenDrained = true
                 return
             }
             try? await Task.sleep(for: pause)
             pause = min(pause * 2, Self.racePauseCap)
-            if pending > 0 {
+            if pending > 0 && !waiting {
                 refetchWhenDrained = true
                 return
             }
@@ -866,15 +1098,31 @@ final class PlannerSync {
     private func fetchOnce() async -> Outcome {
         let startGeneration = writeGeneration
         let startedIdle = pending == 0
+        // While the queue waits nothing is sent, so what the server answers
+        // can't be missing half of it: whatever is queued is played on top.
+        let startedWaiting = waiting
+        let startRestores = restores
         lastFetchStarted = now()
         // A retry of a failed first load shows the spinner again, not the
         // old error, until it lands or fails.
         planner?.noteLoadStarted()
+        let answer: Data
         let payload: PlannerPayload
         do {
-            payload = try await api.fetchPlanner()
+            (payload, answer) = try await api.fetchPlannerAnswer()
         } catch {
+            lastFetchFailed = true
             fetchFailed(error)
+            if waiting, !stopped {
+                switch error as? APIError {
+                case .rejected? where startedWaiting, .badResponse? where startedWaiting:
+                    // It answered, with no planner to play them on. The writes
+                    // have routes of their own.
+                    sendWaiting()
+                default:
+                    retryLater()
+                }
+            }
             return .failed
         }
         guard !stopped else { return .failed }
@@ -883,17 +1131,26 @@ final class PlannerSync {
             fetchFailed(APIError.badResponse)
             return .failed
         }
-        guard startedIdle, writeGeneration == startGeneration else { return .raced }
+        if startedWaiting {
+            guard waiting, restores == startRestores else { return .raced }
+        } else {
+            guard startedIdle, writeGeneration == startGeneration else { return .raced }
+        }
         if isDragging() {
             waitForDragThenFetch()
             return .waitingForDrag
         }
-        planner?.apply(payload)
-        appliedFetches += 1
-        lastAppliedFetchedAt = payload.fetchedAt
-        // The server's answer replaced every guess, failed ones included.
+        lastFetchFailed = false
+        // The server's answer replaces every guess, failed ones included.
         failures.removeAll()
         landed.removeAll()
+        planner?.apply(payload) { [weak self] in
+            guard let self else { return }
+            if startedWaiting, let planner = self.planner { self.resume(on: planner) }
+            self.keep?.keep(answer, at: self.now(), waiting: self.queue.map(\.kept))
+        }
+        appliedFetches += 1
+        lastAppliedFetchedAt = payload.fetchedAt
         return .applied
     }
 
@@ -909,7 +1166,13 @@ final class PlannerSync {
         }
         let text = Self.fetchFailureText(error)
         planner?.noteLoadFailure(text)
-        if planner?.hasLoaded == true {
+        if quietly, Self.settled(error) == .unsent {
+            // Said once: what is on screen is the phone's own copy.
+            if keep != nil, planner?.hasLoaded == true, appliedFetches == 0, !saidOffline {
+                saidOffline = true
+                planner?.show("Couldn't reach dsul. Showing what this phone last saw.", isError: false)
+            }
+        } else if planner?.hasLoaded == true {
             planner?.show(text, isError: true)
         }
     }
@@ -956,12 +1219,14 @@ final class PlannerSync {
     func restoreFromTrash(_ row: TrashRow) async -> RestoreOutcome {
         guard !stopped else { return .unsent }
         writeGeneration += 1
+        restores += 1
         let answer: TrashRestoreResult
         do {
             answer = try await api.restoreFromTrash(TrashRestoreBody(row))
         } catch {
             // The server may have taken it before the answer was lost.
             writeGeneration += 1
+            restores += 1
             if stopped || error is CancellationError || (error as? APIError) == .signedOut { return .unsent }
             // Only `unavailable` can be a lost answer (offline mid-request, or
             // a 502 to 504 after the route ran), so only it asks the server
@@ -971,6 +1236,7 @@ final class PlannerSync {
             return .refused(OrganizeCopy.restoreFailed)
         }
         writeGeneration += 1
+        restores += 1
         guard !stopped else { return .unsent }
         switch answer {
         case .restored:
@@ -1326,7 +1592,7 @@ final class PlannerSync {
     /// already satisfied, or refused, changes nothing. `today` stands in for a
     /// zone that can't be read. `perDay`: `item` is a habit's step
     /// (`SamplePlanner.ticksPerDay`), whose tick is its date.
-    private func replaying(_ write: Write, on item: Item, at sentAt: Date, timeZone: String,
+    func replaying(_ write: Write, on item: Item, at sentAt: Date, timeZone: String,
                            today: String, perDay: Bool = false) -> Item? {
         switch write {
         case .complete(_, let date, let done, let count):
