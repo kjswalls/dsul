@@ -12,7 +12,7 @@ crossed-out cloud at the right edge (on the phone it takes the date's place unde
 | 1c | Two devices changed one thing: the clash rules and the row note | built |
 | 2 | The web and desktop app open with no network | built |
 | 3a | iPhone: opens and saves with no connection | built |
-| 3b | iPhone: the clash rules, the row note, "Use mine" | |
+| 3b | iPhone: the clash rules, the note, "Use mine" | built |
 | 4 | Containers and the rest | |
 
 ## Step 1a: `lib/unsaved.ts`
@@ -136,3 +136,23 @@ finish installing before that build opens offline.
 
 Known gaps: a pause is stamped when the server gets it, so a pause made offline yesterday starts today. Settings switches and
 Trash restores still need a connection. The app's model code runs on Linux: scripts in the project files, `ios-app/linux-shim`.
+
+## Step 3b: the iPhone, two devices changed one thing
+
+Step 1c's rules, asked of waiting writes instead of fields: `judgeWaiting` in `ios/DsulCore/Sources/DsulCore/WaitingClash.swift`,
+called by `PlannerSync.judge` (ClashModel.swift) when the queue resumes, before anything is played on the server's answer.
+
+- **What each write was made on** is the first waiting write's `Before`, and every step from there is played again, so a value the
+  phone itself passed through (a write that landed with its answer lost) is never taken for another device's.
+- **When the row changed** is `updatedAt` on each item of the planner route, sent only there (`withChangedAt`, lib/item-created.ts).
+- **A write is kept or dropped whole.** One that lost any part is dropped, and "Use mine" plays it again on the row as it is now.
+  It also plays what came later about the same thing, or an older word of ours would go over a newer.
+  A move that wins therefore keeps a time the other device set, where the web puts the whole place back.
+- **The note** is the pill over the field, not a line on the row: it shows on every tab, and one place does for a row that is
+  off screen or gone. 30 seconds, counted only while dsul is in front with no sheet over it.
+- **A tick over their skip** goes out behind an unskip, since the route refuses a tick on a skipped day.
+- **Something new under a parent (or in a routine) deleted elsewhere** is kept on its own.
+- **With nobody looking** (dsul in the background, or a headless send) a clash that would be said is left waiting, with the kept planner that tells it.
+
+Known gaps: containers and memberships are still played as they were made, last one in wins (step 4). An offer not read yet is
+lost if dsul is closed.

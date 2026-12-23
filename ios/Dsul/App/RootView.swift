@@ -394,6 +394,7 @@ struct RootView: View {
     private var showsHint: Bool {
         tab == .today && todayPath.isEmpty && planner.drawer == .closed && !fieldFocused && !settingsOpen
             && planner.activeSheet == nil && !planner.tourDue && planner.moveUndo == nil
+            && planner.notKept == nil
     }
 
     /// (R2-1) May the Undo toast show above the field? On Today's own
@@ -436,6 +437,21 @@ struct RootView: View {
     /// shows above the field (P1).
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
+            // What waited offline and gave way to another device, on any tab.
+            if let toast = planner.notKept, !settingsOpen, !planner.tourDue {
+                MoveUndoToastView(id: toast.id, line: toast.line, action: toast.canUseMine ? NotKeptCopy.useMine : nil,
+                                  showFor: .seconds(30),
+                                  isSeen: scenePhase == .active && planner.activeSheet == nil, onUndo: {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        planner.useMine(toast)
+                    }
+                }, onDismiss: {
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
+                        planner.dismissNotKept(toast.id)
+                    }
+                })
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
             // (R2-1) The Undo after a sorting swipe, one at a time.
             if let toast = planner.moveUndo, showsMoveUndo {
                 MoveUndoToastView(toast: toast, onUndo: {

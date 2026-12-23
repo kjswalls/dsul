@@ -30,6 +30,7 @@ struct AppGate: View {
             // old (PlannerSync). RootView moves `today` on the same change.
             // The icon is asked again too, in case iOS refused it last time.
             .onChange(of: scenePhase) { _, phase in
+                planner?.sync?.isUnattended = phase == .background
                 if phase == .background {
                     BackgroundRefresh.schedule()
                     return
@@ -105,6 +106,7 @@ struct AppGate: View {
                                 deviceId: DeviceIdentity.id())
             let live = SamplePlanner(userId: session.userId, api: api, isDragging: { DragHold.shared.isHeld },
                                      backgroundTime: .uiApplication, keep: .shared(for: session.userId))
+            live.sync?.isUnattended = scenePhase == .background
             if let email = auth.takeWelcome() {
                 live.show(email.isEmpty ? "Signed in" : "Signed in as \(email)", isError: false)
             }

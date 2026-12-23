@@ -153,6 +153,9 @@ final class SamplePlanner {
     /// (Mobile overhaul R2-1) The Undo toast after a sorting swipe, above bar
     /// D's field: one at a time, a new move replaces it (`runMove`).
     var moveUndo: MoveUndoToast? = nil
+    /// What waited and gave way to another device, until it is seen or put
+    /// back (ClashModel.swift).
+    var notKept: NotKeptToast? = nil
     /// (R2-1) The Pick a day sheet up now was opened by a swipe, so the move
     /// it makes offers Undo as the swipe's own would.
     var pickDayFromSwipe = false

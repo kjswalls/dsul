@@ -369,6 +369,155 @@ private final class Disk {
 
     // MARK: The files
 
+    // MARK: Another device changed it too (step 3b)
+
+    /// The planner with one row of it changed elsewhere, a minute after noon
+    /// unless `at` says otherwise.
+    private func elsewhere(_ was: String, _ now: String, at: String = "2026-10-01T12:01:00+00:00",
+                           in json: String = PlannerJSON.payload()) -> String {
+        #expect(json.contains(was))
+        return json.replacingOccurrences(of: was, with: now + ",\"updatedAt\":\"\(at)\"")
+    }
+
+    @Test func aNewerNameElsewhereStandsUntilUseMine() async {
+        let server = FakeServer(), disk = Disk()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload()))
+        await server.on(itemRoute(PlannerJSON.bank), .offline)
+        let first = await opened(server, disk)
+        let name = first.item(PlannerJSON.bank)!.title
+        first.edit(PlannerJSON.bank, .title("Ring the bank"))
+        await first.sync?.drain()
+        first.stopSync()
+
+        // The next launch still knows what it was changed from.
+        await server.on(plannerRoute, .status(200, elsewhere("\"title\":\"\(name)\"", "\"title\":\"Visit the bank\"")))
+        await server.on(itemRoute(PlannerJSON.bank), .status(200, ok))
+        let planner = launch(server, disk)
+        #expect(planner.item(PlannerJSON.bank)?.title == "Ring the bank")
+        await planner.refresh(quiet: true)
+        await planner.sync?.drain()
+        #expect(planner.item(PlannerJSON.bank)?.title == "Visit the bank")
+        #expect(planner.unsentCount == 0 && disk.keep().unsent.isEmpty)
+        #expect(await server.count(itemRoute(PlannerJSON.bank)) == 1)
+        #expect(planner.notKept?.line == "Your rename of \u{201C}Visit the bank\u{201D} wasn\u{2019}t kept: "
+            + "it was renamed on another device")
+
+        planner.useMine(planner.notKept!)
+        #expect(planner.notKept == nil)
+        #expect(planner.item(PlannerJSON.bank)?.title == "Ring the bank")
+        await planner.sync?.drain()
+        #expect(await bodies(server, itemRoute(PlannerJSON.bank)).last?["title"] as? String == "Ring the bank")
+    }
+
+    @Test func anOlderNameElsewhereGivesWay() async {
+        let server = FakeServer(), disk = Disk()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload()))
+        await server.on(itemRoute(PlannerJSON.bank), .offline, .status(200, ok))
+        let planner = await opened(server, disk)
+        let name = planner.item(PlannerJSON.bank)!.title
+        planner.edit(PlannerJSON.bank, .title("Ring the bank"))
+        await planner.sync?.drain()
+        await server.on(plannerRoute, .status(200, elsewhere("\"title\":\"\(name)\"", "\"title\":\"Visit the bank\"",
+                                                             at: "2026-10-01T11:00:00+00:00")))
+        await reconnect(planner)
+        #expect(planner.notKept == nil)
+        #expect(planner.item(PlannerJSON.bank)?.title == "Ring the bank")
+        #expect(await server.count(itemRoute(PlannerJSON.bank)) == 2)
+    }
+
+    @Test func notesOfBothGoOut() async {
+        let server = FakeServer(), disk = Disk()
+        let name = "\"title\":\"Groceries\""
+        let before = PlannerJSON.payload().replacingOccurrences(of: name, with: name + ",\"notes\":\"milk\"")
+        await server.on(plannerRoute, .status(200, before))
+        await server.on(itemRoute(groceries), .offline, .status(200, ok))
+        let planner = await opened(server, disk)
+        planner.edit(groceries, .notes("milk\neggs"))
+        await planner.sync?.drain()
+        await server.on(plannerRoute, .status(200, elsewhere("\"notes\":\"milk\"", "\"notes\":\"milk\\nbread\"", in: before)))
+        await reconnect(planner)
+        #expect(planner.item(groceries)?.notes == "milk\nbread\neggs")
+        #expect(await bodies(server, itemRoute(groceries)).last?["notes"] as? String == "milk\nbread\neggs")
+        #expect(planner.notKept == nil)
+    }
+
+    @Test func deletedElsewhereStaysDeletedAndIsSaid() async {
+        let server = FakeServer(), disk = Disk()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload()))
+        await server.on(itemRoute(PlannerJSON.bank), .offline)
+        let planner = await opened(server, disk)
+        planner.edit(PlannerJSON.bank, .title("Ring the bank"))
+        await planner.sync?.drain()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload(omitting: [PlannerJSON.bank])))
+        await reconnect(planner)
+        #expect(planner.item(PlannerJSON.bank) == nil && planner.unsentCount == 0)
+        #expect(planner.notKept?.all.first?.isGone == true)
+        #expect(planner.notKept?.canUseMine == false)
+    }
+
+    /// The route refuses a tick on a skipped day, so it is unskipped first.
+    @Test func aTickStandsOverTheirSkip() async {
+        let server = FakeServer(), disk = Disk()
+        let plants = PlannerJSON.plants, was = PlannerJSON.payload(extra: [PlannerJSON.plantsJSON])
+        await server.on(plannerRoute, .status(200, was))
+        await server.on(itemRoute(plants), .offline, .status(200, ok))
+        let planner = await opened(server, disk)
+        planner.toggle(plants)
+        await planner.sync?.drain()
+        let row = PlannerJSON.plantsJSON.replacingOccurrences(of: "\"skippedDates\":[]",
+                                                              with: "\"skippedDates\":[\"\(PlannerJSON.today)\"]")
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload(extra: [row])))
+        await reconnect(planner)
+        #expect(planner.item(plants)?.completedDates == [PlannerJSON.today])
+        #expect(planner.item(plants)?.skippedDates == [])
+        #expect(planner.unsentCount == 0 && planner.notKept == nil && disk.keep().unsent.isEmpty)
+        let sent = await bodies(server, itemRoute(plants)).map { $0["action"] as? String }
+        #expect(sent == ["complete", "skip", "complete"])
+    }
+
+    /// Its parent was deleted elsewhere: the step is kept, as a task.
+    @Test func aStepOutlivesItsParent() async throws {
+        let server = FakeServer(), disk = Disk()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload()))
+        await server.on(itemRoute(groceries), .offline)
+        let planner = await opened(server, disk)
+        planner.addSubtask(groceries, title: "Bring the passport")
+        let step = try #require(planner.items.first { $0.title == "Bring the passport" }).id
+        planner.edit(step, .notes("top drawer"))
+        await planner.sync?.drain()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload(omitting: [groceries])))
+        await server.on(captureRoute, .status(200, ok))
+        await server.on(itemRoute(step), .status(200, ok))
+        await reconnect(planner)
+        #expect(planner.item(step)?.parentItemId == nil && planner.item(step)?.notes == "top drawer")
+        #expect(await bodies(server, captureRoute).last?["title"] as? String == "Bring the passport")
+        #expect(planner.unsentCount == 0)
+    }
+
+    /// With nobody looking, it all goes on waiting for the app to say so.
+    @Test func aClashWaitsForSomeoneToSeeIt() async {
+        let server = FakeServer(), disk = Disk()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload()))
+        await server.on(itemRoute(PlannerJSON.bank), .offline)
+        let first = await opened(server, disk)
+        let name = first.item(PlannerJSON.bank)!.title
+        first.edit(PlannerJSON.bank, .title("Ring the bank"))
+        await first.sync?.drain()
+        first.stopSync()
+        await server.on(plannerRoute, .status(200, elsewhere("\"title\":\"\(name)\"", "\"title\":\"Visit the bank\"")))
+
+        let headless = launch(server, disk)
+        headless.sync?.isUnattended = true
+        await headless.refresh(quiet: true)
+        await headless.sync?.drain()
+        #expect(disk.keep().unsent.count == 1)
+        #expect(headless.item(PlannerJSON.bank)?.title == "Ring the bank")
+        headless.stopSync()
+
+        let planner = await opened(server, disk)
+        #expect(planner.notKept != nil && planner.unsentCount == 0)
+    }
+
     @Test func aCopyIsOpenedOnlyForItsOwnerAndForAMonth() {
         let disk = Disk()
         let answer = Data(PlannerJSON.payload().utf8)

@@ -1,5 +1,5 @@
 import { clientActor, type EventActor } from './event-actor';
-import { withCreatedAt } from './item-created';
+import { noteChangedAt, withCreatedAt } from './item-created';
 import { createClient } from '@/lib/supabase';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DbClient = any;
@@ -80,13 +80,15 @@ interface ItemRow {
   size?: string | null;
   // When the row was made. Carried app-side only (lib/item-created.ts).
   created_at?: string | null;
+  // When it last changed. Kept off the item (lib/item-created.ts noteChangedAt).
+  updated_at?: string | null;
 }
 
 function itemFromRow(row: ItemRow): Item {
   // The row's birth, kept beside the item's fields, never one of them: it is
   // in no schema field list, so no diff, undo patch or write ever carries it
   // (lib/item-created.ts).
-  return withCreatedAt(itemFieldsFromRow(row), row.created_at);
+  return noteChangedAt(withCreatedAt(itemFieldsFromRow(row), row.created_at), row.updated_at);
 }
 
 function itemFieldsFromRow(row: ItemRow): Item {

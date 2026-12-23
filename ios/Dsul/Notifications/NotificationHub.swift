@@ -467,6 +467,7 @@ final class NotificationHub {
         // first, and the plan below would ring for what it already ticked.
         if let kept = keep(userId), !kept.unsent.isEmpty {
             let waiting = SamplePlanner(userId: userId, api: api, isDragging: { false }, now: now, keep: kept)
+            waiting.sync?.isUnattended = true
             await waiting.refresh(quiet: true)
             await waiting.sync?.drain()
             waiting.sync?.stop()

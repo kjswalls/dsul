@@ -22,9 +22,10 @@ import Foundation
 ///   queue stops at it (`waiting`), with every write behind it, and each is on
 ///   disk from the moment it was made, so quitting the app loses nothing. The
 ///   way out is always a fetch first: the server's planner is applied, what
-///   waited is played on it again as intents (SamplePlanner `replay`; one
-///   that changes nothing there, or whose item is gone, is dropped), and only
-///   then is it sent. A new sync starts there too, on the kept planner. A
+///   waited is judged against what another device changed meanwhile
+///   (ClashModel.swift), then played on it again as intents (SamplePlanner
+///   `replay`; one that changes nothing there, or whose item is gone, is
+///   dropped), and only then is it sent. A new sync starts there too, on the kept planner. A
 ///   write the server can't take while it answers fetches fails after
 ///   `giveUpAfter` tries. With no `PlannerKeep` a write that never got there
 ///   fails, by the next rule.
@@ -489,7 +490,7 @@ final class PlannerSync {
     }
 
     /// A write queued or in flight.
-    private struct Queued {
+    struct Queued {
         let seq: Int
         var kept: KeptWrite
         var before: [Subject: Before]
@@ -558,10 +559,14 @@ final class PlannerSync {
     /// `retryDelays`, for a test to change.
     var retryPauses = PlannerSync.retryDelays
 
-    private var queue: [Queued] = []
+    private(set) var queue: [Queued] = []
     private var tail: Task<Void, Never>?
     private var retry: Task<Void, Never>?
     private var retries = 0
+    /// Nobody is looking (NotificationHub's headless pass, or dsul in the
+    /// background): what another device's change would push aside waits for
+    /// the app to be in front, which can say so.
+    var isUnattended = false
     /// Bumped when a restore from the Trash is sent or answered: the one
     /// change a fetch made while waiting can miss.
     private var restores = 0
@@ -850,21 +855,30 @@ final class PlannerSync {
     }
 
     /// Plays what waits on the planner the server just answered, drops what
-    /// it already has or can no longer take, and sends the rest.
-    private func resume(on planner: SamplePlanner) {
+    /// it already has, can no longer take or gave way to another device's
+    /// change, and sends the rest. False when all of it goes on waiting.
+    private func resume(on planner: SamplePlanner) -> Bool {
+        let (writes, notKept) = judge(queue, on: planner)
+        if isUnattended, !notKept.isEmpty {
+            // On screen as it was, and `queue` still says what it was made on.
+            for queued in queue { _ = planner.replay(queued.write, at: queued.kept.at, created: queued.kept.created) }
+            return false
+        }
+        for queued in queue { release(queued.write) }
         var left: [Queued] = []
-        for queued in queue {
-            release(queued.write)
-            guard let played = planner.replay(queued.write, at: queued.kept.at, created: queued.kept.created)
-            else { continue }
-            var next = queued
-            next.kept.write = played.write
-            next.before = played.before
-            hold(next.write)
-            left.append(next)
+        for var kept in writes {
+            guard let played = planner.replay(kept.write, at: kept.at, created: kept.created) else { continue }
+            kept.write = played.write
+            hold(kept.write)
+            // Numbered again: one write may have become two.
+            writeGeneration += 1
+            left.append(Queued(seq: writeGeneration, kept: kept, before: played.before,
+                               tries: queue.first { $0.kept.id == kept.id }?.tries ?? 0))
         }
         queue = left
+        planner.noteNotKept(notKept)
         sendWaiting()
+        return true
     }
 
     private func sendWaiting() {
@@ -1146,7 +1160,8 @@ final class PlannerSync {
         landed.removeAll()
         planner?.apply(payload) { [weak self] in
             guard let self else { return }
-            if startedWaiting, let planner = self.planner { self.resume(on: planner) }
+            // Still waiting: the kept planner is what tells a clash, so it stays.
+            if startedWaiting, let planner = self.planner, !self.resume(on: planner) { return }
             self.keep?.keep(answer, at: self.now(), waiting: self.queue.map(\.kept))
         }
         appliedFetches += 1
