@@ -377,6 +377,8 @@ export interface ReplaySkip {
   title: string;
   reason: 'changed' | 'gone' | 'expired';
   what: IntentWhat;
+  /** Put the person's own back: offered for a change that waited to be saved and gave way (lib/unsaved.ts). */
+  useMine?: () => void;
 }
 
 /** Read what an intent did off its facets: the note says "your tick", not "your change", where it can. */
@@ -422,6 +424,31 @@ export const usePreviewIntents = create<PreviewIntentsState>(() => ({
   intents: [],
   lastReplay: null,
 }));
+
+/** How long an offer to put one's own back stays up. */
+export const USE_MINE_MS = 30_000;
+
+/** Those whose note has been up and is down again: pressed, closed, or run out. */
+const answered = new WeakSet<ReplaySkip>();
+export const answerSkips = (skips: readonly ReplaySkip[]): void => skips.forEach((s) => answered.add(s));
+
+/** Whether a note has still to be read: it is the only word on something the person lost. */
+export const isOpenSkip = (s: ReplaySkip): boolean => (!!s.useMine || s.reason === 'gone') && !answered.has(s);
+
+/**
+ * Say, where a replay's are said, that changes made here were not kept because
+ * another device's stood. An earlier one not read yet is said again with them,
+ * however long ago it was, since a newer report takes the place of the one before.
+ */
+export function reportNotKept(userId: string, skipped: readonly ReplaySkip[]): void {
+  const last = usePreviewIntents.getState().lastReplay;
+  const at = Math.max(Date.now(), (last?.at ?? 0) + 1);
+  const open =
+    last?.userId === userId
+      ? last.skipped.filter((s) => isOpenSkip(s) && !skipped.some((n) => n.itemId === s.itemId))
+      : [];
+  usePreviewIntents.setState({ lastReplay: { userId, at, applied: 0, skipped: [...open, ...skipped] } });
+}
 
 /** Equality for facets: null and undefined are the same "not set". */
 export function facetsEqual(a: Facet, b: Facet): boolean {

@@ -15,13 +15,18 @@
  *    everything else, a deleted item, a row off screen, a schedule block, in
  *    one short sentence that fades after about eight seconds.
  *
+ * A change that waited to be saved and gave way to another device's
+ * (lib/unsaved.ts, memory/plans/offline.md) is said in the same two places, and
+ * offers "Use mine": its note stays USE_MINE_MS, since what it holds is nowhere
+ * else, and is not placed while the page is out of sight.
+ *
  * One decider, once per replay: it waits for the settle (rows have stopped
  * moving, so "on screen" means what the person sees), looks the rows up in the
  * view, and hands each note to exactly one place.
  */
 import { create } from 'zustand';
 import { SETTLING_ATTR } from './settle';
-import { usePreviewIntents, type IntentWhat, type ReplayResult, type ReplaySkip } from './preview-intents';
+import { answerSkips, isOpenSkip, usePreviewIntents, USE_MINE_MS, type IntentWhat, type ReplayResult, type ReplaySkip } from './preview-intents';
 
 /** How long a row note stays (the in and out motion are on top of it). */
 export const ROW_NOTE_MS = 6000;
@@ -44,6 +49,8 @@ export interface RowNote {
   /** The settle key of the one row that shows it (an item can be drawn twice). */
   settleKey: string;
   text: string;
+  /** Put the person's own back, where that is offered. */
+  useMine?: () => void;
 }
 
 export interface LineNote {
@@ -51,6 +58,8 @@ export interface LineNote {
   text: string;
   /** The item "Show" opens, when the note names exactly one that still exists. */
   showId: string | null;
+  /** Put the person's own back, all of them, where that is offered. */
+  useMine?: () => void;
 }
 
 interface ReplayNotesState {
@@ -140,14 +149,31 @@ export function placeNotes(
   for (const skip of replay.skipped) {
     // A deleted row is not there to carry it; one skip per row (the first).
     const key = skip.reason === 'gone' || rows[skip.itemId] ? null : findRow(skip.itemId);
-    if (key) rows[skip.itemId] = { at: replay.at, settleKey: key, text: rowNoteText(skip) };
+    if (key) rows[skip.itemId] = { at: replay.at, settleKey: key, text: rowNoteText(skip), useMine: skip.useMine };
     else if (!rows[skip.itemId]) rest.push(skip);
   }
   const showable = rest.length === 1 && rest[0].reason !== 'gone' ? rest[0].itemId : null;
+  const offers = rest.flatMap((s) => (s.useMine ? [s.useMine] : []));
+  const useMine = offers.length ? () => offers.forEach((put) => put()) : undefined;
   return {
     rows,
-    line: rest.length ? { at: replay.at, text: lineNoteText(rest), showId: showable } : null,
+    line: rest.length ? { at: replay.at, text: lineNoteText(rest), showId: showable, useMine } : null,
   };
+}
+
+/** Run `fn` once the page is in sight: now, or when it next is. */
+function whenSeen(fn: () => void): () => void {
+  if (document.visibilityState !== 'hidden') {
+    fn();
+    return () => {};
+  }
+  const look = () => {
+    if (document.visibilityState === 'hidden') return;
+    document.removeEventListener('visibilitychange', look);
+    fn();
+  };
+  document.addEventListener('visibilitychange', look);
+  return () => document.removeEventListener('visibilitychange', look);
 }
 
 /** Run `fn` once the planner is not settling, a couple of frames on. */
@@ -201,25 +227,66 @@ function decide(replay: ReplayResult) {
   if (replay.at === decided) return;
   decided = replay.at;
   cancelPending?.();
-  cancelPending = whenSettled(() => {
-    cancelPending = null;
-    const placed = placeNotes(replay, (id) => visibleRowKey(id));
-    useReplayNotes.setState(placed);
-    const rowsDone = setTimeout(() => {
-      timers.delete(rowsDone);
-      useReplayNotes.setState((s) => (Object.values(s.rows).some((n) => n.at === replay.at) ? { rows: {} } : s));
-    }, ROW_NOTE_MS);
-    const lineDone = setTimeout(() => {
-      timers.delete(lineDone);
-      dismissLineNote(replay.at);
-    }, LINE_NOTE_MS);
-    timers.add(rowsDone);
-    timers.add(lineDone);
+  const offers = replay.skipped.some((s) => s.useMine);
+  const unread = replay.skipped.some(isOpenSkip);
+  let stopSettling: (() => void) | null = null;
+  const stopLooking = (unread ? whenSeen : (fn: () => void) => (fn(), () => {}))(() => {
+    stopSettling = whenSettled(() => {
+      cancelPending = null;
+      useReplayNotes.setState(placeNotes(replay, (id) => visibleRowKey(id)));
+      const later = (ms: number, fn: () => void) => {
+        const t = setTimeout(() => {
+          timers.delete(t);
+          fn();
+        }, ms);
+        timers.add(t);
+      };
+      const rowsDone = (offered: boolean) => () => dropRowNotes((n) => n.at === replay.at && !!n.useMine === offered);
+      later(ROW_NOTE_MS, rowsDone(false));
+      if (offers) later(USE_MINE_MS, rowsDone(true));
+      const line = useReplayNotes.getState().line;
+      later(line?.useMine ? USE_MINE_MS : LINE_NOTE_MS, () => dismissLineNote(replay.at));
+    });
   });
+  cancelPending = () => {
+    stopLooking();
+    stopSettling?.();
+  };
+}
+
+function dropRowNotes(which: (note: RowNote, itemId: string) => boolean): void {
+  useReplayNotes.setState((s) => {
+    for (const [id, n] of Object.entries(s.rows)) if (which(n, id)) answer(id);
+    const rows = Object.fromEntries(Object.entries(s.rows).filter(([id, n]) => !which(n, id)));
+    return Object.keys(rows).length === Object.keys(s.rows).length ? s : { rows };
+  });
+}
+
+/** Offers answered one way or the other are not said again (reportNotKept). */
+function answer(itemId?: string): void {
+  const { rows } = useReplayNotes.getState();
+  const skips = usePreviewIntents.getState().lastReplay?.skipped ?? [];
+  answerSkips(skips.filter((s) => (itemId ? s.itemId === itemId : !rows[s.itemId])));
+}
+
+/** "Use mine" on a row: the person's own goes back, and the note is done. */
+export function putMineBackOnRow(itemId: string): void {
+  const note = useReplayNotes.getState().rows[itemId];
+  dropRowNotes((_n, id) => id === itemId);
+  note?.useMine?.();
+}
+
+/** The same on the line, for everything it speaks of. */
+export function putMineBackOnLine(): void {
+  const { line } = useReplayNotes.getState();
+  dismissLineNote();
+  line?.useMine?.();
 }
 
 /** Take the header line down (its ✕, a click away, or its clock). */
 export function dismissLineNote(at?: number): void {
+  const { line } = useReplayNotes.getState();
+  if (line && (at === undefined || line.at === at)) answer();
   useReplayNotes.setState((s) => (s.line && (at === undefined || s.line.at === at) ? { line: null } : s));
 }
 
@@ -236,7 +303,8 @@ export function installReplayNotes(): () => void {
     // A replay that landed while nothing listened (the planner hidden behind
     // another page, its effects torn down) is still said on return, if recent.
     const last = usePreviewIntents.getState().lastReplay;
-    if (last && last.skipped.length > 0 && Date.now() - last.at < LATE_NOTE_MS) decide(last);
+    const open = last?.skipped.some(isOpenSkip);
+    if (last && last.skipped.length > 0 && (open || Date.now() - last.at < LATE_NOTE_MS)) decide(last);
     unsubscribe = usePreviewIntents.subscribe((s, prev) => {
       const replay = s.lastReplay;
       if (replay === prev.lastReplay) return;
@@ -253,6 +321,12 @@ export function installReplayNotes(): () => void {
   return () => {
     installed--;
     if (installed > 0) return;
+    // Not placed yet, so not said: for the next time the planner is up.
+    if (cancelPending) {
+      cancelPending();
+      cancelPending = null;
+      decided = 0;
+    }
     unsubscribe?.();
     unsubscribe = null;
   };

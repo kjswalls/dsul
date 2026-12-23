@@ -4,13 +4,16 @@ import {
   LINE_NOTE_MS,
   ROW_NOTE_MS,
   __resetReplayNotesForTests,
+  dismissLineNote,
   installReplayNotes,
   lineNoteText,
   placeNotes,
+  putMineBackOnLine,
+  putMineBackOnRow,
   rowNoteText,
   useReplayNotes,
 } from '@/lib/preview-replay-notes';
-import { usePreviewIntents, type ReplayResult, type ReplaySkip } from '@/lib/preview-intents';
+import { reportNotKept, usePreviewIntents, USE_MINE_MS, type ReplayResult, type ReplaySkip } from '@/lib/preview-intents';
 import { ROW_NOTE_OUT_MS, useRowReplayNote } from '@/components/primitives/row-replay-note';
 
 /**
@@ -147,6 +150,85 @@ describe('the decider', () => {
   });
 });
 
+describe('Use mine', () => {
+  let uninstall: () => void;
+  const shown = () => vi.advanceTimersByTime(500);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    __resetReplayNotesForTests();
+    usePreviewIntents.setState({ userId: null, intents: [], lastReplay: null });
+    uninstall = installReplayNotes();
+  });
+  afterEach(() => {
+    uninstall();
+    __resetReplayNotesForTests();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('puts back everything the line speaks of, and takes the line down', () => {
+    const [a, b] = [vi.fn(), vi.fn()];
+    reportNotKept('u1', [skip({ useMine: a }), skip({ itemId: 'b', useMine: b })]);
+    shown();
+    putMineBackOnLine();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledTimes(1);
+    expect(useReplayNotes.getState().line).toBeNull();
+  });
+
+  it('stays up longer than a note with nothing to press', () => {
+    reportNotKept('u1', [skip({ useMine: vi.fn() })]);
+    shown();
+    vi.advanceTimersByTime(LINE_NOTE_MS + 1);
+    expect(useReplayNotes.getState().line).not.toBeNull();
+    vi.advanceTimersByTime(USE_MINE_MS);
+    expect(useReplayNotes.getState().line).toBeNull();
+  });
+
+  it('an open offer is said again with a later one, an answered one is not', () => {
+    const second = skip({ itemId: 'b', useMine: vi.fn() });
+    reportNotKept('u1', [skip({ useMine: vi.fn() })]);
+    shown();
+    reportNotKept('u1', [second]);
+    shown();
+    expect(useReplayNotes.getState().line?.text).toMatch(/^2 changes/);
+    dismissLineNote();
+    reportNotKept('u1', [skip({ itemId: 'c', useMine: vi.fn() })]);
+    shown();
+    expect(useReplayNotes.getState().line?.text).toBe(lineNoteText([skip()]));
+  });
+
+  it('one nobody has seen is not lost to a later one, however late', () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    reportNotKept('u1', [skip({ useMine: vi.fn() }), skip({ itemId: 'g', reason: 'gone' })]);
+    vi.advanceTimersByTime(USE_MINE_MS * 2);
+    reportNotKept('u1', [skip({ itemId: 'b', useMine: vi.fn() })]);
+    expect(usePreviewIntents.getState().lastReplay?.skipped.map((s) => s.itemId)).toEqual(['a', 'g', 'b']);
+  });
+
+  it('waits for the page to be in sight', () => {
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    reportNotKept('u1', [skip({ useMine: vi.fn() })]);
+    vi.advanceTimersByTime(60_000);
+    expect(useReplayNotes.getState().line).toBeNull();
+    seen.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    shown();
+    expect(useReplayNotes.getState().line).not.toBeNull();
+  });
+
+  it('on a row takes only that row’s note down', () => {
+    const mine = vi.fn();
+    useReplayNotes.setState({
+      rows: { a: { at: 1, settleKey: 'k', text: 'x', useMine: mine }, b: { at: 1, settleKey: 'k2', text: 'y' } },
+      line: null,
+    });
+    putMineBackOnRow('a');
+    expect(mine).toHaveBeenCalledTimes(1);
+    expect(Object.keys(useReplayNotes.getState().rows)).toEqual(['b']);
+  });
+});
+
 describe('useRowReplayNote', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -161,9 +243,9 @@ describe('useRowReplayNote', () => {
     const { result } = renderHook(() => useRowReplayNote('a', 'k:a'));
     expect(result.current).toBeNull();
     act(() => useReplayNotes.setState({ rows: { a: { at: 1, settleKey: 'k:a', text: 'hi' } } }));
-    expect(result.current).toEqual({ text: 'hi', phase: 'in' });
+    expect(result.current).toEqual({ text: 'hi', phase: 'in', offer: false });
     act(() => useReplayNotes.setState({ rows: {} }));
-    expect(result.current).toEqual({ text: 'hi', phase: 'out' });
+    expect(result.current).toEqual({ text: 'hi', phase: 'out', offer: false });
     act(() => vi.advanceTimersByTime(ROW_NOTE_OUT_MS));
     expect(result.current).toBeNull();
   });

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginTestUser } from './helpers/auth';
 import { completeButton, expectCompleted, gotoApp, itemCard } from './helpers/app';
-import { cleanupByTitlePrefix, createTestTask, specScope } from './helpers/api';
+import { cleanupByTitlePrefix, createTestTask, fetchTestTask, patchTestTask, specScope } from './helpers/api';
 import { getTodayStr } from './helpers/dates';
 
 /**
@@ -56,4 +56,42 @@ test('a tick made with no connection survives a reload and syncs by itself', asy
   await page.reload();
   await expectCompleted(page, id, true);
   await expect(page.getByTestId('saved-here')).toHaveCount(0);
+});
+
+test('a rename that waited gives way to the one made on another device, and can be put back', async ({ page }) => {
+  await loginTestUser(page);
+  const id = await createTestTask(page, {
+    title: scope.title('first'),
+    startDate: getTodayStr(),
+    isScheduled: true,
+    timeBucket: 'morning',
+  });
+  const [mine, theirs] = [scope.title('mine'), scope.title('theirs')];
+  await gotoApp(page);
+
+  const mend = await cutWrites(page);
+  await itemCard(page, id).locator('[data-row-title]').dblclick();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(mine);
+  await page.keyboard.press('Enter');
+  await expect(itemCard(page, id)).toContainText(mine);
+  // The first click of the two may have opened the item, and an open item is
+  // left alone until it is closed.
+  const panel = page.getByRole('complementary', { name: 'Task details' });
+  if (await panel.isVisible()) await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+
+  await patchTestTask(page, id, { title: theirs });
+  await mend();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+  await expect(itemCard(page, id)).toContainText(theirs, { timeout: 30_000 });
+  const note = page.getByTestId('row-replay-note');
+  await expect(note).toContainText('Your rename wasn’t kept');
+  expect((await fetchTestTask(page, id))?.title).toBe(theirs);
+
+  await note.getByRole('button', { name: 'Use mine' }).click();
+  await expect(itemCard(page, id)).toContainText(mine);
+  await expect(note).toHaveCount(0);
+  await expect.poll(async () => (await fetchTestTask(page, id))?.title).toBe(mine);
 });

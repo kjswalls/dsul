@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const down = { value: false };
 const OFFLINE = { message: 'TypeError: Failed to fetch', code: '' };
 const log: string[] = [];
+/** Trashed rows, and when every row last changed. */
+const bin: { id: string }[] = [];
+const changedAt = { value: null as number | null };
 const server: { items: unknown[]; routines: unknown[] } = { items: [], routines: [] };
 
 vi.mock('@/lib/supabase', () => ({
@@ -26,6 +29,15 @@ vi.mock('@/lib/db', async () => {
       log.push(row ? `${name} ${row.title}` : name);
     });
   }
+  mocked.fetchItemsAnyState = vi.fn(async (_user: string, ids: string[]) => {
+    if (down.value) throw OFFLINE;
+    return [
+      ...(server.items as { id: string }[]).map((item) => ({ item, deleted: false })),
+      ...bin.map((item) => ({ item, deleted: true })),
+    ]
+      .filter((r) => ids.includes(r.item.id))
+      .map((r) => ({ ...structuredClone(r), updatedAt: changedAt.value }));
+  });
   mocked.loadPlannerData = vi.fn(async () =>
     structuredClone({ projects: [], itemTypes: [], seasons: [], goals: [], ...server })
   );
@@ -39,7 +51,9 @@ vi.mock('@/lib/planner-snapshot', async () => ({
 }));
 
 import { catchUpPlanner, usePlannerStore } from '@/lib/planner-store';
-import { clearUnsaved, sendUnsaved, unsavedIds } from '@/lib/unsaved';
+import { clearUnsaved, sendUnsaved, setItemsInHand, unsavedIds } from '@/lib/unsaved';
+import { clearPreviewIntents, usePreviewIntents } from '@/lib/preview-intents';
+import { createItem, updateItem } from '@/lib/db';
 import type { Task } from '@/lib/planner-types';
 
 const A = 'user-a';
@@ -56,6 +70,10 @@ beforeEach(async () => {
   store().clearStore();
   server.items = [row('t1', 'One'), row('t2', 'Two')];
   server.routines = [];
+  bin.length = 0;
+  changedAt.value = null;
+  setItemsInHand(() => new Set());
+  clearPreviewIntents();
   store().identifyUser(A);
   await store().initializeStore(A);
   log.length = 0;
@@ -78,6 +96,8 @@ describe('the planner while the server is silent', () => {
     await catchUpPlanner();
     expect(titleOf('t1')).toBe('Renamed');
     down.value = false;
+    // Theirs was made first, so ours goes over it.
+    changedAt.value = 0;
     await sendUnsaved();
     expect(log.filter((l) => l.startsWith('updateItem'))).toEqual(['updateItem Renamed']);
     expect(unsavedIds().size).toBe(0);
@@ -187,5 +207,189 @@ describe('the planner while the server is silent', () => {
     await back();
     await catchUpPlanner();
     expect(titleOf('t1')).toBeUndefined();
+  });
+});
+
+describe('what another device changed meanwhile', () => {
+  const skipped = () => usePreviewIntents.getState().lastReplay?.skipped ?? [];
+  const offline = async (change: () => void) => {
+    down.value = true;
+    change();
+    await flush();
+  };
+  const back = async () => {
+    down.value = false;
+    await sendUnsaved();
+    await flush();
+  };
+
+  it('stands, is shown, and gives way to "Use mine"', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    server.items = [row('t1', 'Theirs'), row('t2', 'Two')];
+    await back();
+    expect(titleOf('t1')).toBe('Theirs');
+    expect(log).toEqual([]);
+    expect(unsavedIds().size).toBe(0);
+    expect(skipped()).toMatchObject([{ itemId: 't1', reason: 'changed', what: 'rename' }]);
+    skipped()[0].useMine!();
+    await flush();
+    expect(titleOf('t1')).toBe('Mine');
+    expect(log).toEqual(['updateItem Mine']);
+  });
+
+  it('takes the rest of their row along with what is sent of ours', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    server.items = [{ ...row('t1', 'One'), priority: 'high' }, row('t2', 'Two')];
+    await back();
+    expect(store().items.find((i) => i.id === 't1')).toMatchObject({ title: 'Mine', priority: 'high' });
+    expect(log).toEqual(['updateItem Mine']);
+    expect(skipped()).toEqual([]);
+  });
+
+  it('an earlier change of ours that was saved is not theirs', async () => {
+    store().updateTask('t1', { title: 'First' });
+    await flush();
+    server.items = [row('t1', 'First'), row('t2', 'Two')];
+    await offline(() => store().updateTask('t1', { title: 'Second' }));
+    await back();
+    expect(titleOf('t1')).toBe('Second');
+    expect(skipped()).toEqual([]);
+  });
+
+  it('a value put back by the other device after ours was saved is theirs', async () => {
+    store().updateTask('t1', { title: 'Mine' });
+    await flush();
+    await catchUpPlanner();
+    expect(titleOf('t1')).toBe('One');
+  });
+
+  it('a deleted item stays deleted, and undo does not bring it back', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    bin.push(row('t1', 'One'));
+    server.items = [row('t2', 'Two')];
+    await back();
+    expect(titleOf('t1')).toBeUndefined();
+    expect(skipped()).toMatchObject([{ itemId: 't1', title: 'Mine', reason: 'gone' }]);
+    expect(log).toEqual([]);
+    store().undo();
+    expect(titleOf('t1')).toBeUndefined();
+  });
+
+  it('waits while the item is open here, and settles once it is closed', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    server.items = [row('t1', 'Theirs'), row('t2', 'Two')];
+    setItemsInHand(() => new Set(['t1']));
+    await back();
+    expect(titleOf('t1')).toBe('Mine');
+    expect([...unsavedIds()]).toEqual(['t1']);
+    setItemsInHand(() => new Set());
+    await sendUnsaved();
+    expect(titleOf('t1')).toBe('Theirs');
+  });
+
+  it('stands on the server read of a load too', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    server.items = [row('t1', 'Theirs'), row('t2', 'Two')];
+    store().clearStore();
+    store().identifyUser(A);
+    await store().initializeStore(A);
+    expect(titleOf('t1')).toBe('Mine');
+    await back();
+    expect(titleOf('t1')).toBe('Theirs');
+  });
+
+  it('a write taken while a catch-up is reading is not mistaken for theirs', async () => {
+    const caught = catchUpPlanner();
+    store().updateTask('t1', { title: 'Mine' });
+    await caught;
+    await flush();
+    server.items = [row('t1', 'Mine'), row('t2', 'Two')];
+    await catchUpPlanner();
+    expect(titleOf('t1')).toBe('Mine');
+  });
+
+  it('undo after giving way does not write what was there before either', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    server.items = [row('t1', 'Theirs'), row('t2', 'Two')];
+    await back();
+    store().undo();
+    await flush();
+    expect(titleOf('t1')).toBe('Theirs');
+    expect(log).toEqual([]);
+  });
+
+  it('a new step under a task deleted elsewhere is kept as a task of its own', async () => {
+    await offline(() => store().addTask({ title: 'Step', parentItemId: 't1' } as Parameters<ReturnType<typeof store>['addTask']>[0]));
+    bin.push(row('t1', 'One'));
+    server.items = [row('t2', 'Two')];
+    await back();
+    const sent = vi.mocked(createItem).mock.calls.at(-1)![1] as Task;
+    expect(sent).toMatchObject({ title: 'Step', parentItemId: undefined });
+    expect(store().items.find((i) => i.title === 'Step')).toMatchObject({ parentItemId: undefined });
+  });
+
+  it('a catch-up under way while theirs is taken in does not lose track of it', async () => {
+    await offline(() => store().updateTask('t1', { title: 'Mine' }));
+    down.value = false;
+    const caught = catchUpPlanner();
+    server.items = [row('t1', 'Theirs'), row('t2', 'Two')];
+    await Promise.all([sendUnsaved(), caught]);
+    expect(titleOf('t1')).toBe('Theirs');
+    // An ordinary edit still on its way is not put back by the next one.
+    vi.mocked(updateItem).mockImplementationOnce(() => new Promise(() => {}));
+    store().updateTask('t1', { title: 'Newer' });
+    await catchUpPlanner();
+    expect(titleOf('t1')).toBe('Newer');
+  });
+
+  describe('a habit', () => {
+    const D = '2026-12-20';
+    const habit = (done: string[], streak: number) => ({
+      id: 'h', type: 'habit', title: 'Walk', status: 'pending', completedDates: done, skippedDates: [], streak,
+      dailyCounts: {}, repeatFrequency: 'daily', order: 0,
+    });
+    const now = () => store().items.find((i) => i.id === 'h') as unknown as { completedDates: string[]; streak: number };
+    const tick = (on: boolean) => store().toggleHabitStatus('h', on ? 'done' : 'pending', undefined, new Date(`${D}T12:00:00`));
+    beforeEach(async () => {
+      server.items = [habit(['2026-12-19'], 5)];
+      store().clearStore();
+      store().identifyUser(A);
+      await store().initializeStore(A);
+    });
+
+    it('ticked with no connection keeps its streak, and an undo takes one off', async () => {
+      await offline(() => tick(true));
+      await back();
+      expect(now().streak).toBe(6);
+      server.items = [habit(['2026-12-19', D], 6)];
+      await catchUpPlanner();
+      store().undo();
+      await flush();
+      expect(now()).toMatchObject({ completedDates: ['2026-12-19'], streak: 5 });
+      expect(vi.mocked(updateItem).mock.calls.at(-1)![2]).toMatchObject({ streak: 5 });
+    });
+
+    it('ticked, undone and ticked again sends the streak it shows', async () => {
+      await offline(() => {
+        tick(true);
+        store().undo();
+        tick(true);
+      });
+      expect(now().streak).toBe(6);
+      await back();
+      expect(now().streak).toBe(6);
+      const streaks = vi.mocked(updateItem).mock.calls.map((c) => (c[2] as { streak?: number }).streak);
+      expect(streaks.at(-1)).toBe(6);
+    });
+
+    it('undoing a tick leaves the other device’s tick of another day', async () => {
+      await offline(() => tick(true));
+      server.items = [habit(['2026-12-18', '2026-12-19'], 6)];
+      await back();
+      expect(now()).toMatchObject({ completedDates: ['2026-12-18', '2026-12-19', D], streak: 7 });
+      store().undo();
+      expect(now()).toMatchObject({ completedDates: expect.not.arrayContaining([D]), streak: 6 });
+      expect(now().completedDates).toContain('2026-12-18');
+    });
   });
 });

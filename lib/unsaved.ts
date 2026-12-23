@@ -29,11 +29,16 @@
  * What is waiting is also on the disk, by account (lib/unsaved-disk.ts), and is
  * taken up again by the next load (`adoptUnsaved`).
  *
+ * Before what waits is sent, the rows it is about are read, and lib/unsaved-clash.ts
+ * says whose value stands where another device changed the same thing meanwhile.
+ *
  * Nothing here imports planner-store or db: planner-store configures it.
  */
 import { create } from 'zustand';
 import type { Item } from './planner-types';
 import { isTransientDbError } from './db-errors';
+import type { IntentWhat } from './preview-intents';
+import { judge, kinOf, same, valueOf } from './unsaved-clash';
 import { diskPresent, forgetUnsaved, takeUnsaved, writeUnsaved } from './unsaved-disk';
 
 export type OutboxMode = 'on' | 'off';
@@ -104,6 +109,38 @@ export interface UnsavedEntry {
   dates: Record<string, { on: boolean; adjustStreak: boolean }>;
   /** When each part (see `partsOf`) was last set. */
   at: Record<string, number>;
+  /**
+   * For each part, and those judged with it: what the server held when the part
+   * was first changed, then every value of ours that may have reached it. Any
+   * other value there was put there by someone else. Absent when that was not
+   * known, and then nothing is judged.
+   */
+  known?: Known;
+}
+type Known = Record<string, unknown[]>;
+
+/** A row as the server has it now. */
+export interface ServerRow {
+  item: Item;
+  deleted: boolean;
+  /** When it last changed, by the server's clock, or null when that was not said. */
+  updatedAt?: number | null;
+}
+
+/**
+ * Fields where theirs stood, or was joined to ours. Undo must not put back what
+ * the field was before it: `was` are those values, `now` is theirs.
+ */
+export type Settled = Record<string, { was: unknown[]; now: unknown }>;
+
+/** A change of ours that gave way to another device's. */
+export interface NotKept {
+  id: string;
+  what: IntentWhat;
+  /** The item's title here, for one that is gone by the time it is said. */
+  title: string;
+  /** What ours said, to put back if asked. Null when the item itself is gone. */
+  fields: Record<string, unknown> | null;
 }
 
 /** The db calls a pass makes, each resolving once the server has confirmed it. */
@@ -131,11 +168,27 @@ interface Config {
   sessionUserId: () => Promise<string | null>;
   /** The item as the store holds it, for an insert's current values. */
   itemOf: (id: string) => Item | undefined;
+  /** The item as the server last said it was, or took it from this tab. */
+  serverRow?: (id: string) => Item | undefined;
+  /** The server took this change. */
+  saved?: (id: string, change: Change) => void;
+  /** The rows as they are on the server now, the deleted ones too. */
+  look?: (userId: string, ids: string[]) => Promise<Map<string, ServerRow>>;
+  /** Show `row`, which is the server's `from` with what still waits laid over it; null when it was deleted elsewhere. */
+  take?: (id: string, from: Item | null, row: Item | null, settled?: Settled) => void;
+  /** Changes that gave way, once a pass. */
+  notKept?: (lost: NotKept[]) => void;
 }
 
 let config: Config | null = null;
 export function configureUnsaved(next: Config): void {
   config = next;
+}
+
+/** Items the person is in the middle of, whose row must not change under them (hooks/use-planner-catch-up.ts). */
+let itemsInHand: () => ReadonlySet<string> = () => new Set();
+export function setItemsInHand(of: () => ReadonlySet<string>): void {
+  itemsInHand = of;
 }
 
 /** What is waiting, by item id. Insertion order is sending order, so a parent goes before its subtask. */
@@ -203,14 +256,46 @@ function partsOf(change: Change): string[] {
 const slot = (id: string, part: string) => `${id}|${part}`;
 
 /** Put the parts of `change` named by `parts` on the item's entry, making one if there is none. */
-function keep(userId: string, id: string, change: Change, parts: readonly string[], at: number, notBefore = 0): void {
+function keep(
+  userId: string,
+  id: string,
+  change: Change,
+  parts: readonly string[],
+  at: number,
+  notBefore = 0,
+  known: Known = knownOf(id, parts),
+): void {
   let entry = entries.get(id);
   if (!entry || entry.userId !== userId) {
     entry = blankEntry(userId, id, change, at);
     entries.set(id, entry);
   }
   putOn(entry, change, parts, at, notBefore);
+  remember(entry, known);
   touch(entry);
+}
+
+/** What the server is known to hold for these parts and their kin. Nothing, when the row was never seen there. */
+function knownOf(id: string, parts: readonly string[]): Known {
+  const row = config?.serverRow?.(id);
+  if (!row) return {};
+  return Object.fromEntries(parts.flatMap(kinOf).map((p) => [p, [valueOf(row, p), ...(tried.get(slot(id, p)) ?? [])]]));
+}
+
+/** The first word on a part stands: what it was before any of this. */
+function remember(entry: UnsavedEntry, known: Known): void {
+  for (const [part, values] of Object.entries(known)) (entry.known ??= {})[part] ??= [...values];
+}
+
+/** Values of ours sent and not answered, by part: the server may hold any of them. */
+const tried = new Map<string, unknown[]>();
+
+/** First tries on their way, for a row read meanwhile that may not show them yet. */
+const underWay = new Map<string, Set<Sent>>();
+interface Sent {
+  change: Change;
+  parts: string[];
+  at: number;
 }
 
 function blankEntry(userId: string, id: string, change: Change, at: number): UnsavedEntry {
@@ -236,6 +321,12 @@ function putOn(entry: UnsavedEntry, change: Change, parts: readonly string[], at
       entry.by = change.by;
       break;
     case 'date': {
+      // A whole streak waiting (an undo) is sent after the days, so it moves with them.
+      const part = `${change.list}:${change.date}`;
+      const before = entry.dates[part]?.on ?? entry.known?.[part]?.[0] ?? serverHas(entry.id, part);
+      if (change.adjustStreak && change.list === 'completed' && typeof entry.fields.streak === 'number' && before !== change.on) {
+        entry.fields.streak = Math.max(0, entry.fields.streak + (change.on ? 1 : -1));
+      }
       entry.dates[`${change.list}:${change.date}`] = { on: change.on, adjustStreak: change.adjustStreak };
       // A whole list waiting (an undo) is sent after the days, so it has to say the same.
       const key = change.list === 'completed' ? 'completedDates' : 'skippedDates';
@@ -257,6 +348,11 @@ function putOn(entry: UnsavedEntry, change: Change, parts: readonly string[], at
       break;
   }
 }
+
+const serverHas = (id: string, part: string): boolean => {
+  const row = config?.serverRow?.(id);
+  return !!row && valueOf(row, part) === true;
+};
 
 /** What a type switch does not carry (lib/db.ts changeItemType). */
 const DATE_LISTS: ReadonlySet<string> = new Set(['completedDates', 'skippedDates']);
@@ -307,18 +403,20 @@ interface Flight {
   userId: string;
   id: string;
   record: string;
-  changes: { change: Change; parts: string[]; at: number }[];
+  changes: Sent[];
+  known: Known;
   timer: ReturnType<typeof setTimeout>;
   noted: boolean;
 }
 const flights = new Map<string, Set<Flight>>();
 
-function takeOff(userId: string, id: string, change: Change, parts: string[], at: number, mark: number): Flight {
+function takeOff(userId: string, id: string, change: Change, parts: string[], at: number, mark: number, known: Known): Flight {
   const flight: Flight = {
     userId,
     id,
     record: `${id}~${mark}`,
     changes: [{ change, parts: [...parts], at }],
+    known,
     timer: setTimeout(() => {
       flight.noted = true;
       noteFlight(flight);
@@ -336,6 +434,7 @@ function noteFlight(flight: Flight): void {
   if (said.length === 0) return toDisk(flight.userId, flight.record, null);
   const entry = blankEntry(flight.userId, flight.id, said[0].change, said[0].at);
   for (const { change, parts, at } of said) putOn(entry, change, parts, at, at + SETTLE_MS);
+  remember(entry, flight.known);
   toDisk(flight.userId, flight.record, entry);
 }
 
@@ -398,14 +497,33 @@ export function sendChange(
   if (change.kind === 'create') creating.set(id, []);
   else creating.get(id)?.push(change);
 
+  for (const part of parts) {
+    const values = tried.get(slot(id, part)) ?? [];
+    tried.set(slot(id, part), [...values, saidBy(change, part)]);
+  }
+  const known = change.kind === 'create' ? {} : knownOf(id, parts);
+  const sent: Sent = { change, parts, at };
+  underWay.set(id, (underWay.get(id) ?? new Set()).add(sent));
+
   const forget = () => {
     if (change.kind === 'create') creating.delete(id);
-    for (const part of parts) if (newest.get(slot(id, part)) === mark) newest.delete(slot(id, part));
+    for (const part of parts) {
+      if (newest.get(slot(id, part)) !== mark) continue;
+      newest.delete(slot(id, part));
+      tried.delete(slot(id, part));
+    }
   };
-  const flight = diskPresent() ? takeOff(userId, id, change, parts, at, mark) : null;
-  const answered = () => flight && land(flight);
+  const flight = diskPresent() ? takeOff(userId, id, change, parts, at, mark, known) : null;
+  const answered = () => {
+    const mine = underWay.get(id);
+    mine?.delete(sent);
+    if (mine?.size === 0) underWay.delete(id);
+    if (flight) land(flight);
+  };
   return write().then(() => {
     answered();
+    // One overtaken by a newer write that is already in says nothing about now.
+    saved(id, change, parts.filter((part) => newest.has(slot(id, part))));
     forget();
   }, (err: unknown) => {
     answered();
@@ -415,7 +533,8 @@ export function sendChange(
     }
     const still = parts.filter((part) => newest.get(slot(id, part)) === mark);
     if (still.length === 0) return;
-    keep(userId, id, change, still, at, Date.now() - at >= REACHED_SERVER_MS ? at + SETTLE_MS : 0);
+    keep(userId, id, change, still, at, Date.now() - at >= REACHED_SERVER_MS ? at + SETTLE_MS : 0, known);
+    for (const part of still) tried.delete(slot(id, part));
     if (change.kind === 'create') {
       const since = creating.get(id) ?? [];
       creating.delete(id);
@@ -433,6 +552,25 @@ export function sendChange(
     return done;
   });
 }
+
+/** What a change says for one of its parts. */
+function saidBy(change: Change, part: string): unknown {
+  if (change.kind === 'fields') return change.fields[part.slice('field:'.length)] ?? null;
+  return change.kind === 'date' ? change.on : null;
+}
+
+/** Tell the store what the server took. Only the fields named, for a change of fields. */
+function saved(id: string, change: Change, parts: readonly string[]): void {
+  if (parts.length === 0) return;
+  const took: Change =
+    change.kind === 'fields'
+      ? { ...change, fields: Object.fromEntries(parts.map((p) => p.slice('field:'.length)).map((k) => [k, change.fields[k]])) }
+      : change;
+  if (looking) looking.push({ id, sent: { change: took, parts: [...parts], at: Date.now() } });
+  config?.saved?.(id, took);
+}
+/** What the server took since the rows of this pass were read, which they do not show. Null between passes. */
+let looking: { id: string; sent: Sent }[] | null = null;
 
 /* ── on the disk ─────────────────────────────────────────────────────── */
 
@@ -495,6 +633,7 @@ function mergeEntries(a: UnsavedEntry, b: UnsavedEntry): UnsavedEntry {
     dates: {},
     by: a.by ?? b.by,
     at: {},
+    known: mergeKnown(a, b),
   };
   for (const part of new Set([...Object.keys(a.at), ...Object.keys(b.at)])) {
     const from = later(part);
@@ -515,6 +654,14 @@ function mergeEntries(a: UnsavedEntry, b: UnsavedEntry): UnsavedEntry {
       over: Object.keys(out.fields).filter((k) => !DATE_LISTS.has(k) && out.at[`field:${k}`] <= when),
     };
   } else delete out.retype;
+  return out;
+}
+
+/** The older record's word on what the server held comes first. */
+function mergeKnown(a: UnsavedEntry, b: UnsavedEntry): Known {
+  const [first, second] = a.since <= b.since ? [a, b] : [b, a];
+  const out: Known = { ...first.known };
+  for (const [part, values] of Object.entries(second.known ?? {})) out[part] = [...(out[part] ?? []), ...values];
   return out;
 }
 
@@ -605,10 +752,12 @@ export function sendUnsaved(): Promise<void> {
 /** Failures in one pass, network aside, before it gives the server a rest. */
 const FAILURES_A_PASS = 3;
 
+const parentOf = (row: Item | undefined): string | undefined => (row as { parentItemId?: string } | undefined)?.parentItemId;
+
 /** The parent whose own insert has to land before this item's writes mean anything. */
 function waitsForParent(entry: UnsavedEntry): boolean {
   const row = config!.itemOf(entry.id) ?? entry.create?.row;
-  const parent = (row as { parentItemId?: string } | undefined)?.parentItemId;
+  const parent = parentOf(row);
   return !!parent && (creating.has(parent) || !!entries.get(parent)?.create);
 }
 
@@ -623,12 +772,158 @@ async function pass(): Promise<void> {
   if (!useUnsaved.getState().onDisk && diskPresent()) {
     for (const e of entries.values()) if (e.userId === user) touch(e);
   }
+  const lost: NotKept[] = [];
+  looking = [];
+  try {
+    const rows = await lookFirst(user);
+    if (!rows) {
+      tries += 1;
+      return;
+    }
+    await sendAll(user, rows, lost);
+  } finally {
+    looking = null;
+    if (lost.length > 0) config!.notKept?.(lost);
+  }
+}
+
+/** Whether anything about the item can go now. */
+const isDue = (e: UnsavedEntry, user: string): boolean =>
+  e.userId === user && e.notBefore <= Date.now() && !creating.has(e.id) && !waitsForParent(e);
+
+/**
+ * The rows about to be written, as they are now. Null when there was no answer:
+ * nothing is sent then, since nothing would be known about what it lands on.
+ */
+async function lookFirst(user: string): Promise<Map<string, ServerRow> | null> {
+  const due = [...entries.values()].filter((e) => isDue(e, user));
+  const ids = [
+    ...new Set([
+      ...due.filter((e) => e.known && !e.create).map((e) => e.id),
+      // A new step is about its parent too.
+      ...due.flatMap((e) => parentOf(e.create?.row) ?? []),
+    ]),
+  ];
+  if (!config!.look || ids.length === 0) return new Map();
+  // Under another session the rows would read as not there.
+  if ((await config!.sessionUserId().catch(() => null)) !== user) return null;
+  try {
+    return await config!.look(user, ids);
+  } catch (err) {
+    if (isUnanswered(err)) return null;
+    console.error('could not read the rows an unsaved change is about', err);
+    return new Map();
+  }
+}
+
+/**
+ * Settle an item with its row on the server: what of ours gives way comes off
+ * the entry, and the screen shows theirs with the rest of ours over it. False
+ * when the item has to wait, being in the person's hands.
+ */
+function meet(entry: UnsavedEntry, row: ServerRow, lost: NotKept[]): boolean {
+  const { id } = entry;
+  const theirs = asOfNow(id, row.item);
+  const held = itemsInHand().has(id);
+  const title = config!.itemOf(id)?.title ?? row.item.title;
+  if (row.deleted) {
+    // Ours to bring back, and everything changed since comes with it.
+    if (entry.live === true) return true;
+    if (entry.live === undefined) {
+      if (held) return false;
+      lost.push({ id, title, what: 'change', fields: null });
+    }
+    config!.take?.(id, null, null);
+    forget(id);
+    touch(entry);
+    return true;
+  }
+  const verdict = judge(entry, theirs, row.updatedAt ?? null);
+  if (verdict.clash && held) return false;
+  const settled: Settled = {};
+  for (const part of [...verdict.drop, ...Object.keys(verdict.fields).map((k) => `field:${k}`)]) {
+    if (!part.startsWith('field:') || part === 'field:dailyCounts') continue;
+    const key = part.slice('field:'.length);
+    const ours = verdict.drop.includes(part) ? [entry.fields[key]] : [];
+    settled[key] = { was: [...(entry.known?.[part] ?? []), ...ours], now: (theirs as Item & Record<string, unknown>)[key] };
+  }
+  for (const part of verdict.drop) {
+    drop(entry, part);
+    newest.delete(slot(id, part));
+    settle(id, part);
+  }
+  const at = Date.now();
+  const add = (part: string) => {
+    entry.at[part] ??= at;
+    newest.set(slot(id, part), ++clock);
+  };
+  for (const [k, v] of Object.entries(verdict.fields)) {
+    entry.fields[k] = v;
+    add(`field:${k}`);
+  }
+  for (const [part, on] of Object.entries(verdict.days)) {
+    entry.dates[part] = { on, adjustStreak: entry.dates[part]?.adjustStreak ?? true };
+    add(part);
+  }
+  if (entry.retype) {
+    // It carries the whole row: what they changed and we did not goes with it.
+    const was = entry.known?.type?.[0] as (Item & Record<string, unknown>) | undefined;
+    const next = { ...entry.retype.row } as Item & Record<string, unknown>;
+    const now = theirs as Item & Record<string, unknown>;
+    for (const k of was ? Object.keys({ ...was, ...now }) : []) {
+      if (k === 'type' || k === 'customType' || same(now[k], was![k]) || !same(next[k], was![k])) continue;
+      next[k] = now[k];
+    }
+    // And a field that was just settled goes as it was settled.
+    for (const part of verdict.drop) if (part.startsWith('field:')) next[part.slice(6)] = now[part.slice(6)];
+    Object.assign(next, verdict.fields);
+    entry.retype.row = next;
+    if (typeOf(theirs) !== entry.retype.to) entry.retype.from = typeOf(theirs);
+  } else entry.type = typeOf(theirs);
+  // Judged: from here on, what they hold is where ours starts from.
+  if (entry.known) for (const part of Object.keys(entry.known)) entry.known[part] = [valueOf(theirs, part)];
+  if (verdict.lost) lost.push({ id, title, ...verdict.lost });
+  if (!held) config!.take?.(id, theirs, entry.live === false ? null : applyEntry(theirs, entry), settled);
+  if (isEmpty(entry)) entries.delete(id);
+  touch(entry);
+  return true;
+}
+
+/** A row read a moment ago, with what this tab has had saved since, and what it is still saving. */
+function asOfNow(id: string, row: Item): Item {
+  const since = [
+    ...(looking ?? []).filter((s) => s.id === id).map((s) => s.sent),
+    ...(underWay.get(id) ?? []),
+  ].sort((a, b) => a.at - b.at);
+  return since.reduce((now, { change, parts, at }) => {
+    if (change.kind !== 'fields' && change.kind !== 'date') return now;
+    const over = blankEntry('', id, change, at);
+    putOn(over, change, parts, at, 0);
+    return applyEntry(now, over);
+  }, row);
+}
+
+async function sendAll(user: string, rows: Map<string, ServerRow>, lost: NotKept[]): Promise<void> {
   let failures = 0;
   const count = [...entries.values()].filter((e) => e.userId === user).length;
   for (const id of [...entries.keys()]) {
     const entry = entries.get(id);
-    if (!entry || entry.userId !== user || entry.notBefore > Date.now()) continue;
-    if (creating.has(id) || waitsForParent(entry)) continue;
+    if (!entry || !isDue(entry, user)) continue;
+    const row = rows.get(id);
+    const parent = parentOf(entry.create?.row);
+    if (parent && rows.get(parent)?.deleted) {
+      // Under a deleted task it could never be opened again. It is saved as a task of its own.
+      const free = (r: Item) => ({ ...r, parentItemId: undefined }) as Item;
+      entry.create!.row = free(entry.create!.row);
+      const shown = config!.itemOf(id);
+      if (shown) config!.take?.(id, null, free(shown));
+      touch(entry);
+    }
+    if (row && entry.known && !entry.create && !meet(entry, row, lost)) continue;
+    if (entries.get(id) !== entry) {
+      publish();
+      continue;
+    }
     try {
       await sendEntry(entry);
       tries = 0;
@@ -688,6 +983,7 @@ const marksOf = (entry: UnsavedEntry, parts: readonly string[]): Marks =>
 function finish(entry: UnsavedEntry, marks: Marks, refusal?: unknown): void {
   for (const [part, mark] of marks) {
     if (newest.get(slot(entry.id, part)) !== mark) continue;
+    tried.delete(slot(entry.id, part));
     newest.delete(slot(entry.id, part));
     drop(entry, part);
     settle(entry.id, part, refusal);
@@ -696,11 +992,24 @@ function finish(entry: UnsavedEntry, marks: Marks, refusal?: unknown): void {
 }
 
 /** Send one write about `parts`, and finish them whichever way it was answered. False when refused. */
-async function attempt(entry: UnsavedEntry, parts: string[], write: () => Promise<void>): Promise<boolean> {
+async function attempt(entry: UnsavedEntry, parts: string[], write: () => Promise<void>, change?: Change): Promise<boolean> {
   const marks = marksOf(entry, parts);
+  if (change) mayHold(entry, change, parts);
   const { refusal } = await exchange(entry, write);
+  if (refusal === undefined && change) saved(entry.id, change, parts);
   finish(entry, marks, refusal);
   return refusal === undefined;
+}
+
+/** A value is on its way: found on the server later, it is ours. */
+function mayHold(entry: UnsavedEntry, change: Change, parts: readonly string[]): void {
+  for (const part of parts) {
+    const values = entry.known?.[part];
+    const value = saidBy(change, part);
+    if (values && !values.some((v) => same(v, value))) values.push(value);
+  }
+  // On the disk before it leaves, for a page closed before the answer.
+  if (entry.known) touch(entry);
 }
 
 function drop(entry: UnsavedEntry, part: string): void {
@@ -710,6 +1019,10 @@ function drop(entry: UnsavedEntry, part: string): void {
   else if (part === 'type') delete entry.retype;
   else if (part.startsWith('field:')) delete entry.fields[part.slice('field:'.length)];
   else delete entry.dates[part];
+  // Kept while any part judged with it still waits, and no longer: the next
+  // change to it starts from what the server holds by then.
+  const kin = kinOf(part);
+  if (entry.known && !kin.some((k) => k in entry.at)) for (const k of kin) delete entry.known[k];
 }
 
 /** The parts that say something about the row's values, not whether it is there. */
@@ -772,7 +1085,7 @@ async function sendEntry(entry: UnsavedEntry): Promise<void> {
         if (codeOf(err) !== '23505') throw err;
         landedBefore = true;
       }
-    });
+    }, { kind: 'create', row, by: create.by });
     if (landedBefore) {
       sendWholeRow(entry, rowNow(create), create.by);
     } else {
@@ -795,7 +1108,7 @@ async function sendEntry(entry: UnsavedEntry): Promise<void> {
         // old type was there, which is what a switch that already landed reads as.
         if (isUnanswered(err) || codeOf(err)) throw err;
       }
-    });
+    }, { kind: 'type', from, to, row: target });
     if (switched) {
       // The fields set before the switch went with it. Sent now, they would put
       // the old type's values over the new one's.
@@ -816,6 +1129,10 @@ async function sendEntry(entry: UnsavedEntry): Promise<void> {
       key.startsWith('completed:')
         ? w.complete(id, entry.type, date, change.on, change.adjustStreak)
         : w.skip(id, entry.type, date, change.on),
+      {
+        kind: 'date', type: entry.type, list: key.startsWith('completed:') ? 'completed' : 'skipped',
+        date, on: change.on, adjustStreak: change.adjustStreak,
+      },
     );
   }
 
@@ -839,11 +1156,6 @@ async function sendFields(entry: UnsavedEntry): Promise<void> {
   const fields = { ...entry.fields };
   const keys = Object.keys(fields);
   if (keys.length === 0) return;
-  // An absolute streak goes over whatever the days above did to it, so it has to be today's.
-  if ('streak' in fields) {
-    const streak = (config!.itemOf(entry.id) as { streak?: number } | undefined)?.streak;
-    if (streak !== undefined) fields.streak = streak;
-  }
   const filing: string[] = keys.filter((k) => k === 'project' || k === 'projectId');
   const groups = [...keys.filter((k) => !filing.includes(k)).map((k) => [k]), ...(filing.length ? [filing] : [])];
   const send = (some: string[]) => () =>
@@ -851,10 +1163,14 @@ async function sendFields(entry: UnsavedEntry): Promise<void> {
   const partsFor = (some: string[]) => some.map((k) => `field:${k}`);
 
   const marks = marksOf(entry, partsFor(keys));
+  const change: Change = { kind: 'fields', type: entry.type, fields };
+  mayHold(entry, change, partsFor(keys));
   const { refusal } = await exchange(entry, send(keys));
+  if (refusal === undefined) saved(entry.id, change, partsFor(keys));
   if (refusal === undefined || groups.length === 1) return finish(entry, marks, refusal);
   for (const group of groups) {
     const { refusal: alone } = await exchange(entry, send(group));
+    if (alone === undefined) saved(entry.id, change, partsFor(group));
     finish(entry, new Map(partsFor(group).map((p) => [p, marks.get(p)])), alone);
   }
 }
@@ -906,12 +1222,25 @@ function applyEntry(row: Item, entry: UnsavedEntry): Item {
     if (v === undefined || v === null) delete next[k];
     else next = { ...next, [k]: v };
   }
-  for (const [key, { on }] of Object.entries(entry.dates)) {
+  for (const [key, { on, adjustStreak }] of Object.entries(entry.dates)) {
     const at = key.indexOf(':');
-    const list = key.startsWith('completed:') ? 'completedDates' : 'skippedDates';
-    next = { ...next, [list]: withDate(next[list] as string[] | undefined, key.slice(at + 1), on) };
+    const list = key.startsWith('completed:') ? 'completed' : 'skipped';
+    next = withDay(next, list, key.slice(at + 1), on, adjustStreak && !('streak' in entry.fields)) as typeof next;
   }
   return next as Item;
+}
+
+/** `row` after the server's own rule for one day: the streak moves only when the day does. */
+export function withDay(row: Item, list: DateList, date: string, on: boolean, adjustStreak: boolean): Item {
+  const now = row as Item & Record<string, unknown>;
+  const key = list === 'completed' ? 'completedDates' : 'skippedDates';
+  const had = ((now[key] as string[] | undefined) ?? []).includes(date);
+  if (had === on) return row;
+  const next: Record<string, unknown> = { ...now, [key]: withDate(now[key] as string[] | undefined, date, on) };
+  if (list === 'completed' && adjustStreak && typeof now.streak === 'number') {
+    next.streak = Math.max(0, now.streak + (on ? 1 : -1));
+  }
+  return next as unknown as Item;
 }
 
 /**
@@ -973,6 +1302,8 @@ export function clearUnsaved(): void {
   for (const set of [...flights.values()]) for (const f of set) clearTimeout(f.timer);
   flights.clear();
   newest.clear();
+  tried.clear();
+  underWay.clear();
   creating.clear();
   wrote.clear();
   taken = [];

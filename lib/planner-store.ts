@@ -118,6 +118,7 @@ import {
   type Facet,
   type FacetContext,
   type ReplaySkip,
+  reportNotKept,
 } from './preview-intents';
 import { raiseModEvent, raiseModEvents, raiseModOnlyEvents, isModEventsSuppressed, type ModEvent } from './mod-events';
 import { uncompletionsBetween } from './mods/undo-events';
@@ -138,7 +139,7 @@ import { recordReleased } from './sweep-grace';
 import { reportBulkFiled } from './filed-rows';
 import { wakeIfHandedOff } from './handoff-wake';
 import { createClient } from './supabase';
-import { adoptUnsaved, configureUnsaved, resumeUnsaved, sendChange, unsavedIds, withUnsaved } from './unsaved';
+import { adoptUnsaved, configureUnsaved, resumeUnsaved, sendChange, unsavedIds, withDay, withUnsaved, type Change, type NotKept, type Settled } from './unsaved';
 import { agentKey, itemKey, syncSheen, type SyncKey } from './sync-sheen';
 // Type-only, so it is erased at compile time and lib/local-state.ts importing
 // this store back does not make a runtime cycle.
@@ -1182,6 +1183,13 @@ let pendingActionBatch: number | undefined;
  */
 let serverBaseline: ServerBaseline | null = null;
 
+/** Rows this tab inserted, as the server took them, until a catch-up reads them back. */
+const inserted = new Map<string, Item>();
+/** What the server took while a catch-up's read was out, which that read may not show. */
+let savedMeanwhile: [string, Change][] | null = null;
+/** Rows lib/unsaved.ts read and showed while a catch-up's read was out: newer than what it will answer. */
+let takenMeanwhile = new Set<string>();
+
 /**
  * Which pass of a queued preview verb is running (lib/preview-intents.ts).
  * `display`: on cached rows; the item doors send nothing, no history, no
@@ -1802,6 +1810,11 @@ configureUnsaved({
   },
   sessionUserId: async () => (await createClient().auth.getSession()).data.session?.user.id ?? null,
   itemOf: (id) => usePlannerStore.getState().items.find((i) => i.id === id),
+  serverRow: (id) => serverBaseline?.items.get(id) ?? inserted.get(id),
+  saved: noteSaved,
+  look: async (userId, ids) => new Map((await fetchItemsAnyState(userId, ids)).map((r) => [r.item.id, r])),
+  take: takeServerRow,
+  notKept: sayNotKept,
 });
 
 function afterHeldItemCreate<T>(id: string, write: () => Promise<T>): Promise<T> {
@@ -6769,7 +6782,7 @@ function withFields<T extends object>(row: T, from: object, fields: readonly str
 
 /** What one catch-up changes in one slice: rows replaced or added, rows dropped, and the slice's next baseline. */
 interface SliceMerge<T extends Keyed> {
-  put: Map<string, { before: T | null; after: T; fields: string[] | null }>;
+  put: Map<string, { before: T | null; after: T; fields: string[] | null; settled?: Settled }>;
   drop: Set<string>;
   base: Map<string, T>;
 }
@@ -6854,6 +6867,33 @@ function mergeSlice<T extends Keyed>(
   return { put, drop, base: next };
 }
 
+/** Fields made of separate things: days, counts by day, a running number. */
+const TALLIES: ReadonlySet<string> = new Set(['completedDates', 'skippedDates', 'dailyCounts', 'streak']);
+
+/**
+ * `was` moved by what changed between `before` and `after`, and no more. An undo
+ * writes a snapshot's days back one by one, so a snapshot from before this tab's
+ * own tick has to have the other device's tick in it, or undoing the one would
+ * take off the other.
+ */
+function tallied(was: unknown, before: unknown, after: unknown): unknown {
+  if (typeof after === 'number') return Math.max(0, Number(was ?? 0) + after - Number(before ?? 0));
+  if (Array.isArray(after)) {
+    const [w, b] = [was, before].map((v) => (Array.isArray(v) ? (v as string[]) : []));
+    const gone = new Set(b.filter((d) => !after.includes(d)));
+    const added = after.filter((d: string) => !b.includes(d) && !w.includes(d));
+    return [...w.filter((d) => !gone.has(d)), ...added];
+  }
+  const [w, b, a] = [was, before, after].map((v) => (v ?? {}) as Record<string, number>);
+  const out = { ...w };
+  for (const day of Object.keys({ ...b, ...a })) {
+    if (a[day] === b[day]) continue;
+    if (a[day] === undefined) delete out[day];
+    else out[day] = a[day];
+  }
+  return out;
+}
+
 /** Apply one slice's merge to a list of rows: the store's, or a history snapshot's. */
 function foldSlice<T extends Keyed>(rows: T[], merge: SliceMerge<T>, isSnapshot: boolean): T[] {
   if (merge.put.size === 0 && merge.drop.size === 0) return rows;
@@ -6876,8 +6916,18 @@ function foldSlice<T extends Keyed>(rows: T[], merge: SliceMerge<T>, isSnapshot:
       // Field by field: a snapshot holding another value for a field (from
       // before this tab's own edit of it) keeps it, so undoing that edit still
       // undoes it.
-      const fields = change.fields.filter((k) => sameValue(fieldsOf(row)[k], fieldsOf(change.before!)[k]));
-      out.push(fields.length > 0 ? withFields(row, change.after, fields) : row);
+      const was = fieldsOf(row);
+      const [before, after] = [fieldsOf(change.before), fieldsOf(change.after)];
+      const next: Record<string, unknown> = {};
+      for (const k of change.fields) {
+        if (sameValue(was[k], before[k])) next[k] = after[k];
+        else if (TALLIES.has(k)) next[k] = tallied(was[k], before[k], after[k]);
+      }
+      for (const [k, { was: olds, now }] of Object.entries(change.settled ?? {})) {
+        if (!(k in next) && olds.some((v) => sameValue(v, was[k]))) next[k] = now;
+      }
+      const keys = Object.keys(next);
+      out.push(keys.length > 0 ? withFields(row, next, keys) : row);
     }
   }
   for (const [id, change] of merge.put) if (!change.before && !seen.has(id)) out.push(change.after);
@@ -6893,6 +6943,80 @@ const changedItemType = (a: Item, b: Item): boolean => itemDbType(a) !== itemDbT
 export function storeHoldsItem(item: Item): boolean {
   const mine = usePlannerStore.getState().items.find((i) => i.id === item.id);
   return !!mine && changedFields(mine, item).length === 0;
+}
+
+/** `row` as it is on the server once it has taken `change`. */
+function withSaved(row: Item, change: Change): Item {
+  if (change.kind === 'type') return change.row;
+  if (change.kind === 'fields') return withFields(row, change.fields, Object.keys(change.fields));
+  return change.kind === 'date' ? withDay(row, change.list, change.date, change.on, change.adjustStreak) : row;
+}
+
+/** Move the server's side of the comparison on with each write it takes. */
+function noteSaved(id: string, change: Change): void {
+  if (change.kind === 'create') inserted.set(id, change.row);
+  savedMeanwhile?.push([id, change]);
+  for (const rows of [serverBaseline?.items, inserted]) {
+    const row = rows?.get(id);
+    if (row) rows!.set(id, withSaved(row, change));
+  }
+}
+
+/**
+ * One item as the server has it, with what still waits here laid over it: the
+ * same fold as a catch-up's, for one row (lib/unsaved.ts asks for it before it
+ * sends). A null row was deleted, here or elsewhere. `settled` are the fields
+ * where theirs stood: undo must not go back past them to what they were before.
+ */
+function takeServerRow(id: string, from: Item | null, row: Item | null, settled?: Settled): void {
+  takenMeanwhile.add(id);
+  if (serverBaseline) {
+    if (from) serverBaseline.items.set(id, from);
+    else serverBaseline.items.delete(id);
+  }
+  const mine = usePlannerStore.getState().items.find((i) => i.id === id);
+  if (!mine) return;
+  const merge: SliceMerge<Item> = { put: new Map(), drop: new Set(), base: new Map() };
+  if (!row) merge.drop.add(id);
+  else {
+    const fields = changedFields(mine, row);
+    if (fields.length === 0 && Object.keys(settled ?? {}).length === 0) return;
+    merge.put.set(id, { before: mine, after: row, fields: changedItemType(mine, row) ? null : fields, settled });
+  }
+  const wasSuppressed = isUpdatingUndoRedo;
+  isUpdatingUndoRedo = true;
+  try {
+    usePlannerStore.setState((s) => projectItems(foldSlice(s.items, merge, false)));
+    historyStack = historyStack.map((snapshot) => ({ ...snapshot, items: foldSlice(snapshot.items, merge, true) }));
+    updatePrevStateBaseline(historySlice(usePlannerStore.getState()));
+  } finally {
+    isUpdatingUndoRedo = wasSuppressed;
+  }
+}
+
+/** Another device's change stood: say so where the item is, and offer the person's own back. */
+function sayNotKept(lost: NotKept[]): void {
+  const { userId, items } = usePlannerStore.getState();
+  if (!userId) return;
+  reportNotKept(
+    userId,
+    lost.map(({ id, what, title, fields }) => ({
+      itemId: id,
+      title: items.find((i) => i.id === id)?.title ?? title,
+      reason: fields ? 'changed' : 'gone',
+      what,
+      useMine: fields
+        ? () => {
+            const s = usePlannerStore.getState();
+            const item = s.items.find((i) => i.id === id);
+            if (!item) return;
+            const label = `Edit ${item.type === 'habit' ? 'habit' : 'task'}: ${item.title}`;
+            if (item.type === 'habit') s.updateHabit(id, fields as Partial<HabitItem>);
+            else s.updateTask(id, fields as Partial<Task>, { label });
+          }
+        : undefined,
+    })),
+  );
 }
 
 let catchUpInFlight: Promise<string[]> | null = null;
@@ -6919,6 +7043,7 @@ let catchUpInFlight: Promise<string[]> | null = null;
 export function catchUpPlanner(opts?: { heldItemIds?: () => ReadonlySet<string> }): Promise<string[]> {
   catchUpInFlight ??= runCatchUp(opts).finally(() => {
     catchUpInFlight = null;
+    savedMeanwhile = null;
   });
   return catchUpInFlight;
 }
@@ -6932,6 +7057,11 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
   // Items with a change the server has not had yet, or may have had only after
   // this read: they keep what this tab shows (lib/unsaved.ts).
   const waiting = new Set(unsavedIds());
+  // Compared against the server as it was when asked: the answer may predate a
+  // write it takes meanwhile, which is put onto the next baseline instead.
+  const baseItems = new Map(base.items);
+  savedMeanwhile = [];
+  takenMeanwhile = new Set();
 
   let data: PlannerData;
   try {
@@ -6958,8 +7088,9 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
 
   const itemsMoved = movedSince(start.items, s.items);
   for (const id of unsavedIds()) waiting.add(id);
-  const items = mergeSlice(s.items, data.items, base.items, {
-    held: (id) => held.has(id) || waiting.has(id) || itemsMoved(id),
+  const leave = (id: string) => held.has(id) || waiting.has(id) || takenMeanwhile.has(id) || itemsMoved(id);
+  const items = mergeSlice(s.items, data.items, baseItems, {
+    held: leave,
     inHistory: inHistory('items'),
     wholeRow: changedItemType,
   });
@@ -6990,6 +7121,19 @@ async function runCatchUp(opts?: { heldItemIds?: () => ReadonlySet<string> }): P
     goals: goals?.base ?? base.goals,
     itemTypes: typesChanged ? typesJson : base.itemTypes,
   };
+  // A row left alone keeps the newest word there is on it, which may have come
+  // while the read was out.
+  for (const id of new Set([...items.base.keys(), ...base.items.keys()])) {
+    if (!leave(id)) continue;
+    const now = base.items.get(id);
+    if (now) items.base.set(id, now);
+    else items.base.delete(id);
+  }
+  for (const [id, change] of savedMeanwhile ?? []) {
+    const row = leave(id) ? undefined : items.base.get(id);
+    if (row) items.base.set(id, withSaved(row, change));
+  }
+  for (const id of items.base.keys()) inserted.delete(id);
 
   const touched = (m: SliceMerge<Keyed> | null) => !!m && (m.put.size > 0 || m.drop.size > 0);
   if (![items, projects, routines, seasons, goals].some((m) => touched(m as SliceMerge<Keyed> | null)) && !typesChanged) {

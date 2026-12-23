@@ -984,31 +984,36 @@ function itemsFromRows(rows: ItemRow[]): Item[] {
 /**
  * The rows under `ids`, the trashed ones too, each with whether it is in the
  * bin. No deleted_at filter, on purpose: the own-rows policy lets an owner
- * read their trashed rows, and the bin is the question. One reader,
- * lib/held-captures.ts, before it files again a row first filed over a failed
+ * read their trashed rows, and the bin is the question. Also when each last
+ * changed. Two readers. lib/unsaved.ts, before it sends a change that waited.
+ * And lib/held-captures.ts, before it files again a row first filed over a failed
  * load: an id with no row is filed, a trashed one was deleted elsewhere and
  * stays in the bin, and a live one is shown as saved.
  *
- * Reads `items`, not items_windowed: a row filed this session has no history
- * to window. Throws the client's error, as fetchItems does.
+ * Reads through items_windowed, as every read that reaches the store does: days
+ * from before the window would read as added, and undoing would take them off
+ * the server. Throws the client's error, as fetchItems does.
  */
 export async function fetchItemsAnyState(
   userId: string,
   ids: readonly string[],
   client?: DbClient,
-): Promise<{ item: Item; deleted: boolean }[]> {
+): Promise<{ item: Item; deleted: boolean; updatedAt?: number | null }[]> {
   const supabase = client ?? createClient();
-  const found: { item: Item; deleted: boolean }[] = [];
+  const found: { item: Item; deleted: boolean; updatedAt?: number | null }[] = [];
   // Chunked so a long pasted list cannot outgrow the request URL an `in` list lives in.
   for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await supabase
-      .from('items')
-      .select('*')
-      .eq('user_id', userId)
-      .in('id', ids.slice(i, i + 100));
+    const run = async () =>
+      itemsReadFrom(supabase).select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100));
+    let { data, error } = await run();
+    if (missingItemsWindow(error) && itemsWindowAvailable) {
+      itemsWindowAvailable = false;
+      ({ data, error } = await run());
+    }
     if (error) throw error;
-    for (const row of (data ?? []) as (ItemRow & { deleted_at?: string | null })[]) {
-      found.push({ item: itemFromRow(row), deleted: !!row.deleted_at });
+    for (const row of (data ?? []) as (ItemRow & { deleted_at?: string | null; updated_at?: string | null })[]) {
+      const changed = Date.parse(row.updated_at ?? '');
+      found.push({ item: itemFromRow(row), deleted: !!row.deleted_at, updatedAt: Number.isNaN(changed) ? null : changed });
     }
   }
   return found;

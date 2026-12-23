@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { catchUpPlanner, storeHoldsItem, usePlannerStore } from '@/lib/planner-store';
 import { itemFromChangeRow } from '@/lib/db';
 import { createClient } from '@/lib/supabase';
-import { adoptUnsaved, sendUnsaved } from '@/lib/unsaved';
+import { adoptUnsaved, sendUnsaved, setItemsInHand } from '@/lib/unsaved';
 import { subscribePlannerChanges, type LiveChange } from '@/lib/planner-live';
 import { useUIStore } from '@/lib/ui-store';
 import { useRenameStore } from '@/lib/item-rename';
@@ -39,7 +39,8 @@ export function isNews(change: LiveChange): boolean {
  * given), the one being renamed in place, and the one being dragged. On the
  * phone, an item opened while the Ask tab is mounted is pushed over Ask
  * (rail-store's `stacks.phone`) instead of filling the `edit-item` slot, so
- * both are asked.
+ * both are asked. So is the item's own page, which other pages of the app send
+ * what was waiting from (lib/unsaved.ts) while the planner is not on screen.
  */
 export function heldItemIds(): Set<string> {
   const held = new Set<string>();
@@ -52,8 +53,12 @@ export function heldItemIds(): Set<string> {
   if (renaming) held.add(renaming.id);
   const dragging = useDragStore.getState().activeId;
   if (dragging) held.add(dragging);
+  const page = typeof window === 'undefined' ? null : /^\/item\/([^/]+)/.exec(window.location.pathname);
+  if (page) held.add(page[1]);
   return held;
 }
+
+setItemsInHand(heldItemIds);
 
 /**
  * Keep this planner in step with other devices. Two ways in, one merge

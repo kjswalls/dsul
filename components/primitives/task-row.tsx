@@ -1320,7 +1320,7 @@ const TaskRowBody = memo(function TaskRowBody({
             </>
           )}
         </div>
-        {replayNote && <RowReplayNote text={replayNote.text} phase={replayNote.phase} />}
+        {replayNote && <RowReplayNote itemId={item.id} {...replayNote} />}
       </div>
     </ItemContextMenu>
   );
