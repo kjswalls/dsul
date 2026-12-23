@@ -4812,6 +4812,61 @@ button[data-ai-chip]:focus-visible {
   background-image: none;
 }
 
+/* ── Finding your AI ──────────────────────────────────────────────────────
+   The AI's mark while the gate still owes an answer (lib/ask-wait.ts): its
+   grey tiles hop up in turn (Kirby's pick C, 2026-12-23), in the phone field's
+   + place and in Settings > AI. A transform only, on the unlit mark only, so
+   no lime ever moves or fades here. */
+@keyframes ask-mark-hop {
+  0%,
+  55%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateY(-3px);
+  }
+  38% {
+    transform: scale(1.06, 0.92);
+  }
+}
+[data-ask-mark-hop] > rect {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ask-mark-hop 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+[data-ask-mark-hop] > rect:nth-child(2) {
+  animation-delay: 0.16s;
+}
+[data-ask-mark-hop] > rect:nth-child(3) {
+  animation-delay: 0.32s;
+}
+/* The phone's Ask home mark lights as the answer lands, foot first. A colour
+   change on each tile, never an opacity. */
+[data-ask-home-mark] > rect {
+  transition: fill 0.16s var(--ease-out-soft, ease-out);
+}
+[data-ask-home-mark] > rect:nth-child(2) {
+  transition-delay: 0.12s;
+}
+[data-ask-home-mark] > rect:nth-child(3) {
+  transition-delay: 0.24s;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ask-mark-hop] > rect {
+    animation: none;
+  }
+  [data-ask-home-mark] > rect {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] [data-ask-mark-hop] > rect {
+  animation: none;
+}
+[data-reduce-motion='true'] [data-ask-home-mark] > rect {
+  transition: none;
+}
+
 /* ── Stuck card ───────────────────────────────────────────────────────────
    components/primitives/stuck-notice.tsx — the card a loading page raises
    after five seconds, with a lime critter peeking over its edge. Lime is on

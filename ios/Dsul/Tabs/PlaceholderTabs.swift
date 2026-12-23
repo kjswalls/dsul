@@ -113,19 +113,13 @@ struct AskView: View {
 
     private func home(now: Date) -> some View {
         VStack(spacing: 12) {
-            AskMark()
+            // Grey until something answers; the field says it is looking.
+            AskMark(lit: !planner.chatPending)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
             Text(greeting(now: now) + ".")
                 .font(.system(.title2, design: .serif))
                 .multilineTextAlignment(.center)
-            // The tab is drawn before the planner says whether chat answers
-            // (`askTabShown`); a tap meanwhile lands here and sends nothing.
-            if planner.chatPending {
-                Text("Checking your AI connection…")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -400,8 +394,13 @@ struct ChangeCard: View {
 
 /// The AI's mark, the aurora step (components/ai/ask-mark.tsx): a lime foot,
 /// a middle tile 40% of the way to the ink, and an ink head, on a 16-unit
-/// square. Drawn still; the lime is its own tile, never faded.
+/// square. Drawn still; the lime is its own tile, never faded. Unlit (nothing
+/// answers yet), it is three grey tiles with no lime at all.
 struct AskMark: View {
+    var lit = true
+    /// How far each tile is lifted, in the mark's 16 units (`AskMarkHopping`).
+    var lift: [Double] = [0, 0, 0]
+
     var body: some View {
         Canvas { gc, size in
             let u = min(size.width, size.height) / 16
@@ -409,9 +408,75 @@ struct AskMark: View {
                 Path(roundedRect: CGRect(x: x * u, y: y * u, width: side * u, height: side * u),
                      cornerRadius: radius * u, style: .continuous)
             }
-            gc.fill(tile(0, 8, 8, 2), with: .color(.accentColor))
-            gc.fill(tile(7, 3, 6, 1.5), with: .color(Color.accentColor.mix(with: .primary, by: 0.4)))
-            gc.fill(tile(12, 0, 4, 1), with: .color(.primary))
+            let grey = Color.secondary
+            gc.fill(tile(0, 8 - lift[0], 8, 2), with: .color(lit ? .accentColor : grey))
+            gc.fill(tile(7, 3 - lift[1], 6, 1.5),
+                    with: .color(lit ? Color.accentColor.mix(with: .primary, by: 0.4) : grey))
+            gc.fill(tile(12, 0 - lift[2], 4, 1), with: .color(lit ? .primary : grey))
         }
+    }
+}
+
+/// The unlit mark while dsul finds your AI (app/globals.css `ask-mark-hop`):
+/// its grey tiles hop up in turn. Still under Reduce Motion.
+struct AskMarkHopping: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+            AskMark(lit: false, lift: reduceMotion ? [0, 0, 0] : Self.lift(at: context.date))
+        }
+    }
+
+    /// One hop in the first 40% of a 1.5 second turn, each tile 0.16s after
+    /// the one before it.
+    private static func lift(at date: Date) -> [Double] {
+        [0.0, 0.16, 0.32].map { delay in
+            let turn = (date.timeIntervalSinceReferenceDate - delay).truncatingRemainder(dividingBy: 1.5) / 1.5
+            return turn < 0.4 ? 2.5 * sin(turn / 0.4 * .pi) : 0
+        }
+    }
+}
+
+/// What Ask says while the planner still owes the answer to "does anything
+/// answer chat" (lib/ask-wait.ts, Kirby's pick C, 2026-12-23): the field's own
+/// hint, then a plain line over it when no answer came.
+enum AskWait: Equatable {
+    case first, still, failed
+
+    static let stillAfter: Duration = .seconds(3)
+    static let failedAfter: Duration = .seconds(15)
+    static let failedLine = "Can\u{2019}t reach your AI right now."
+    static let heldLine = "Sends once your AI is here"
+
+    /// The field's hint, nil when it says what it always does.
+    var hint: String? {
+        switch self {
+        case .first: "Finding your AI\u{2026}"
+        case .still: "Still finding your AI\u{2026}"
+        case .failed: nil
+        }
+    }
+}
+
+/// The line over Ask's field: no answer, with an underlined Try again.
+struct AskWaitFailedLine: View {
+    var onRetry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(AskWait.failedLine)
+            Button(action: onRetry) {
+                Text("Try again")
+                    .underline()
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.primary)
+        .padding(.horizontal, 8)
     }
 }

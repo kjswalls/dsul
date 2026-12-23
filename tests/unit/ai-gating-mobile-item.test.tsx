@@ -229,14 +229,17 @@ describe("the tab pill's Ask key", () => {
     expect(screen.getByTestId('mobile-tab-pill')).toHaveAttribute('data-tabs', '2');
   });
 
-  it.each<[string, SeedAI | undefined]>([
-    ['the account has said No AI', AI_HIDDEN],
-    ['the gate could not be read', { phase: 'error' }],
-  ])('is gone while %s (fail closed)', (_, s) => {
-    seed(s);
+  it('is gone while the account has said No AI (fail closed)', () => {
+    seed(AI_HIDDEN);
     render(<MobileBottomDock />);
     expect(askKey()).toBeNull();
     expect(screen.getByTestId('mobile-tab-today')).toBeInTheDocument();
+  });
+
+  it('stays while the gate could not be read: that is no answer, and Ask offers Try again', () => {
+    seed({ phase: 'error' });
+    render(<MobileBottomDock />);
+    expect(askKey()).toBeInTheDocument();
   });
 
   it('is named Ask with a model', () => {
@@ -302,15 +305,17 @@ describe('the shell', () => {
     expect(tab()).toBe('chat');
   });
 
-  it('shows the waiting page for a stored chat tab while the gate is unknown, never Ask itself', () => {
+  it("shows Ask's own page while the gate is unknown, and the answer does not remount it", () => {
     seed();
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileShell />);
-
-    // The tab is drawn before the answer (Kirby, 2026-12-22), so it opens to
-    // a page that sends nothing; Ask mounts only once something answers.
-    expect(screen.getByTestId('ask-pending-tab')).toBeInTheDocument();
+    const page = screen.getByTestId('surface-chat');
     expect(screen.queryByTestId('surface-today')).toBeNull();
+    act(() => {
+      unseed();
+      unseed = seedAI(CONNECTED_MODEL);
+    });
+    expect(screen.getByTestId('surface-chat')).toBe(page);
     expect(tab()).toBe('chat');
   });
 
@@ -322,7 +327,7 @@ describe('the shell', () => {
       unseed();
       unseed = seedAI(AI_HIDDEN);
     });
-    expect(screen.queryByTestId('ask-pending-tab')).toBeNull();
+    expect(screen.queryByTestId('surface-chat')).toBeNull();
     expect(screen.getByTestId('surface-today')).toBeInTheDocument();
     expect(tab()).toBe('today');
   });
@@ -339,12 +344,12 @@ describe('the shell', () => {
     expect(screen.getByTestId('surface-today')).toBeInTheDocument();
   });
 
-  it('shows Today for a stored chat tab when the gate could not be read, without moving it', () => {
+  it('stays on Ask when the gate could not be read, and says so', () => {
     seed({ phase: 'error' });
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileShell />);
-    expect(screen.queryByTestId('ask-pending-tab')).toBeNull();
-    expect(screen.getByTestId('surface-today')).toBeInTheDocument();
+    expect(screen.getByTestId('surface-chat')).toBeInTheDocument();
+    expect(screen.getByTestId('ask-wait')).toHaveTextContent("Can't reach your AI right now.");
     expect(tab()).toBe('chat');
   });
 

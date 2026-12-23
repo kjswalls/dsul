@@ -23,6 +23,8 @@ import { activeSlash } from '@/lib/chat-slash';
 import { SlashCommands, type SlashCommandsHandle } from './chat-slash-commands';
 import { usePlannerStore } from '@/lib/planner-store';
 import type { Item } from '@/lib/planner-types';
+import { AskMark } from './ask-mark';
+import { ASK_WAIT_COPY, type AskWaitStep } from '@/lib/ask-wait';
 import { cn } from '@/lib/utils';
 import { MAX_CHAT_IMAGES, imageDataUrl, type ChatImage } from '@/lib/chat-images';
 import { ITEM_FILE_LIMITS, REFUSAL_COPY, fileBadge, isThumbable, sizeLabel } from '@/lib/item-files';
@@ -85,6 +87,13 @@ interface ChatComposerProps {
    * the field has the caret (the phone's Ask passes who answers).
    */
   fieldMeta?: ReactNode;
+  /**
+   * The dock's, while the AI gate still owes an answer (lib/ask-wait.ts): the
+   * field says so in its hint with the hopping mark in the +'s place, and a
+   * send is held in the box until something can answer, then goes by itself.
+   * An edit takes it back.
+   */
+  waiting?: AskWaitStep | null;
 }
 
 /**
@@ -128,6 +137,7 @@ export function ChatComposer({
   awake = true,
   placeholder: placeholderOverride,
   fieldMeta,
+  waiting = null,
 }: ChatComposerProps) {
   const threadId = useConversationsStore((s) => boundThreadId(s, binding));
   // Busy from the moment a send starts (before an item's conversation is even
@@ -135,7 +145,12 @@ export function ChatComposer({
   const isLoading = useConversationsStore(
     (s) => !!s.sending[bindingKey(binding)] || (threadId !== null && !!s.threads[threadId]?.streaming)
   );
-  const { target } = useAICapabilities();
+  const { target, canChat } = useAICapabilities();
+  const finding = waiting === 'first' || waiting === 'still';
+  // The box whose early send is being held. Per binding: a view pushed or
+  // popped meanwhile shows another box, and its text was never sent.
+  const [heldFor, setHeldFor] = useState<string | null>(null);
+  const held = heldFor !== null && heldFor === bindingKey(binding);
 
   const itemId = binding.kind === 'item' ? binding.itemId : null;
   const busy = isLoading;
@@ -143,6 +158,7 @@ export function ChatComposer({
   const [ownInput, setOwnInput] = useState('');
   const input = value ?? ownInput;
   const setInput = (text: string) => {
+    setHeldFor(null);
     if (value === undefined) setOwnInput(text);
     else onValueChange?.(text);
   };
@@ -215,6 +231,7 @@ export function ChatComposer({
   const displayName = answeringAgent ?? askToName ?? chatAssistantName(target);
   // A box bound to an item says so: it looks like every other box.
   const placeholder =
+    (finding ? ASK_WAIT_COPY[waiting] : null) ??
     (answeringAgent ? agentPlaceholder(answeringAgent, questionOpen) : askToName ? `Message ${askToName}…` : placeholderOverride) ??
     (binding.kind === 'item' ? itemChatPlaceholder(target) : chatPlaceholder(target));
   const hasText = input.trim().length > 0;
@@ -377,11 +394,21 @@ export function ChatComposer({
       return;
     }
     if (!text) return;
+    if (waiting) {
+      setHeldFor(bindingKey(binding));
+      return;
+    }
     setInput('');
     const images = canAttach ? pictures.map((p) => p.image) : [];
     setPictures([]);
     void sendFrom(binding, text, { surface, ...(images.length ? { images } : {}) });
   };
+
+  // The gate answered: what was sent early goes now, to whoever answers.
+  // Leaving Ask first unmounts this box, and the text stays as a draft.
+  useEffect(() => {
+    if (held && !waiting && canChat) handleSend();
+  }, [held, waiting, canChat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refocus = useRef(false);
   /** Stops this conversation's reply only: another conversation's stream is its own. */
@@ -544,7 +571,11 @@ export function ChatComposer({
             onClick={() => fileRef.current?.click()}
             className="flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground disabled:text-muted-foreground"
           >
-            <Plus className="size-[18px]" strokeWidth={2} aria-hidden />
+            {finding ? (
+              <AskMark lit={false} data-ask-mark-hop="" className="size-[15px]" />
+            ) : (
+              <Plus className="size-[18px]" strokeWidth={2} aria-hidden />
+            )}
           </button>
           <input
             ref={fileRef}
@@ -589,7 +620,7 @@ export function ChatComposer({
             className="my-[6px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
             disabled={isLoading}
           />
-          {fieldMeta && (
+          {(fieldMeta || held) && (
             // Shown only while the field has the caret (app/globals.css). A
             // press here keeps the caret, so the field stays open under it.
             <span
@@ -598,7 +629,13 @@ export function ChatComposer({
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
             >
-              {fieldMeta}
+              {held ? (
+                <p data-testid="chat-dock-held" className="truncate text-(length:--text-xs) text-muted-foreground">
+                  {ASK_WAIT_COPY.queued}
+                </p>
+              ) : (
+                fieldMeta
+              )}
             </span>
           )}
           {isLoading ? (
@@ -617,7 +654,7 @@ export function ChatComposer({
             >
               <Square className="size-3 fill-current" />
             </Button>
-          ) : hasText && !dictation.listening ? (
+          ) : held ? null : hasText && !dictation.listening ? (
             <button
               type="button"
               onPointerDown={(e) => e.preventDefault()}

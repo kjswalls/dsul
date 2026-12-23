@@ -223,9 +223,10 @@ final class SamplePlanner {
     /// first fetch has neither landed nor failed. The bar draws Ask meanwhile
     /// (Kirby, 2026-12-22: "show the ask tab by default before the check
     /// finishes"), so it never grows a tab after it has settled; nothing is
-    /// sent until the answer is yes. A failed first fetch is not pending: it
-    /// offers nothing, and the tab goes.
-    var chatPending: Bool { userId != nil && !hasLoaded && loadError == nil }
+    /// sent until the answer is yes. A failed first fetch is still pending
+    /// (Kirby, 2026-12-23): it says nothing about whether an AI is connected,
+    /// so Ask stays and offers Try again (`AskWait`).
+    var chatPending: Bool { userId != nil && !hasLoaded }
     /// Whether bar D's row draws Ask: chat answers, or the answer is pending.
     var askTabShown: Bool { chatAvailable || chatPending }
     /// (R2-4) Who answers chat (`ai.target`), sent as POST /api/chat's

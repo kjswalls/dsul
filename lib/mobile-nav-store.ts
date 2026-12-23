@@ -32,8 +32,7 @@ export type ChatOffer = Pick<AICapabilities, 'canChat' | 'askInvite' | 'askFix'>
  * Whether the phone has an Ask tab at all: Ask while something answers, or in
  * its place the setup page ("Set up AI", `askInvite`) or the fix home
  * ("Fix AI", `askFix`). Never while the gate is unknown or failed, which
- * offers nothing (NO_AI), so a slow status read never flashes a tab, and
- * never once the account has said No AI or this device turned chat off.
+ * offers nothing (NO_AI), and never once the account has said No AI or this device turned chat off.
  */
 export function chatOffered(c: ChatOffer): boolean {
   return c.canChat || c.askInvite || c.askFix;
@@ -45,18 +44,19 @@ export function chatOffered(c: ChatOffer): boolean {
  * tab is there from the first frame and leaves only once the server says
  * nothing answers (Kirby, 2026-12-22: "show the ask tab by default before the
  * check finishes"), so a slow status read no longer pops a tab in after the
- * bar has settled. A FAILED read is not pending: it offers nothing, and the
- * tab goes. Only the tab is drawn early. What it opens to while pending is a
- * quiet waiting page (AskPendingTab), never Ask itself, so nothing reaches a
- * model before the gate says yes.
+ * bar has settled. A FAILED read is still pending (Kirby, 2026-12-23): it says
+ * nothing about whether an AI is connected, so the tab stays and offers Try
+ * again rather than dropping the person on Today unexplained. Ask's own page
+ * shows meanwhile with its mark unlit, and its box holds what is sent
+ * (lib/ask-wait.ts), so nothing reaches a model before the gate says yes.
  */
 export function askTabDrawn(c: ChatOffer, pending: boolean): boolean {
   return c.canChat || c.askFix || pending;
 }
 
-/** The connection store's phase that still owes an answer. */
+/** The connection store's phases that still owe an answer: not asked yet, or asked and failed. */
 export function askPending(phase: 'unknown' | 'ready' | 'error'): boolean {
-  return phase === 'unknown';
+  return phase !== 'ready';
 }
 
 /**

@@ -57,6 +57,11 @@ struct RootView: View {
     @State private var braindumpReturn = false
     @State private var captureText = ""
     @State private var askText = ""
+    /// (2026-12-23) How long Ask has been finding your AI (`AskWait`), the
+    /// Try again count that restarts it, and an early question being held.
+    @State private var askWaitStep: AskWait = .first
+    @State private var askTries = 0
+    @State private var askHeld = false
     /// (R2-4) Ask's thread: kept across tab switches, new for a new planner.
     @State private var ask = AskThread()
     /// (R3) Ask's + : the photo picker, the camera, and the choice between.
@@ -127,6 +132,33 @@ struct RootView: View {
     /// still opens an item's sheet.
     private static func hostsPages(_ tab: AppTab) -> Bool {
         tab == .today || tab == .organize || tab == .braindump
+    }
+
+    /// What Ask says while the planner still owes an answer; nil once it has one.
+    private var askWait: AskWait? {
+        guard planner.chatPending else { return nil }
+        return planner.loadError != nil ? .failed : askWaitStep
+    }
+
+    /// A new wait: another planner, a fetch started again, or Try again.
+    private var askWaitKey: String {
+        "\(ObjectIdentifier(planner).hashValue)-\(planner.chatPending)-\(planner.loadError == nil)-\(askTries)"
+    }
+
+    private func runAskWait() async {
+        askWaitStep = .first
+        guard planner.chatPending, planner.loadError == nil else { return }
+        try? await Task.sleep(for: AskWait.stillAfter)
+        if Task.isCancelled { return }
+        askWaitStep = .still
+        try? await Task.sleep(for: AskWait.failedAfter - AskWait.stillAfter)
+        if !Task.isCancelled { askWaitStep = .failed }
+    }
+
+    private func retryAsk() {
+        askTries += 1
+        let live = planner
+        Task { await live.refresh() }
     }
 
     private var fieldMode: ShellField.Mode? {
@@ -218,8 +250,18 @@ struct RootView: View {
             ask.cardUndo = nil
             built.insert(newTab)
             fieldFocused = false
+            askHeld = false
             planner.pagesHosted = Self.hostsPages(newTab)
         }
+        .task(id: askWaitKey) { await runAskWait() }
+        // The answer is in: a question sent early goes now. An edit, or
+        // leaving Ask, takes it back, and its words stay in the field.
+        .onChange(of: planner.chatAvailable) { _, available in
+            guard askHeld else { return }
+            askHeld = false
+            if available, tab == .ask { submit(.ask) }
+        }
+        .onChange(of: askText) { _, _ in askHeld = false }
         // Chat went away (a model disconnected on the web), or the first fetch
         // answered that nothing answers after the tab was drawn: Ask goes.
         .onChange(of: planner.askTabShown) { _, available in
@@ -232,6 +274,7 @@ struct RootView: View {
         .onChange(of: ObjectIdentifier(planner)) { _, _ in
             ask.stop()
             ask = AskThread()
+            askHeld = false
         }
         // (R2-4) An item page's "Ask about this": Ask, about that item.
         .onChange(of: planner.askRequest) { _, request in
@@ -504,6 +547,17 @@ struct RootView: View {
                              onAddOther: addToOtherTab)
                     .transition(.opacity)
             }
+            if fieldMode == .ask, askWait == .failed {
+                AskWaitFailedLine(onRetry: retryAsk)
+                    .transition(.opacity)
+            } else if fieldMode == .ask, askHeld {
+                Text(AskWait.heldLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .transition(.opacity)
+            }
             if let fieldMode {
                 ShellField(mode: fieldMode, text: fieldText(fieldMode),
                            focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
@@ -511,7 +565,9 @@ struct RootView: View {
                            streaming: fieldMode == .ask && ask.isStreaming,
                            onStop: { ask.stop() },
                            attachEnabled: fieldMode == .ask && canAttach,
-                           captureTo: capturesToToday ? "Today" : "Braindump")
+                           captureTo: capturesToToday ? "Today" : "Braindump",
+                           finding: fieldMode == .ask ? askWait?.hint : nil,
+                           held: fieldMode == .ask && askHeld)
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: barSelection, onSelect: selectTab,
@@ -593,8 +649,10 @@ struct RootView: View {
             // (R2-4) Sent to POST /api/chat; the reply streams onto Ask's
             // thread. One at a time: while one is coming the key is Stop.
             let trimmed = askText.trimmingCharacters(in: .whitespacesAndNewlines)
-            // Not while the answer is pending: the words stay in the field.
-            guard !trimmed.isEmpty, !ask.isStreaming, planner.chatAvailable else { return }
+            guard !trimmed.isEmpty, !ask.isStreaming else { return }
+            // Still finding your AI: held in the field, sent when it answers.
+            if planner.chatPending { askHeld = true }
+            guard planner.chatAvailable else { return }
             ask.send(trimmed, planner: planner)
             askText = ""
             fieldFocused = false

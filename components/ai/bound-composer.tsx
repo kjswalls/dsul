@@ -8,6 +8,7 @@ import { modelName } from '@/lib/ai-model-names';
 import { chatAssistantLabel } from '@/lib/chat-utils';
 import { bindingKey, useRailStore, type AskSurface, type ComposerBinding } from '@/lib/rail-store';
 import { chooseChatTarget } from '@/lib/chat-target';
+import type { AskWaitStep } from '@/lib/ask-wait';
 import { cn } from '@/lib/utils';
 
 /**
@@ -59,6 +60,7 @@ export function BoundComposer({
   surface,
   label = true,
   labelInField = false,
+  waiting = null,
 }: {
   binding: ComposerBinding;
   className?: string;
@@ -75,6 +77,8 @@ export function BoundComposer({
    * has the caret (Kirby, 2026-12-21), the switch on Ask's home.
    */
   labelInField?: boolean;
+  /** The phone's: the AI gate still owes an answer (ChatComposer's `waiting`). */
+  waiting?: AskWaitStep | null;
 }) {
   const key = bindingKey(binding);
   const text = useRailStore((s) => s.drafts[key] ?? '');
@@ -123,6 +127,7 @@ export function BoundComposer({
         onValueChange={(next) => useRailStore.getState().setDraft(key, next)}
         awake={awake}
         placeholder={placeholder}
+        waiting={waiting}
         fieldMeta={labelInField ? <AnswererLabel switchable={binding.kind === 'home'} /> : undefined}
       />
       {label &&

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUpRight, Moon } from 'lucide-react';
 
+import { AskMark } from '@/components/ai/ask-mark';
 import { ConnectAI, GoodToKnowConnected, SwitchService } from '@/components/ai/connect/connect-ai';
 import { ConnectFix } from '@/components/ai/connect/connect-fix';
 import {
@@ -53,6 +54,7 @@ import {
   type ModelConnectionView,
   type ModelProviderId,
 } from '@/lib/ai-types';
+import { ASK_WAIT_COPY } from '@/lib/ask-wait';
 import { cn } from '@/lib/utils';
 
 // The pane's error words live with the connect card's (components/ai/connect/
@@ -459,9 +461,12 @@ function AnchoredCard({
 function CheckingCard({ highlightId }: { highlightId: string | null }) {
   return (
     <AnchoredCard highlightId={highlightId} className="min-h-[176px] items-center justify-center">
-      <p aria-live="polite" className="text-muted-foreground text-xs" data-testid="mcp-checking">
-        Checking your AI connection…
-      </p>
+      <div className="flex flex-col items-center gap-2.5" data-testid="mcp-checking">
+        <AskMark lit={false} data-ask-mark-hop="" className="size-6" />
+        <p aria-live="polite" className="text-muted-foreground text-xs">
+          {ASK_WAIT_COPY.first}
+        </p>
+      </div>
     </AnchoredCard>
   );
 }
@@ -472,11 +477,10 @@ function CheckFailedCard({ highlightId }: { highlightId: string | null }) {
     <AnchoredCard highlightId={highlightId}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p role="alert" className="text-foreground text-sm">
-          Couldn’t check your AI connection.
+          {ASK_WAIT_COPY.failed}
         </p>
-        <Button
-          variant="outline"
-          size="sm"
+        <TextAction
+          className="underline"
           disabled={retrying}
           onClick={() => {
             setRetrying(true);
@@ -486,8 +490,8 @@ function CheckFailedCard({ highlightId }: { highlightId: string | null }) {
               .finally(() => setRetrying(false));
           }}
         >
-          {retrying ? 'Checking…' : 'Try again'}
-        </Button>
+          {retrying ? 'Checking…' : ASK_WAIT_COPY.retry}
+        </TextAction>
       </div>
     </AnchoredCard>
   );

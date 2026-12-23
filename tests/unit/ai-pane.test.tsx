@@ -526,7 +526,7 @@ describe('Use AI in dsul', () => {
     expect(form()).toBe('unavailable');
     expect(aiUseRow()).toHaveTextContent('Unavailable until the check below works.');
     expect(screen.queryByTestId('ai-use-desc')).toBeNull();
-    expect(screen.getAllByText('Couldn’t check your AI connection.')).toHaveLength(1);
+    expect(screen.getAllByText("Can't reach your AI right now.")).toHaveLength(1);
     expectChip();
   });
 
@@ -1325,7 +1325,7 @@ describe('every record has exactly one anchor, in every state', () => {
 
   const table: Array<[string, SeedAI | 'unknown' | 'error', ModelConnectionView | null, Record<(typeof IDS)[number], Where>]> = [
     ['checking', 'unknown', null, { 'beacon.useAi': R, 'beacon.apiKey': holds('mcp-checking'), 'beacon.model': holds('mcp-checking'), ...ALL_SLOTS }],
-    ['check failed', 'error', null, { 'beacon.useAi': R, 'beacon.apiKey': says('Couldn’t check your AI connection.'), 'beacon.model': says('Couldn’t check your AI connection.'), ...ALL_SLOTS }],
+    ['check failed', 'error', null, { 'beacon.useAi': R, 'beacon.apiKey': says("Can't reach your AI right now."), 'beacon.model': says("Can't reach your AI right now."), ...ALL_SLOTS }],
     ['unavailable', { ...NOTHING_CONNECTED, available: false }, null, { 'beacon.useAi': R, 'beacon.apiKey': holds('mcp-unavailable'), 'beacon.model': holds('mcp-unavailable'), ...READY_SLOTS }],
     ['F18', NOTHING_CONNECTED, null, { 'beacon.useAi': R, 'beacon.apiKey': holds('mcp-setup'), 'beacon.model': holds('mcp-setup'), ...READY_SLOTS }],
     ['F18 with chat Off here', { ...NOTHING_CONNECTED, choice: 'none' }, null, { 'beacon.useAi': R, 'beacon.apiKey': holds('mcp-setup'), 'beacon.model': holds('mcp-setup'), ...ROWS }],

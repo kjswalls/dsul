@@ -42,7 +42,8 @@ import Testing
     }
 
     /// Kirby, 2026-12-22: the bar draws Ask before the first fetch answers,
-    /// and drops it when the answer is no (or the fetch fails).
+    /// and drops it when the answer is no. A failed fetch is no answer, so Ask
+    /// stays to offer Try again (2026-12-23).
     @Test func askIsDrawnWhileTheAnswerIsPendingAndGoesOnANo() async {
         let server = FakeServer()
         await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: nil)))
@@ -58,7 +59,10 @@ import Testing
         await failing.on(plannerRoute, .status(500, "{}"))
         let unread = makeLivePlanner(failing)
         await unread.refresh()
-        #expect(!unread.askTabShown)
+        #expect(unread.loadError != nil)
+        #expect(unread.chatPending)
+        #expect(unread.askTabShown)
+        #expect(!unread.chatAvailable)
 
         #expect(!SamplePlanner().chatPending)
     }
