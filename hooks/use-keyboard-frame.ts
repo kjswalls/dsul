@@ -37,6 +37,16 @@ import { useEffect, useState } from 'react';
  * - `keyboard` is true while the frame is (or is about to be) above a
  *   keyboard: the shell marks itself so the bar sits just above the keys
  *   instead of above where Safari's own bar would be.
+ * - The field is never left under the keyboard (Kirby, 2026-12-22, Edge:
+ *   "sometimes the input is hidden when you focus it"). Two things missed a
+ *   keyboard that was really up. The occlusion was measured against
+ *   `innerHeight` alone, and a browser that shrinks the layout viewport with
+ *   the keyboard (Edge's bar folding to its address strip) makes that a near
+ *   zero; it is now measured against the tallest resting viewport too
+ *   (`restHeight`). And a keyboard whose viewport resize came late, or not at
+ *   all, after the guess was let go left the full-screen frame standing; a
+ *   focused field now asks again a few times while the keyboard settles, and
+ *   on the window's resize as well.
  */
 export interface KeyboardFrame {
   /** The shell's height in px, or null for the full screen. */
@@ -49,6 +59,8 @@ export interface KeyboardFrame {
 export const KEYBOARD_MIN_PX = 120;
 /** How long a focus waits for its keyboard before the guess is let go. */
 export const KEYBOARD_WAIT_MS = 900;
+/** When a focused field asks the viewport again while its keyboard settles. */
+export const KEYBOARD_RECHECK_MS = [150, 400, 900, 1600] as const;
 
 const REST: KeyboardFrame = { height: null, keyboard: false };
 
@@ -65,9 +77,31 @@ export function useKeyboardFrame(): KeyboardFrame {
     let up = false;
     let guessing = false;
     let guessTimer: ReturnType<typeof setTimeout> | null = null;
+    let rechecks: ReturnType<typeof setTimeout>[] = [];
+    // The tallest the visual viewport has been with no keyboard and no field
+    // focused, at this width: the screen as the page can have it. Reset when
+    // the width changes (a rotation).
+    let restWidth = window.innerWidth;
+    let restHeight = window.innerHeight;
+    const noteRest = () => {
+      if (window.innerWidth !== restWidth) {
+        restWidth = window.innerWidth;
+        restHeight = 0;
+      }
+      if (up || isField(document.activeElement)) return;
+      restHeight = Math.max(restHeight, window.innerHeight, vv.height * vv.scale);
+    };
     const set = (next: KeyboardFrame) =>
       setFrame((cur) => (cur.height === next.height && cur.keyboard === next.keyboard ? cur : next));
-    const occluded = () => window.innerHeight - vv.height * vv.scale;
+    // Against the resting height only while a field has the caret: a keyboard
+    // needs one, and at rest a browser bar unfolding (Edge's, after a scroll
+    // elsewhere folded it) could cost more than the floor.
+    const occluded = () => {
+      const base = isField(document.activeElement)
+        ? Math.max(window.innerHeight, restHeight)
+        : window.innerHeight;
+      return base - vv.height * vv.scale;
+    };
     const pin = () => {
       if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
     };
@@ -77,6 +111,7 @@ export function useKeyboardFrame(): KeyboardFrame {
       guessTimer = null;
     };
     const sync = () => {
+      noteRest();
       const kb = occluded();
       const wasUp = up;
       up = kb > KEYBOARD_MIN_PX;
@@ -110,8 +145,21 @@ export function useKeyboardFrame(): KeyboardFrame {
         sync();
       }, KEYBOARD_WAIT_MS);
     };
+    const clearRechecks = () => {
+      rechecks.forEach(clearTimeout);
+      rechecks = [];
+    };
     const onFocusIn = (e: FocusEvent) => {
-      if (isField(e.target)) guess();
+      if (!isField(e.target)) return;
+      guess();
+      // The viewport's own resize can come late or not at all: ask again
+      // while the keyboard settles, for as long as a field has the caret.
+      clearRechecks();
+      rechecks = KEYBOARD_RECHECK_MS.map((ms) =>
+        setTimeout(() => {
+          if (isField(document.activeElement)) sync();
+        }, ms)
+      );
     };
     const onFocusOut = (e: FocusEvent) => {
       if (isField(e.relatedTarget)) return;
@@ -119,17 +167,21 @@ export function useKeyboardFrame(): KeyboardFrame {
       // Also a guess no keyboard followed yet: its timer is cancelled here.
       const wasGuessing = guessing;
       stopGuess();
+      clearRechecks();
       if (up || wasGuessing) set(REST);
     };
     sync();
     vv.addEventListener('resize', sync);
+    window.addEventListener('resize', sync);
     vv.addEventListener('scroll', pin);
     window.addEventListener('scroll', pin);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     return () => {
       stopGuess();
+      clearRechecks();
       vv.removeEventListener('resize', sync);
+      window.removeEventListener('resize', sync);
       vv.removeEventListener('scroll', pin);
       window.removeEventListener('scroll', pin);
       document.removeEventListener('focusin', onFocusIn);
