@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, cleanup } from '@testing-library/react';
-import { useKeyboardFrame, KEYBOARD_WAIT_MS, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
+import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
 
 const SCREEN = 844;
 const KEYBOARD = 336;
@@ -194,6 +194,49 @@ describe('the phone field and the keyboard', () => {
     act(() => {
       vv.scale = 1.25;
       vv.height = SCREEN / 1.25;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  // Kirby, 2026-12-22 (Edge): "sometimes the input is hidden when you focus it".
+  it('finds a keyboard when the browser shrinks its layout viewport with it', () => {
+    act(() => field().focus());
+    act(() => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: SCREEN - KEYBOARD + 40 });
+      vv.height = SCREEN - KEYBOARD;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it('finds a keyboard whose viewport resize never came, by asking again', () => {
+    act(() => field().focus());
+    // The viewport shrank, but said nothing.
+    vv.height = SCREEN - KEYBOARD;
+    act(() => vi.advanceTimersByTime(KEYBOARD_RECHECK_MS[0]));
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it('still finds a keyboard that comes after the guess was let go', () => {
+    act(() => field().focus());
+    keyboard(true);
+    keyboard(false);
+    // Blurred by the dismiss; tap the field again.
+    act(() => field().focus());
+    act(() => vi.advanceTimersByTime(KEYBOARD_WAIT_MS + 1));
+    expect(now()).toEqual({ height: null, keyboard: false });
+    vv.height = SCREEN - KEYBOARD;
+    act(() => vi.advanceTimersByTime(KEYBOARD_RECHECK_MS[3]));
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD, keyboard: true });
+  });
+
+  it('takes no browser bar unfolding at rest for a keyboard', () => {
+    // The page had the whole screen (Edge's bar folded), then the bar came
+    // back: the layout viewport shrinks with it, below the tallest seen.
+    act(() => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: SCREEN - 140 });
+      vv.height = SCREEN - 140;
       vv.dispatchEvent(new Event('resize'));
     });
     expect(now()).toEqual({ height: null, keyboard: false });
