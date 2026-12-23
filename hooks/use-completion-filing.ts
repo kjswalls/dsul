@@ -53,12 +53,14 @@ export function useCompletionFiling() {
   const userId = usePlannerStore((s) => s.userId);
   const isLoading = usePlannerStore((s) => s.isLoading);
   const loadError = usePlannerStore((s) => s.error);
+  // Opened from this browser's copy: nothing unattended runs until the server answers.
+  const isOffline = usePlannerStore((s) => s.isOffline);
   const userTimezone = usePlannerStore((s) => s.userTimezone);
   const settingsHydratedUserId = useMorningStore((s) => s.settingsHydratedUserId);
   const today = useDayStore((s) => s.todayStr);
 
   useEffect(() => {
-    if (!userId || isLoading || loadError) return;
+    if (!userId || isLoading || loadError || isOffline) return;
     if (settingsHydratedUserId !== userId) return;
     if (!userTimezone) return;
 
@@ -98,5 +100,5 @@ export function useCompletionFiling() {
       // written nothing, so it must not have spent the day.
       if (!settled) ran.delete(key);
     };
-  }, [userId, isLoading, loadError, userTimezone, settingsHydratedUserId, today]);
+  }, [userId, isLoading, loadError, isOffline, userTimezone, settingsHydratedUserId, today]);
 }

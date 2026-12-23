@@ -51,6 +51,7 @@ type Readiness = {
   userId: string | null;
   isLoading: boolean;
   isPreview?: boolean;
+  isOffline?: boolean;
   error?: string | null;
   loadFailedUserId?: string | null;
 };
@@ -69,6 +70,14 @@ export const selectPlannerVisible = (s: Readiness): boolean => selectPlannerSett
  */
 export const selectPlannerLoaded = (s: Readiness): boolean =>
   selectPlannerSettled(s) && !s.error && s.loadFailedUserId !== s.userId;
+
+/**
+ * Loaded, and from the server rather than this browser's own copy (`isOffline`).
+ * The gate for anything that acts by ITSELF: a sweep, a recipe, a mod, the
+ * snapshot writer. A press of the person's asks `selectPlannerLoaded`, which an
+ * offline planner passes.
+ */
+export const selectPlannerFresh = (s: Readiness): boolean => selectPlannerLoaded(s) && !s.isOffline;
 
 export function usePlannerSettled(): boolean {
   return usePlannerStore(selectPlannerSettled);

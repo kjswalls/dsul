@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { usePlannerLoaded, usePlannerPreviewing } from '@/lib/planner-ready';
+import { selectPlannerFresh, usePlannerPreviewing } from '@/lib/planner-ready';
+import { usePlannerStore } from '@/lib/planner-store';
 import { prefersReducedMotion } from '@/lib/zen-transition';
 import { cn } from '@/lib/utils';
 
@@ -70,7 +71,7 @@ function landingPhase(loaded: boolean, shownAt: number): SyncPhase {
  */
 export function PlannerSyncLine({ className }: { className?: string }) {
   const previewing = usePlannerPreviewing() === true;
-  const loaded = usePlannerLoaded();
+  const loaded = usePlannerStore(selectPlannerFresh);
   const [line, setLine] = useState<SyncLineState>(() => ({
     previewing,
     phase: previewing ? 'syncing' : 'off',

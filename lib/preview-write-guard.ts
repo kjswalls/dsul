@@ -71,6 +71,8 @@ export function guardPreviewWrites<T extends object>(
   store: T,
   isPreview: () => boolean,
   queued?: { names: ReadonlySet<string>; run: QueuedRunner },
+  /** The planner opened with no network: only `allowed` runs (lib/offline-mode.ts). */
+  offline?: { isOffline: () => boolean; allowed: ReadonlySet<string>; refused: () => void },
 ): T {
   const out = { ...store } as Record<string, unknown>;
   for (const [name, value] of Object.entries(store)) {
@@ -84,6 +86,10 @@ export function guardPreviewWrites<T extends object>(
           if (result.ran) return result.value;
         }
         if (process.env.NODE_ENV !== 'production') console.warn(`[preview] ${name} refused while previewing`);
+        return PREVIEW_REFUSALS[name];
+      }
+      if (offline && !offline.allowed.has(name) && offline.isOffline()) {
+        offline.refused();
         return PREVIEW_REFUSALS[name];
       }
       return fn(...args);

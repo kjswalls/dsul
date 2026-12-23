@@ -1,4 +1,4 @@
-import { selectPlannerLoaded } from '@/lib/planner-ready';
+import { selectPlannerFresh } from '@/lib/planner-ready';
 import { PREVIEW_MODE } from '@/lib/planner-snapshot';
 import { usePlannerStore } from '@/lib/planner-store';
 import { prefersReducedMotion } from '@/lib/zen-transition';
@@ -484,7 +484,7 @@ function previewEnded(s: PlannerState, prev: PlannerState): void {
     endShimmer();
     return;
   }
-  const fresh = selectPlannerLoaded(s) && elapsed >= LIGHT_AFTER_MS;
+  const fresh = selectPlannerFresh(s) && elapsed >= LIGHT_AFTER_MS;
   begin(fresh ? 'land' : 'ease', fresh ? 1 : inkDepth(elapsed));
 }
 

@@ -42,7 +42,7 @@ export function shouldSyncTimezone(
  */
 export function useTimezoneSync() {
   const userId = usePlannerStore((s) => s.userId)
-  const isLoading = usePlannerStore((s) => s.isLoading)
+  const isLoading = usePlannerStore((s) => s.isLoading || s.isOffline)
   const stored = usePlannerStore((s) => s.userTimezone)
   const owner = useMorningStore((s) => s.settingsHydratedUserId)
   /** The account already checked this mount — at most one PATCH per account. */

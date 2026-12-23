@@ -1,11 +1,14 @@
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import { Serwist } from 'serwist';
+import { DETAIL_ROUTES, DETAIL_SHELL_ID } from '../lib/detail-routes.mjs';
+import { OFFLINE_OPEN } from '../lib/offline-mode';
 import {
   handleNotificationClick,
   handlePush,
   handleSubscriptionChange,
   type SwContext,
 } from '../lib/sw/handlers';
+import { createShell } from '../lib/sw/shell';
 
 // This is injected by @serwist/next during build
 declare global {
@@ -16,12 +19,39 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+const manifest = self.__SW_MANIFEST ?? [];
+
+/** The app's page, so dsul opens with no network. What and when: lib/sw/shell.ts. */
+const shell = createShell({
+  origin: self.location.origin,
+  assets: manifest.map((entry) => (typeof entry === 'string' ? entry : entry.url)),
+  detailKinds: DETAIL_ROUTES,
+  detailId: DETAIL_SHELL_ID,
+  caches: self.caches,
+  fetch: (input, init) => fetch(input, init),
+});
+
 const serwist = new Serwist({
-  // Push-only setup — no precaching in this PR
-  precacheEntries: self.__SW_MANIFEST ?? [],
+  precacheEntries: manifest,
+  // A deployment's scripts may be asked for with its id on them (`?dpl=`); the
+  // names are already hashed, so the precached file is the same one.
+  precacheOptions: { ignoreURLParametersMatching: [/^dpl$/] },
   skipWaiting: true,
   clientsClaim: true,
 });
+
+if (OFFLINE_OPEN) {
+  // Best effort: a page that could not be kept is tried again at the next load.
+  self.addEventListener('install', (event) => event.waitUntil(shell.keep()));
+  self.addEventListener('fetch', (event) => {
+    if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
+    if (!shell.handles(new URL(event.request.url))) return;
+    const answer = shell.answer(event.request);
+    event.respondWith(answer);
+    event.waitUntil(answer.then(() => shell.keep(), () => {}));
+  });
+}
+self.addEventListener('activate', (event) => event.waitUntil(shell.tidy(!OFFLINE_OPEN)));
 
 serwist.addEventListeners();
 

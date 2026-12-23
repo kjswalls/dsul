@@ -429,7 +429,7 @@ describe('an editable preview', () => {
   it('keeps the queue over a failed load and replays it when a later load lands', async () => {
     const { loading } = await previewing(A);
     store().toggleHabitStatus('h1', 'done', undefined, DAY);
-    pendingLoads.shift()!.reject({ message: 'boom' });
+    pendingLoads.shift()!.reject({ message: 'boom', code: '42501' });
     await loading;
     await flush();
     expect(store().isPreview).toBe(false);

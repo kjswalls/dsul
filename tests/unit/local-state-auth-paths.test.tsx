@@ -490,7 +490,7 @@ describe('every path into "the current user changed"', () => {
     }
 
     await waitFor(() => expect(calls.sort()).toEqual(['ai', 'extensions', 'planner', 'secrets']));
-    expect(vi.mocked(loadSettings)).toHaveBeenCalledWith(USER_B);
+    expect(vi.mocked(loadSettings)).toHaveBeenCalledWith(USER_B, expect.any(Function));
     // And the part of the clear that does not need storage still happened.
     expect(useAISettingsStore.getState().systemPrompt).toBe('');
   });

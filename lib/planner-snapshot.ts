@@ -1,3 +1,4 @@
+import { OFFLINE_OPEN } from './offline-mode';
 import {
   GOAL_FIELDS,
   HABIT_FIELDS,
@@ -91,6 +92,12 @@ export const SNAPSHOT_VERSION = `${SNAPSHOT_FORMAT}:${snapshotFingerprint([
 
 /** Measured from `baseAt` — when this tab's data was last fetched fresh — not from savedAt. */
 export const SNAPSHOT_TTL_MS = 7 * 86_400_000;
+
+/**
+ * How long a copy may still open with no network (planner-store's `isOffline`):
+ * longer than a preview, which only fills the seconds before fresh rows.
+ */
+export const OFFLINE_COPY_TTL_MS = OFFLINE_OPEN ? 30 * 86_400_000 : SNAPSHOT_TTL_MS;
 
 export type PreviewMode = 'on' | 'static' | 'off';
 
@@ -205,7 +212,7 @@ export function isValidSnapshot(
   if (r.v !== SNAPSHOT_VERSION || r.origin !== ORIGIN || r.userId !== userId) return false;
   if (typeof r.baseAt !== 'number' || !Number.isFinite(r.baseAt)) return false;
   const age = now - r.baseAt;
-  if (age < -FUTURE_SKEW_MS || age >= SNAPSHOT_TTL_MS) return false;
+  if (age < -FUTURE_SKEW_MS || age >= OFFLINE_COPY_TTL_MS) return false;
   const data = r.data as Record<string, unknown> | undefined;
   if (!data || typeof data !== 'object') return false;
   for (const key of SNAPSHOT_LISTS) {

@@ -28,7 +28,7 @@ export function RecipeHost() {
   const router = useRouter();
   const userId = usePlannerStore((s) => s.userId);
   const settled = usePlannerStore(selectPlannerSettled);
-  const loadFailed = usePlannerStore((s) => !!s.userId && s.loadFailedUserId === s.userId);
+  const loadFailed = usePlannerStore((s) => !!s.userId && (s.loadFailedUserId === s.userId || s.isOffline));
   const modsReady = useModsStore((s) => s.available && s.loaded && s.hydratedUserId === userId);
   const safeMode = useModsStore((s) => s.safeMode);
   const anyOn = useModsStore((s) => s.rows.some((r) => r.kind === 'recipe' && r.enabled));

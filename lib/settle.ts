@@ -1,6 +1,6 @@
 import { useDragStore } from '@/lib/drag-store';
 import { setHoveredItemRef } from '@/lib/hovered-item';
-import { isPlannerPreviewing, selectPlannerLoaded } from '@/lib/planner-ready';
+import { isPlannerPreviewing, selectPlannerFresh } from '@/lib/planner-ready';
 import { PREVIEW_MODE } from '@/lib/planner-snapshot';
 import { usePlannerStore } from '@/lib/planner-store';
 import { bumpSettleEpoch } from '@/lib/settle-epoch';
@@ -420,7 +420,7 @@ function onPlannerChange(s: PlannerState, prev: PlannerState): void {
     // to settle onto; an account reset has someone else's rows coming.
     const ok =
       painted &&
-      selectPlannerLoaded(s) &&
+      selectPlannerFresh(s) &&
       s.userId === prev.userId &&
       document.visibilityState === 'visible';
     pending = ok ? captureAll() : null; // FIRST: the DOM still shows the preview

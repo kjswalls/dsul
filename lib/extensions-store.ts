@@ -70,7 +70,7 @@ interface ExtensionsStore {
 
   hydrate: (userId: string) => Promise<void>;
   /** Seed `previewEnabled` for `userId`'s in-flight hydrate. No-op once configs have loaded. */
-  seedPreviewEnabled: (userId: string, map: Record<string, boolean>) => void;
+  seedPreviewEnabled: (userId: string, map: Record<string, boolean>, opts?: { offline?: boolean }) => void;
   /** Manifest-default fallback included; safe for non-reactive reads. */
   isEnabled: (slug: string) => boolean;
   /** Optimistic; no-ops (with a warn) while the table is unavailable. */
@@ -123,8 +123,9 @@ export const useExtensionsStore = create<ExtensionsStore>((set, get) => ({
       // Transient failure (network, 5xx) — NOT the missing-table case, which
       // returns null. Un-stamp the guard so the next auth event retries, and
       // leave `available` alone: a blip must not read as a missing migration.
+      // The last session's toggles stay too: a planner opened offline is drawn by them.
       console.warn('[extensions] hydrate failed, will retry on next auth event:', error);
-      if (get().hydratedUserId === userId) set({ hydratedUserId: null, previewEnabled: null });
+      if (get().hydratedUserId === userId) set({ hydratedUserId: null });
       return;
     }
 
@@ -161,9 +162,11 @@ export const useExtensionsStore = create<ExtensionsStore>((set, get) => ({
    *  toggles (the merge note in hydrate), so seeding them would let a cached value beat server truth;
    *  and stamping hydratedUserId would make hydrate() return early and never fetch.
    *  `!available` too: after the missing-table branch nothing would ever clear the seed again. */
-  seedPreviewEnabled: (userId, map) => {
+  seedPreviewEnabled: (userId, map, opts) => {
     const s = get();
-    if (s.configsLoaded || !s.available || s.hydratedUserId !== userId) return;
+    // Opened offline, the fetch may have failed already and taken its stamp back.
+    const fits = s.hydratedUserId === userId || (opts?.offline === true && s.hydratedUserId === null);
+    if (s.configsLoaded || !s.available || !fits) return;
     set({ previewEnabled: { ...map } });
   },
 

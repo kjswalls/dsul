@@ -198,13 +198,13 @@ describe('previewEnabled is cleared', () => {
     expect(store().available).toBe(false);
   });
 
-  it('by a transient failure, which also un-stamps for the retry', async () => {
+  it('but not by a transient failure, which only un-stamps for the retry', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { fetch, done } = hydrateHeld(U);
     store().seedPreviewEnabled(U, { [EXT_GOALS]: true });
     fetch.reject(new Error('network'));
     await done;
-    expect(store().previewEnabled).toBeNull();
+    expect(store().previewEnabled).toEqual({ [EXT_GOALS]: true });
     expect(store().hydratedUserId).toBeNull();
   });
 

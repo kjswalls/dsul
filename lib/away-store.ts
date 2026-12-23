@@ -72,6 +72,49 @@ const replace = (periods: AwayPeriod[], next: AwayPeriod) =>
 
 const fail = (what: string) => (err: unknown) => console.error(`vacation mode: ${what} failed`, err);
 
+const KEPT_KEY = 'dsul-away-kept';
+
+/** `owed`: items added on a trip that the server has not been told to keep going, by trip. */
+interface KeptTrips {
+  userId: string;
+  periods: AwayPeriod[];
+  owed?: Record<string, string[]>;
+}
+
+function readKept(userId: string): KeptTrips | null {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? 'null') as KeptTrips | null;
+    return kept?.userId === userId && Array.isArray(kept.periods) ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeKept(kept: KeptTrips): void {
+  try {
+    window.localStorage.setItem(KEPT_KEY, JSON.stringify(kept));
+  } catch {
+    // Storage that refuses: the next offline opening just has no trips.
+  }
+}
+
+/** Tell the server what a trip keeps going; what it was told is no longer owed. */
+function sendKeep(userId: string, trip: AwayPeriod): void {
+  updateAwayPeriod(userId, trip.id, { keep: trip.keep }).then(() => {
+    const kept = readKept(userId);
+    if (!kept?.owed) return;
+    const left = (kept.owed[trip.id] ?? []).filter((id) => !trip.keep.itemIds.includes(id));
+    const { [trip.id]: _told, ...others } = kept.owed;
+    const owed = left.length ? { ...others, [trip.id]: left } : others;
+    writeKept({ userId, periods: kept.periods, ...(Object.keys(owed).length ? { owed } : null) });
+  }, fail('keep'));
+}
+
+/** Another account, or nobody, on this browser (lib/local-state.ts). */
+export function clearKeptPeriods(): void {
+  if (typeof window !== 'undefined') window.localStorage.removeItem(KEPT_KEY);
+}
+
 export const useAwayStore = create<AwayStore>()((set, get) => ({
   periods: [],
   loaded: false,
@@ -79,7 +122,11 @@ export const useAwayStore = create<AwayStore>()((set, get) => ({
   userId: null,
 
   load: async (userId) => {
-    set({ userId });
+    // The last trips read here, until the server answers: with no network they
+    // are all there is, and a habit a trip holds must not wake up.
+    const kept = get().userId === userId && get().loaded ? get().periods : (readKept(userId)?.periods ?? []);
+    // Not loaded while a read is out, so no sweep trusts trips from before it.
+    set({ userId, periods: kept, loaded: false });
     let periods: AwayPeriod[] | null = null;
     try {
       periods = await fetchAwayPeriods(userId);
@@ -91,7 +138,19 @@ export const useAwayStore = create<AwayStore>()((set, get) => ({
       console.error('vacation mode: load failed', err);
     }
     if (get().userId !== userId) return;
-    set({ periods: periods ?? [], available: periods !== null, loaded: true });
+    if (!periods) {
+      set({ periods: get().periods, available: false, loaded: true });
+      return;
+    }
+    // Added while the server could not be told: still kept going, and told now.
+    const owed = readKept(userId)?.owed ?? {};
+    const next = periods.map((p) => {
+      const missing = (owed[p.id] ?? []).filter((id) => !p.keep.itemIds.includes(id));
+      return missing.length ? { ...p, keep: { ...p.keep, itemIds: [...p.keep.itemIds, ...missing] } } : p;
+    });
+    writeKept({ userId, periods: next, ...(Object.keys(owed).length ? { owed } : null) });
+    set({ periods: next, available: true, loaded: true });
+    for (const p of next) if (owed[p.id]) sendKeep(userId, p);
   },
 
   reset: () => set({ periods: [], loaded: false, available: false, userId: null }),
@@ -147,8 +206,12 @@ export const useAwayStore = create<AwayStore>()((set, get) => ({
     const trip = currentAway(periods, todayStr);
     if (!trip || trip.keep.itemIds.includes(itemId)) return;
     const keep = { ...trip.keep, itemIds: [...trip.keep.itemIds, itemId] };
-    set({ periods: replace(periods, { ...trip, keep }) });
-    updateAwayPeriod(userId, trip.id, { keep }).catch(fail('keep'));
+    const next = replace(periods, { ...trip, keep });
+    set({ periods: next });
+    const kept = readKept(userId);
+    const owed = { ...kept?.owed, [trip.id]: [...(kept?.owed?.[trip.id] ?? []), itemId] };
+    writeKept({ userId, periods: next, owed });
+    sendKeep(userId, { ...trip, keep });
   },
 
   bringEverythingBack: (todayStr) => {

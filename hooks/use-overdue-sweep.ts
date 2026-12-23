@@ -188,6 +188,8 @@ export function useOverdueSweep() {
   const userId = usePlannerStore((s) => s.userId);
   const isLoading = usePlannerStore((s) => s.isLoading);
   const loadError = usePlannerStore((s) => s.error);
+  // Opened from this browser's copy: nothing unattended runs until the server answers.
+  const isOffline = usePlannerStore((s) => s.isOffline);
   const userTimezone = usePlannerStore((s) => s.userTimezone);
   // Trips load beside the planner (supabase-provider). While this account's are
   // still in flight, every held item would read as unprotected.
@@ -231,7 +233,7 @@ export function useOverdueSweep() {
     // populated; hydrate goals separately and the sweep sees none, reads every
     // milestone as an ordinary stale task, and erases a year of target dates in
     // one unattended batch that no toast even announces.
-    if (!userId || isLoading || loadError) return;
+    if (!userId || isLoading || loadError || isOffline) return;
     // Trips are the one suppression that does not ride that set(): they are
     // not undo state, so they load beside it. Same rule, its own gate.
     if (awayPending) return;
@@ -423,6 +425,7 @@ export function useOverdueSweep() {
     settingsHydratedUserId,
     userId,
     isLoading,
+    isOffline,
     loadError,
     userTimezone,
     awayPending,
