@@ -164,13 +164,14 @@ describe('applyProposal', () => {
     expect(store().canUndo).toBe(false);
   });
 
-  it('undo removes created items from the db too, not just from memory', () => {
+  it('undo removes created items from the db too, not just from memory', async () => {
     store().applyProposal(proposalOf({ kind: 'create', itemType: 'task', title: 'Book dentist' }));
     const created = store().tasks.find((t) => t.title === 'Book dentist')!;
 
     store().undo();
 
-    expect(db.deleteItem).toHaveBeenCalledWith(created.id, 'task');
+    // The delete waits for the insert to have been tried: sent first, it matches nothing.
+    await vi.waitFor(() => expect(db.deleteItem).toHaveBeenCalledWith(created.id, 'task'));
   });
 
   it('labels the history entry with the proposal summary', () => {
