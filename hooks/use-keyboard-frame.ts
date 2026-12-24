@@ -61,6 +61,10 @@ export const KEYBOARD_MIN_PX = 120;
 export const KEYBOARD_WAIT_MS = 900;
 /** When a focused field asks the viewport again while its keyboard settles. */
 export const KEYBOARD_RECHECK_MS = [150, 400, 900, 1600] as const;
+/** Less than this share of the keyboard left: it is on its way down. */
+export const KEYBOARD_DROP_RATIO = 0.6;
+/** How long a field that lost the caret is marked as settling (app/globals.css). */
+export const FIELD_SETTLE_MS = 400;
 
 const REST: KeyboardFrame = { height: null, keyboard: false };
 
@@ -78,6 +82,7 @@ export function useKeyboardFrame(): KeyboardFrame {
     let guessing = false;
     let guessTimer: ReturnType<typeof setTimeout> | null = null;
     let rechecks: ReturnType<typeof setTimeout>[] = [];
+    let dropping = false;
     // The tallest the visual viewport has been with no keyboard and no field
     // focused, at this width: the screen as the page can have it. Reset when
     // the width changes (a rotation).
@@ -114,7 +119,15 @@ export function useKeyboardFrame(): KeyboardFrame {
       noteRest();
       const kb = occluded();
       const wasUp = up;
-      up = kb > KEYBOARD_MIN_PX;
+      // A keyboard on its way down: the viewport has given back most of it,
+      // even if what is left still clears the floor. Settle now, on the same
+      // curve as the keys, rather than after they have gone and the strip
+      // they uncovered has sat empty (Kirby, 2026-12-24: the dismiss looked
+      // jerky). Held until the keyboard is all the way down, so the frames
+      // still in flight never raise the frame again.
+      if (wasUp && kb < lastKeyboard * KEYBOARD_DROP_RATIO) dropping = true;
+      if (kb <= KEYBOARD_MIN_PX) dropping = false;
+      up = kb > KEYBOARD_MIN_PX && !dropping;
       if (up) {
         lastKeyboard = kb;
         stopGuess();
@@ -151,6 +164,7 @@ export function useKeyboardFrame(): KeyboardFrame {
     };
     const onFocusIn = (e: FocusEvent) => {
       if (!isField(e.target)) return;
+      dropping = false;
       guess();
       // The viewport's own resize can come late or not at all: ask again
       // while the keyboard settles, for as long as a field has the caret.
@@ -161,8 +175,22 @@ export function useKeyboardFrame(): KeyboardFrame {
         }, ms)
       );
     };
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
     const onFocusOut = (e: FocusEvent) => {
       if (isField(e.relatedTarget)) return;
+      // The growing field (data-m-grow) folds back from two rows to one: its
+      // words cannot slide between the rows, so they are hidden for the move
+      // and fade back in once it settles (app/globals.css). Marked only on
+      // the way down, so a field drawn for the first time never fades.
+      const grow = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-m-grow]') : null;
+      if (grow) {
+        grow.setAttribute('data-m-settle', '');
+        if (settleTimer) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          settleTimer = null;
+          grow.removeAttribute('data-m-settle');
+        }, FIELD_SETTLE_MS);
+      }
       // The keyboard is going down with this blur: the field goes with it.
       // Also a guess no keyboard followed yet: its timer is cancelled here.
       const wasGuessing = guessing;
@@ -180,6 +208,7 @@ export function useKeyboardFrame(): KeyboardFrame {
     return () => {
       stopGuess();
       clearRechecks();
+      if (settleTimer) clearTimeout(settleTimer);
       vv.removeEventListener('resize', sync);
       window.removeEventListener('resize', sync);
       vv.removeEventListener('scroll', pin);

@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, cleanup } from '@testing-library/react';
-import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
+import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, FIELD_SETTLE_MS, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
 
 const SCREEN = 844;
 const KEYBOARD = 336;
@@ -240,5 +240,40 @@ describe('the phone field and the keyboard', () => {
       vv.dispatchEvent(new Event('resize'));
     });
     expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  // Kirby, 2026-12-24: the dismiss looked jerky. The field settles as the
+  // keyboard starts down, not after it has gone.
+  it('settles as soon as the keyboard is on its way down, and stays down', () => {
+    act(() => field().focus());
+    keyboard(true);
+    keyboard(true, 150);
+    expect(now()).toEqual({ height: null, keyboard: false });
+    expect(document.activeElement).not.toBe(field());
+    keyboard(true, 130);
+    expect(now()).toEqual({ height: null, keyboard: false });
+    keyboard(false);
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+
+  it('keeps the frame for a keyboard that only changes a little (a suggestion bar)', () => {
+    act(() => field().focus());
+    keyboard(true);
+    keyboard(true, KEYBOARD - 44);
+    expect(now()).toEqual({ height: SCREEN - KEYBOARD + 44, keyboard: true });
+  });
+
+  it('marks the growing field as settling when it loses the caret, briefly', () => {
+    const grow = document.createElement('div');
+    grow.setAttribute('data-m-grow', 'fixed');
+    const input = document.createElement('input');
+    grow.appendChild(input);
+    document.body.appendChild(grow);
+    act(() => input.focus());
+    act(() => input.blur());
+    expect(grow.hasAttribute('data-m-settle')).toBe(true);
+    act(() => vi.advanceTimersByTime(FIELD_SETTLE_MS));
+    expect(grow.hasAttribute('data-m-settle')).toBe(false);
+    grow.remove();
   });
 });

@@ -1264,6 +1264,11 @@
   --m-field-h: 46px;
   /* The field while it has the caret: a text line over a line of keys. */
   --m-field-open-h: 88px;
+  /* The keyboard's curve: the shell's height, the dock's foot, the tab row
+     folding and the field growing all move on it, so a keyboard rising or
+     falling is one motion rather than four close ones (Kirby, 2026-12-24). */
+  --m-kb-dur: 0.32s;
+  --m-kb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-field-radius: 16px;
   --m-field-pad: 6px;
   /* A key inside the field (the + and the ↵ keycap): the field less its pad. */
@@ -1381,10 +1386,10 @@
    it and settles back with it, in one motion (Kirby, 2026-12-21). */
 @media (pointer: coarse) {
   .mobile-ground {
-    transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: height var(--m-kb-dur) var(--m-kb-ease);
   }
   .mobile-ground [data-testid='mobile-dock'] {
-    transition: padding-bottom 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: padding-bottom var(--m-kb-dur) var(--m-kb-ease);
   }
 }
 /* Over a keyboard the bar sits 8pt above the keys, as the Claude app's field
@@ -1716,10 +1721,10 @@
   /* Room for the row, so it can fold to nothing while a field types (K1). */
   height: 44px;
   transition:
-    margin-top 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
-    height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    margin-top var(--m-kb-dur) var(--m-kb-ease),
+    height var(--m-kb-dur) var(--m-kb-ease),
     opacity 0.18s,
-    transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+    transform var(--m-kb-dur) var(--m-kb-ease);
 }
 /* The phone field grows as it takes the caret, as the Claude app's does
    (Kirby, 2026-12-21): the text gets the whole top line and the keys drop to
@@ -1731,9 +1736,40 @@
 .mobile-ground [data-m-grow] {
   flex-wrap: wrap;
   transition:
-    height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
-    min-height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height var(--m-kb-dur) var(--m-kb-ease),
+    min-height var(--m-kb-dur) var(--m-kb-ease),
     translate 0.15s;
+}
+/* At rest the keys sit on the field's foot. With one line that is the same
+   place as centred (the field is a key plus its pad), and it is where they
+   already are in the open field, so folding back they ride down with the
+   foot instead of jumping to the middle first. */
+.mobile-ground [data-m-grow]:not(:focus-within) {
+  align-items: flex-end;
+}
+/* Folding back (hooks/use-keyboard-frame.ts marks it): the words go from the
+   top line to beside the +, which no transition can carry, so they are out of
+   sight for the move and fade in as the field lands. Never on the way up: the
+   caret is lime and lime never fades. */
+.mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-grow-text] {
+  animation: m-grow-settle var(--m-kb-dur) ease-in both;
+}
+@keyframes m-grow-settle {
+  0%,
+  45% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-grow-text] {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] .mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-grow-text] {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .mobile-ground [data-m-grow] {
