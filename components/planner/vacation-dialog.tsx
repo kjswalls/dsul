@@ -140,7 +140,9 @@ export function VacationDialog({
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-3">
+              {/* One under the other on a phone: iOS gives a native date field a
+                  width of its own that a half column can't hold. */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {!underWay && (
                   <OptionalDay
                     id="vacation-leave-on"
@@ -311,7 +313,7 @@ function OptionalDay({
           min={min}
           onChange={(e) => onChange(e.target.value)}
           aria-describedby={value ? undefined : `${id}-empty`}
-          className={cn('peer text-sm', !value && 'not-focus:text-transparent')}
+          className={cn('peer appearance-none text-sm [&::-webkit-date-and-time-value]:text-left', !value && 'not-focus:text-transparent')}
           data-testid={id}
         />
         {!value && (
