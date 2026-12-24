@@ -171,25 +171,29 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
       <div
         ref={scrollerRef}
         data-ask-scroller=""
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-1 pb-1"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-1 pb-1"
       >
-        {/* While nothing answers yet the dock hosts the card (useAskHomeShown). */}
-        {asks && <ProposalCard surface="chat" />}
-        <div className={cn('flex flex-col', phone ? 'gap-1 pt-3' : 'gap-0.5')}>
-          {/* The phone's home leads with the mark over a short greeting (mobile
-              overhaul phase 5): its capsule says "Ask" and nothing else. */}
-          {phone && <AskMark lit={canChat} data-ask-home-mark="" className="mb-1.5 size-6" />}
-          <AskGreeting variant="home" className={phone ? 'text-[22px] leading-tight' : undefined} />
-          {load && (
-            <p data-ask-load="" className="text-xs text-muted-foreground">
-              {load}
-            </p>
-          )}
+        {/* data-m-bounce-fill: on the phone the home bounces however short it
+            is, as a native scroll view does (globals.css; Kirby, 2026-12-24). */}
+        <div data-m-bounce-fill="" className="flex flex-col gap-5">
+          {/* While nothing answers yet the dock hosts the card (useAskHomeShown). */}
+          {asks && <ProposalCard surface="chat" />}
+          <div className={cn('flex flex-col', phone ? 'gap-1 pt-3' : 'gap-0.5')}>
+            {/* The phone's home leads with the mark over a short greeting (mobile
+                overhaul phase 5): its capsule says "Ask" and nothing else. */}
+            {phone && <AskMark lit={canChat} data-ask-home-mark="" className="mb-1.5 size-6" />}
+            <AskGreeting variant="home" className={phone ? 'text-[22px] leading-tight' : undefined} />
+            {load && (
+              <p data-ask-load="" className="text-xs text-muted-foreground">
+                {load}
+              </p>
+            )}
+          </div>
+          <ItWorksCard ctx={ctx} minutesNow={minutesNow} onPick={pick} />
+          <AskFlowNote />
+          <NeedsYou items={waiting} />
+          <AIActivity rows={activity} surface={phone ? 'phone' : 'desktop'} />
         </div>
-        <ItWorksCard ctx={ctx} minutesNow={minutesNow} onPick={pick} />
-        <AskFlowNote />
-        <NeedsYou items={waiting} />
-        <AIActivity rows={activity} surface={phone ? 'phone' : 'desktop'} />
       </div>
       <div
         data-ask-foot=""
