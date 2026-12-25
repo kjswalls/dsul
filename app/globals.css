@@ -1740,10 +1740,15 @@
     min-height var(--m-kb-dur) var(--m-kb-ease),
     translate 0.15s;
 }
-/* At rest the keys sit on the field's foot. With one line that is the same
-   place as centred (the field is a key plus its pad), and it is where they
-   already are in the open field, so folding back they ride down with the
-   foot instead of jumping to the middle first. */
+/* At rest the keys sit on the field's foot, one pad up from it. With one
+   line that is the same place as centred (the field is a key plus a pad
+   above and below), and it is where they already are in the open field, so
+   folding back they ride down with the foot instead of jumping to the middle
+   first. The pad is the open field's too, so it never changes mid-fold; with
+   none the + sat flush on the foot (Kirby, 2026-12-25). */
+.mobile-ground [data-m-grow] {
+  padding-block: var(--m-field-pad);
+}
 .mobile-ground [data-m-grow]:not(:focus-within) {
   align-items: flex-end;
 }
@@ -1785,7 +1790,6 @@
 .mobile-ground [data-m-grow]:focus-within {
   align-content: space-between;
   align-items: center;
-  padding-block: var(--m-field-pad);
 }
 .mobile-ground [data-m-grow='fixed']:focus-within {
   height: var(--m-field-open-h);
