@@ -99,11 +99,19 @@ export const DODGE_PX = 2000;
  * signed into. Goes, with the switch, once Kirby has tried it.
  */
 export const DODGE_KEY = 'dsul.kbdodge';
-const dodgeOn = () => {
+/**
+ * '1': a tap is taken over at touchend and the field focused here (the full
+ * trick). '2': only the focus event lifts the field, and the tap focuses it
+ * natively: Kirby, 2026-12-25, saw '1' sometimes focus the field with no
+ * keyboard on a second tap (the trace: focus, the frame's guess, no viewport
+ * change), which a native focus never does.
+ */
+const dodgeMode = (): '1' | '2' | null => {
   try {
-    return window.localStorage.getItem(DODGE_KEY) === '1';
+    const v = window.localStorage.getItem(DODGE_KEY);
+    return v === '1' || v === '2' ? v : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -219,7 +227,7 @@ export function useKeyboardFrame(): KeyboardFrame {
     };
     const onTouchEnd = (e: TouchEvent) => {
       const el = e.target;
-      if (!opensKeyboard(el) || el === document.activeElement || !inShell(el) || !dodgeOn()) return;
+      if (!opensKeyboard(el) || el === document.activeElement || !inShell(el) || dodgeMode() !== '1') return;
       // A tap that ended a drag or a long press is not a focus.
       if (e.cancelable === false) return;
       e.preventDefault();
@@ -230,7 +238,7 @@ export function useKeyboardFrame(): KeyboardFrame {
       if (!isField(e.target)) return;
       // A focus that did not come from a tap (the keyboard's next key, a key
       // that hands the caret back): lifting it in the focus event is enough.
-      if (opensKeyboard(e.target) && inShell(e.target) && coarse() && dodgeOn()) dodge(e.target);
+      if (opensKeyboard(e.target) && inShell(e.target) && coarse() && dodgeMode() !== null) dodge(e.target);
       dropping = false;
       guess();
       // The viewport's own resize can come late or not at all: ask again
