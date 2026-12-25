@@ -2304,8 +2304,9 @@ export function Omnibar({
                     new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
                   );
                 }}
-                // Desktop's raised keycap (.key-main: a paper face on a lime
-                // skirt), squared to nest in the field's corners.
+                // Desktop's raised keycap (.key-main) as the fallback; the
+                // phone field redraws it as a frosted key with a lime ring
+                // once there is text ([data-m-enter] in globals.css).
                 className="key key-main mb-0.5 flex h-[calc(var(--m-field-key,36px)-2px)] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
               >
                 <span aria-hidden>↵</span>
