@@ -930,6 +930,10 @@ describe('nothing persists per-user state outside the registry', () => {
       // `dsul-offline-reloaded` (sessionStorage): when this tab last reloaded
       // itself after another took its sign-in lock. One time, nothing about anyone.
       'hooks/use-back-online.ts',
+      // `dsul.kbtrace` ('1'): whether this browser shows the phone keyboard
+      // trace (Kirby, 2026-12-25, finding the page drop). One switch, per device
+      // on purpose, nothing about anyone; temporary, goes with the trace.
+      'components/mobile/kb-trace.tsx',
     ].sort());
   });
 
