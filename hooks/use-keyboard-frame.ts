@@ -163,7 +163,12 @@ export function useKeyboardFrame(): KeyboardFrame {
       // still in flight never raise the frame again.
       if (wasUp && kb < lastKeyboard * KEYBOARD_DROP_RATIO) dropping = true;
       if (kb <= KEYBOARD_MIN_PX) dropping = false;
-      up = kb > KEYBOARD_MIN_PX && !dropping;
+      // A keyboard needs a field with the caret. With none, whatever the
+      // viewport still reports is a keyboard on its way out (or a stale
+      // reading), never a frame to hold: Kirby, 2026-12-25, saw the field
+      // left lifted mid-screen at keyboard height with no keyboard and no
+      // caret.
+      up = kb > KEYBOARD_MIN_PX && !dropping && isField(document.activeElement);
       if (up) {
         lastKeyboard = kb;
         stopGuess();

@@ -278,6 +278,19 @@ describe('the phone field and the keyboard', () => {
   });
 });
 
+describe('no frame held without a caret (Kirby, 2026-12-25)', () => {
+  it('lets the frame go when the field loses the caret, whatever the viewport still says', () => {
+    act(() => field().focus());
+    keyboard(true);
+    expect(now().keyboard).toBe(true);
+    act(() => field().blur());
+    // The viewport never reports the keyboard going (or lags): a viewport
+    // event of any kind must not raise the frame again.
+    act(() => vv.dispatchEvent(new Event('resize')));
+    expect(now()).toEqual({ height: null, keyboard: false });
+  });
+});
+
 describe('the page never drops as the keyboard opens (Kirby, 2026-12-25)', () => {
   beforeEach(() => localStorage.setItem(DODGE_KEY, '1'));
   afterEach(() => localStorage.removeItem(DODGE_KEY));
