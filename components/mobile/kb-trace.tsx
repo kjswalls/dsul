@@ -8,13 +8,13 @@ import { DODGE_KEY } from '@/hooks/use-keyboard-frame';
  * 2026-12-25: the page drops and glides back as the keyboard opens, in Edge
  * and Safari, and no browser here can open an iPhone keyboard). Opening the
  * app with `?kbtrace=1` turns it on for this browser, `?kbtrace=0` turns it
- * off. While on, every tap into a field records 1.2s of frames: the window's
+ * off. While on, every tap into a field records 3s of frames: the window's
  * scroll, the visual viewport, the layout viewport and the shell's box, and
  * shows them in a strip at the top of the screen to be screenshotted.
  * Temporary: it goes once the drop is found.
  */
 const KEY = 'dsul.kbtrace';
-const SPAN_MS = 1200;
+const SPAN_MS = 3000;
 
 type Row = string;
 
@@ -66,6 +66,7 @@ export function KbTrace({ groundRef }: { groundRef: RefObject<HTMLElement | null
           `gH${gr ? r(gr.height) : '-'}`,
           `dT${r(doc.top)}`,
           `kb${g?.hasAttribute('data-keyboard') ? 1 : 0}`,
+          `f${document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea') ? 1 : 0}`,
         ].join(' ');
       // Only frames where something moved, so 1.2s fits on one screen.
       if (body === last && !label) return;
@@ -101,8 +102,11 @@ export function KbTrace({ groundRef }: { groundRef: RefObject<HTMLElement | null
     ];
     if (vv) listeners.push([vv, 'scroll', note('vS')], [vv, 'resize', note('vR')]);
     listeners.forEach(([t, n, f]) => t.addEventListener(n, f));
+    const onFocusOut = note('out');
     document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
     return () => {
+      document.removeEventListener('focusout', onFocusOut);
       cancelAnimationFrame(raf);
       listeners.forEach(([t, n, f]) => t.removeEventListener(n, f));
       document.removeEventListener('focusin', onFocusIn);
