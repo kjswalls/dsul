@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, cleanup } from '@testing-library/react';
-import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, FIELD_SETTLE_MS, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
+import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, FIELD_SETTLE_MS, DODGE_PX, DODGE_KEY, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
 
 const SCREEN = 844;
 const KEYBOARD = 336;
@@ -275,5 +275,79 @@ describe('the phone field and the keyboard', () => {
     act(() => vi.advanceTimersByTime(FIELD_SETTLE_MS));
     expect(grow.hasAttribute('data-m-settle')).toBe(false);
     grow.remove();
+  });
+});
+
+describe('the page never drops as the keyboard opens (Kirby, 2026-12-25)', () => {
+  beforeEach(() => localStorage.setItem(DODGE_KEY, '1'));
+  afterEach(() => localStorage.removeItem(DODGE_KEY));
+  it('stays off in a browser that never asked for it', () => {
+    localStorage.removeItem(DODGE_KEY);
+    const ground = document.createElement('div');
+    ground.className = 'mobile-ground';
+    const ta = document.createElement('textarea');
+    ground.append(ta);
+    document.body.append(ground);
+    const ev = new Event('touchend', { bubbles: true, cancelable: true });
+    act(() => {
+      ta.dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(false);
+    act(() => ta.focus());
+    expect(ta.style.transform).toBe('');
+    ground.remove();
+  });
+  function shellField() {
+    const ground = document.createElement('div');
+    ground.className = 'mobile-ground';
+    const ta = document.createElement('textarea');
+    ground.append(ta);
+    document.body.append(ground);
+    return { ground, ta };
+  }
+  function tap(el: HTMLElement) {
+    const ev = new Event('touchend', { bubbles: true, cancelable: true });
+    act(() => {
+      el.dispatchEvent(ev);
+    });
+    return ev;
+  }
+
+  it('focuses a tapped field itself, lifted out of view for the frame WebKit decides in', () => {
+    const { ground, ta } = shellField();
+    let liftedAtFocus = '';
+    ta.addEventListener('focus', () => (liftedAtFocus = ta.style.transform));
+    const ev = tap(ta);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(ta);
+    expect(liftedAtFocus).toBe(`translateY(-${DODGE_PX}px)`);
+    act(() => vi.advanceTimersByTime(32));
+    expect(ta.style.transform).toBe('');
+    ground.remove();
+  });
+
+  it('lifts a field focused some other way too (the keyboard’s next key)', () => {
+    const { ground, ta } = shellField();
+    act(() => ta.focus());
+    expect(ta.style.transform).toBe(`translateY(-${DODGE_PX}px)`);
+    act(() => vi.advanceTimersByTime(32));
+    expect(ta.style.transform).toBe('');
+    ground.remove();
+  });
+
+  it('leaves alone a field outside the phone shell, one already focused, and a checkbox', () => {
+    const outside = document.createElement('textarea');
+    document.body.append(outside);
+    expect(tap(outside).defaultPrevented).toBe(false);
+    const { ground, ta } = shellField();
+    act(() => ta.focus());
+    act(() => vi.advanceTimersByTime(32));
+    expect(tap(ta).defaultPrevented).toBe(false);
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    ground.append(box);
+    expect(tap(box).defaultPrevented).toBe(false);
+    outside.remove();
+    ground.remove();
   });
 });

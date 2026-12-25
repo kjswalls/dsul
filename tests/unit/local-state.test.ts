@@ -931,8 +931,9 @@ describe('nothing persists per-user state outside the registry', () => {
       // itself after another took its sign-in lock. One time, nothing about anyone.
       'hooks/use-back-online.ts',
       // `dsul.kbtrace` ('1'): whether this browser shows the phone keyboard
-      // trace (Kirby, 2026-12-25, finding the page drop). One switch, per device
-      // on purpose, nothing about anyone; temporary, goes with the trace.
+      // trace (Kirby, 2026-12-25, finding the page drop), and `dsul.kbdodge`
+      // ('1'): the drop fix on trial. Switches, per device on purpose, nothing
+      // about anyone; temporary, they go with the trace.
       'components/mobile/kb-trace.tsx',
     ].sort());
   });

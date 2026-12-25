@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type RefObject } from 'react';
+import { DODGE_KEY } from '@/hooks/use-keyboard-frame';
 
 /**
  * A field trace for the phone keyboard, off unless asked for (Kirby,
@@ -22,6 +23,12 @@ function readOn(): boolean {
     const q = new URLSearchParams(window.location.search).get('kbtrace');
     if (q === '1') localStorage.setItem(KEY, '1');
     if (q === '0') localStorage.removeItem(KEY);
+    // The drop fix on trial (hooks/use-keyboard-frame.ts, DODGE_KEY): a
+    // preview can't be signed into, so it is tried on live, off for everyone
+    // but a browser that asked.
+    const d = new URLSearchParams(window.location.search).get('kbdodge');
+    if (d === '1') localStorage.setItem(DODGE_KEY, '1');
+    if (d === '0') localStorage.removeItem(DODGE_KEY);
     return localStorage.getItem(KEY) === '1';
   } catch {
     return false;

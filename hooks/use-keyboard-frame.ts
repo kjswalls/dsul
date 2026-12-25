@@ -47,6 +47,17 @@ import { useEffect, useState } from 'react';
  *   all, after the guess was let go left the full-screen frame standing; a
  *   focused field now asks again a few times while the keyboard settles, and
  *   on the window's resize as well.
+ * - The page never drops as the keyboard opens (Kirby, 2026-12-25, Edge and
+ *   Safari: the whole view fell ~70pt and glided back). The trace (#900)
+ *   showed the page itself never moved (scrollY, the viewport's offset and
+ *   the shell's top all 0 in every frame) but the window scrolled and was
+ *   pinned back as the keyboard rose: WebKit scrolls a field at the foot of
+ *   the screen into view as it focuses, before the frame has moved it above
+ *   the keyboard, and animates that scroll in its own layer. So a field is
+ *   lifted off-screen for the one frame WebKit decides in (`dodge`, the trick
+ *   react-aria's usePreventScroll uses): nothing to reveal, no scroll. A tap
+ *   must be dodged before the focus event, so the tap's own focus is
+ *   cancelled at touchend and the field is focused here instead.
  */
 export interface KeyboardFrame {
   /** The shell's height in px, or null for the full screen. */
@@ -70,6 +81,31 @@ const REST: KeyboardFrame = { height: null, keyboard: false };
 
 const isField = (t: EventTarget | null): t is HTMLElement =>
   t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable);
+
+/** A field whose focus raises the soft keyboard (a select or a checkbox does not). */
+const NO_KEYBOARD_INPUTS = new Set(['checkbox', 'radio', 'range', 'color', 'file', 'button', 'submit', 'reset', 'image', 'hidden']);
+const opensKeyboard = (t: EventTarget | null): t is HTMLElement =>
+  t instanceof HTMLElement &&
+  (t instanceof HTMLTextAreaElement ||
+    (t instanceof HTMLInputElement && !NO_KEYBOARD_INPUTS.has(t.type)) ||
+    t.isContentEditable) &&
+  !(t as HTMLInputElement).readOnly;
+
+/** How far a field is lifted for the frame WebKit decides whether to scroll it into view. */
+export const DODGE_PX = 2000;
+/**
+ * The dodge is on trial: on only in a browser opened once with `?kbdodge=1`
+ * (components/mobile/kb-trace.tsx writes it), since a preview can't be
+ * signed into. Goes, with the switch, once Kirby has tried it.
+ */
+export const DODGE_KEY = 'dsul.kbdodge';
+const dodgeOn = () => {
+  try {
+    return window.localStorage.getItem(DODGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export function useKeyboardFrame(): KeyboardFrame {
   const [frame, setFrame] = useState<KeyboardFrame>(REST);
@@ -162,8 +198,34 @@ export function useKeyboardFrame(): KeyboardFrame {
       rechecks.forEach(clearTimeout);
       rechecks = [];
     };
+    // See "The page never drops" above. Only in the phone shell, only on touch.
+    const coarse = () => window.matchMedia('(pointer: coarse)').matches;
+    const inShell = (el: HTMLElement) => !!el.closest('.mobile-ground');
+    const dodging = new WeakSet<HTMLElement>();
+    const dodge = (el: HTMLElement) => {
+      if (dodging.has(el)) return;
+      dodging.add(el);
+      const before = el.style.transform;
+      el.style.transform = `translateY(-${DODGE_PX}px)`;
+      requestAnimationFrame(() => {
+        el.style.transform = before;
+        dodging.delete(el);
+      });
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const el = e.target;
+      if (!opensKeyboard(el) || el === document.activeElement || !inShell(el) || !dodgeOn()) return;
+      // A tap that ended a drag or a long press is not a focus.
+      if (e.cancelable === false) return;
+      e.preventDefault();
+      dodge(el);
+      el.focus({ preventScroll: true });
+    };
     const onFocusIn = (e: FocusEvent) => {
       if (!isField(e.target)) return;
+      // A focus that did not come from a tap (the keyboard's next key, a key
+      // that hands the caret back): lifting it in the focus event is enough.
+      if (opensKeyboard(e.target) && inShell(e.target) && coarse() && dodgeOn()) dodge(e.target);
       dropping = false;
       guess();
       // The viewport's own resize can come late or not at all: ask again
@@ -205,6 +267,7 @@ export function useKeyboardFrame(): KeyboardFrame {
     window.addEventListener('scroll', pin);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
+    document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false });
     return () => {
       stopGuess();
       clearRechecks();
@@ -215,6 +278,7 @@ export function useKeyboardFrame(): KeyboardFrame {
       window.removeEventListener('scroll', pin);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('touchend', onTouchEnd, { capture: true });
     };
   }, []);
 
