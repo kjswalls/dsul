@@ -1850,7 +1850,7 @@
     inset 0 0 0 0.5px var(--m-frost-rim),
     0 8px 26px rgb(0 0 0 / 40%);
 }
-.mobile-ground [data-m-grow]:focus-within :is([data-m-key], [data-m-enter], .m-field-chip) {
+.mobile-ground [data-m-grow]:focus-within :is([data-m-key], .m-field-chip) {
   height: var(--m-field-key);
   margin: 0;
   border-radius: var(--m-field-key-radius);
@@ -1864,11 +1864,32 @@
 .mobile-ground [data-m-grow]:focus-within [data-m-key][aria-pressed='true'] {
   background-color: var(--foreground);
 }
-.mobile-ground [data-m-grow]:focus-within [data-m-enter]:not([data-idle], :disabled) {
+/* The ↵ is the same key open and at rest (E6, Kirby 2026-12-25): frosted,
+   lined up with the keys beside it, and once there is something to send its
+   hairline turns into a lime ring. Solid lime, never faded. It drops the
+   desktop keycap (.key-main) it used to wear at rest, press included: the
+   :active rule outranks .key:active, which would bring the skirt back. */
+.mobile-ground [data-m-grow] [data-m-enter] {
+  --m-enter-edge: inset 0 0 0 0.5px var(--m-frost-rim);
+  height: var(--m-field-key);
+  margin: 0;
+  border-radius: var(--m-field-key-radius);
+  background-color: var(--m-frost-key);
+  background-image: none;
   box-shadow:
     inset 0 1px 0 var(--m-frost-hi),
-    inset 0 0 0 0.5px var(--m-frost-rim),
-    inset 0 -2px 0 var(--primary);
+    var(--m-enter-edge);
+  translate: none;
+}
+.mobile-ground [data-m-grow] [data-m-enter]:not([data-idle], :disabled) {
+  --m-enter-edge: inset 0 0 0 1.5px var(--primary);
+}
+.mobile-ground [data-m-grow] [data-m-enter]:active:not(:disabled) {
+  translate: none;
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    var(--m-enter-edge);
+  background-color: color-mix(in oklab, var(--foreground) 14%, transparent);
 }
 .mobile-ground [data-m-enter]:is([data-idle], :disabled) {
   color: var(--muted-foreground);
