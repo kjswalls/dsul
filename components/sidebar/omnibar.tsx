@@ -225,7 +225,7 @@ export function Omnibar({
    * whatever Enter would (add, open the highlighted row, run a command).
    * Behaviour is the dock's, unchanged.
    */
-  capsule?: { leading?: ReactNode; trailing?: ReactNode; enterKey?: boolean };
+  capsule?: { leading?: ReactNode; mid?: ReactNode; trailing?: ReactNode; enterKey?: boolean };
   /**
    * Launcher only: drawn as the phone's Search page (mobile overhaul phase 5,
    * components/shell/omni-launcher.tsx) rather than a floating card. The
@@ -2273,11 +2273,24 @@ export function Omnibar({
                   : 'text-sm placeholder:text-muted-foreground/70'
               )}
             />
-            {!isLauncher && capsule?.enterKey && query.trim() !== '' && (
+            {!isLauncher && capsule?.mid && (
+              // Shown only while the field has the caret (app/globals.css,
+              // [data-m-grow-mid]). A press here keeps the caret.
+              <span data-m-grow-mid="" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+                {capsule.mid}
+              </span>
+            )}
+            {!isLauncher && capsule?.enterKey && (
               <button
                 type="button"
                 data-testid="omnibar-enter-key"
                 data-m-grow-end=""
+                data-m-enter=""
+                // Nothing typed: the key stands quiet in the open field so the
+                // line of keys keeps its shape, and is gone at rest
+                // (app/globals.css, Kirby 2026-12-25).
+                data-idle={query.trim() === '' ? '' : undefined}
+                disabled={query.trim() === ''}
                 aria-label="Enter"
                 // Keep the caret (and the phone's keyboard) where it is: the
                 // key is pressed beside the field, not instead of it.

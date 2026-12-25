@@ -305,14 +305,20 @@ describe('the capture bar', () => {
     expect(dockEl).not.toHaveAttribute('data-typing');
   });
 
-  it('leads with the grey + key, and shows the ↵ keycap only while there is text', () => {
+  it('leads with the grey + key, and lights the ↵ keycap only while there is text', () => {
     render(<MobileBottomDock />);
     expect(screen.getByTestId('mobile-plus-key')).toBeInTheDocument();
-    expect(screen.queryByTestId('omnibar-enter-key')).toBeNull();
+    // Quiet with nothing typed: there, so the open field's keys keep one
+    // line (Kirby, 2026-12-25), but it does nothing and is hidden at rest.
+    const idle = screen.getByTestId('omnibar-enter-key');
+    expect(idle).toBeDisabled();
+    expect(idle).toHaveAttribute('data-idle');
 
     const input = screen.getByTestId('omnibar-input');
     fireEvent.change(input, { target: { value: 'call the bank' } });
     const key = screen.getByTestId('omnibar-enter-key');
+    expect(key).toBeEnabled();
+    expect(key).not.toHaveAttribute('data-idle');
     expect(key).toHaveAccessibleName('Enter');
     // Desktop's raised keycap on its lime skirt.
     expect(key.className).toContain('key-main');
@@ -322,6 +328,21 @@ describe('the capture bar', () => {
     input.addEventListener('keydown', (e) => heard((e as KeyboardEvent).key));
     fireEvent.click(key);
     expect(heard).toHaveBeenCalledWith('Enter');
+  });
+
+  it('says where ↵ adds in a chip, and a tap sends this add to the other place', () => {
+    render(<MobileBottomDock />);
+    const input = screen.getByTestId('omnibar-input');
+    act(() => input.focus());
+    const chip = screen.getByTestId('omnibar-dest-chip');
+    expect(chip).toHaveTextContent('Today');
+    expect(input).toHaveAttribute('placeholder', 'Add to Today');
+    fireEvent.click(chip);
+    expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent('Braindump');
+    expect(input).toHaveAttribute('placeholder', 'Add to Braindump');
+    // Letting go of the caret gives the field back to its tab.
+    act(() => input.blur());
+    expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent('Today');
   });
 
   it('no longer carries the braindump count, which moved to the top-left key', () => {
