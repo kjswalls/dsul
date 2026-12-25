@@ -93,6 +93,19 @@ const opensKeyboard = (t: EventTarget | null): t is HTMLElement =>
 
 /** How far a field is lifted for the frame WebKit decides whether to scroll it into view. */
 export const DODGE_PX = 2000;
+/**
+ * The dodge is on trial: on only in a browser opened once with `?kbdodge=1`
+ * (components/mobile/kb-trace.tsx writes it), since a preview can't be
+ * signed into. Goes, with the switch, once Kirby has tried it.
+ */
+export const DODGE_KEY = 'dsul.kbdodge';
+const dodgeOn = () => {
+  try {
+    return window.localStorage.getItem(DODGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export function useKeyboardFrame(): KeyboardFrame {
   const [frame, setFrame] = useState<KeyboardFrame>(REST);
@@ -201,7 +214,7 @@ export function useKeyboardFrame(): KeyboardFrame {
     };
     const onTouchEnd = (e: TouchEvent) => {
       const el = e.target;
-      if (!opensKeyboard(el) || el === document.activeElement || !inShell(el)) return;
+      if (!opensKeyboard(el) || el === document.activeElement || !inShell(el) || !dodgeOn()) return;
       // A tap that ended a drag or a long press is not a focus.
       if (e.cancelable === false) return;
       e.preventDefault();
@@ -212,7 +225,7 @@ export function useKeyboardFrame(): KeyboardFrame {
       if (!isField(e.target)) return;
       // A focus that did not come from a tap (the keyboard's next key, a key
       // that hands the caret back): lifting it in the focus event is enough.
-      if (opensKeyboard(e.target) && inShell(e.target) && coarse()) dodge(e.target);
+      if (opensKeyboard(e.target) && inShell(e.target) && coarse() && dodgeOn()) dodge(e.target);
       dropping = false;
       guess();
       // The viewport's own resize can come late or not at all: ask again

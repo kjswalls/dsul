@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, cleanup } from '@testing-library/react';
-import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, FIELD_SETTLE_MS, DODGE_PX, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
+import { useKeyboardFrame, KEYBOARD_WAIT_MS, KEYBOARD_RECHECK_MS, FIELD_SETTLE_MS, DODGE_PX, DODGE_KEY, type KeyboardFrame } from '@/hooks/use-keyboard-frame';
 
 const SCREEN = 844;
 const KEYBOARD = 336;
@@ -279,6 +279,24 @@ describe('the phone field and the keyboard', () => {
 });
 
 describe('the page never drops as the keyboard opens (Kirby, 2026-12-25)', () => {
+  beforeEach(() => localStorage.setItem(DODGE_KEY, '1'));
+  afterEach(() => localStorage.removeItem(DODGE_KEY));
+  it('stays off in a browser that never asked for it', () => {
+    localStorage.removeItem(DODGE_KEY);
+    const ground = document.createElement('div');
+    ground.className = 'mobile-ground';
+    const ta = document.createElement('textarea');
+    ground.append(ta);
+    document.body.append(ground);
+    const ev = new Event('touchend', { bubbles: true, cancelable: true });
+    act(() => {
+      ta.dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(false);
+    act(() => ta.focus());
+    expect(ta.style.transform).toBe('');
+    ground.remove();
+  });
   function shellField() {
     const ground = document.createElement('div');
     ground.className = 'mobile-ground';
