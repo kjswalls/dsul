@@ -15,6 +15,7 @@ import { DODGE_KEY } from '@/hooks/use-keyboard-frame';
  */
 const KEY = 'dsul.kbtrace';
 const SPAN_MS = 3000;
+const MAX_ROWS = 44;
 
 type Row = string;
 
@@ -66,9 +67,10 @@ export function KbTrace({ groundRef }: { groundRef: RefObject<HTMLElement | null
           `gH${gr ? r(gr.height) : '-'}`,
           `dT${r(doc.top)}`,
           `kb${g?.hasAttribute('data-keyboard') ? 1 : 0}`,
+          `t${document.querySelector('[data-typing]') ? 1 : 0}`,
           `f${document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea') ? 1 : 0}`,
         ].join(' ');
-      // Only frames where something moved, so 1.2s fits on one screen.
+      // Only frames where something moved, so a burst fits on one screen.
       if (body === last && !label) return;
       last = body;
       out.push(`${String(t).padStart(4)} ${body} ${label}`);
@@ -80,32 +82,49 @@ export function KbTrace({ groundRef }: { groundRef: RefObject<HTMLElement | null
       const label = events.join(',');
       events = [];
       sample(label);
-      if (performance.now() - start < SPAN_MS) raf = requestAnimationFrame(tick);
-      else {
-        setRows(out);
-        start = 0;
+      if (out.length > MAX_ROWS) out = out.slice(-MAX_ROWS);
+      setRows(out.slice());
+      if (performance.now() - lastKick < SPAN_MS) raf = requestAnimationFrame(tick);
+      else raf = 0;
+    };
+    // Sampling runs for SPAN_MS after the last touch, focus or blur, and the
+    // rows of one burst of taps stay together (the last MAX_ROWS of them), so
+    // a second tap shows beside the first.
+    let lastKick = 0;
+    const kick = (name: string) => {
+      const now = performance.now();
+      if (!start || now - lastKick > SPAN_MS + 2000) {
+        start = now;
+        out = [];
+        last = '';
       }
+      lastKick = now;
+      events.push(name);
+      if (!raf) tick();
     };
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target;
       if (!(t instanceof HTMLElement) || !t.matches('input, textarea')) return;
-      cancelAnimationFrame(raf);
-      start = performance.now();
-      out = [];
-      last = '';
-      events = ['focus'];
-      tick();
+      kick('focus');
     };
+    const onTouchStart = () => kick('ts');
+    // Bubbling on window, after the keyboard frame's capture listener: `tp`
+    // when that listener took the tap over (the drop fix).
+    const onTouchEnd = (e: TouchEvent) => kick(e.defaultPrevented ? 'tp' : 'te');
     const listeners: Array<[EventTarget, string, () => void]> = [
       [window, 'scroll', note('wS')],
       [window, 'resize', note('wR')],
     ];
     if (vv) listeners.push([vv, 'scroll', note('vS')], [vv, 'resize', note('vR')]);
     listeners.forEach(([t, n, f]) => t.addEventListener(n, f));
-    const onFocusOut = note('out');
+    const onFocusOut = () => kick('out');
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
     return () => {
+      document.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
       document.removeEventListener('focusout', onFocusOut);
       cancelAnimationFrame(raf);
       listeners.forEach(([t, n, f]) => t.removeEventListener(n, f));
