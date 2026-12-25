@@ -348,6 +348,17 @@ describe('the page never drops as the keyboard opens (Kirby, 2026-12-25)', () =>
     ground.remove();
   });
 
+  it("in mode 2 leaves the tap to the browser and lifts only in the focus event", () => {
+    localStorage.setItem(DODGE_KEY, '2');
+    const { ground, ta } = shellField();
+    expect(tap(ta).defaultPrevented).toBe(false);
+    act(() => ta.focus());
+    expect(ta.style.transform).toBe(`translateY(-${DODGE_PX}px)`);
+    act(() => vi.advanceTimersByTime(32));
+    expect(ta.style.transform).toBe('');
+    ground.remove();
+  });
+
   it('leaves alone a field outside the phone shell, one already focused, and a checkbox', () => {
     const outside = document.createElement('textarea');
     document.body.append(outside);

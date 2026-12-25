@@ -28,7 +28,7 @@ function readOn(): boolean {
     // preview can't be signed into, so it is tried on live, off for everyone
     // but a browser that asked.
     const d = new URLSearchParams(window.location.search).get('kbdodge');
-    if (d === '1') localStorage.setItem(DODGE_KEY, '1');
+    if (d === '1' || d === '2') localStorage.setItem(DODGE_KEY, d);
     if (d === '0') localStorage.removeItem(DODGE_KEY);
     return localStorage.getItem(KEY) === '1';
   } catch {
