@@ -146,6 +146,21 @@ export function MobileBottomDock() {
   // the field and the keyboard move.
   const typing = useDockTyping(dockRef);
 
+  // Where ↵ adds: the tab the field is on, unless the chip in the open field
+  // (O2, Kirby 2026-12-25) was tapped to send it to the other place. Only for
+  // this one opening of the field: once it lets go of the caret, or the tab
+  // changes, it is the tab's again.
+  const [destFlip, setDestFlip] = useState(false);
+  const [destKey, setDestKey] = useState({ typing, braindumpOpen });
+  if (destKey.braindumpOpen !== braindumpOpen || (destKey.typing && !typing)) {
+    setDestKey({ typing, braindumpOpen });
+    if (destFlip) setDestFlip(false);
+  } else if (destKey.typing !== typing) {
+    setDestKey({ typing, braindumpOpen });
+  }
+  const home = braindumpOpen ? 'braindump' : 'today';
+  const dest: 'today' | 'braindump' = destFlip ? (home === 'today' ? 'braindump' : 'today') : home;
+
   return (
     <div
       ref={dockRef}
@@ -196,10 +211,14 @@ export function MobileBottomDock() {
               onAskBeacon={() => revealChat(true)}
               // ↵ adds to the tab the field is on (Kirby, 2026-12-21), and the
               // panel waits for the first letter (P1).
-              addTo={braindumpOpen ? 'braindump' : 'today'}
+              addTo={dest}
               panelOnType
-              placeholder={braindumpOpen ? 'Add to Braindump' : 'Add to Today'}
-              capsule={{ leading: <PlusKey />, enterKey: true }}
+              placeholder={dest === 'braindump' ? 'Add to Braindump' : 'Add to Today'}
+              capsule={{
+                leading: <PlusKey />,
+                mid: <DestChip dest={dest} onFlip={() => setDestFlip((f) => !f)} />,
+                enterKey: true,
+              }}
             />
           )}
         </div>
@@ -251,11 +270,39 @@ function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
  * for now it is the field's own front, and a tap on it focuses the field
  * (pointer-events-none lets it fall through to the pill's focus handler).
  */
+/**
+ * Where the open field's ↵ adds, as a chip between its keys (O2, Kirby
+ * 2026-12-25): "Today" or "Braindump". A tap sends this add to the other
+ * place; the press keeps the caret, so the keyboard stays up.
+ */
+function DestChip({ dest, onFlip }: { dest: 'today' | 'braindump'; onFlip: () => void }) {
+  const other = dest === 'today' ? 'Braindump' : 'Today';
+  return (
+    <button
+      type="button"
+      data-testid="omnibar-dest-chip"
+      className="m-field-chip"
+      aria-label={`Adds to ${dest === 'today' ? 'Today' : 'Braindump'}. Tap to add to ${other} instead`}
+      onPointerDown={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onFlip}
+    >
+      {dest === 'today' ? (
+        <TodayGlyph className="size-[14px]" />
+      ) : (
+        <BraindumpGlyph className="size-[14px]" />
+      )}
+      <span>{dest === 'today' ? 'Today' : 'Braindump'}</span>
+    </button>
+  );
+}
+
 function PlusKey() {
   return (
     <span
       aria-hidden
       data-testid="mobile-plus-key"
+      data-m-key=""
       className="pointer-events-none flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
     >
       <Plus className="size-[18px]" strokeWidth={2} />

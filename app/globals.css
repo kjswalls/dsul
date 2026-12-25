@@ -1264,6 +1264,13 @@
   --m-field-h: 46px;
   /* The field while it has the caret: a text line over a line of keys. */
   --m-field-open-h: 88px;
+  /* The open field is frosted glass, rounder than at rest (Kirby's "Frost,
+     lined up", 2026-12-25). */
+  --m-field-open-radius: 20px;
+  --m-frost-face: color-mix(in oklab, var(--paper-3) 40%, transparent);
+  --m-frost-key: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --m-frost-hi: rgb(255 255 255 / 0.8);
+  --m-frost-rim: color-mix(in oklab, var(--foreground) 15%, transparent);
   /* The keyboard's curve: the shell's height, the dock's foot, the tab row
      folding and the field growing all move on it, so a keyboard rising or
      falling is one motion rather than four close ones (Kirby, 2026-12-24). */
@@ -1738,6 +1745,8 @@
   transition:
     height var(--m-kb-dur) var(--m-kb-ease),
     min-height var(--m-kb-dur) var(--m-kb-ease),
+    border-radius var(--m-kb-dur) var(--m-kb-ease),
+    background-color var(--m-kb-dur) var(--m-kb-ease),
     translate 0.15s;
 }
 /* At rest the keys sit on the field's foot, one pad up from it. With one
@@ -1810,10 +1819,103 @@
   flex: 1 1 0;
   min-width: 0;
   align-items: center;
+  gap: 8px;
 }
 .mobile-ground [data-m-grow]:focus-within > [data-m-grow-end] {
   margin-left: auto;
 }
+/* "Frost, lined up" (Kirby, 2026-12-25): the open field is frosted glass,
+   so the rows behind it show as soft colour, and every key in it and the
+   chip between them stand on one line at one height (the key), as rounded
+   rectangles of one radius. ↵ is there from the first moment, quiet until
+   there is something to add, then lit by a lime foot drawn inside its own
+   height so it lines up with the rest. At rest the field is as it was. */
+.dark .mobile-ground {
+  --m-frost-hi: rgb(255 255 255 / 0.12);
+  --m-frost-rim: rgb(255 255 255 / 0.14);
+}
+.mobile-ground [data-m-grow]:focus-within {
+  border-radius: var(--m-field-open-radius);
+  background-color: var(--m-frost-face);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    inset 0 0 0 0.5px var(--m-frost-rim),
+    0 8px 26px rgb(0 0 0 / 12%);
+}
+.dark .mobile-ground [data-m-grow]:focus-within {
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    inset 0 0 0 0.5px var(--m-frost-rim),
+    0 8px 26px rgb(0 0 0 / 40%);
+}
+.mobile-ground [data-m-grow]:focus-within :is([data-m-key], [data-m-enter], .m-field-chip) {
+  height: var(--m-field-key);
+  margin: 0;
+  border-radius: var(--m-field-key-radius);
+  background-color: var(--m-frost-key);
+  background-image: none;
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    inset 0 0 0 0.5px var(--m-frost-rim);
+  translate: none;
+}
+.mobile-ground [data-m-grow]:focus-within [data-m-key][aria-pressed='true'] {
+  background-color: var(--foreground);
+}
+.mobile-ground [data-m-grow]:focus-within [data-m-enter]:not([data-idle], :disabled) {
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    inset 0 0 0 0.5px var(--m-frost-rim),
+    inset 0 -2px 0 var(--primary);
+}
+.mobile-ground [data-m-enter]:is([data-idle], :disabled) {
+  color: var(--muted-foreground);
+}
+.mobile-ground [data-m-grow]:not(:focus-within) [data-m-enter][data-idle] {
+  display: none;
+}
+/* The chip between the keys: where an add lands (Today, Braindump), or who
+   answers on Ask. */
+.m-field-chip,
+.mobile-ground [data-m-grow-mid] :is([data-testid='answerer-label'], [data-testid^='answerer-switch-']) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: var(--m-field-key);
+  padding: 0 12px;
+  border-radius: var(--m-field-key-radius);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--foreground);
+}
+.mobile-ground [data-m-grow-mid] [data-testid='answerer-label'] {
+  display: block;
+  line-height: var(--m-field-key);
+  background-color: var(--m-frost-key);
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    inset 0 0 0 0.5px var(--m-frost-rim);
+}
+.mobile-ground [data-m-grow-mid] [data-testid='answerer-switch'] {
+  gap: 6px;
+}
+.mobile-ground [data-m-grow-mid] [data-testid^='answerer-switch-'] {
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+.mobile-ground [data-m-grow-mid] [data-testid^='answerer-switch-'][aria-pressed='true'] {
+  background-color: var(--m-frost-key);
+  color: var(--foreground);
+  box-shadow:
+    inset 0 1px 0 var(--m-frost-hi),
+    inset 0 0 0 0.5px var(--m-frost-rim);
+}
+
 /* A field in the dock has the caret: the tab row folds down into the
    keyboard as it rises and comes back as it drops, one curve both ways
    (Kirby's K1, 2026-12-21). Only the field and the keyboard move; the list

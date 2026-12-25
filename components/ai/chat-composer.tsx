@@ -565,6 +565,7 @@ export function ChatComposer({
           <button
             type="button"
             data-testid="chat-attach"
+            data-m-key=""
             aria-label="Attach pictures"
             title={canAttach ? 'Attach pictures' : 'Pictures go to a connected model only'}
             disabled={!canAttach || isLoading || pictures.length >= MAX_CHAT_IMAGES}
@@ -666,6 +667,7 @@ export function ChatComposer({
               aria-label="Send"
               data-testid="chat-send"
               data-m-grow-end=""
+              data-m-enter=""
               // Desktop's raised keycap (.key-main: a paper face on a lime
               // skirt), squared to nest in the field's corners, as the
               // omnibar's ↵ on the other tabs.
@@ -681,7 +683,8 @@ export function ChatComposer({
               <button
                 type="button"
                 data-testid="chat-mic"
-              data-m-grow-end=""
+                data-m-grow-end=""
+                data-m-key=""
                 aria-label={dictation.listening ? 'Stop listening' : 'Speak your question'}
                 aria-pressed={dictation.listening}
                 onPointerDown={(e) => e.preventDefault()}
