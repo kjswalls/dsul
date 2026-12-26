@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { SettingsLink } from './settings-link';
 import { ChevronRight } from 'lucide-react';
 
 import { ANCHOR_CLASS, DANGER_TEXT_ACTION, settingAnchor } from '@/components/ai/connect/connect-shared';
@@ -95,9 +96,9 @@ function OpenClawStandIn({
       {aiOff ? (
         <>
           OpenClaw is hidden while AI is off. Turn it back on in{' '}
-          <Link href={paneHref('beacon')} className="underline underline-offset-2">
+          <SettingsLink href={paneHref('beacon')} className="underline underline-offset-2">
             AI
-          </Link>
+          </SettingsLink>
           .
         </>
       ) : failed ? (

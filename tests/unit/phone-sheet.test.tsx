@@ -53,6 +53,11 @@ describe('what is drawn at a position', () => {
 describe('letting go', () => {
   const { t } = trackOf(900);
 
+  it('has no rest between full and closed when full is its only height', () => {
+    expect(settleAt(t.mini - 60, 0, H, t, true, true)).toBe(2);
+    expect(settleAt(t.mini + 60, 0.8, H, t, true, true)).toBe(0);
+  });
+
   it('settles on the nearest rest when still', () => {
     expect(settleAt(t.mini + 30, 0, H, t, true)).toBe(1);
     expect(settleAt(t.full + 30, 0, H, t, true)).toBe(2);

@@ -77,6 +77,7 @@ export function usePhoneSheet({
   scrimRef,
   open,
   instant,
+  full = false,
   onClose,
 }: {
   sheetRef: RefObject<HTMLElement | null>;
@@ -84,6 +85,8 @@ export function usePhoneSheet({
   open: boolean;
   /** Take over from a sheet already on screen: no rise. */
   instant: boolean;
+  /** Full is its only height: it opens there, and a pull down closes it. */
+  full?: boolean;
   onClose: () => void;
 }): { toggleHeight: () => void } {
   const live = useRef({ onClose });
@@ -152,11 +155,11 @@ export function usePhoneSheet({
     const measure = (jump = false) => {
       height = scrim.clientHeight;
       const safeTop = parseFloat(getComputedStyle(scrim).paddingTop) || 0;
-      rests = sheetRests({ height, safeTop, under: under.to, natural: natural() });
+      rests = sheetRests({ height, safeTop, under: under.to, natural: full ? Infinity : natural() });
       mini.to = rests.mini;
       if (jump) mini.x = mini.to;
       if (!rests.canFull && q.to === 2) q.to = 1;
-      sheet.toggleAttribute('data-resizable', rests.canFull);
+      sheet.toggleAttribute('data-resizable', rests.canFull && !full);
     };
 
     const tick = (now: number) => {
@@ -375,7 +378,7 @@ export function usePhoneSheet({
         roll();
         return run();
       }
-      const to = settleAt(topAt(q.x, t), v, height, t, rests.canFull);
+      const to = settleAt(topAt(q.x, t), v, height, t, rests.canFull, full);
       q.v = Math.max(-14, Math.min(14, (-v * 1000) / stepPx(q.x, t)));
       if (to === 0) requestClose();
       else q.to = to;
@@ -398,9 +401,9 @@ export function usePhoneSheet({
         remeasure = 0;
         if (!isOpen || drag?.mode === 'sheet') return;
         const before = mini.to;
-        const full = rests.canFull;
+        const could = rests.canFull;
         measure();
-        if (mini.to !== before || rests.canFull !== full) run();
+        if (mini.to !== before || rests.canFull !== could) run();
       });
     };
     const onResize = () => {
@@ -434,8 +437,8 @@ export function usePhoneSheet({
         if (next) {
           measure(!settled);
           readUnder();
-          q.to = 1;
-          if (instant && !settled) q.x = 1;
+          q.to = full ? 2 : 1;
+          if (instant && !settled) q.x = q.to;
           // A field that took focus as the sheet mounted was heard by nobody.
           if (typing() && lastKeyboard && window.matchMedia('(pointer: coarse)').matches) setUnder(lastKeyboard);
           settled = true;
@@ -447,7 +450,7 @@ export function usePhoneSheet({
         run();
       },
       toggle: () => {
-        if (!isOpen || !rests.canFull) return;
+        if (!isOpen || !rests.canFull || full) return;
         q.to = q.to === 2 ? 1 : 2;
         run();
       },
@@ -474,7 +477,7 @@ export function usePhoneSheet({
       window.removeEventListener('scroll', pin);
       window.removeEventListener('resize', onResize);
     };
-    // The refs never change identity, and `instant` is latched at the mount.
+    // The refs never change identity, and `instant` and `full` are latched at the mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

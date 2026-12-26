@@ -115,11 +115,13 @@ const CARRY_MS = 170;
 
 /**
  * Where a let-go sheet settles: the rest nearest to where its own speed would
- * carry it. `v` is the finger's speed as it lifts, px/ms, down positive.
+ * carry it. `v` is the finger's speed as it lifts, px/ms, down positive. A
+ * sheet that is only ever full (`fullOnly`) has no rest between.
  */
-export function settleAt(top: number, v: number, height: number, t: SheetTrack, canFull: boolean): 0 | 1 | 2 {
+export function settleAt(top: number, v: number, height: number, t: SheetTrack, canFull: boolean, fullOnly = false): 0 | 1 | 2 {
   const aim = top + v * CARRY_MS;
-  const rests: [0 | 1 | 2, number][] = [[0, height], [1, t.mini]];
+  const rests: [0 | 1 | 2, number][] = [[0, height]];
+  if (!fullOnly) rests.push([1, t.mini]);
   if (canFull) rests.push([2, t.full]);
   return rests.reduce((best, r) => (Math.abs(r[1] - aim) < Math.abs(best[1] - aim) ? r : best))[0];
 }

@@ -152,12 +152,15 @@ export function SettingsShell({
   ctx,
   focusId,
   isMobile,
+  inSheet = false,
   onOpenDestination,
 }: {
   pane: PaneId;
   ctx: SettingCtx;
   focusId?: string;
   isMobile: boolean;
+  /** In the phone's sheet, whose bar has the way back and the pane's name. */
+  inSheet?: boolean;
   onOpenDestination: (record: DestinationRecord) => void;
 }) {
   const { canChat } = useAICapabilities();
@@ -548,7 +551,10 @@ export function SettingsShell({
   return (
     <main
       className={cn(
-        'mx-auto flex flex-col gap-8 px-6 py-8 pt-[max(2rem,env(titlebar-area-height,0px))] md:flex-row md:gap-14',
+        'mx-auto flex flex-col gap-8 md:flex-row md:gap-14',
+        inSheet
+          ? 'px-4 pt-1 pb-[max(2rem,env(safe-area-inset-bottom))]'
+          : 'px-6 py-8 pt-[max(2rem,env(titlebar-area-height,0px))]',
         // One width for every pane, so the rail stays put as you move between
         // them. Cards keep their own 680px column (below): a label and its
         // control 1000px apart read as two unrelated things.
@@ -574,13 +580,15 @@ export function SettingsShell({
           'md:sticky md:top-[max(1.75rem,calc(env(titlebar-area-height,0px)_-_4px))] md:max-h-[calc(100dvh-3.5rem)] md:overflow-x-hidden md:overflow-y-auto'
         )}
       >
-        <Link
-          href="/"
-          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 px-1 text-xs transition-colors"
-        >
-          <ChevronLeft className="size-3.5" aria-hidden />
-          dsul
-        </Link>
+        {!inSheet && (
+          <Link
+            href="/"
+            className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 px-1 text-xs transition-colors"
+          >
+            <ChevronLeft className="size-3.5" aria-hidden />
+            dsul
+          </Link>
+        )}
 
         <div>
           <div className="relative">
@@ -665,7 +673,10 @@ export function SettingsShell({
         {/* Rail. On mobile it becomes a chip strip that bleeds to the edge. */}
         <nav
           aria-label="Settings sections"
-          className="-mx-6 flex shrink-0 gap-1 overflow-x-auto px-6 md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0"
+          className={cn(
+            'flex shrink-0 gap-1 overflow-x-auto md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0',
+            inSheet ? '-mx-4 px-4' : '-mx-6 px-6'
+          )}
         >
           {PANES.map((p) => {
             // paneMatchCount, not counts[p.id]: a hit inside an extension's own
@@ -731,9 +742,11 @@ export function SettingsShell({
               <ChevronRight className="size-3" aria-hidden />
             </SettingsLink>
           )}
-          <h1 className="text-foreground text-2xl font-semibold tracking-tight">
-            {searching ? 'Search results' : activePane.name}
-          </h1>
+          {(!inSheet || searching) && (
+            <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+              {searching ? 'Search results' : activePane.name}
+            </h1>
+          )}
           {/* An extension pane's blurb IS its catalog description, and the
               toggle directly below carries that same sentence — printing it
               twice reads as a bug. The header keeps the name; the row keeps

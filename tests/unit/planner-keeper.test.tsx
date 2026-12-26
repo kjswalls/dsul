@@ -29,11 +29,15 @@ vi.mock('@/components/shell/preview-crash-boundary', () => ({
   PreviewCrashBoundary: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+const phone = vi.hoisted(() => ({ is: false }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => phone.is }));
+
 import { PlannerKeeper } from '@/components/shell/planner-keeper';
 
 afterEach(() => {
   cleanup();
   nav.pathname = '/';
+  phone.is = false;
   shell.effectsLive = 0;
 });
 
@@ -60,6 +64,22 @@ describe('PlannerKeeper', () => {
     expect(getByTestId('planner')).toBe(node);
     expect(node.style.display).toBe('');
     expect(shell.effectsLive).toBe(1);
+  });
+
+  it('stays showing under Settings on the phone, where Settings is a sheet', () => {
+    phone.is = true;
+    const { getByTestId, rerender } = render(<PlannerKeeper />);
+    go(rerender, '/settings/account');
+    expect(getByTestId('planner').style.display).toBe('');
+    expect(shell.effectsLive).toBe(1);
+    go(rerender, '/item/abc');
+    expect(getByTestId('planner').style.display).toBe('none');
+  });
+
+  it('is hidden under Settings on the desktop', () => {
+    const { getByTestId, rerender } = render(<PlannerKeeper />);
+    go(rerender, '/settings');
+    expect(getByTestId('planner').style.display).toBe('none');
   });
 
   it('never mounts for a deep link that skips /', () => {

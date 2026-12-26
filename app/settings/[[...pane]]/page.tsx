@@ -8,7 +8,8 @@ import { ChevronLeft } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 import { SettingsShell } from '@/components/settings/settings-shell';
-import { PhoneSettings } from '@/components/settings/phone-settings';
+import { PhoneSettings, SettingsGlow } from '@/components/settings/phone-settings';
+import { SettingsSheet } from '@/components/settings/settings-sheet';
 import { SETTINGS_PAGE_WIDTH } from '@/components/settings/page-width';
 import { ConfirmDialog } from '@/components/shell/confirm-dialog';
 import { StuckNotice } from '@/components/primitives/stuck-notice';
@@ -148,7 +149,7 @@ const DeleteAccountDialog = dynamic(
  * really logged in. The escape hatch it existed for is kept below and shown
  * only when this has been on screen long enough to count as stuck.
  */
-function SettingsSkeleton({ userId }: { userId: string | null }) {
+function SettingsSkeleton({ userId, inSheet = false }: { userId: string | null; inSheet?: boolean }) {
   return (
     <main
       // Mirrors SettingsShell's own container exactly, so the real surface
@@ -158,13 +159,15 @@ function SettingsSkeleton({ userId }: { userId: string | null }) {
       data-settings-state="loading"
     >
       <div className="flex shrink-0 flex-col gap-3 md:w-[220px]">
-        <Link
-          href="/"
-          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 px-1 text-xs transition-colors"
-        >
-          <ChevronLeft className="size-3.5" aria-hidden />
-          dsul
-        </Link>
+        {!inSheet && (
+          <Link
+            href="/"
+            className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 px-1 text-xs transition-colors"
+          >
+            <ChevronLeft className="size-3.5" aria-hidden />
+            dsul
+          </Link>
+        )}
         {/* `animate-pulse` and not a bespoke shimmer: globals.css already clamps
             every animation to nothing under [data-reduce-motion], which
             SupabaseProvider stamps from the (browser-persisted, so immediately
@@ -414,8 +417,10 @@ function SettingsSurface() {
     // The tour's steps target shell-only DOM and OnboardingTour mounts inside
     // AppShell, so the only way to replay it is to go where it lives —
     // AppShell's onboarding watcher (lib/onboarding-watch.ts) re-checks once
-    // the planner is loaded and opens it.
-    router.push('/');
+    // the planner is loaded and opens it. Under the phone's sheet the shell never
+    // left, so nothing would re-check: a fresh load does.
+    if (window.matchMedia(PHONE_QUERY).matches) window.location.assign('/');
+    else router.push('/');
   }, [router, userId]);
 
   // Wrapped once here rather than inside the manifest record, so the palette
@@ -532,7 +537,7 @@ function SettingsSurface() {
     />
   );
 
-  return (
+  const surface = (
     <>
       {hydrated ? (
         <div data-testid="settings-page" data-settings-state="ready">
@@ -550,6 +555,7 @@ function SettingsSurface() {
             ctx={ctx}
             focusId={focusId}
             isMobile={isMobile}
+            inSheet={isMobile}
             onOpenDestination={openDestination}
           />
           )}
@@ -564,7 +570,19 @@ function SettingsSurface() {
           )}
         </div>
       ) : (
-        <SettingsSkeleton userId={userId} />
+        <SettingsSkeleton userId={userId} inSheet={isMobile} />
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {isMobile ? (
+        <SettingsSheet pane={phonePage ? null : pane} backdrop={phonePage && <SettingsGlow />}>
+          {surface}
+        </SettingsSheet>
+      ) : (
+        surface
       )}
       {deleteAccountDialog}
     </>

@@ -1,10 +1,10 @@
 'use client';
 
 import { useSyncExternalStore, type ReactNode } from 'react';
-import Link from 'next/link';
+import { SettingsLink } from './settings-link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ChevronLeft, ChevronRight, LifeBuoy, LogOut, Palmtree } from 'lucide-react';
+import { ChevronRight, LifeBuoy, LogOut, Palmtree } from 'lucide-react';
 
 import { Switch } from '@/components/ui/switch';
 import { RelayField } from '@/components/primitives/relay-field';
@@ -34,16 +34,16 @@ import { shortAwayDay } from '@/lib/away-dates';
 import { toDateStr } from '@/lib/recurrence';
 import { RELAY } from '@/lib/relay-config';
 import { openSetup } from '@/lib/open-chat';
-import { hasPageBehind } from '@/lib/phone-pages';
 import { IOS_TAB_REMINDERS_NOTE, isIosBrowserTabHere } from '@/lib/reminders/reach';
 import { cn } from '@/lib/utils';
 
 /**
  * The phone's Settings page (mobile overhaul phase 5, A4 + H1b): a short page
  * for what the phone is for, at the bare /settings on a phone. The avatar key
- * opens it (components/mobile/mobile-header.tsx).
+ * opens it (components/mobile/mobile-header.tsx), in the sheet that holds its
+ * bar and scrolls it (settings-sheet.tsx).
  *
- * From the top: a back key and "Settings", you (your account), Look (the six
+ * From the top: you (your account), Look (the six
  * themes as tiles, and Match the phone), Reminders, Today (Leftovers on Today,
  * Vacation mode), AI, Help and Sign out. Everything else is computer only and
  * gets one line at the foot.
@@ -61,14 +61,8 @@ import { cn } from '@/lib/utils';
  */
 export function PhoneSettings({ ctx }: { ctx: SettingCtx }) {
   return (
-    <main data-testid="phone-settings" className="relative isolate min-h-dvh bg-background pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <SettingsGlow />
-      <div className="relative z-10 mx-auto flex max-w-[480px] flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),10px)]">
-        <header className="grid h-[52px] grid-cols-[42px_1fr_42px] items-center">
-          <BackKey />
-          <h1 className="text-center text-[17px] font-semibold text-foreground">Settings</h1>
-        </header>
-
+    <main data-testid="phone-settings" className="pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex max-w-[480px] flex-col gap-6 px-4 pt-1">
         <AccountRow />
         <LookSection ctx={ctx} />
 
@@ -111,39 +105,14 @@ export function PhoneSettings({ ctx }: { ctx: SettingCtx }) {
 }
 
 /**
- * The K5 back key, as the phone's item and container pages have it
- * (components/mobile/phone-page.tsx): the browser's Back when one of our
- * pages is behind this one, so it and Safari's edge swipe walk one stack;
- * home when /settings was opened from outside.
- */
-function BackKey() {
-  const router = useRouter();
-  return (
-    <Link
-      href="/"
-      aria-label="Back to dsul"
-      data-testid="phone-settings-back"
-      onClick={(e) => {
-        if (!hasPageBehind()) return;
-        e.preventDefault();
-        router.back();
-      }}
-      className="m-settings-key flex size-[42px] items-center justify-center rounded-[12px] text-foreground"
-    >
-      <ChevronLeft className="size-5" aria-hidden />
-    </Link>
-  );
-}
-
-/**
  * The relay field behind the header and your row, under heavy frost (bg 70%,
  * blur 11), masked out by the first group (app/globals.css, .m-settings-glow).
  */
-function SettingsGlow() {
+export function SettingsGlow() {
   const animationsEnabled = usePlannerStore((s) => s.animationsEnabled);
   if (!RELAY.dock) return null;
   return (
-    <div aria-hidden data-testid="phone-settings-glow" className="m-settings-glow pointer-events-none absolute inset-x-0 top-0 z-0 overflow-hidden">
+    <div aria-hidden data-testid="phone-settings-glow" className="m-settings-glow pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden">
       <RelayField
         className="absolute inset-0"
         lightPalette="night"
@@ -201,7 +170,7 @@ function AccountRow() {
       .map((w) => w[0]!.toUpperCase())
       .join('') || '·';
   return (
-    <Link
+    <SettingsLink
       href="/settings/account"
       data-testid="phone-settings-account"
       className="flex items-center gap-3 rounded-[14px] px-1 py-1"
@@ -224,7 +193,7 @@ function AccountRow() {
         Account
         <ChevronRight className="size-3.5" aria-hidden />
       </span>
-    </Link>
+    </SettingsLink>
   );
 }
 
@@ -451,9 +420,9 @@ function LinkRow({
   );
   const cls = 'flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent';
   return href ? (
-    <Link href={href} data-testid={testId} className={cls}>
+    <SettingsLink href={href} data-testid={testId} className={cls}>
       {body}
-    </Link>
+    </SettingsLink>
   ) : (
     <button type="button" data-testid={testId} onClick={onClick} className={cls}>
       {body}
