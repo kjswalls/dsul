@@ -38,7 +38,7 @@ struct ListSection: Identifiable, Hashable, Sendable {
 /// The sheets anything in the app can raise, one at a time. The braindump
 /// drawer is not one of them: it sits above bar D's field, under any sheet.
 enum PlannerSheet: Identifiable, Hashable, Sendable {
-    case capture, datePicker
+    case datePicker
     /// An item's sheet: what it is, and its verbs on `day`. Opened through
     /// `SamplePlanner.open`, and closed by `apply` or `restore` when the item
     /// is gone.
@@ -61,7 +61,6 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
 
     var id: String {
         switch self {
-        case .capture: return "capture"
         case .datePicker: return "datePicker"
         case .item(let id, _): return "item-" + id.uuidString.lowercased()
         case .ghost(let id): return "ghost-" + id.uuidString.lowercased()
@@ -613,6 +612,46 @@ final class SamplePlanner {
         guard let id = capture(title) else { return }
         move(id, to: today.description)
         noteAdded(date: today.description)
+    }
+
+    /// (P2, 2026-12-26) A field add with what its + menu set: the capture
+    /// (onto today when `toToday`), then the edits the item page would make,
+    /// in the order the web's `captureWithDetails` (lib/held-captures.ts)
+    /// writes them in one insert. An add to the braindump keeps only the
+    /// project (`AddDetails.kept`). A repeating task starts on its first
+    /// repeat day from today; a monthly one on today's day of the month. A
+    /// time files under its part of day, since the route refuses a time in
+    /// Anytime.
+    @discardableResult
+    func capture(_ title: String, toToday: Bool, details: AddDetails) -> UUID? {
+        let d = details.kept(dated: toToday)
+        guard !d.isEmpty else {
+            if toToday {
+                guard let id = capture(title) else { return nil }
+                move(id, to: today.description)
+                noteAdded(date: today.description)
+                return id
+            }
+            return capture(title)
+        }
+        guard let id = capture(title) else { return nil }
+        if toToday {
+            move(id, to: today.description)
+            if let frequency = d.repeatFrequency {
+                let monthDay = frequency == "monthly" ? today.day : nil
+                edit(id, .repeats(frequency: frequency, days: nil, monthDay: monthDay))
+                let first = firstRepeatDayFrom(RepeatRule(frequency: frequency, monthDay: monthDay), from: today)
+                if first != today { move(id, to: first.description) }
+            }
+            if let time = d.startTime {
+                edit(id, .time(bucket: .set(bucketForTime(time).rawValue), startTime: .set(time), duration: nil))
+            }
+            noteAdded(date: item(id)?.startDate ?? today.description)
+        }
+        if let projectId = d.projectId {
+            edit(id, .project(id: projectId, name: d.projectName))
+        }
+        return id
     }
 
     // MARK: The item sheet

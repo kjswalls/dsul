@@ -172,12 +172,12 @@ struct ShellTabs: View {
 struct ShellField: View {
     enum Mode {
         /// What's typed goes to the tab's own list: today on Today, the
-        /// braindump on Braindump (`captureTo`). The field's
-        /// grey + key opens the capture sheet.
+        /// braindump on Braindump (`captureTo`). The field's grey + key
+        /// opens its menu: a time, a project, a repeat (P2).
         case capture
         /// Ask's question (mobile overhaul phase 5; sent since R2-4). The +
-        /// key adds pictures to the question (R3), off while none can go
-        /// (OpenClaw answers, or three are waiting).
+        /// key opens its menu (A2): pictures (R3) while one can go, and an
+        /// item or a project.
         case ask
     }
 
@@ -190,8 +190,10 @@ struct ShellField: View {
     /// typed, and Return sends nothing.
     var streaming: Bool = false
     var onStop: () -> Void = {}
-    /// (R3) Ask's + adds a picture.
+    /// (A2) Ask's + menu: off only while a reply is coming.
     var attachEnabled: Bool = false
+    /// (K2) The +'s menu is open: the + is a ×.
+    var plusOpen: Bool = false
     /// (2026-12-21) Where a capture lands, for the placeholder.
     var captureTo: String = "Today"
     /// (2026-12-23) Ask is still finding your AI: the hint, with the hopping
@@ -213,26 +215,12 @@ struct ShellField: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ShellMetrics.fieldCorner, style: .continuous)
         HStack(spacing: 6) {
-            Button(action: onLeftKey) {
-                Group {
-                    if mode == .ask, finding != nil {
-                        AskMarkHopping()
-                            .frame(width: 15, height: 15)
-                    } else {
-                        Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(mode == .ask && !attachEnabled ? Color.secondary : Color.primary)
-                    }
-                }
-                    .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
-                    .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
-                        .fill(ShellColors.well))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.92))
-            .disabled(mode == .ask && !attachEnabled)
-            .accessibilityLabel(leftKeyLabel)
-            .accessibilityHint(mode == .capture ? "Opens the capture sheet" : "Adds a picture to your question")
+            // (2026-12-26) The + opens its menu over the field (PlusMenu.swift)
+            // and turns into a × while it is open.
+            PlusKey(open: plusOpen, enabled: mode == .capture || attachEnabled,
+                    finding: mode == .ask && finding != nil, label: leftKeyLabel, action: onLeftKey)
+                .accessibilityHint(mode == .capture ? "Sets a time, a project or a repeat for the next add"
+                                                    : "Adds a picture, an item or a project to your question")
 
             TextField(placeholder, text: $text)
                 .font(.callout)
@@ -277,8 +265,8 @@ struct ShellField: View {
 
     private var leftKeyLabel: String {
         switch mode {
-        case .capture: "Capture a thought"
-        case .ask: "Add a picture"
+        case .capture: plusOpen ? "Close add options" : "Add options"
+        case .ask: plusOpen ? "Close" : "Add to your question"
         }
     }
 
