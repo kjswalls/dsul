@@ -337,8 +337,11 @@ describe('the capture bar', () => {
     const chip = screen.getByTestId('omnibar-dest-chip');
     expect(chip).toHaveTextContent('Today');
     expect(input).toHaveAttribute('placeholder', 'Add to Today');
+    // Nothing spins on mount; the flip spins the new glyph in (C4).
+    expect(chip.querySelector('[data-chip-in]')).toBeNull();
     fireEvent.click(chip);
     expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent('Braindump');
+    expect(screen.getByTestId('omnibar-dest-chip').querySelector('[data-chip-in="glyph"]')).not.toBeNull();
     expect(input).toHaveAttribute('placeholder', 'Add to Braindump');
     // Letting go of the caret gives the field back to its tab.
     act(() => input.blur());

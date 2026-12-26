@@ -274,25 +274,62 @@ function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
  * Where the open field's ↵ adds, as a chip between its keys (O2, Kirby
  * 2026-12-25): "Today" or "Braindump". A tap sends this add to the other
  * place; the press keeps the caret, so the keyboard stays up.
+ *
+ * The flip is C4 (Kirby, 2026-12-26): the new icon spins in with a small
+ * overshoot, the word fades in, and the chip's width eases to fit. The
+ * glyph and word are keyed on the place so each flip replays the keyframes
+ * (globals.css, `.m-field-chip [data-chip-in]`); nothing plays on mount.
  */
 function DestChip({ dest, onFlip }: { dest: 'today' | 'braindump'; onFlip: () => void }) {
   const other = dest === 'today' ? 'Braindump' : 'Today';
+  const ref = useRef<HTMLButtonElement>(null);
+  const width = useRef<number | null>(null);
+  const shown = useRef(dest);
+  // Set by the first tap and kept, so a re-render mid-spin never strips it.
+  const [spins, setSpins] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const from = width.current;
+    if (shown.current !== dest && from !== null) {
+      el.style.width = '';
+      const to = el.offsetWidth;
+      if (to !== from) {
+        el.style.width = `${from}px`;
+        void el.offsetWidth;
+        el.style.width = `${to}px`;
+      }
+    }
+    shown.current = dest;
+    width.current = el.offsetWidth;
+  }, [dest]);
   return (
     <button
+      ref={ref}
       type="button"
       data-testid="omnibar-dest-chip"
       className="m-field-chip"
       aria-label={`Adds to ${dest === 'today' ? 'Today' : 'Braindump'}. Tap to add to ${other} instead`}
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={onFlip}
+      onClick={() => {
+        setSpins(true);
+        onFlip();
+      }}
+      onTransitionEnd={(e) => {
+        if (e.propertyName === 'width' && e.currentTarget === e.target) e.currentTarget.style.width = '';
+      }}
     >
-      {dest === 'today' ? (
-        <TodayGlyph className="size-[14px]" />
-      ) : (
-        <BraindumpGlyph className="size-[14px]" />
-      )}
-      <span>{dest === 'today' ? 'Today' : 'Braindump'}</span>
+      <span key={`g-${dest}`} data-chip-in={spins ? 'glyph' : undefined} className="inline-flex">
+        {dest === 'today' ? (
+          <TodayGlyph className="size-[14px]" />
+        ) : (
+          <BraindumpGlyph className="size-[14px]" />
+        )}
+      </span>
+      <span key={`w-${dest}`} data-chip-in={spins ? 'word' : undefined}>
+        {dest === 'today' ? 'Today' : 'Braindump'}
+      </span>
     </button>
   );
 }
