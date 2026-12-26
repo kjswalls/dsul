@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, Folder, ImagePlus, Plus, Repeat, X } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Clock, Folder, ImagePlus, Plus, Repeat, X } from 'lucide-react';
 import { ADD_REPEATS, detailsFor, type AddDetails } from '@/lib/add-details';
 import { ITEM_FILE_LIMITS, fileBadge, isThumbable } from '@/lib/item-files';
 import { useItemFilesStore } from '@/lib/item-files-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { selectPlannerSettled } from '@/lib/planner-ready';
-import { REPEAT_FREQUENCY_LABELS } from '@/lib/planner-types';
+import { REPEAT_FREQUENCY_LABELS, type Item, type Project } from '@/lib/planner-types';
+import { MAX_MENTION_CHOICES, mentionChoices } from '@/lib/chat-mentions';
 import { formatCueTime } from '@/lib/reminders/copy';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils';
  */
 
 /** A press on a key or a row keeps the caret, so the keyboard stays up. */
-const keep = {
+export const keep = {
   onPointerDown: (e: React.PointerEvent) => e.preventDefault(),
   onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
 };
@@ -51,32 +52,28 @@ export function PlusKey({ open, onToggle }: { open: boolean; onToggle: () => voi
   );
 }
 
-type View = 'root' | 'project' | 'repeat';
+const row =
+  'relative flex h-11 w-full items-center gap-3 px-3 text-left text-[15px] text-foreground [&+&]:border-t-[0.5px] [&+&]:border-[var(--m-frost-rim)]';
+const value = 'ml-auto truncate pl-2 text-[13px] text-muted-foreground';
 
-export function PlusMenu({
-  dated,
-  details,
-  onChange,
+/**
+ * A phone field's menu (the + key's, on every tab): frosted glass over the
+ * planner, growing out of the key's corner (.plus-menu in globals.css). A
+ * press anywhere else closes it, as does Escape; the key (marked
+ * data-plus-key) toggles it itself.
+ */
+export function FieldMenu({
+  label,
+  testId,
   onClose,
+  children,
 }: {
-  /** The field adds to Today (a day), so a time and a repeat can be set. */
-  dated: boolean;
-  details: AddDetails;
-  onChange: (next: AddDetails) => void;
+  label: string;
+  testId: string;
   onClose: () => void;
+  children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>('root');
-  const projects = usePlannerStore((s) => s.projects);
-  const timeFormat = usePlannerStore((s) => s.timeFormat);
-  const filesOn = useItemFilesStore((s) => s.available) !== false;
-  const sorted = useMemo(
-    () => [...projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
-    [projects]
-  );
-  const room = ITEM_FILE_LIMITS.perItem - details.files.length;
-
-  // A press anywhere else closes it, as does Escape. The + key toggles it itself.
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const t = e.target;
@@ -94,19 +91,45 @@ export function PlusMenu({
       document.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
-
-  const row =
-    'relative flex h-11 w-full items-center gap-3 px-3 text-left text-[15px] text-foreground [&+&]:border-t-[0.5px] [&+&]:border-[var(--m-frost-rim)]';
-  const value = 'ml-auto truncate pl-2 text-[13px] text-muted-foreground';
-
   return (
     <div
       ref={ref}
       role="menu"
-      aria-label="Add to this item"
-      data-testid="plus-menu"
+      aria-label={label}
+      data-testid={testId}
       className="plus-menu absolute bottom-full left-0 z-20 mb-2 w-[240px] overflow-hidden rounded-2xl p-1"
     >
+      {children}
+    </div>
+  );
+}
+
+type View = 'root' | 'project' | 'repeat';
+
+export function PlusMenu({
+  dated,
+  details,
+  onChange,
+  onClose,
+}: {
+  /** The field adds to Today (a day), so a time and a repeat can be set. */
+  dated: boolean;
+  details: AddDetails;
+  onChange: (next: AddDetails) => void;
+  onClose: () => void;
+}) {
+  const [view, setView] = useState<View>('root');
+  const projects = usePlannerStore((s) => s.projects);
+  const timeFormat = usePlannerStore((s) => s.timeFormat);
+  const filesOn = useItemFilesStore((s) => s.available) !== false;
+  const sorted = useMemo(
+    () => [...projects].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+    [projects]
+  );
+  const room = ITEM_FILE_LIMITS.perItem - details.files.length;
+
+  return (
+    <FieldMenu label="Add to this item" testId="plus-menu" onClose={onClose}>
       {view === 'root' && (
         <>
           {filesOn && room > 0 && (
@@ -218,7 +241,7 @@ export function PlusMenu({
           ))}
         </>
       )}
-    </div>
+    </FieldMenu>
   );
 }
 
@@ -330,4 +353,116 @@ function useObjectUrls(files: readonly File[]): (string | undefined)[] {
     };
   }, []);
   return urls;
+}
+
+/**
+ * Ask's + menu on the phone (A2, Kirby 2026-12-26): a picture from the
+ * library or the camera for the connected model, and "An item or project…",
+ * which points the question at one. What a pick does stays inside the rules
+ * every Ask box already keeps (memory/plans/ai-vision.md): an item is written
+ * in as an @ mention, which the send finds again and gives the model that
+ * item's detail for; a project is written in as the words "Ask about this…"
+ * writes (lib/container-asks.ts), its open members named, so what the model
+ * is told about it is what the box shows.
+ */
+export function AskPlusMenu({
+  pictures,
+  onLibrary,
+  onCamera,
+  onItem,
+  onProject,
+  onClose,
+}: {
+  /** Pictures can go with this message (the connected model answers, and there is room). */
+  pictures: boolean;
+  onLibrary: () => void;
+  onCamera: () => void;
+  onItem: (item: Item) => void;
+  onProject: (project: Project) => void;
+  onClose: () => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
+  const items = usePlannerStore((s) => s.items);
+  const projects = usePlannerStore((s) => s.projects);
+  const q = query.trim().toLowerCase();
+  const projectHits = useMemo(
+    () =>
+      projects
+        .filter((p) => p.name.trim() && (!q || p.name.toLowerCase().includes(q)))
+        .sort((a, b) => {
+          const ra = q && a.name.toLowerCase().startsWith(q) ? 0 : 1;
+          const rb = q && b.name.toLowerCase().startsWith(q) ? 0 : 1;
+          return ra - rb || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        })
+        .slice(0, MAX_MENTION_CHOICES),
+    [projects, q]
+  );
+  const itemHits = useMemo(() => mentionChoices(items, query), [items, query]);
+
+  return (
+    <FieldMenu label="Add to your question" testId="ask-plus-menu" onClose={onClose}>
+      {!picking ? (
+        <>
+          {pictures && (
+            <>
+              <button type="button" role="menuitem" className={row} {...keep} onClick={onLibrary} data-testid="ask-plus-library">
+                <ImagePlus className="size-[18px] text-muted-foreground" aria-hidden />
+                Photo library
+              </button>
+              <button type="button" role="menuitem" className={row} {...keep} onClick={onCamera} data-testid="ask-plus-camera">
+                <Camera className="size-[18px] text-muted-foreground" aria-hidden />
+                Take photo
+              </button>
+            </>
+          )}
+          <button type="button" role="menuitem" className={row} {...keep} onClick={() => setPicking(true)} data-testid="ask-plus-about">
+            <Folder className="size-[18px] text-muted-foreground" aria-hidden />
+            An item or project…
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-1 px-1 pb-1">
+            <button
+              type="button"
+              aria-label="Back"
+              {...keep}
+              onClick={() => (setPicking(false), setQuery(''))}
+              className="grid size-9 flex-none place-items-center text-muted-foreground"
+            >
+              <ChevronLeft className="size-[18px]" aria-hidden />
+            </button>
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find an item or project"
+              aria-label="Find an item or project"
+              data-testid="ask-plus-find"
+              className="h-9 min-w-0 flex-1 rounded-[9px] bg-[var(--m-frost-key)] px-2.5 text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+          <div className="max-h-[40vh] overflow-y-auto overscroll-contain">
+            {projectHits.map((p) => (
+              <button key={p.id} type="button" role="menuitem" className={row} {...keep} onClick={() => onProject(p)} data-testid="ask-plus-project">
+                <Folder className="size-[18px] flex-none text-muted-foreground" aria-hidden />
+                <span className="truncate">{p.name}</span>
+                <span className={value}>Project</span>
+              </button>
+            ))}
+            {itemHits.map((item) => (
+              <button key={item.id} type="button" role="menuitem" className={row} {...keep} onClick={() => onItem(item)} data-testid="ask-plus-item">
+                <span aria-hidden className="size-[18px] flex-none" />
+                <span className="truncate">{item.title}</span>
+              </button>
+            ))}
+            {projectHits.length === 0 && itemHits.length === 0 && (
+              <p className="px-3 py-3 text-[13px] text-muted-foreground">Nothing matches.</p>
+            )}
+          </div>
+        </>
+      )}
+    </FieldMenu>
+  );
 }
