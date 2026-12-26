@@ -883,7 +883,7 @@ export function MemberPicker({
           </span>
         )}
         {/* THE WAY OUT for the well, and it became load-bearing when the picker
-            started staying open across adds: the console is a vaul bottom SHEET
+            started staying open across adds: the console is a bottom SHEET
             below `md`, where there is no Escape key at all. */}
         {onDone && (
           <button

@@ -62,7 +62,7 @@ import { useMobileNavStore } from '@/lib/mobile-nav-store';
 import { EMPTY_VIEW_FILTERS, NO_PRIORITY, type ViewFilters } from '@/lib/filters';
 import type { Goal } from '@/lib/planner-types';
 import { enableGoalsAndOrganize } from './support/extensions';
-import { finishExit, recordResizeObservers, settle, watchLayoutReads } from './support/shelf';
+import { finishExit, holdSheetExit, recordResizeObservers, settle, watchLayoutReads } from './support/shelf';
 import { seedAI, CONNECTED_MODEL } from './helpers/ai-fixtures';
 
 /** jsdom has no pointer capture, which Radix's menus ask for on the way open. */
@@ -248,6 +248,8 @@ function expectNothingFadesLime(surface: Element) {
     expect(el.getAttribute('class') ?? '').not.toMatch(/opacity|transition|animate-|fade-/);
   }
 }
+
+holdSheetExit();
 
 beforeEach(() => seed());
 afterEach(() => {

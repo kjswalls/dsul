@@ -24,20 +24,6 @@ import { DndContext } from '@dnd-kit/core';
  * would leave a slot armed at a dialog nobody can see or Escape.
  */
 
-/** vaul touches APIs jsdom lacks; the desktop path never renders it. */
-vi.mock('vaul', () => ({
-  Drawer: {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Overlay: () => null,
-    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
-    Close: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    Handle: () => null,
-  },
-}));
-
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }),
 }));

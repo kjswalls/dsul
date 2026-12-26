@@ -19,19 +19,6 @@ import type { Item, Season, Project, Routine } from '@/lib/planner-types';
  * because nothing asserted it. So the copy is pinned here, not just the wiring.
  */
 
-vi.mock('vaul', () => ({
-  Drawer: {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Overlay: () => null,
-    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
-    Close: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    Handle: () => null,
-  },
-}));
-
 /* ── fixtures ─────────────────────────────────────────────────────────── */
 
 const TODAY = '2026-08-12';

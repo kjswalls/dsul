@@ -23,19 +23,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
  * AFTER the form is already on screen, which is the real order of events.
  */
 
-vi.mock('vaul', () => ({
-  Drawer: {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Overlay: () => null,
-    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
-    Close: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    Handle: () => null,
-  },
-}));
-
 const fetchTrashedNames = vi.fn(async () => ({ projects: [{ id: 'dead-1', name: 'Ghost' }] }));
 
 vi.mock('@/lib/db', async (importOriginal) => ({

@@ -99,7 +99,7 @@ import { SIDEBAR_MIN_WIDTH } from '@/lib/sidebar-store';
 import { CLICK_AWAY_SCOPE_ATTR, isClickAwayTarget } from '@/lib/click-away';
 import type { Goal } from '@/lib/planner-types';
 import { disableExtensions, enableGoalsAndOrganize } from './support/extensions';
-import { finishExit, recordResizeObservers, settle, watchLayoutReads } from './support/shelf';
+import { finishExit, holdSheetExit, recordResizeObservers, settle, watchLayoutReads } from './support/shelf';
 
 /**
  * A ResizeObserver that records what each instance was handed, in for the
@@ -280,6 +280,8 @@ const clippersAbove = (el: Element) => {
   }
   return found;
 };
+
+holdSheetExit();
 
 beforeEach(() => seed());
 afterEach(() => {
@@ -1433,11 +1435,11 @@ describe('opening the menu from the shelf', () => {
 
     fireEvent.keyDown(sheet(), { key: 'Escape' });
     await waitFor(() => expect(sheet()).toHaveAttribute('data-state', 'closed'));
-    // vaul keeps the closed sheet mounted in jsdom, still on the drilled pane:
+    // the drawer keeps the closed sheet mounted in jsdom, still on the drilled pane:
     // the reset belongs to the NEXT opening.
     expect(pane()).toHaveAttribute('data-pane', 'priority');
 
-    // By test id: in jsdom vaul leaves the page aria-hidden after a close.
+    // By test id: in jsdom the drawer leaves the page aria-hidden after a close.
     fireEvent.click(opener());
 
     expect(sheet()).toHaveAttribute('data-state', 'open');

@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
  * A note is yours: saved to the item, never sent to a model.
  *
  * ESCAPE goes through the item's Escape ladder (ItemDialog owns it): Radix
- * Dialog and vaul decide on Escape in the capture phase, before any onKeyDown
+ * Dialog and the drawer decide on Escape in the capture phase, before any onKeyDown
  * in the body, so the editor and the confirm register rungs that back out
  * first and keep the item open. The onKeyDown below is the fallback for the
  * docked panel and any host with no ladder.

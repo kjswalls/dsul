@@ -1428,6 +1428,33 @@
     transform: translateX(28%);
   }
 }
+/* The phone's sheet (components/ui/drawer.tsx). Its place, size and corners are
+   written by hooks/use-phone-sheet.ts. The keyframes draw nothing: they are
+   how long Radix keeps a closed sheet mounted while its spring carries it off. */
+.m-sheet {
+  box-shadow:
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 -4px 40px rgb(0 0 0 / 14%);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.m-sheet [data-sheet-handle] {
+  touch-action: none;
+}
+.m-sheet-away[data-state='closed'] {
+  pointer-events: none;
+  animation: m-sheet-away 400ms linear;
+}
+@keyframes m-sheet-away {
+  from {
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-sheet-away[data-state='closed'] {
+    animation: none;
+  }
+}
 /* Press states read at once under the finger: the tab keys dip, and a
    row tints as a native list cell does while it is held. Touch screens only,
    where there is no hover to show it first. */

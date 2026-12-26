@@ -15,19 +15,6 @@ import type { Item, Routine, Season } from '@/lib/planner-types';
  * 2026-10-23; the count rides the rail's Paused row.
  */
 
-vi.mock('vaul', () => ({
-  Drawer: {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Overlay: () => null,
-    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
-    Close: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    Handle: () => null,
-  },
-}));
-
 const TODAY = '2026-10-23';
 /** Started yesterday, so isPausedOn's lower bound is satisfied today. */
 const PAUSED_AT = '2026-10-22T09:00:00.000Z';
