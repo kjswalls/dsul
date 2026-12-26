@@ -139,7 +139,7 @@ export function PlusMenu({
                 type="time"
                 aria-label="Time"
                 value={details.startTime ?? ''}
-                className="absolute inset-0 cursor-pointer opacity-0"
+                className="absolute inset-0 cursor-pointer px-1 opacity-0"
                 onChange={(e) => {
                   const v = e.target.value;
                   onChange({ ...details, startTime: v || undefined });
