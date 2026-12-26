@@ -1899,6 +1899,45 @@
 }
 /* The chip between the keys: where an add lands (Today, Braindump), or who
    answers on Ask. */
+/* The Today / Braindump chip's flip (C4, Kirby 2026-12-26;
+   components/mobile/mobile-bottom-dock.tsx DestChip): the new glyph spins in
+   with a small overshoot, the word fades in, the width eases to fit. */
+.m-field-chip {
+  transition: width 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.m-field-chip [data-chip-in='glyph'] {
+  animation: m-chip-spin-in 0.36s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.m-field-chip [data-chip-in='word'] {
+  animation: m-chip-word-in 0.18s ease-out;
+}
+@keyframes m-chip-spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(90deg) scale(0.4);
+  }
+}
+@keyframes m-chip-word-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-field-chip {
+    transition: none;
+  }
+  .m-field-chip [data-chip-in] {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] .m-field-chip {
+  transition: none;
+}
+[data-reduce-motion='true'] .m-field-chip [data-chip-in] {
+  animation: none;
+}
 .m-field-chip,
 .mobile-ground [data-m-grow-mid] :is([data-testid='answerer-label'], [data-testid^='answerer-switch-']) {
   display: inline-flex;
