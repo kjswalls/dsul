@@ -232,7 +232,7 @@ Apple, pick dsul and tap Delete, so Apple asks again.
 6. Double-tap Continue with Apple quickly: one sheet opens; close it. Then
    make Sending… last: Settings → Developer → Network Link Conditioner, turn
    it on with Very Bad Network. In dsul tap the email field, type
-   your address, tap Send link, and while Sending… shows, tap Continue with
+   your address, tap Continue, and while Sending… shows, tap Continue with
    Apple: nothing opens. Turn the conditioner off. If Check your email shows,
    tap Use a different email.
 7. With Airplane Mode on, tap Continue with Apple: Apple can't finish (it may
