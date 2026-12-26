@@ -46,10 +46,6 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
     /// (Ghost rows phase 3) A leftover's five verbs, from a tap on its row in
     /// the fold at the top of Today (`GhostSheet`).
     case ghost(UUID)
-    /// Delete account, from the avatar menu (signed in only): here so it rides
-    /// the one slot and both hosts, the braindump sheet's too. A deletion
-    /// drops the planner, and the sheet with it.
-    case deleteAccount
     /// (Mobile overhaul phase 3) Pick a day for a Today row, from a pull
     /// further left or a peek's Pick a day: `DayPickSheet`, which moves the
     /// item to the day picked. `from` is the row's day, where the picker opens.
@@ -58,15 +54,18 @@ enum PlannerSheet: Identifiable, Hashable, Sendable {
     /// ("5 left from earlier · Sort ›"): the fold's rows with Keep all, Send
     /// all to Braindump and each row's verbs (`LeftoversSheet`).
     case leftovers
+    /// Settings, from the avatar key: a full sheet, as phone web's
+    /// (settings-sheet.tsx). Its Delete account opens over it.
+    case settings
 
     var id: String {
         switch self {
         case .datePicker: return "datePicker"
         case .item(let id, _): return "item-" + id.uuidString.lowercased()
         case .ghost(let id): return "ghost-" + id.uuidString.lowercased()
-        case .deleteAccount: return "deleteAccount"
         case .pickDay(let id, _): return "pickDay-" + id.uuidString.lowercased()
         case .leftovers: return "leftovers"
+        case .settings: return "settings"
         }
     }
 }
@@ -231,6 +230,17 @@ final class SamplePlanner {
     /// (R2-4) Who answers chat (`ai.target`), sent as POST /api/chat's
     /// `target`. Nil exactly when chat is off.
     private(set) var aiTarget: ChatTarget? = nil
+    /// The answering model's display name (`ai.model`), for `answererName`.
+    private(set) var aiModel: String? = nil
+    /// Who answers, as Ask's open field says it: the model by name, or
+    /// OpenClaw. Nil while no name is known.
+    var answererName: String? {
+        switch aiTarget {
+        case .openclaw?: return "OpenClaw"
+        case .model?: return aiModel
+        case nil: return nil
+        }
+    }
     /// (R2-4) The client Ask sends with: the same token source and origin as
     /// the planner's writes. Nil for the sample.
     @ObservationIgnored private(set) var chatAPI: APIClient? = nil
@@ -575,14 +585,28 @@ final class SamplePlanner {
         DragHold.shared.releaseNow()
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         let before = items[i]
-        // A habit isn't date-anchored, and the web's habit drop writes another
-        // field set (`scheduleHabit`) the server doesn't take from the phone
-        // (/api/app/items/:id answers not_schedulable). No sample habit is in
-        // the braindump, and a real one almost never is.
-        guard !before.isHabit else { return }
         let time = minutesToTime(startMin)
+        // A habit isn't date-anchored, so `schedule` isn't its write
+        // (/api/app/items/:id answers not_schedulable). The one that can be
+        // dropped here is set aside in the braindump: it comes back, at the
+        // hour it was dropped on.
+        guard !before.isHabit else {
+            bringBack(before, at: .time(bucket: .set(bucketForTime(time).rawValue), startTime: .set(time),
+                                        duration: nil))
+            return
+        }
         items[i] = placing(before, on: selectedDayString, startMin: startMin)
         sync?.enqueue(.schedule(id: id, date: selectedDayString, startTime: time), snapshot: before)
+    }
+
+    /// A habit set aside in the braindump, dropped on the day (app-shell.tsx
+    /// `resumes`): it resumes, and takes the part of day or the hour it was
+    /// dropped on. On List there is none, so the resume is the whole drop.
+    func bringBack(_ habit: SampleItem, at place: ItemEdit?) {
+        guard isParkedHabit(habit, on: today, timeZone: timeZoneID) else { return }
+        resume(habit.id)
+        guard let place, let now = item(habit.id), canEdit(place, now) else { return }
+        edit(habit.id, place)
     }
 
     /// Captures a thought into the braindump, as the web's `addTask` with no
@@ -1671,6 +1695,13 @@ final class SamplePlanner {
                                  away: awayPeriods) == nil
     }
 
+    /// Why `item` is held off today, or nil when it is live: its own pause, a
+    /// trip, or the routine or season that holds it.
+    func suppression(of item: SampleItem) -> SuppressionReason? {
+        return suppressionReason(item, on: today, timeZone: timeZoneID, routines: routines, seasons: seasons,
+                                 away: awayPeriods)
+    }
+
     /// Does `item`'s sheet show the streak chip? Its type keeps a streak
     /// (`streakCounter`) and Streaks is on (`settings.streaksEnabled`): off,
     /// the web hides the streak everywhere. Today's rows read
@@ -1880,6 +1911,13 @@ final class SamplePlanner {
         return braindumpMembers(tasks: split.tasks, habits: split.habits, suppressed: suppressed)
     }
 
+    /// The habits set aside in the braindump (DsulCore `isParkedHabit`), which
+    /// its page lists after the rest, as phone web's does. Not in `braindump`,
+    /// whose count is what waits for a day.
+    var parkedHabits: [SampleItem] {
+        items.filter { isParkedHabit($0, on: today, timeZone: timeZoneID) && ($0.parentItemId ?? "").isEmpty }
+    }
+
     func item(_ id: UUID?) -> SampleItem? {
         guard let id else { return nil }
         return items.first { $0.id == id }
@@ -1952,6 +1990,7 @@ final class SamplePlanner {
         settingsWrites = payload.settingsWrites
         chatAvailable = payload.chatAvailable
         aiTarget = payload.chatAvailable ? payload.aiTarget : nil
+        aiModel = payload.chatAvailable ? payload.aiModel : nil
         typeLabels = Dictionary((payload.itemTypes ?? []).map { ($0.name, $0) },
                                 uniquingKeysWith: { first, _ in first })
         itemTypes = payload.itemTypes

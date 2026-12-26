@@ -417,7 +417,10 @@ struct PickDaySheet: View {
 
     var body: some View {
         DayPickSheet(words: DayPickWords(title: "Pick a day", confirmVerb: "Move to", note: nil),
-                     initial: from, earliest: nil) { day in
+                     initial: from, earliest: nil,
+                     quick: [QuickDay(word: "Today", day: planner.today),
+                             QuickDay(word: "Tomorrow", day: planner.today.adding(days: 1)),
+                             QuickDay(word: "Next week", day: planner.nextWeekStart)]) { day in
             withAnimation(reduceMotion ? nil : .snappy) { planner.pickDay(id, to: day) }
         }
     }

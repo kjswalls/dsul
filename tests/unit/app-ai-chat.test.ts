@@ -80,12 +80,20 @@ describe('phoneChatFrom', () => {
 
 describe('phoneAIFrom', () => {
   it('names the model when it works, falling back to a server gateway, and no one under No AI', () => {
-    expect(phoneAIFrom(answer({ model: model(), openclaw: { ...NO_CLAW, gateway: true } }))).toEqual({ chat: true, target: 'model' });
+    expect(phoneAIFrom(answer({ model: model(), openclaw: { ...NO_CLAW, gateway: true } }))).toEqual({ chat: true, target: 'model', model: 'gpt-x' });
     expect(phoneAIFrom(answer({ model: model({ status: 'failing' }), openclaw: { ...NO_CLAW, gateway: true } }))).toEqual({
       chat: true,
       target: 'openclaw',
+      model: null,
     });
-    expect(phoneAIFrom(answer({ model: model(), aiHidden: true }))).toEqual({ chat: false, target: null });
+    expect(phoneAIFrom(answer({ model: model(), aiHidden: true }))).toEqual({ chat: false, target: null, model: null });
+  });
+});
+
+describe('the name the phone shows', () => {
+  it('is the display name, never a raw id a name is known for', () => {
+    const named = answer({ model: model({ provider: 'anthropic', model: 'claude-sonnet-4-5' }) });
+    expect(phoneAIFrom(named).model).toBe('Claude Sonnet 4.5');
   });
 });
 
@@ -112,28 +120,28 @@ describe('readPhoneChat', () => {
     key_ciphertext: 'sealed',
   };
 
-  it('answers a bare boolean for a saved, readable, working model', async () => {
+  it('answers yes and a name for a saved, readable, working model', async () => {
     h.readModelConnection.mockResolvedValue({ kind: 'row', row });
     const result = await readPhoneChat(USER);
-    expect(result).toEqual({ chat: true, target: 'model' });
+    expect(result).toEqual({ chat: true, target: 'model', model: 'gpt-x' });
     expect(JSON.stringify(result)).not.toContain('sealed');
   });
 
   it('answers no for a key this deploy cannot open', async () => {
     h.readModelConnection.mockResolvedValue({ kind: 'row', row });
     h.isReadable.mockReturnValue(false);
-    expect(await readPhoneChat(USER)).toEqual({ chat: false, target: null });
+    expect(await readPhoneChat(USER)).toEqual({ chat: false, target: null, model: null });
   });
 
   it('answers no for no connection', async () => {
     h.readModelConnection.mockResolvedValue({ kind: 'none' });
-    expect(await readPhoneChat(USER)).toEqual({ chat: false, target: null });
+    expect(await readPhoneChat(USER)).toEqual({ chat: false, target: null, model: null });
   });
 
   it('never reads the model row without an encryption key, and still sees a gateway', async () => {
     h.loadEncryptionKey.mockReturnValue({ ok: false });
     h.readOpenClawStatus.mockResolvedValue({ ...NO_CLAW, gateway: true });
-    expect(await readPhoneChat(USER)).toEqual({ chat: true, target: 'openclaw' });
+    expect(await readPhoneChat(USER)).toEqual({ chat: true, target: 'openclaw', model: null });
     expect(h.readModelConnection).not.toHaveBeenCalled();
   });
 

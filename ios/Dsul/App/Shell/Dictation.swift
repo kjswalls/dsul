@@ -148,7 +148,7 @@ struct MicKey: View {
                 .foregroundStyle(listening ? Color(uiColor: .systemBackground) : Color.primary)
                 .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
                 .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
-                    .fill(listening ? AnyShapeStyle(Color.primary) : AnyShapeStyle(ShellColors.well)))
+                    .fill(listening ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.primary.opacity(0.08))))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))

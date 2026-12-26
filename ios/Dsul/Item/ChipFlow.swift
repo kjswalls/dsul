@@ -1,3 +1,4 @@
+import DsulCore
 import SwiftUI
 
 /// Chips laid out left to right, wrapping onto new lines, as the web panel's
@@ -114,6 +115,43 @@ struct ChipView: View {
         .chipBackground()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(chip.spoken))
+    }
+}
+
+/// Why an item you can see is on none of your days, as the first chip
+/// (paused-chip.tsx): "Paused until Oct 8", "Hidden with Winter". Its own
+/// pause has a play beside the words, which resumes it; an item a routine, a
+/// season or a trip holds comes back with that, so its chip only says which.
+struct PausedChip: View {
+    let reason: SuppressionReason
+    /// Present only when the pause is the item's own.
+    var onResume: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: "moon")
+                    .foregroundStyle(.secondary)
+                Text(suppressionLabel(reason))
+                    .lineLimit(1)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(suppressionLabel(reason, long: true)))
+            if let onResume {
+                Button(action: onResume) {
+                    Image(systemName: "play.fill")
+                        .imageScale(.small)
+                        .padding(.leading, 6)
+                        .contentShape(Rectangle().inset(by: -14))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Resume")
+            }
+        }
+        .foregroundStyle(Color.primary)
+        .font(.subheadline)
+        .chipBackground()
+        .chipSlot()
     }
 }
 

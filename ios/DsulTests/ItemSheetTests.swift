@@ -162,7 +162,7 @@ import UIKit
     }
 
     /// Paused today, in the zone handed in: Resume alone in the bar, Delete
-    /// alone behind ⋯, and the note says until when.
+    /// alone behind ⋯, and the paused chip says until when.
     @Test func aPausedItemOffersResumeAloneAndSaysUntilWhen() throws {
         let planner = makePlanner()
         var journal = try named(planner, "Journal")
@@ -175,13 +175,17 @@ import UIKit
 
         #expect(verbs.bar == [.resume])
         #expect(verbs.menu == [.delete])
-        #expect(ItemSheetModel.pauseNote(journal, today: today, timeZone: "UTC") == "Paused until Oct 8")
-        // Not yet begun the day before, and over on the day it ends: no note.
-        #expect(ItemSheetModel.pauseNote(journal, today: "2026-09-29", timeZone: "UTC") == nil)
-        #expect(ItemSheetModel.pauseNote(journal, today: "2026-10-08", timeZone: "UTC") == nil)
+        // The paused chip's words (`PausedChip`).
+        func words(on day: String) -> String? {
+            suppressionReason(journal, on: DayString(day)!, timeZone: "UTC").map { suppressionLabel($0) }
+        }
+        #expect(words(on: today) == "Paused until Oct 8")
+        // Not yet begun the day before, and over on the day it ends: no chip.
+        #expect(words(on: "2026-09-29") == nil)
+        #expect(words(on: "2026-10-08") == nil)
 
         journal.pausedUntil = nil
-        #expect(ItemSheetModel.pauseNote(journal, today: today, timeZone: "UTC") == "Paused")
+        #expect(words(on: today) == "Paused")
     }
 
     @Test func aSkipAndItsUnskipShareASlot() {

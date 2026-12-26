@@ -9,8 +9,8 @@ import SwiftUI
 /// 2026-12-21: no tuck, no + in the row) and adds to the tab it is on
 /// (Today's day, or Braindump), finding matches as you type (`FieldMatches`); on Ask it asks. Organize is a key
 /// at Today's top left and slides in as a page. Ask shows only while the
-/// planner says chat is available (phase 5). The avatar opens the Settings
-/// page over all of it. While it is being typed in, the tabs step aside and the field
+/// planner says chat is available (phase 5). The avatar opens Settings
+/// as a full sheet. While it is being typed in, the tabs step aside and the field
 /// rides on the keyboard; a tap on the screen above stops typing.
 ///
 /// Each tab is built the first time it shows and then kept, hidden, as the
@@ -22,7 +22,7 @@ import SwiftUI
 /// app's one `ScheduleDrag`, made here: the page sinks to a strip and the
 /// day shows.
 ///
-/// The capture, date, item, leftover, pick-a-day and Delete account sheets
+/// The capture, date, item, leftover, pick-a-day, and Settings sheets
 /// are one `PlannerSheet` on the planner, which RootView presents, over the
 /// drawer too. A peek's Delete asks its confirm here.
 ///
@@ -72,8 +72,9 @@ struct RootView: View {
     /// the next add on Today or Braindump (P2).
     @State private var plusOpen = false
     @State private var addDetails = AddDetails.none
-    /// The Settings page, over everything but the planner's sheets.
-    @State private var settingsOpen = false
+    /// The open field's chip was tapped: this opening of the field adds to
+    /// the other list.
+    @State private var destFlipped = false
     @FocusState private var fieldFocused: Bool
     /// The keyboard up is the bar's: set as its field takes focus, cleared
     /// once the keyboard has gone, so the pages don't jump while it slides
@@ -115,8 +116,11 @@ struct RootView: View {
     }
 
     /// Where the field's capture lands: Braindump's page or Organize add
-    /// to the braindump, Today to today.
-    private var capturesToToday: Bool { tab == .today && planner.drawer == .closed }
+    /// to the braindump, Today to today, and the open field's chip swaps the
+    /// two until the field closes.
+    private var capturesToToday: Bool {
+        (tab == .today && planner.drawer == .closed) != destFlipped
+    }
 
     /// (Phase 4) An item's page is on top of the tab on screen: its foot
     /// keys take the bar's place.
@@ -193,20 +197,14 @@ struct RootView: View {
                         .transition(.opacity)
                 }
             }
-            .accessibilityHidden(settingsOpen || planner.tourDue)
-            if settingsOpen {
-                SettingsPage(onClose: closeSettings)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-                    .zIndex(10)
-                    .accessibilityHidden(planner.tourDue)
-            }
+            .accessibilityHidden(planner.tourDue)
             if planner.tourDue {
                 FirstRunTour(onFinish: finishTour)
                     .transition(.opacity)
                     .zIndex(20)
             }
         }
-        .environment(\.openSettings, openSettingsPage)
+        .environment(\.openSettings, openSettings)
         .environment(\.openOrganize, openOrganizePage)
         // The screen's own insets, measured on a view that ignores the
         // keyboard, so a keyboard (the bar's, or a field's on a page) never
@@ -248,6 +246,7 @@ struct RootView: View {
         .onChange(of: tab, initial: true) { oldTab, newTab in
             if newTab == .organize && oldTab != .organize { organizeOpener = oldTab }
             shownHint = nil
+            destFlipped = false
             // An Undo is for the screen the move was made on.
             planner.moveUndo = nil
             ask.cardUndo = nil
@@ -442,7 +441,7 @@ struct RootView: View {
     /// (Phase 6) May a hint show above the field? On Today's own screen, with
     /// nothing over it and the keyboard down.
     private var showsHint: Bool {
-        tab == .today && todayPath.isEmpty && planner.drawer == .closed && !fieldFocused && !settingsOpen
+        tab == .today && todayPath.isEmpty && planner.drawer == .closed && !fieldFocused
             && planner.activeSheet == nil && !planner.tourDue && planner.moveUndo == nil
             && planner.notKept == nil
     }
@@ -450,7 +449,7 @@ struct RootView: View {
     /// (R2-1) May the Undo toast show above the field? On Today's own
     /// screen, where the swipes are; a hint waits while it is up.
     private var showsMoveUndo: Bool {
-        tab == .today && todayPath.isEmpty && !settingsOpen && !planner.tourDue
+        tab == .today && todayPath.isEmpty && !planner.tourDue
     }
 
     /// (Phase 6) The hint due now (`PhoneHint.due`), on today only, never
@@ -469,7 +468,7 @@ struct RootView: View {
         planner.endTour()
         tab = .today
         todayPath = []
-        settingsOpen = false
+        if planner.activeSheet == .settings { planner.activeSheet = nil }
         planner.drawer = .closed
         planner.goToToday()
         if setUpAI, let url = AppConfig.endpoint("/settings/ai", origin: AppConfig.apiOrigin) {
@@ -488,7 +487,7 @@ struct RootView: View {
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
             // What waited offline and gave way to another device, on any tab.
-            if let toast = planner.notKept, !settingsOpen, !planner.tourDue {
+            if let toast = planner.notKept, !planner.tourDue {
                 MoveUndoToastView(id: toast.id, line: toast.line, action: toast.canUseMine ? NotKeptCopy.useMine : nil,
                                   showFor: .seconds(30),
                                   isSeen: scenePhase == .active && planner.activeSheet == nil, onUndo: {
@@ -516,7 +515,7 @@ struct RootView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             // (R3) The Undo after a card's Do it, on Ask: the same pill.
-            if let toast = ask.cardUndo, tab == .ask, !settingsOpen {
+            if let toast = ask.cardUndo, tab == .ask {
                 MoveUndoToastView(id: toast.id, line: toast.line, onUndo: {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
                         ask.undoCard(toast, planner: planner)
@@ -568,9 +567,12 @@ struct RootView: View {
                            onStop: { ask.stop() },
                            attachEnabled: fieldMode == .ask && !ask.isStreaming && askWait == nil,
                            plusOpen: plusOpen,
-                           captureTo: capturesToToday ? "Today" : "Braindump",
+                           toToday: capturesToToday,
+                           onFlipDest: { destFlipped.toggle() },
+                           answerer: planner.answererName,
                            finding: fieldMode == .ask ? askWait?.hint : nil,
                            held: fieldMode == .ask && askHeld)
+                    .task(id: fieldFocused) { await settleDest() }
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: barSelection, onSelect: selectTab,
@@ -715,19 +717,24 @@ struct RootView: View {
         }
     }
 
-    private func openSettingsPage() {
+    /// The chip's swap ends with this opening of the field. Return drops the
+    /// caret for a moment before `submit` puts it back, so the end waits that
+    /// moment out.
+    private func settleDest() async {
+        guard !fieldFocused, destFlipped else { return }
+        try? await Task.sleep(for: .milliseconds(250))
+        if !Task.isCancelled { destFlipped = false }
+    }
+
+    private func openSettings() {
         fieldFocused = false
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = true }
+        planner.activeSheet = .settings
     }
 
     /// Today's top-left key: Organize slides in over Today.
     private func openOrganizePage() {
         fieldFocused = false
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { tab = .organize }
-    }
-
-    private func closeSettings() {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { settingsOpen = false }
     }
 
     /// (Calm Today) Organize's back key and edge swipe: back to the tab it
@@ -769,12 +776,12 @@ struct PlannerSheetContent: View {
             ItemSheet(id: id, day: day)
         case .ghost(let id):
             GhostSheet(id: id)
-        case .deleteAccount:
-            DeleteAccountSheet()
         case .pickDay(let id, let from):
             PickDaySheet(id: id, from: from)
         case .leftovers:
             LeftoversSheet()
+        case .settings:
+            SettingsPage()
         }
     }
 }

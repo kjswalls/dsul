@@ -75,6 +75,7 @@ private struct RawItems: Decodable, Sendable {
                                      "onboardingCompleted", "dismissNudges"])
         #expect(p.aiChat == true)
         #expect(p.aiTarget == .model)
+        #expect(p.aiModel == "Claude Sonnet 4.5")
         #expect(p.chatAvailable)
         #expect(TrashRoutes.offered(p.trashWrites))
         // The container write route's intents (lib/app-containers.ts
@@ -658,6 +659,7 @@ private struct RawItems: Decodable, Sendable {
         }
         #expect(try payload(#"{"chat":true,"target":"model"}"#).chatAvailable)
         #expect(try payload(#"{"chat":true,"target":"openclaw"}"#).aiTarget == .openclaw)
+        #expect(try payload(#"{"chat":true,"target":"model","model":7}"#).aiModel == nil)
         #expect(try payload(#"{"chat":false}"#).aiChat == false)
         // R2-4: no one to answer is no chat, whatever `chat` says.
         #expect(try !payload(#"{"chat":true}"#).chatAvailable)

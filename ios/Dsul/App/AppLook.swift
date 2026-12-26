@@ -37,12 +37,29 @@ enum AppLook: String, CaseIterable, Identifiable {
     }
 }
 
-/// Holds the whole app to the stored look.
+/// Holds the whole app to the stored look. The windows are held too: a change
+/// made on a sheet (Settings) reaches the sheet itself that way, where
+/// `preferredColorScheme` alone leaves one already up in the old look when it
+/// goes back to following the phone.
 struct LookRoot<Content: View>: View {
     @AppStorage(AppLook.storageKey) private var lookRaw = AppLook.system.rawValue
     @ViewBuilder var content: Content
 
     var body: some View {
-        content.preferredColorScheme((AppLook(rawValue: lookRaw) ?? .system).colorScheme)
+        let look = AppLook(rawValue: lookRaw) ?? .system
+        content
+            .preferredColorScheme(look.colorScheme)
+            .onChange(of: look) { _, look in
+                let style: UIUserInterfaceStyle = switch look {
+                case .system: .unspecified
+                case .paper: .light
+                case .night: .dark
+                }
+                for scene in UIApplication.shared.connectedScenes {
+                    for window in (scene as? UIWindowScene)?.windows ?? [] {
+                        window.overrideUserInterfaceStyle = style
+                    }
+                }
+            }
     }
 }

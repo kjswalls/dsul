@@ -679,9 +679,9 @@ private func emailCallback(nonce: String) -> URL {
     }
 
     @Test func aCancelIsACancelAndTheRestFail() {
-        #expect(AppleAuthorization.outcome(.failure(ASAuthorizationError(.canceled))) == .cancelled)
-        #expect(AppleAuthorization.outcome(.failure(ASAuthorizationError(.failed))) == .failed)
-        #expect(AppleAuthorization.outcome(.failure(ASAuthorizationError(.unknown))) == .failed)
-        #expect(AppleAuthorization.outcome(.failure(URLError(.notConnectedToInternet))) == .failed)
+        #expect(AppleAuthorization.outcome(error: ASAuthorizationError(.canceled)) == .cancelled)
+        #expect(AppleAuthorization.outcome(error: ASAuthorizationError(.failed)) == .failed)
+        #expect(AppleAuthorization.outcome(error: ASAuthorizationError(.unknown)) == .failed)
+        #expect(AppleAuthorization.outcome(error: URLError(.notConnectedToInternet)) == .failed)
     }
 }

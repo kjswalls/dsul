@@ -873,16 +873,6 @@ enum ItemSheetModel {
         return typeLabel + " \u{00B7} " + routine
     }
 
-    /// The item's own pause, as the web's paused note words it ("Paused until
-    /// Oct 8", the resume day by lib/active.ts `formatDay`; "Paused" with no
-    /// end). Nil unless paused today in the user's zone. A routine's or a
-    /// season's hold is not shown in part 1.
-    static func pauseNote(_ item: SampleItem, today todayStr: String, timeZone: String) -> String? {
-        guard let today = DayString(todayStr), isPausedOn(item, on: today, timeZone: timeZone) else { return nil }
-        if let until = item.pausedUntil, !until.isEmpty { return "Paused until " + formatDay(until) }
-        return "Paused"
-    }
-
     // MARK: Chips
 
     /// The chips, in the web panel's order, each only when set: priority |

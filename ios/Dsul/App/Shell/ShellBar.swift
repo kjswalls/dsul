@@ -162,17 +162,20 @@ struct ShellTabs: View {
     }
 }
 
-/// Bar D's field: 44pt tall with 16pt continuous corners, floating over the
-/// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with 9pt
-/// corners; on the right, once something is typed, the square ↵ keycap on its
-/// lime skirt. A real field, so typing happens in place and the bar rides up
-/// with the keyboard. On Today and Braindump it adds to the tab it is
-/// opened on, and says so ("Add to Today"); what's typed also finds things
-/// (RootView's `FieldMatches` above it), so there is no Search tab.
+/// Bar D's field: 46pt tall with 16pt continuous corners, floating over the
+/// tabs (mock #d-r3 "Squared", #d-r17). On the left a plain grey key with
+/// nested corners; on the right, once something is typed, the ↵ key ringed in
+/// lime. With the caret it grows to two rows of frosted glass, as phone web's
+/// does (`FieldLayout`, `FieldFace`): the words over the +, the chip that says
+/// where it adds (`DestChip`; on Ask, who answers) and the ↵. A real field, so
+/// typing happens in place and the bar rides up with the keyboard. On Today
+/// and Braindump it adds to the tab it is opened on, and says so ("Add to
+/// Today"); what's typed also finds things (RootView's `FieldMatches` above
+/// it), so there is no Search tab.
 struct ShellField: View {
     enum Mode {
         /// What's typed goes to the tab's own list: today on Today, the
-        /// braindump on Braindump (`captureTo`). The field's grey + key
+        /// braindump on Braindump (`toToday`). The field's grey + key
         /// opens its menu: a time, a project, a repeat (P2).
         case capture
         /// Ask's question (mobile overhaul phase 5; sent since R2-4). The +
@@ -192,10 +195,14 @@ struct ShellField: View {
     var onStop: () -> Void = {}
     /// (A2) Ask's + menu: off only while a reply is coming.
     var attachEnabled: Bool = false
+    /// (2026-12-21) Where a capture lands, for the placeholder and the chip.
+    var toToday: Bool = true
+    /// The chip's tap: the other list, for this opening of the field.
+    var onFlipDest: () -> Void = {}
+    /// Who answers on Ask, by name, in the open field; nil shows nothing.
+    var answerer: String? = nil
     /// (K2) The +'s menu is open: the + is a ×.
     var plusOpen: Bool = false
-    /// (2026-12-21) Where a capture lands, for the placeholder.
-    var captureTo: String = "Today"
     /// (2026-12-23) Ask is still finding your AI: the hint, with the hopping
     /// mark in the +'s place (`AskWait`).
     var finding: String? = nil
@@ -204,6 +211,10 @@ struct ShellField: View {
 
     /// Ask's mic (2026-12-16): shown while the field is empty or listening.
     @State private var dictation = Dictation()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var open: Bool { focused.wrappedValue }
+    private var captureTo: String { toToday ? "Today" : "Braindump" }
 
     private var placeholder: String {
         switch mode {
@@ -213,54 +224,89 @@ struct ShellField: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: ShellMetrics.fieldCorner, style: .continuous)
-        HStack(spacing: 6) {
-            // (2026-12-26) The + opens its menu over the field (PlusMenu.swift)
-            // and turns into a × while it is open.
-            PlusKey(open: plusOpen, enabled: mode == .capture || attachEnabled,
-                    finding: mode == .ask && finding != nil, label: leftKeyLabel, action: onLeftKey)
-                .accessibilityHint(mode == .capture ? "Sets a time, a project or a repeat for the next add"
-                                                    : "Adds a picture, an item or a project to your question")
-
-            TextField(placeholder, text: $text)
-                .font(.callout)
-                .focused(focused)
-                .submitLabel(submitLabel)
-                .onSubmit {
-                    dictation.stop()
-                    onSubmit()
-                }
-                .padding(.leading, 4)
-                .frame(maxHeight: .infinity)
-                .accessibilityLabel(fieldLabel)
-
-            if streaming {
-                StopKey(action: onStop)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-            } else if mode == .ask, text.isEmpty || dictation.listening {
-                MicKey(listening: dictation.listening) {
-                    dictation.toggle(base: text) { text = $0 }
-                }
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            } else if !text.isEmpty, !held {
-                ReturnKeycap(label: mode == .ask ? "Ask" : "Add", action: onSubmit)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-            }
+        FieldLayout(progress: open ? 1 : 0) {
+            leftKey
+            input
+            // A ZStack each, so the layout always has its four parts.
+            ZStack { chip }
+            ZStack { rightKey }
         }
-        .padding(.horizontal, ShellMetrics.fieldInset)
-        // The field is 44pt; past the largest non-accessibility size its
-        // text would clip, so it stops growing there.
+        // The field's lines are fixed heights; past the largest
+        // non-accessibility size its text would clip, so it stops there.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .frame(height: ShellMetrics.fieldHeight)
-        .background {
-            shape.fill(ShellColors.face)
-            .shadow(color: .black.opacity(0.08), radius: 9, y: 6)
-        }
-        .overlay(shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5))
+        .background { FieldFace(open: open) }
+        .animation(reduceMotion ? nil : ShellMetrics.fieldCurve, value: open)
         .animation(.snappy(duration: 0.2), value: text.isEmpty)
         .animation(.snappy(duration: 0.2), value: streaming)
         .animation(.snappy(duration: 0.2), value: dictation.listening)
         .onDisappear { dictation.stop() }
+    }
+
+    /// (2026-12-26) The + opens its menu over the field (PlusMenu.swift)
+    /// and turns into a × while it is open.
+    private var leftKey: some View {
+        PlusKey(open: plusOpen, enabled: mode == .capture || attachEnabled,
+                finding: mode == .ask && finding != nil, label: leftKeyLabel, action: onLeftKey)
+            .accessibilityHint(mode == .capture ? "Sets a time, a project or a repeat for the next add"
+                                                : "Adds a picture, an item or a project to your question")
+    }
+
+    private var input: some View {
+        TextField(placeholder, text: $text)
+            .font(.callout)
+            .focused(focused)
+            .submitLabel(submitLabel)
+            .onSubmit {
+                dictation.stop()
+                onSubmit()
+            }
+            .frame(maxHeight: .infinity)
+            // The whole line takes the tap, not the words' height alone;
+            // behind the field, so placing the caret stays the system's.
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused.wrappedValue = true }
+            }
+            .accessibilityLabel(fieldLabel)
+    }
+
+    /// The open field's chip: where it adds, or who answers.
+    @ViewBuilder private var chip: some View {
+        if open {
+            switch mode {
+            case .capture:
+                DestChip(toToday: toToday, action: onFlipDest)
+                    .transition(.opacity)
+            case .ask:
+                if let answerer {
+                    AnswererName(name: answerer)
+                        .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    /// Stop while a reply comes, the mic on an empty Ask, else ↵: always in
+    /// the open field, waiting for words; at rest only once there are some.
+    @ViewBuilder private var rightKey: some View {
+        if streaming {
+            StopKey(action: onStop)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+        } else if mode == .ask, text.isEmpty || dictation.listening {
+            MicKey(listening: dictation.listening) {
+                dictation.toggle(base: text) { text = $0 }
+            }
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
+        } else if open || !text.isEmpty, !held {
+            // A scale, never a fade: the ring is lime.
+            EnterKey(label: mode == .ask ? "Ask" : "Add", ready: hasWords, action: onSubmit)
+                .transition(reduceMotion ? .identity : .scale(scale: 0.8))
+        }
+    }
+
+    private var hasWords: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var leftKeyLabel: String {
@@ -295,44 +341,11 @@ struct StopKey: View {
             Image(systemName: "stop.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.primary)
-                .frame(width: 40, height: ShellMetrics.fieldKey - 2)
-                .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
-                    .fill(ShellColors.well))
+                .frame(width: 40, height: ShellMetrics.fieldKey)
+                .background(FrostFieldKeyFace())
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel("Stop")
-    }
-}
-
-/// The ↵ keycap (mock #d-r2, K5 "Square keycap"): desktop's keycap, a paper
-/// face ringed in lime with a lime skirt under it, corners nested with the
-/// field's. The lime is the key's own, never faded through a parent.
-struct ReturnKeycap: View {
-    var label: String = "Add"
-    var action: () -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
-        Button(action: action) {
-            Image(systemName: "return")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .frame(width: 40, height: ShellMetrics.fieldKey - 2)
-                .background {
-                    ZStack {
-                        shape.fill(Color.accentColor).offset(y: 2)
-                        shape.fill(ShellColors.face)
-                        shape.fill(LinearGradient(colors: [.clear, .black.opacity(0.04)],
-                                                  startPoint: .top, endPoint: .bottom))
-                        shape.strokeBorder(Color.accentColor.mix(with: ShellColors.face, by: 0.4), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.08), radius: 3, y: 3)
-                }
-                .padding(.bottom, 2)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .accessibilityLabel(label)
     }
 }

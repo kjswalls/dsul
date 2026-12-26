@@ -39,8 +39,7 @@ struct PlusKey: View {
                 }
             }
             .frame(width: ShellMetrics.fieldKey, height: ShellMetrics.fieldKey)
-            .background(RoundedRectangle(cornerRadius: ShellMetrics.innerKeyCorner, style: .continuous)
-                .fill(ShellColors.well))
+            .background(FrostFieldKeyFace())
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))

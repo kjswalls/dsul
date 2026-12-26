@@ -109,7 +109,8 @@
   ],
   "ai": {
     "chat": true,
-    "target": "model"
+    "target": "model",
+    "model": "Claude Sonnet 4.5"
   },
   "items": [
     {
