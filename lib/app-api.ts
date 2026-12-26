@@ -398,6 +398,8 @@ export type ItemWriteAction = (typeof ITEM_WRITES)[number];
 export interface AppAI {
   chat: boolean;
   target: 'model' | 'openclaw' | null;
+  /** The answering model's display name ("Claude Sonnet 4.5"); null when no model answers. */
+  model: string | null;
 }
 
 /** What the phone reads on sign-in, on foreground and on pull-to-refresh. */
@@ -534,8 +536,9 @@ export interface AppPlannerPayload {
   /**
    * The AI gate, as far as the phone needs it: whether anything answers chat
    * for this account (lib/ai-server/connection-answer.ts `phoneAIFrom`,
-   * the web's one gate asked with no device choice). Nothing about the key,
-   * the provider or the model. Null when it could not be read; the phone
+   * the web's one gate asked with no device choice). Nothing about the key
+   * or the provider; `model` is only the name the phone shows in Ask's open
+   * field. Null when it could not be read; the phone
    * reads null, and an older server's absent field, as no (the gate fails
    * closed): three tabs and no AI copy. `target` is who answers, what the
    * phone sends as POST /api/chat's `target` (null exactly when chat is false;
@@ -821,7 +824,7 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
       trashWrites: [...TRASH_WRITES],
       containerWrites: containerWrites(),
       settingsWrites: [...SETTINGS_WRITES],
-      ai: aiChat === null ? null : { chat: aiChat.chat, target: aiChat.target },
+      ai: aiChat === null ? null : { chat: aiChat.chat, target: aiChat.target, model: aiChat.model },
       items: data.items.map(withChangedAt),
       projects: data.projects,
       routines: data.routines,

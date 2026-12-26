@@ -472,7 +472,8 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
   day"); its + is drawn off. The phone can't send yet (chat's routes take a
   browser session), so a question is shown, copied, and the web is a tap away.
   The change card (C2) waits for chat on the phone.
-- **Settings page** (`Settings/SettingsPage.swift`), RootView's overlay from
+- **Settings** (`Settings/SettingsPage.swift`), a full sheet since 2026-12-26
+  (`PlannerSheet.settings`, see Phone web parity below) from
   the avatar key (`openSettings` in the environment; a long press keeps
   Today's drag spike switches). Account row (initials, name, "Signed in with
   Google/Apple" from the token's app_metadata; Account ▸ Delete account…),
@@ -2038,26 +2039,17 @@ GoTrue's id_token grant, with no browser, no redirect and no URL scheme. The
 setup in Apple's and Supabase's dashboards is in
 memory/plans/sign-in-with-apple.md; the phone needs nothing beyond it, since
 `app.dsul.ios` is already among the Apple provider's Client IDs.
-- **The button.** `SignInWithAppleButton(.continue)`, so the title
-  ("Continue with Apple", the web's words), the logo and the VoiceOver label
-  are Apple's. It sits under Google and above the email link, in the same
-  branch, so it shows exactly when Google does. Black in Light Mode, white in
-  Dark Mode (HIG), full width, as tall as Google's button (measured with
-  `onGeometryChange`, never under 44pt), and both are capsules. Its `.id` is
-  the colour scheme, so an appearance switch rebuilds it, but from a tap
-  until the attempt ends the id holds still: a rebuild drops the object
-  Apple's controller reports back to (its delegate is weak), and the attempt
-  would never end. While busy it is disabled and also takes no hits: no
-  source says the UIKit control under it honours `.disabled`, and a tap that
-  got through would open Apple's sheet even when AuthStore refused the
-  attempt. While Apple's sign-in runs, the message line says "Signing in…",
-  and Google's button keeps its own title.
-- **Large text.** Apple's title is 43% of its button's height and can't
-  follow Dynamic Type, so the lower stack stops growing at the first
-  accessibility size and the Google and email titles stay one line; the
-  title block above keeps scaling. The screen is a ScrollView at least as tall
-  as the screen, so it lays out as before and scrolls only when it doesn't
-  fit.
+- **The key** (since 2026-12-26; before that Apple's `SignInWithAppleButton`).
+  Google's twin on phone web's flat frosted face, with Apple's logo
+  (`apple.logo`) and "Continue with Apple", under Google, so it is no less
+  prominent (HIG). A tap takes the attempt's nonce from
+  `beginAppleSignIn()` (nil: AuthStore refused it, and nothing opens) and
+  opens Apple's sheet through SwiftUI's `authorizationController`, as Delete
+  account does. While it runs the key itself says "Signing in…".
+- **Large text.** The keys stop growing at the first accessibility size and
+  keep to one line; the headline above keeps scaling. The screen is a
+  ScrollView at least as tall as the screen, so it scrolls only when it
+  doesn't fit.
 - **No gate.** The button shows wherever Google does; the phone doesn't ask
   whether Supabase has Apple on. The web gates so its button could ship
   ahead of the setup, and the phone ships after it. A gate would need a
@@ -2131,7 +2123,7 @@ memory/plans/sign-in-with-apple.md; the phone needs nothing beyond it, since
   capability fails Apple's request at once, as "Apple couldn't sign you in".
 - **Where it lives.** DsulCore's `AuthCore.swift`: the nonce and its hash,
   the grant, the name write, the name rule and `displayName(in:)`.
-  `AppleAuthorization`: the request's scopes and nonce, the button's result
+  `AppleAuthorization`: the request's scopes and nonce, the sheet's answer
   as `AppleSignInOutcome`, and the credential state, so AuthStore and its
   tests need none of AuthenticationServices' types (only the
   AppleAuthorization suites beside them import it, Delete account's
@@ -2144,8 +2136,8 @@ memory/plans/sign-in-with-apple.md; the phone needs nothing beyond it, since
   Hide My Email account made on the web. ios/README.md lists the checks.
 
 **Account deletion** shipped with the web's
-(memory/plans/account-deletion.md). Delete account… in the avatar menu opens
-`DeleteAccountSheet` (a `PlannerSheet`): it names the account, says what goes
+(memory/plans/account-deletion.md). Delete account… in Settings' account row opens
+`DeleteAccountSheet` over Settings: it names the account, says what goes
 and what dsul can't delete, and asks for DELETE; the server deletes the
 account at once, and the sign-in screen says "Your dsul account is deleted.",
 which VoiceOver reads. For an account that signs in with Apple, on a phone
@@ -2600,6 +2592,37 @@ the readings; ios/README.md lists the five pass/fail checks.
 drawn in a pass-through `UIWindow` above the sheet, and the same snap, ghost
 and autoscroll. It works at any detent, at the cost of the system lift and drop
 animations.
+
+## Phone web parity (2026-12-26)
+Kirby: the iPhone app and phone web should look and feel the same wherever it
+is possible, practical or makes sense. What this round brought over, each
+citing the web file it follows:
+- **The open field** (`App/Shell/FieldParts.swift`). With the caret the field
+  is 88pt of frosted glass: the words over the +, a chip and the ↵.
+  `FieldLayout` is one `Layout` with an animated progress, so the TextField
+  keeps its identity (and the caret) while it grows. `DestChip` flips where a
+  capture lands for this opening only (RootView `destFlipped`; Return drops
+  the focus for a moment, so `settleDest` waits before clearing it). `EnterKey`
+  is ringed in lime once there are words; the ring is its own element and
+  scales in, never fades. On Ask the chip's place names who answers
+  (`ai.model` in the planner payload, a display name only).
+- **Sign-in** (`Auth/SignInView.swift`, `Mascot`, `GoogleMark`): the web's
+  phone page. The tiles show at the rim only.
+- **Settings is a full sheet**, closed by its X or a pull down; Delete account
+  opens over it. `LookRoot` also sets the windows' interface style, since
+  `preferredColorScheme` going back to nil leaves an open sheet in the old look.
+- **Pick a day** leads with Today, Tomorrow and Next week, one tap each.
+- **A day step** glides 14pt from the side the day lies on (`DayGlide` in
+  TodayView) and the rows don't shuffle.
+- **Schedule's gutter** is 40pt, and the time now has no am/pm.
+- **The paused chip** leads the item's chips (`PausedChip`), and names a
+  routine, season or trip that holds it. Its play is there for its own pause.
+- **A habit set aside** (its own pause with no return day) sits at the foot of
+  Braindump (`parkedHabits`) and resumes where it is dropped (`bringBack`).
+
+Kept native on purpose: the system's sheets, menus, date wheels, confirms and
+swipe back. Not brought over: the web's six looks (the phone has Paper and
+Night), and the rows parting under a drag.
 
 ## Not yet
 Week × Schedule (Schedule draws Day in Week; the design's PR 10), density

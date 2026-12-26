@@ -4,7 +4,7 @@ import Foundation
 
 /// AuthenticationServices' half of Sign in with Apple, so AuthStore and its
 /// tests need none of the framework's types: what Apple's request asks for,
-/// what the button's result comes to, and what Apple says about an Apple ID;
+/// what its answer comes to, and what Apple says about an Apple ID;
 /// and for Delete account, the request for a fresh code and what it comes to.
 /// With SignInView and DeleteAccountSheet, the only app files that import
 /// AuthenticationServices. It imports no SwiftUI, so `ASAuthorizationResult`
@@ -22,29 +22,25 @@ enum AppleAuthorization {
         request.nonce = hashedNonce
     }
 
-    /// The button's result as AuthStore takes it. Call it inside onCompletion,
-    /// before any Task: ASAuthorization isn't Sendable.
+    /// The credential, as AuthStore takes it. The sign-in screen takes it out
+    /// of `ASAuthorizationResult.appleID` itself.
     ///
     /// The identity token is a JWT in UTF-8 `Data` (Apple's `identityToken`);
-    /// the name halves are there only on a first consent. A cancel is
-    /// `ASAuthorizationError.canceled` and silent; every other error, and any
-    /// credential that isn't an Apple ID one, is a failure.
-    static func outcome(_ result: Result<ASAuthorization, any Error>) -> AppleSignInOutcome {
-        switch result {
-        case .success(let authorization):
-            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-                return .failed
-            }
-            return .credential(AppleCredential(
-                user: credential.user,
-                identityToken: credential.identityToken.flatMap { String(data: $0, encoding: .utf8) },
-                givenName: credential.fullName?.givenName,
-                familyName: credential.fullName?.familyName
-            ))
-        case .failure(let error):
-            if (error as? ASAuthorizationError)?.code == .canceled { return .cancelled }
-            return .failed
-        }
+    /// the name halves are there only on a first consent.
+    static func outcome(credential: ASAuthorizationAppleIDCredential) -> AppleSignInOutcome {
+        return .credential(AppleCredential(
+            user: credential.user,
+            identityToken: credential.identityToken.flatMap { String(data: $0, encoding: .utf8) },
+            givenName: credential.fullName?.givenName,
+            familyName: credential.fullName?.familyName
+        ))
+    }
+
+    /// A cancel is `ASAuthorizationError.canceled` and silent; every other
+    /// error is a failure.
+    static func outcome(error: any Error) -> AppleSignInOutcome {
+        if (error as? ASAuthorizationError)?.code == .canceled { return .cancelled }
+        return .failed
     }
 
     /// `ASAuthorizationAppleIDProvider().credentialState(forUserID:)`; a thrown

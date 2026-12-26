@@ -1,34 +1,31 @@
 import DsulCore
 import SwiftUI
 
-/// Settings as a page (mobile overhaul phase 5, mock #d-r14 A4 and #d-r15
-/// H1b), opened from the avatar key. A K5 back key and the title, then the
-/// account row, both over the relay field under heavy frost (the page colour
+/// Settings as a full sheet (Kirby's pick, 2026-12-25; phone web's
+/// settings-sheet.tsx), opened from the avatar key: a K5 close key and the
+/// title, then the account row, both over the relay field under heavy frost (the page colour
 /// at 70% over a soft blur) that fades out by the first group. Then the
 /// groups the phone keeps: Look, Reminders, Today, AI, Help, and a line that
 /// says everything else is on the computer; Sign out last.
 ///
 /// Delete account stays one tap from the account row (App Review asks for
-/// it in the app); it opens the planner's one sheet, which RootView presents
-/// over this page. A back swipe from the left edge closes the page, as the
-/// back key does.
+/// it in the app); its sheet opens over this one. A pull down closes Settings,
+/// as the close key does.
 struct SettingsPage: View {
-    var onClose: () -> Void
-
+    @Environment(\.dismiss) private var dismiss
     @Environment(SamplePlanner.self) private var planner
     @Environment(AuthStore.self) private var auth
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
-    @Environment(\.shellSafeTop) private var safeTop
     @AppStorage(AppLook.storageKey) private var lookRaw = AppLook.system.rawValue
     /// The last call's time while it is being picked; sent once the wheel
     /// rests (`lastCallSend`).
     @State private var lastCallDraft: Date? = nil
     @State private var lastCallSend: Task<Void, Never>? = nil
     @State private var asksToSignOut = false
+    @State private var deletesAccount = false
 
     private var look: AppLook { AppLook(rawValue: lookRaw) ?? .system }
-    private var keysTop: CGFloat { max(ShellMetrics.keysTop, safeTop - 12) }
     private var settings: PlannerSettings { planner.settings }
 
     var body: some View {
@@ -51,22 +48,17 @@ struct SettingsPage: View {
                 signOutGroup
             }
             .padding(.horizontal, ShellMetrics.bottomRowInset)
-            .padding(.top, keysTop + ShellMetrics.contentTop - ShellMetrics.keysTop - safeTop)
+            .padding(.top, 12)
             .padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
-        .background(alignment: .top) { SettingsGlow(height: keysTop + 190) }
+        .background(alignment: .top) { SettingsGlow(height: 210) }
         .background(ShellColors.paper.ignoresSafeArea())
-        .overlay(alignment: .top) { header }
+        .safeAreaBar(edge: .top) { header }
         .tint(Color.primary)
-        // A swipe in from the left edge goes back, as a pushed page's does.
-        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
-            if value.startLocation.x < 28, value.translation.width > 80,
-               abs(value.translation.height) < value.translation.width {
-                onClose()
-            }
-        })
-        .accessibilityAction(.escape, onClose)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
+        .sheet(isPresented: $deletesAccount) { DeleteAccountSheet() }
     }
 
     // MARK: Header
@@ -77,8 +69,8 @@ struct SettingsPage: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                Button(action: onClose) {
-                    Image(systemName: "chevron.left")
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.primary)
                         .frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
@@ -86,15 +78,15 @@ struct SettingsPage: View {
                         .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
-                .accessibilityLabel("Back")
+                .accessibilityLabel("Close")
                 Spacer()
             }
         }
         .frame(height: ShellMetrics.keySize)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, ShellMetrics.bottomRowInset)
-        .padding(.top, keysTop)
-        .ignoresSafeArea(edges: .top)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
     }
 
     // MARK: Account
@@ -131,7 +123,7 @@ struct SettingsPage: View {
                 Menu {
                     Section(auth.email ?? "Signed in") {
                         Button(role: .destructive) {
-                            planner.activeSheet = .deleteAccount
+                            deletesAccount = true
                         } label: {
                             Label("Delete account\u{2026}", systemImage: "person.crop.circle.badge.xmark")
                         }
@@ -324,7 +316,7 @@ struct SettingsPage: View {
     }
 
     private func leave() {
-        onClose()
+        dismiss()
         if planner.isLive {
             let store = auth
             Task { await store.signOut() }

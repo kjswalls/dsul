@@ -431,8 +431,6 @@ struct ItemDetail: View {
     private func content(_ item: SampleItem, _ ctx: VerbContext, typeCaps: ItemCaps, offered: [VerbID],
                          bar: [SheetVerb], children: [SampleItem]) -> some View {
         let routines = planner.routineNames(for: item.id)
-        let pauseNote = ItemSheetModel.pauseNote(item, today: planner.today.description,
-                                                 timeZone: planner.timeZoneID)
         return VStack(alignment: .leading, spacing: 14) {
             if asPage {
                 // (Phase 4) The kind chip, as the desktop panel's (no path
@@ -453,12 +451,6 @@ struct ItemDetail: View {
                         editing: editingNotes, draft: $notesDraft, focus: $focus,
                         onEdit: { startEditingNotes() })
                 .id(SheetField.notes)
-
-            if let pauseNote {
-                Label(pauseNote, systemImage: "pause.circle")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
 
             chipRow(item, ctx, offered: offered)
 
@@ -575,9 +567,16 @@ struct ItemDetail: View {
         // time the page draws, so a toggle's check follows the write.
         let routines = ItemSheetModel.routineChoices(planner.routines, item: item.id)
         let seasons = ItemSheetModel.seasonChoices(planner.seasons, item: item.id)
-        if showsStreak || !chips.isEmpty || !unset.isEmpty || planner.offersItemHistory {
+        // Why it is on none of your days, first in the row (paused-chip.tsx).
+        let held = planner.suppression(of: item)
+        if held != nil || showsStreak || !chips.isEmpty || !unset.isEmpty || planner.offersItemHistory {
             let flow = ChipFlow()
             flow {
+                if let held {
+                    PausedChip(reason: held, onResume: offered.contains(.resume) ? {
+                        withAnimation(.snappy) { planner.resume(id) }
+                    } : nil)
+                }
                 if showsStreak {
                     streakChip(item, ctx, offered: offered)
                 }

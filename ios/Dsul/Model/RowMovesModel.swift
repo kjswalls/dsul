@@ -396,7 +396,11 @@ extension SamplePlanner {
     /// the drop has landed.
     func placeOnDay(_ id: UUID, bucket: DayBucket?) {
         DragHold.shared.releaseNow()
-        guard item(id) != nil else { return }
+        guard let dropped = item(id) else { return }
+        if dropped.isHabit {
+            bringBack(dropped, at: bucket.map { .time(bucket: .set($0.rawValue), startTime: .clear, duration: nil) })
+            return
+        }
         move(id, to: selectedDay.description)
         // Filed in the part dropped on unless it is there already. Anytime
         // too: `moving` keeps a part the row still carries, so a row dropped

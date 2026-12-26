@@ -6,7 +6,7 @@ capture, the item sheet's Skip, move (Tomorrow, Reschedule) and Pause, an
 item's title and notes, Delete, a new subtask, a streak reset, an item's
 priority, times per day and reminder, and an item's date, part of day, time
 and length, how it repeats, its project, and the routines and seasons it is
-in, are saved to the server. Delete account, in the avatar menu, deletes the
+in, are saved to the server. Delete account, in Settings (the avatar key), deletes the
 account and everything in it.
 "Try with sample data" on the sign-in screen opens a made-up day instead,
 which needs no account and whose changes last until the app quits.
@@ -120,7 +120,7 @@ remove dsul from Sign in with Apple in Settings, or sign the iPhone in to
 another Apple Account, the app signs this phone out the next time you open
 it; the web stays signed in.
 
-**Email me a sign-in link** asks for your address and sends a link; the
+**The email field** under them takes your address, and Continue sends a link; the
 screen then says "Check your email". Open the email on the same iPhone and tap
 the link: Safari (or your mail app's browser) opens a dsul page, asks to open
 dsul, and the app signs you in. Tap Open only if the prompt names dsul. If
@@ -171,7 +171,7 @@ The phone talks to production, so it can only sign in once `/auth/ios` and
 - **The avatar** (your initials, top right) shows your email and **Sign out**.
   Sign out ends this phone's session only; the web and the desktop app stay
   signed in. On the sample, it says **Leave sample data** instead.
-- **Delete account…** in the avatar menu deletes your account and everything
+- **Delete account…** in Settings, under Account, deletes your account and everything
   in it, on every device, at once; it is not the Trash and can't be undone.
   The sheet names the account, says what else to check (Beeminder goals, the
   stakes ledger, keys you gave dsul for other services, OpenClaw, a connected
@@ -231,8 +231,8 @@ Apple, pick dsul and tap Delete, so Apple asks again.
    and you can tap again.
 6. Double-tap Continue with Apple quickly: one sheet opens; close it. Then
    make Sending… last: Settings → Developer → Network Link Conditioner, turn
-   it on with Very Bad Network. In dsul tap Email me a sign-in link, type
-   your address, tap Send link, and while Sending… shows, tap Continue with
+   it on with Very Bad Network. In dsul tap the email field, type
+   your address, tap Continue, and while Sending… shows, tap Continue with
    Apple: nothing opens. Turn the conditioner off. If Check your email shows,
    tap Use a different email.
 7. With Airplane Mode on, tap Continue with Apple: Apple can't finish (it may
@@ -253,7 +253,7 @@ Apple, pick dsul and tap Delete, so Apple asks again.
    name write itself.)
 10. Sign out, then Continue with Google: signed in. In Settings, remove dsul
     from Sign in with Apple again (as in check 8), then come back to dsul:
-    still signed in, no message. Sign out, and Email me a sign-in link still
+    still signed in, no message. Sign out, and the email field still
     signs in.
 11. Sign out, then tap Continue with Apple, and with Apple's sheet up switch
     the appearance in Control Center, then close the sheet: no message, the
@@ -271,7 +271,7 @@ Apple, pick dsul and tap Delete, so Apple asks again.
 
 Deletion can't be undone, so use throwaway accounts only, never your own.
 Before you start, sign the phone out of your own account. Before every Delete
-account, check that the address in the avatar menu and the one the sheet (or
+account, check that the address in Settings and the one the sheet (or
 the web's dialog) names is the throwaway.
 
 A plus address (you+del1@…, then del2) gives a fresh account through Email me
@@ -343,7 +343,7 @@ rather than clicking it.
    list dsul under Sign in with Apple…". At account.apple.com, signed in as
    the second Apple Account, Sign-In & Security, Sign in with Apple: dsul is
    listed; remove it, and tell the thread what the button said.
-8. Try with sample data: the avatar menu has no Delete account.
+8. Try with sample data: Settings has no Delete account.
 9. VoiceOver. Turn it on, sign in with a new throwaway, and open Delete
    account…: the title is read as a heading, and the field as Type DELETE to
    confirm. With Airplane Mode on, type DELETE and tap Delete account:

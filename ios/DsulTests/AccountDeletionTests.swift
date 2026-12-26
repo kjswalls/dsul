@@ -388,18 +388,14 @@ struct DeletionFailure: Sendable, CustomTestStringConvertible {
 
     // MARK: The sheet's slot
 
-    @Test func theSheetRidesThePlannersOneSlot() {
-        #expect(PlannerSheet.deleteAccount.id == "deleteAccount")
+    /// Settings holds the planner's one slot; Delete account opens over it.
+    @Test func settingsRidesThePlannersOneSlot() {
+        #expect(PlannerSheet.settings.id == "settings")
         let planner = SamplePlanner(todayString: PlannerJSON.today, now: { PlannerJSON.noon })
-        planner.activeSheet = .deleteAccount
-        #expect(planner.activeSheet == .deleteAccount)
-        #expect(!planner.isShowingItemSheet)
-
-        // The braindump drawer is no sheet: the slot shows over it.
-        planner.activeSheet = nil
         planner.drawer = .open
-        planner.activeSheet = .deleteAccount
-        #expect(planner.activeSheet == .deleteAccount)
+        planner.activeSheet = .settings
+        #expect(planner.activeSheet == .settings)
+        #expect(!planner.isShowingItemSheet)
     }
 }
 

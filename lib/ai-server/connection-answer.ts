@@ -1,5 +1,6 @@
 import { resolveAICapabilities } from '@/lib/ai-registry'
 import type { AIConnectionResponse } from '@/lib/ai-types'
+import { modelName } from '@/lib/ai-model-names'
 import type { AppAI } from '@/lib/app-api'
 import {
   AiDbError,
@@ -44,7 +45,9 @@ export async function readConnectionAnswer(userId: string): Promise<AIConnection
  * that lets either answer ('model', which falls back to a paired gateway),
  * since the phone has no choice of its own. "No AI, thanks" answers no one. A
  * browser's own OpenClaw pairing is that browser's, never the phone's.
- * `target` is what the phone sends as /api/chat's `target`.
+ * `target` is what the phone sends as /api/chat's `target`. `model` is the
+ * answering model's display name, as the web's AnswererLabel reads it, which
+ * the phone shows in Ask's open field; null for anyone else.
  */
 export function phoneAIFrom(answer: AIConnectionResponse): AppAI {
   const caps = resolveAICapabilities({
@@ -56,7 +59,12 @@ export function phoneAIFrom(answer: AIConnectionResponse): AppAI {
     aiHidden: answer.aiHidden,
   })
   const target = caps.target === 'model' || caps.target === 'openclaw' ? caps.target : null
-  return { chat: caps.canChat && target !== null, target }
+  const m = target === 'model' ? answer.model : null
+  return {
+    chat: caps.canChat && target !== null,
+    target,
+    model: m?.model ? modelName(m.provider, m.model, m.modelLabel).name : null,
+  }
 }
 
 /** Does anything answer chat for this account? phoneAIFrom's yes or no. */
@@ -66,7 +74,7 @@ export function phoneChatFrom(answer: AIConnectionResponse): boolean {
 
 /**
  * The iPhone's AI answer for `/api/app/planner`: whether chat is available
- * and who answers, and nothing about the key, the provider or the model. Null
+ * and who answers, by name, and nothing about the key or the provider. Null
  * when it could not be read, which the phone treats as no (the gate fails
  * closed); a failed read never fails the planner load.
  */

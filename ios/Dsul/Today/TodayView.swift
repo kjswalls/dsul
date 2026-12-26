@@ -35,6 +35,11 @@ struct TodayView: View {
         NavigationStack(path: $path) {
             TimelineView(.everyMinute) { context in
                 content(nowMin: planner.minuteOfDay(context.date))
+                    .modifier(DayGlide(place: DayGlide.Place(
+                        scope: effectiveScope,
+                        day: effectiveScope == .week
+                            ? weekStartOf(planner.selectedDay, planner.settings.weekStartDay)
+                            : planner.selectedDay)))
             }
             .navigationDestination(for: OrganizeRoute.self) { route in
                 OrganizeDestination(route: route, path: $path)
@@ -101,6 +106,54 @@ struct TodayView: View {
             planner.select(day)
             scope = .day
         }
+    }
+}
+
+/// The day (or week) step (phone web's `.animate-slide-in-from-*`): the new
+/// day comes in 14pt from the side it lies on over 0.26s, up from 15% in the
+/// first 0.18s, and its rows are simply there, never shuffled in from the old
+/// day's. That fade is CLAUDE.md's third exception to the lime rule, for the
+/// step only. Under Reduce Motion the day just changes.
+private struct DayGlide: ViewModifier {
+    struct Place: Equatable {
+        var scope: TodayScope
+        var day: DayString
+    }
+
+    private struct Frame {
+        var x: CGFloat = 0
+        var opacity: Double = 1
+    }
+
+    let place: Place
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var steps = 0
+    /// 1 when the new day lies to the right (later), -1 to the left.
+    @State private var side: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        content
+            .transaction(value: place) { $0.animation = nil }
+            .keyframeAnimator(initialValue: Frame(), trigger: steps) { view, frame in
+                view
+                    .offset(x: frame.x)
+                    .opacity(frame.opacity)
+            } keyframes: { _ in
+                KeyframeTrack(\.x) {
+                    MoveKeyframe(14 * side)
+                    LinearKeyframe(0, duration: 0.26, timingCurve: .easeOut)
+                }
+                KeyframeTrack(\.opacity) {
+                    MoveKeyframe(0.15)
+                    LinearKeyframe(1, duration: 0.18, timingCurve: .easeOut)
+                }
+            }
+            .onChange(of: place) { old, new in
+                guard !reduceMotion, old.scope == new.scope else { return }
+                side = new.day > old.day ? 1 : -1
+                steps += 1
+            }
     }
 }
 

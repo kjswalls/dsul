@@ -128,9 +128,10 @@ enum ScheduleBlockMetrics {
     /// A skipped occurrence's strip (day-schedule.tsx `h-[24px]`): it keeps
     /// its bead and gives the rest of its time back to the grid.
     static let skippedStripHeight: Double = 24
-    /// The hour gutter's width at the default text size (design §5.10); it
-    /// grows with the text up to the first accessibility size.
-    static let gutterWidth: Double = 52
+    /// The hour gutter's width at the default text size, phone web's
+    /// (lib/schedule-constants.ts `PHONE_FIELD_LEFT`); it grows with the text
+    /// up to the first accessibility size.
+    static let gutterWidth: Double = 40
     /// The check's tap target is this wide, and never taller than its pane's
     /// content band (design B25), so a tap beside a short block's check
     /// reaches the neighbour.
