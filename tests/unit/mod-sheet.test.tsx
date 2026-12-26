@@ -8,7 +8,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
  * the host's chrome as its title row, nothing focused on open, and closed
  * when its mod is deleted or the panel leaves the manifest.
  *
- * vaul never unmounts its content under jsdom, so the drawer is a stand-in
+ * the drawer never unmounts its content under jsdom, so the drawer is a stand-in
  * that draws its content while open and keeps the focus handler it is given.
  */
 

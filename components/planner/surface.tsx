@@ -64,7 +64,7 @@ export function useNewSurfaceHandoff(open: boolean) {
 }
 
 // ── The two shapes of the surface ────────────────────────────────────────────
-// Same children either way. `modal` is the Radix dialog (desktop) / vaul drawer
+// Same children either way. `modal` is the Radix dialog (desktop) / phone drawer
 // (mobile); `panel` is a bare <aside> the shell lays out BESIDE the canvas — no
 // portal, no overlay, no focus trap, no scroll lock, so the app stays workable
 // behind it. Splitting at the wrapper rather than forking the body is what keeps

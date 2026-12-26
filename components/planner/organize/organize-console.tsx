@@ -68,7 +68,7 @@ function openAsPage(section: ConsoleSection, id: string | null): boolean {
  * WHY A MODAL, given Settings became a route. Frequency. Every journey reviewer
  * independently found the same thing: this is a PERIODIC surface — under thirty
  * objects, one person, opened monthly. The modal keeps four things a route
- * forfeits: the vaul bottom sheet for free (which ManageCategoriesDialog never
+ * forfeits: the bottom sheet for free (which ManageCategoriesDialog never
  * had — it is a 400px centred box on a phone today), both e2e `closeManager`
  * helpers unchanged, focus trap and focus-return, and AppShell's services —
  * DndContext, the undo toast, and ⌘Z, which every delete confirm's copy now

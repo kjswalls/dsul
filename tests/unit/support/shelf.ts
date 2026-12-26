@@ -54,8 +54,19 @@ export async function settle() {
 }
 
 /**
+ * The phone sheet's exit (.m-sheet-away in app/globals.css, which jsdom never
+ * loads): the animation name that has Radix's Presence hold a closed sheet
+ * mounted while it leaves. Call it once per suite that opens the sheet.
+ */
+export function holdSheetExit() {
+  const style = document.createElement('style');
+  style.textContent = `.m-sheet-away[data-state='closed'] { animation-name: m-sheet-away; }`;
+  document.head.append(style);
+}
+
+/**
  * Let a closing menu go. jsdom plays no animation, so where a stylesheet gives
- * the closed content one (vaul's own does, for the sheet), Radix's Presence
+ * the closed content one (holdSheetExit, for the sheet), Radix's Presence
  * holds it mounted until an `animationend` naming it arrives. The focus return
  * rides that unmount, a tick after it.
  */

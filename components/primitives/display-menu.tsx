@@ -1114,10 +1114,9 @@ export function DisplayMenu({
     () => ({
       open: (from) => {
         if (isTouch) {
-          // Through vaul's OWN trigger, the sheet's one opening path: that is
-          // where vaul records the sheet as opened (its scroll lock and Safari
-          // fix key off it) and where DisplaySheet resets its drilled pane. A
-          // click, because a Drawer trigger opens on click.
+          // Through the drawer's OWN trigger, the sheet's one opening path: that is
+          // where DisplaySheet resets its drilled pane. A click, because a
+          // Drawer trigger opens on click.
           triggerRef.current?.click();
           // Set AFTER the click, whose opening edge clears it.
           returnTo.current = from ?? null;
@@ -1368,7 +1367,7 @@ function DisplaySheet({
   reset: () => void;
   /** Called on the opening edge, beside the pane reset — every opening passes it. */
   onOpening?: () => void;
-  /** Where focus goes as the sheet closes; handed through vaul to Radix's Dialog. */
+  /** Where focus goes as the sheet closes; handed through the drawer to Radix's Dialog. */
   onCloseAutoFocus?: (e: Event) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1395,7 +1394,7 @@ function DisplaySheet({
    *
    * In an effect rather than in the handlers because the element to focus does
    * not exist until the new level has rendered. The first open is skipped —
-   * vaul's `autoFocus` owns that one.
+   * the drawer's `autoFocus` owns that one.
    */
   useEffect(() => {
     const previous = lastPane.current;
@@ -1421,13 +1420,13 @@ function DisplaySheet({
       onOpenChange={(next) => {
         setOpen(next);
         // Reset on the OPENING edge, not the closing one. Two reasons, and the
-        // close edge fails both. `open` is controlled here, so vaul calls this
+        // close edge fails both. `open` is controlled here, so the drawer calls this
         // back only for its OWN dismissals — escape, backdrop, swipe — and every
         // close the sheet performs itself (a single-select pick, "Switch to
         // List", Reset) goes through setOpen and would skip a reset written
         // here. And the close edge is the wrong edge anyway: the sheet is still
         // sliding out, so clearing there swaps the body under the exit
-        // animation. Opening is one path, vaul's own trigger, and this lands in
+        // animation. Opening is one path, the drawer's own trigger, and this lands in
         // the same batch as `setOpen(true)` — the first frame of the new sheet
         // is already the root, whichever way the last one closed. The
         // Display shelf opens the sheet by clicking that same trigger,
@@ -1435,15 +1434,13 @@ function DisplaySheet({
         if (next) {
           setPaneId(null);
           // The focus effect would otherwise read the last opening's pane as a
-          // change and pull focus onto a section row behind vaul's own.
+          // change and pull focus onto a section row behind the drawer's own.
           lastPane.current = null;
           onOpening?.();
         }
       }}
-      // vaul defaults autoFocus to false, which leaves focus on the trigger
-      // while the app root is aria-hidden around it: a screen reader lands on a
-      // hidden node and Tab goes behind the scrim. This sheet is the only route to grouping
-      // and filtering on a phone.
+      // The first control rather than the sheet itself: this sheet is the only
+      // route to grouping and filtering on a phone, and a list of rows.
       autoFocus
     >
       <DrawerTrigger asChild>{trigger}</DrawerTrigger>

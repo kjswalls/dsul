@@ -38,7 +38,7 @@ import { useUIStore } from '@/lib/ui-store';
  *
  * Below `md` the detail REPLACES the list; above it both are mounted and
  * selecting never navigates. The breakpoint is `md`, NOT `sm`, and that is load
- * bearing: ResponsiveModal hands over to the vaul bottom sheet at useIsMobile's
+ * bearing: ResponsiveModal hands over to the bottom sheet at useIsMobile's
  * 768px, so `sm` (640px) would put the two-pane desktop layout inside a bottom
  * sheet for a 128px band.
  *
@@ -96,7 +96,7 @@ export function ListColumn({
       data-testid="organize-list"
       className={cn(
         // 300px is a DESKTOP number, and pinning it below `md` put content off
-        // the side of a phone: the plate hands over to a vaul bottom sheet whose
+        // the side of a phone: the plate hands over to a bottom sheet whose
         // wrapper is `overflow-x-hidden`, so a 180px rail plus a shrink-0 300px
         // list is 480px of unpannable content in a 393px sheet — the add button,
         // the count column, the state pill and the drill-in chevron all live in

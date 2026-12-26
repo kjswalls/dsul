@@ -75,6 +75,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import { holdSheetExit } from './support/shelf';
 import { DisplayMenu } from '@/components/primitives/display-menu';
 import { MobileHeader } from '@/components/mobile/mobile-header';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -939,11 +940,12 @@ describe('the Goal clause', () => {
  * tier is REACHABLE and RETURNABLE, that a row writes exactly what its pointer
  * twin writes, and that the pointer shell is still the pointer shell.
  *
- * vaul holds its content through the exit transition and jsdom fires no
+ * the drawer holds its content through the exit transition and jsdom fires no
  * transitionend, so a closed sheet is asserted by `data-state`, not by absence
  * (the same reading tests/unit/mobile-dock.test.tsx takes).
  */
 describe('the touch shell', () => {
+  holdSheetExit();
   beforeEach(() => {
     touch.current = true;
   });
@@ -951,7 +953,7 @@ describe('the touch shell', () => {
     touch.current = false;
   });
 
-  /** vaul's trigger is a Radix Dialog trigger: it opens on CLICK, not pointerdown. */
+  /** the drawer's trigger is a Radix Dialog trigger: it opens on CLICK, not pointerdown. */
   const openSheet = (surface: 'canvas' | 'braindump' = 'canvas') =>
     fireEvent.click(screen.getByTestId(`display-trigger-${surface}`));
 
@@ -1010,7 +1012,7 @@ describe('the touch shell', () => {
   /**
    * One property, every close path: the next opening starts at the root.
    *
-   * The first version of this closed with Escape alone — which is vaul's OWN
+   * The first version of this closed with Escape alone — which is the drawer's OWN
    * dismissal, and the only kind that reaches a controlled `onOpenChange`. Every
    * close the sheet performed itself skipped the reset, so a phone that picked a
    * grouping value re-opened on the Grouping pane with Filter, Show, Paused
@@ -1018,9 +1020,9 @@ describe('the touch shell', () => {
    * the reset turns ALL of these red rather than none of them.
    *
    * A swipe-down is absent because jsdom cannot produce one, not because it goes
-   * unpinned: vaul measures a drag through `getComputedStyle(el).transform`,
+   * unpinned: the drawer measures a drag through `getComputedStyle(el).transform`,
    * which jsdom leaves undefined and `getTranslate` throws on. It resolves
-   * through vaul's own `closeDrawer()` — the same controlled `onOpenChange(false)`
+   * through the drawer's own `closeDrawer()` — the same controlled `onOpenChange(false)`
    * the backdrop and Escape rows below take.
    */
   const closePaths: {

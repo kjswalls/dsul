@@ -11,7 +11,7 @@ import { ModSurface } from './mod-surface';
 const close = () => useModSheet.getState().close();
 
 /**
- * The phone's one mod surface (memory/plans/mods.md, build order 9): a vaul
+ * The phone's one mod surface (memory/plans/mods.md, build order 9): a the drawer
  * sheet showing the panel lib/mods/ui/open-panel.ts routed here, from ⌘K or a
  * held `$.ui.open`. The phone has no card and no rail. ModSurface's chrome is
  * the title row (the drawer's own title is for the screen reader), and the

@@ -1,46 +1,78 @@
 'use client'
 
 import * as React from 'react'
-import { Drawer as DrawerPrimitive } from 'vaul'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 
+import { usePhoneSheet } from '@/hooks/use-phone-sheet'
 import { cn } from '@/lib/utils'
 
+/**
+ * The phone's sheet: a Radix dialog that looks and moves like an iOS sheet
+ * (Kirby, 2026-12-25). At rest it is a card floating clear of the screen's
+ * edges; contents too long for that rest at about half and pull up to a full
+ * sheet. hooks/use-phone-sheet.ts moves it, lib/phone-sheet.ts holds the
+ * numbers. It took vaul's place, whose drag could only close a sheet and went
+ * by the drag's average speed rather than the finger's as it lifted.
+ *
+ * Controlled only: a swipe asks through `onOpenChange(false)`, and an owner
+ * that leaves it open gets the sheet back at rest.
+ */
+type DrawerContext = { open: boolean; autoFocus: boolean; close: () => void }
+const Ctx = React.createContext<DrawerContext>({ open: false, autoFocus: false, close: () => {} })
+
 function Drawer({
-  ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  return <DrawerPrimitive.Root data-slot="drawer" {...props} />
+  open,
+  onOpenChange,
+  autoFocus = false,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Focus the first control on open, rather than the sheet itself. */
+  autoFocus?: boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <Ctx.Provider value={{ open, autoFocus, close: () => onOpenChange(false) }}>
+      <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+        {children}
+      </DialogPrimitive.Root>
+    </Ctx.Provider>
+  )
 }
 
 function DrawerTrigger({
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Trigger>) {
-  return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />
+}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+  return <DialogPrimitive.Trigger data-slot="drawer-trigger" {...props} />
 }
 
 function DrawerPortal({
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Portal>) {
-  return <DrawerPrimitive.Portal data-slot="drawer-portal" {...props} />
+}: React.ComponentProps<typeof DialogPrimitive.Portal>) {
+  return <DialogPrimitive.Portal data-slot="drawer-portal" {...props} />
 }
 
 function DrawerClose({
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Close>) {
-  return <DrawerPrimitive.Close data-slot="drawer-close" {...props} />
+}: React.ComponentProps<typeof DialogPrimitive.Close>) {
+  return <DialogPrimitive.Close data-slot="drawer-close" {...props} />
 }
 
 function DrawerOverlay({
   className,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Overlay>) {
+}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
   return (
-    <DrawerPrimitive.Overlay
+    <DialogPrimitive.Overlay
       data-slot="drawer-overlay"
       className={cn(
-        // The frost: blur + faint ink tint (see --scrim in globals.css). Watch
-        // this one on mobile — vaul animates the sheet while the blur is live,
-        // and this is the most compositing-sensitive surface in the app.
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-scrim backdrop-blur-[7px] backdrop-saturate-[1.1]',
+        // A plain dim, as iOS lays under a sheet: the page behind stays
+        // sharp, and there is no blur to composite while the sheet moves. Its
+        // opacity follows the sheet. The top padding is the status bar's
+        // inset, which the sheet reads from here. m-sheet-away
+        // (app/globals.css) only holds it mounted while the sheet leaves.
+        'm-sheet-away fixed inset-0 z-50 bg-black/25 pt-[env(safe-area-inset-top,0px)] opacity-0 dark:bg-black/50',
         className,
       )}
       {...props}
@@ -51,28 +83,82 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   children,
-  overlayClassName,
+  instant = false,
+  onOpenAutoFocus,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content> & { overlayClassName?: string }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  /** Take over from a sheet already on screen: no rise. */
+  instant?: boolean
+}) {
   return (
-    <DrawerPortal data-slot="drawer-portal">
-      <DrawerOverlay className={overlayClassName} />
-      <DrawerPrimitive.Content
+    <DrawerPortal>
+      <SheetSurface className={className} instant={instant} onOpenAutoFocus={onOpenAutoFocus} {...props}>
+        {children}
+      </SheetSurface>
+    </DrawerPortal>
+  )
+}
+
+/**
+ * Inside the portal, so it mounts with the elements it moves. `ref` is the
+ * portal's own: it watches the sheet's exit through it, so it has to reach
+ * the sheet alongside ours.
+ */
+function SheetSurface({
+  ref: portalRef,
+  className,
+  children,
+  instant,
+  onOpenAutoFocus,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean }) {
+  const { open, autoFocus, close } = React.useContext(Ctx)
+  const sheetRef = React.useRef<HTMLDivElement>(null)
+  const scrimRef = React.useRef<HTMLDivElement>(null)
+  const setSheet = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      sheetRef.current = el
+      if (typeof portalRef === 'function') portalRef(el)
+      else if (portalRef) portalRef.current = el
+    },
+    [portalRef],
+  )
+  const { toggleHeight } = usePhoneSheet({ sheetRef, scrimRef, open, instant, onClose: close })
+  return (
+    <>
+      <DrawerOverlay ref={scrimRef} />
+      <DialogPrimitive.Content
+        ref={setSheet}
         data-slot="drawer-content"
         className={cn(
-          'group/drawer-content bg-modal fixed z-50 flex h-auto flex-col',
-          'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-lg data-[vaul-drawer-direction=top]:border-b',
-          'data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-lg data-[vaul-drawer-direction=bottom]:border-t',
-          'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',
-          'data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm',
+          // It scrolls itself only when nothing inside it does.
+          'm-sheet m-sheet-away group/drawer-content bg-modal fixed z-50 flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain outline-none',
           className,
         )}
+        onOpenAutoFocus={(e) => {
+          onOpenAutoFocus?.(e)
+          if (e.defaultPrevented || autoFocus) return
+          e.preventDefault()
+          sheetRef.current?.focus({ preventScroll: true })
+        }}
         {...props}
       >
-        <div className="bg-muted mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
+        {/* The grabber shows only where there is another height to go to; its
+            strip drags the sheet either way. */}
+        <div data-sheet-handle="" className="sticky top-0 z-10 flex h-5 shrink-0 justify-center">
+          <button
+            type="button"
+            aria-label="Change sheet height"
+            data-testid="sheet-grabber"
+            onClick={toggleHeight}
+            className="hidden h-6 w-24 justify-center pt-1.5 group-data-[resizable]/drawer-content:flex"
+          >
+            <span aria-hidden className="bg-muted-foreground/45 h-[5px] w-9 rounded-full" />
+          </button>
+        </div>
         {children}
-      </DrawerPrimitive.Content>
-    </DrawerPortal>
+      </DialogPrimitive.Content>
+    </>
   )
 }
 
@@ -81,7 +167,7 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="drawer-header"
       className={cn(
-        'flex flex-col gap-0.5 p-4 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-center group-data-[vaul-drawer-direction=top]/drawer-content:text-center md:gap-1.5 md:text-left',
+        'flex flex-col gap-0.5 p-4 text-center',
         className,
       )}
       {...props}
@@ -102,9 +188,9 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<'div'>) {
 function DrawerTitle({
   className,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Title>) {
+}: React.ComponentProps<typeof DialogPrimitive.Title>) {
   return (
-    <DrawerPrimitive.Title
+    <DialogPrimitive.Title
       data-slot="drawer-title"
       className={cn('text-foreground font-semibold', className)}
       {...props}
@@ -115,9 +201,9 @@ function DrawerTitle({
 function DrawerDescription({
   className,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Description>) {
+}: React.ComponentProps<typeof DialogPrimitive.Description>) {
   return (
-    <DrawerPrimitive.Description
+    <DialogPrimitive.Description
       data-slot="drawer-description"
       className={cn('text-muted-foreground text-sm', className)}
       {...props}

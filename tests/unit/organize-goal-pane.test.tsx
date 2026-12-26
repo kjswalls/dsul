@@ -14,19 +14,6 @@ import type { Goal, Item } from '@/lib/planner-types';
  * red zone — plus the "+ New" fields that make a goal whole at birth.
  */
 
-vi.mock('vaul', () => ({
-  Drawer: {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Overlay: () => null,
-    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
-    Close: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    Handle: () => null,
-  },
-}));
-
 // next/link needs the app router's context; the pane's links are not under test.
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),

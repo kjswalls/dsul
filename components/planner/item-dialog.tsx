@@ -324,7 +324,7 @@ interface ItemDialogProps {
   withDetailSections?: boolean;
   /**
    * How the surface presents itself. 'modal' is the Radix dialog (desktop) /
-   * vaul drawer (mobile). 'panel' is the non-modal docked inspector: no portal,
+   * phone drawer (mobile). 'panel' is the non-modal docked inspector: no portal,
    * no overlay, no focus trap, no scroll lock — it is a layout sibling of the
    * canvas, so the shell compresses the day rather than covering it, and you
    * can keep working behind it. Edit-only; add is always a modal.
@@ -1043,7 +1043,7 @@ function ItemDialogInner({
   // Inline IS a panel in every respect but its frame and its exits.
   const isPanel = presentation === 'panel' || inline;
   // The item's Escape ladder (organize/escape-ladder.tsx): a note's editor or
-  // delete confirm claims Escape through it, because Radix Dialog and vaul
+  // delete confirm claims Escape through it, because Radix Dialog and the drawer
   // decide on Escape in the capture phase, before any onKeyDown in the body.
   const { register: registerEscape, consume: consumeEscape, Ladder: EscapeLadder } = useEscapeLadder();
   /** Only the docked panel saves itself; the modal still commits on submit. */
@@ -4192,7 +4192,7 @@ function ItemDialogInner({
                     // where `headerActions` puts "Open as page" and the overflow
                     // menu. The type-first header this replaced carried the same
                     // pr-8 for the same reason. Not on the panel (it has no such
-                    // X) and not on the drawer (vaul's handle is centered ABOVE
+                    // X) and not on the drawer (the drawer's handle is centered ABOVE
                     // the content, so it costs no width).
                     !isPanel && !isMobile && 'pr-8'
                   )}

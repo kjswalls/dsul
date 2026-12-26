@@ -11,23 +11,9 @@ import { enableGoalsAndOrganize } from './support/extensions';
  * seven doors and both e2e spec files depend on — rather than the layout, which
  * is a visual review's job.
  *
- * ResponsiveModal picks Dialog vs vaul off useIsMobile, which reads
+ * ResponsiveModal picks Dialog vs the drawer off useIsMobile, which reads
  * window.innerWidth; jsdom reports 1024, so these exercise the DESKTOP plate.
  */
-
-/** vaul touches APIs jsdom lacks; the desktop path never renders it. */
-vi.mock('vaul', () => ({
-  Drawer: {
-    Root: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Overlay: () => null,
-    Content: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-    Description: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
-    Close: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    Handle: () => null,
-  },
-}));
 
 const tab = (name: string) => screen.getByRole('tab', { name });
 

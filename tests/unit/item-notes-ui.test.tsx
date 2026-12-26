@@ -290,7 +290,7 @@ describe('Escape through the item’s ladder', () => {
       () => <ItemDialog state={{ mode: 'edit', item: ITEM }} onOpenChange={onOpenChange} />,
       false,
     ],
-    ['the drawer (vaul)', () => <ItemDialog state={{ mode: 'edit', item: ITEM }} onOpenChange={onOpenChange} />, true],
+    ['the drawer (phone)', () => <ItemDialog state={{ mode: 'edit', item: ITEM }} onOpenChange={onOpenChange} />, true],
     [
       'the desktop panel',
       () => <ItemDialog presentation="panel" state={{ mode: 'edit', item: ITEM }} onOpenChange={onOpenChange} />,
