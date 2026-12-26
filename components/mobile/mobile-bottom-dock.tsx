@@ -2,9 +2,8 @@
 
 import { useAskTab } from '@/lib/use-ask-tab';
 import { ASK_WAIT_COPY, retryAskWait, useAskWait } from '@/lib/ask-wait';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Plus } from 'lucide-react';
 import { AskMarkIcon, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { BoundComposer } from '@/components/ai/bound-composer';
 import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-card';
@@ -32,6 +31,8 @@ import { phoneArrivalFocuses, useRailStore } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
 import { BraindumpGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
+import { AddDetailsStrip, PlusKey, PlusMenu } from '@/components/mobile/plus-menu';
+import { NO_DETAILS, type AddDetails } from '@/lib/add-details';
 
 
 /**
@@ -161,6 +162,13 @@ export function MobileBottomDock() {
   const home = braindumpOpen ? 'braindump' : 'today';
   const dest: 'today' | 'braindump' = destFlip ? (home === 'today' ? 'braindump' : 'today') : home;
 
+  // What the + menu has set for the next add (P2, Kirby 2026-12-26). Kept
+  // through the caret leaving (a picker takes it) until ↵ files the item.
+  const [details, setDetails] = useState<AddDetails>(NO_DETAILS);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const closePlus = useCallback(() => setPlusOpen(false), []);
+  const clearDetails = useCallback(() => setDetails(NO_DETAILS), []);
+
   return (
     <div
       ref={dockRef}
@@ -190,13 +198,17 @@ export function MobileBottomDock() {
           </div>
         )}
 
+        {!chatBar && <AddDetailsStrip details={details} dated={dest === 'today'} onChange={setDetails} />}
         <div
           // Focus handoff target for a row that dismisses itself under the
           // keyboard (lib/undo-strip-store.ts has the pattern).
           data-dock-surface
           data-testid="mobile-field-fold"
-          className="min-w-0"
+          className="relative min-w-0"
         >
+          {!chatBar && plusOpen && (
+            <PlusMenu dated={dest === 'today'} details={details} onChange={setDetails} onClose={closePlus} />
+          )}
           {chatBar ? (
             <AskDockComposer />
           ) : (
@@ -213,9 +225,11 @@ export function MobileBottomDock() {
               // panel waits for the first letter (P1).
               addTo={dest}
               panelOnType
+              addDetails={details}
+              onDetailsUsed={clearDetails}
               placeholder={dest === 'braindump' ? 'Add to Braindump' : 'Add to Today'}
               capsule={{
-                leading: <PlusKey />,
+                leading: <PlusKey open={plusOpen} onToggle={() => setPlusOpen((o) => !o)} />,
                 mid: <DestChip dest={dest} onFlip={() => setDestFlip((f) => !f)} />,
                 enterKey: true,
               }}
@@ -264,12 +278,6 @@ function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
   return typing;
 }
 
-/**
- * The plain grey + key at the front of the field, its corners nested in the
- * field's (16 less the 7pt inset). Attachments land here in a later phase;
- * for now it is the field's own front, and a tap on it focuses the field
- * (pointer-events-none lets it fall through to the pill's focus handler).
- */
 /**
  * Where the open field's ↵ adds, as a chip between its keys (O2, Kirby
  * 2026-12-25): "Today" or "Braindump". A tap sends this add to the other
@@ -331,19 +339,6 @@ function DestChip({ dest, onFlip }: { dest: 'today' | 'braindump'; onFlip: () =>
         {dest === 'today' ? 'Today' : 'Braindump'}
       </span>
     </button>
-  );
-}
-
-function PlusKey() {
-  return (
-    <span
-      aria-hidden
-      data-testid="mobile-plus-key"
-      data-m-key=""
-      className="pointer-events-none flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
-    >
-      <Plus className="size-[18px]" strokeWidth={2} />
-    </span>
   );
 }
 

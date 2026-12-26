@@ -5,6 +5,9 @@ import { fetchItemsAnyState } from './db';
 import { setBulkFiledListener } from './filed-rows';
 import { getItemTypeConfig } from './item-registry';
 import { repeatPatch } from './item-edit';
+import { detailsFor, hasDetails, type AddDetails } from './add-details';
+import { firstRepeatDayFrom } from './recurrence';
+import { useItemFilesStore } from './item-files-store';
 import type { Item } from './planner-types';
 
 /**
@@ -159,6 +162,41 @@ export function captureTask(title: string, type = 'task', startDate?: string): C
   useHeldCaptures.setState(({ held }) => ({ held: [...held, entry] }));
   ensureReleaser();
   return 'held';
+}
+
+/**
+ * A phone add with what its + menu set (lib/add-details.ts): the task with
+ * its time, project and repeat, then its files once its insert has been
+ * tried (an item_files row needs the item there first). Only once the
+ * planner has settled, which the + key waits for; before that the words are
+ * held as any capture is and the details go, as they never could be held.
+ * A repeating task starts on its first repeat day from `startDate`.
+ */
+export function captureWithDetails(title: string, startDate: string | undefined, details: AddDetails): CaptureResult {
+  const s = usePlannerStore.getState?.();
+  if (!s) return 'dropped';
+  const d = detailsFor(details, !!startDate);
+  if (!hasDetails(d) || !selectPlannerSettled(s)) return captureTask(title, 'task', startDate);
+  const monthDay = startDate ? Number(startDate.slice(8, 10)) : 1;
+  const repeat = d.repeat ? repeatPatch('task', d.repeat, [], monthDay) : {};
+  const day =
+    startDate && d.repeat
+      ? firstRepeatDayFrom({ repeatFrequency: d.repeat, repeatMonthDay: monthDay }, startDate)
+      : startDate;
+  const id = s.addTask({
+    title,
+    ...(day ? { startDate: day } : {}),
+    ...(d.startTime ? { startTime: d.startTime } : {}),
+    ...(d.project ? { project: d.project } : {}),
+    ...repeat,
+  });
+  if (!id) return 'dropped';
+  if (s.userId) keepUntilLanded(s.userId, rowsOf([id]));
+  if (d.files.length) {
+    const files = [...d.files];
+    void awaitItemCreates([id]).then(() => useItemFilesStore.getState().add(id, files));
+  }
+  return 'added';
 }
 
 /**
