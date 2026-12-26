@@ -85,6 +85,7 @@ function DrawerContent({
   children,
   instant = false,
   grouped = false,
+  full = false,
   onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -92,10 +93,12 @@ function DrawerContent({
   instant?: boolean
   /** A tinted ground, for contents gathered into cards (components/mobile/sheet-parts.tsx). */
   grouped?: boolean
+  /** Full height only: a pull down closes it. */
+  full?: boolean
 }) {
   return (
     <DrawerPortal>
-      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} onOpenAutoFocus={onOpenAutoFocus} {...props}>
+      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} full={full} onOpenAutoFocus={onOpenAutoFocus} {...props}>
         {children}
       </SheetSurface>
     </DrawerPortal>
@@ -112,9 +115,10 @@ function SheetSurface({
   className,
   children,
   instant,
+  full,
   onOpenAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean; full: boolean }) {
   const { open, autoFocus, close } = React.useContext(Ctx)
   const sheetRef = React.useRef<HTMLDivElement>(null)
   const scrimRef = React.useRef<HTMLDivElement>(null)
@@ -126,7 +130,7 @@ function SheetSurface({
     },
     [portalRef],
   )
-  const { toggleHeight } = usePhoneSheet({ sheetRef, scrimRef, open, instant, onClose: close })
+  const { toggleHeight } = usePhoneSheet({ sheetRef, scrimRef, open, instant, full, onClose: close })
   return (
     <>
       <DrawerOverlay ref={scrimRef} />

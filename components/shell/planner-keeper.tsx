@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import RouteError from '@/app/error';
 import { AppShell } from '@/components/shell/app-shell';
 import { PreviewCrashBoundary } from '@/components/shell/preview-crash-boundary';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { isSignedOutPath } from '@/lib/signed-out-redirect';
 
 /**
@@ -27,12 +28,17 @@ import { isSignedOutPath } from '@/lib/signed-out-redirect';
  * signed-out page (/login, /auth/*) drops it, so a sign-out leaves no hidden
  * planner behind for the next account.
  *
+ * On the phone Settings is a sheet over the planner (settings-sheet.tsx), so
+ * there the kept planner stays showing under /settings, effects and all.
+ *
  * app/page.tsx renders nothing now. This sits outside that segment's error
  * boundary, so it carries its own with the same page (app/error.tsx).
  */
 export function PlannerKeeper() {
   const pathname = usePathname();
   const onPlanner = pathname === '/';
+  const isMobile = useIsMobile();
+  const underSheet = isMobile && /^\/settings(\/|$)/.test(pathname ?? '');
   const [kept, setKept] = useState(onPlanner);
   // Adjust during render, not in an effect: `/` must render the shell on its
   // first commit, which is what the server rendered there too.
@@ -40,7 +46,7 @@ export function PlannerKeeper() {
   if (!onPlanner && kept && isSignedOutPath(pathname ?? '')) setKept(false);
   if (!kept) return null;
   return (
-    <Activity mode={onPlanner ? 'visible' : 'hidden'}>
+    <Activity mode={onPlanner || underSheet ? 'visible' : 'hidden'}>
       <PlannerErrorBoundary>
         {/* A cached planner that throws while rendering drops back to the skeleton
             instead of taking the page down (components/shell/preview-crash-boundary.tsx). */}

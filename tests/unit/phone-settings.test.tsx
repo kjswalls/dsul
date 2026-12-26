@@ -71,7 +71,6 @@ describe('the phone Settings page', () => {
     expect(screen.getByTestId('phone-settings-help')).toBeInTheDocument();
     expect(screen.getByTestId('phone-settings-sign-out')).toBeInTheDocument();
     expect(screen.getByTestId('phone-settings-elsewhere')).toHaveTextContent('on the computer');
-    expect(screen.getByTestId('phone-settings-back')).toHaveAttribute('href', '/');
   });
 
   it('is where the phone offers to connect a model: the setup page on the Ask tab, at home', () => {

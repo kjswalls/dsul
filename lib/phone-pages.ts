@@ -102,11 +102,20 @@ export function notePagePop(path: string): void {
   }
 }
 
-/** Whether a page of ours sits behind the one on screen. */
-export function hasPageBehind(): boolean {
+/** Whether a page of ours sits `steps` behind the one on screen. */
+export function hasPageBehind(steps = 1): boolean {
   const i = navigationIndex();
-  if (i !== null && firstIndex !== null) return i > firstIndex;
-  return at > 0;
+  if (i !== null && firstIndex !== null) return i - steps >= firstIndex;
+  return at >= steps;
+}
+
+/** This page's place in the history, where the browser says; null elsewhere. */
+export const pageIndex = (): number | null => navigationIndex();
+
+/** Steps back from here to the page before the one at `index` (pageIndex, read there). */
+export function pagesSince(index: number | null): number | null {
+  const i = navigationIndex();
+  return i === null || index === null ? null : i - index + 1;
 }
 
 /** For tests. */

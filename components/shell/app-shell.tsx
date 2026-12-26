@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { PrepPacksBoot } from '@/components/ai/ai-work-badge';
 import { toast } from 'sonner';
@@ -341,6 +342,12 @@ function releasedOnAtlas(event: DragEndEvent): boolean {
   const y = start.clientY + event.delta.y;
   const r = root.getBoundingClientRect();
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+/** Settings brings its own, and is a sheet over this shell on the phone. */
+function ShellConfirm() {
+  const pathname = usePathname();
+  return pathname?.startsWith('/settings') ? null : <ConfirmDialog />;
 }
 
 /**
@@ -1041,7 +1048,7 @@ export function AppShell() {
         onOpenChange={(open) => !open && closeDialog()}
       />
 
-      <ConfirmDialog />
+      <ShellConfirm />
 
       <DayDoneAurora />
 

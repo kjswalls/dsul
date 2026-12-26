@@ -402,6 +402,14 @@ rather than taking the flag.
   `closeDialog()` on the way out (via `onNavigate`, so a ⌘-click into a new tab
   doesn't shut the one you are looking at), and `ConsoleSlotGuard` in the root
   layout drops a stranded slot when you leave `/` by any other means.
+- **Every phone sheet is one component**, `components/ui/drawer.tsx`, moved by our own engine
+  ([use-phone-sheet.ts](hooks/use-phone-sheet.ts), numbers in [lib/phone-sheet.ts](lib/phone-sheet.ts)):
+  no vaul. Its insides come from [sheet-parts.tsx](components/mobile/sheet-parts.tsx) (bar, cards of rows).
+  A form in a `ResponsiveModal` that would lose typed text renders `<ModalUnsaved when>`, and the phone
+  asks before closing. Settings on the phone is a `full` sheet
+  ([settings-sheet.tsx](components/settings/settings-sheet.tsx)) on the same /settings routes, with the kept
+  planner left showing, effects and all, under it; links between its panes go through `SettingsLink`,
+  since a router navigation would remount the sheet.
 - **The planner is kept alive behind other pages.** `AppShell` is not app/page.tsx's body
   (that page renders nothing); it lives in the root layout's
   [PlannerKeeper](components/shell/planner-keeper.tsx), mounted the first time `/` shows and
