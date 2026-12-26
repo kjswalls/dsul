@@ -4146,25 +4146,25 @@ function ItemDialogInner({
             </div>
           )}
           <PanelBody panel={presentation === 'panel'} rail={!!railChrome}>
+          {/* The visible heading is the title field itself; Radix still needs a
+              real title and description in the a11y tree. The panel doesn't —
+              it labels itself, and DialogTitle outside a Dialog would throw. */}
+          <SurfaceA11yHeader panel={isPanel}>
+            <ResponsiveModalTitle>
+              {mode === 'add' ? `New ${activeConfig.label.toLowerCase()}` : `Edit ${editConfig?.label ?? 'Item'}`}
+            </ResponsiveModalTitle>
+            <ResponsiveModalDescription className="sr-only">
+              {mode === 'add'
+                ? 'Add a new task or habit to your daily planner.'
+                : editConfig?.form.editDescription}
+            </ResponsiveModalDescription>
+          </SurfaceA11yHeader>
           {previewGated && (
             // Why most of the item is still for a moment (the gate above).
             <p data-testid="item-preview-note" className="text-muted-foreground mb-3 text-xs">
               {`Still syncing. Until it’s done, you can change the title and any time, length or ${CONTAINER_KINDS.project.label.toLowerCase()} it already has.`}
             </p>
           )}
-          {/* The visible heading is the title field itself; Radix still needs a
-              real title and description in the a11y tree. The panel doesn't —
-              it labels itself, and DialogTitle outside a Dialog would throw. */}
-          <SurfaceA11yHeader panel={isPanel}>
-            <ResponsiveModalTitle>
-              {mode === 'add' ? 'Add New' : `Edit ${editConfig?.label ?? 'Item'}`}
-            </ResponsiveModalTitle>
-            <ResponsiveModalDescription>
-              {mode === 'add'
-                ? 'Add a new task or habit to your daily planner.'
-                : editConfig?.form.editDescription}
-            </ResponsiveModalDescription>
-          </SurfaceA11yHeader>
 
           {activeDraft && (
             <div className="flex flex-col gap-4">

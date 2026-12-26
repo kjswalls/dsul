@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button, ButtonKey } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
+  ModalUnsaved,
   ResponsiveModalDescription,
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
@@ -155,7 +156,7 @@ export function ContainerDialog({
       >
         <SurfaceA11yHeader panel={false}>
           <ResponsiveModalTitle>New {label.toLowerCase()}</ResponsiveModalTitle>
-          <ResponsiveModalDescription>
+          <ResponsiveModalDescription className="sr-only">
             Add a new {label.toLowerCase()} to organize your planner.
           </ResponsiveModalDescription>
         </SurfaceA11yHeader>
@@ -368,6 +369,7 @@ function ContainerForm({
         }
       }}
     >
+      <ModalUnsaved when={!!trimmed || !!draft.why.trim()} />
       <div className="flex flex-col gap-3">
         {/* Zone 0 — the same type chip as ItemDialog's, wearing the kind's
             glyph; its menu can switch back to any item type. pr-8 clears

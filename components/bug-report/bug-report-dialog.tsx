@@ -3,20 +3,24 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+  ModalUnsaved,
+  ResponsiveModal,
+  ResponsiveModalContent,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
+  ResponsiveModalDescription,
+} from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { DECK_DIALOG } from '@/components/ui/deck-dialog';
 import { SERIF_NOTES_CLASS, SERIF_TITLE_CLASS } from '@/components/planner/surface';
 import { toast } from 'sonner';
+
+const MOBILE_FOOT = 'mt-4 flex items-center justify-end gap-2.5';
 
 type ReportType = 'bug' | 'feature';
 
@@ -26,6 +30,8 @@ interface BugReportDialogProps {
 }
 
 export function BugReportDialog({ open, onOpenChange }: BugReportDialogProps) {
+  // The phone's sheet has its own bar and padding, and a ✕ for Cancel.
+  const isMobile = useIsMobile();
   const [type, setType] = useState<ReportType>('bug');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -96,15 +102,18 @@ export function BugReportDialog({ open, onOpenChange }: BugReportDialogProps) {
   // the title is the serif line you type straight into, the description sits
   // under it like Notes, and the deck holds the steps chip and the keys.
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className={DECK_DIALOG.content}>
-        <div className={DECK_DIALOG.body}>
-          <DialogHeader className="text-left">
-            <DialogTitle className={DECK_DIALOG.title}>Share feedback</DialogTitle>
-            <DialogDescription className="sr-only">
+    <ResponsiveModal open={open} onOpenChange={handleOpenChange} isMobile={isMobile}>
+      <ResponsiveModalContent className={DECK_DIALOG.content} data-testid="bug-report-dialog">
+        <ModalUnsaved when={!!(title.trim() || description.trim() || steps.trim())} />
+        <div className={isMobile ? 'flex flex-col gap-3' : DECK_DIALOG.body}>
+          <ResponsiveModalHeader className="text-left">
+            <ResponsiveModalTitle className={isMobile ? undefined : DECK_DIALOG.title}>
+              Share feedback
+            </ResponsiveModalTitle>
+            <ResponsiveModalDescription className="sr-only">
               Report a bug or request a feature.
-            </DialogDescription>
-          </DialogHeader>
+            </ResponsiveModalDescription>
+          </ResponsiveModalHeader>
 
           <div className="bg-muted flex w-fit gap-0.5 rounded-lg p-0.5">
             {segment('bug', 'Bug report')}
@@ -153,7 +162,7 @@ export function BugReportDialog({ open, onOpenChange }: BugReportDialogProps) {
           )}
         </div>
 
-        <div data-dialog-deck className={DECK_DIALOG.deck}>
+        <div data-dialog-deck={isMobile ? undefined : ''} className={isMobile ? MOBILE_FOOT : DECK_DIALOG.deck}>
           <div className={DECK_DIALOG.deckLead}>
             {isBug && !showSteps && (
               <button type="button" onClick={() => setShowSteps(true)} className={DECK_DIALOG.chip}>
@@ -162,14 +171,16 @@ export function BugReportDialog({ open, onOpenChange }: BugReportDialogProps) {
               </button>
             )}
           </div>
-          <Button variant="words" size="sm" onClick={() => handleOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={handleSubmit} disabled={!title.trim() || loading}>
+          {!isMobile && (
+            <Button variant="words" size="sm" onClick={() => handleOpenChange(false)}>
+              Cancel
+            </Button>
+          )}
+          <Button size={isMobile ? 'default' : 'sm'} onClick={handleSubmit} disabled={!title.trim() || loading}>
             {loading ? 'Sending…' : 'Send'}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </ResponsiveModalContent>
+    </ResponsiveModal>
   );
 }

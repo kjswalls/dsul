@@ -382,7 +382,7 @@ export function OrganizeConsole({
           'duration-150 data-[state=open]:zoom-in-[0.98] data-[state=closed]:zoom-out-[0.98]'
         )}
       >
-        <ResponsiveModalHeader className="border-border h-12 shrink-0 flex-row items-center gap-0 space-y-0 border-b px-4">
+        <ResponsiveModalHeader plain className="border-border h-12 shrink-0 flex-row items-center gap-0 space-y-0 border-b px-4">
           <ResponsiveModalTitle className="text-foreground flex-1 text-base leading-5 font-semibold">
             Organize
           </ResponsiveModalTitle>

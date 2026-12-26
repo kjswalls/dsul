@@ -10,10 +10,21 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { X } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Drawer,
+  DrawerClose,
   DrawerContent,
-  DrawerHeader,
   DrawerTitle,
   DrawerDescription,
 } from '@/components/ui/drawer';
@@ -26,6 +37,22 @@ import { cn } from '@/lib/utils';
  * byte-identical to the plain Dialog (same components, same props).
  */
 const MobileCtx = React.createContext(false);
+
+const UnsavedCtx = React.createContext<((unsaved: boolean) => void) | null>(null);
+
+/**
+ * Rendered inside a ResponsiveModal, says its form holds typed text. A sheet
+ * goes with one flick, so on the phone every way out but the form's own then
+ * asks first. The desktop dialog is unchanged.
+ */
+function ModalUnsaved({ when }: { when: boolean }) {
+  const tell = React.useContext(UnsavedCtx);
+  React.useEffect(() => {
+    tell?.(when);
+    return () => tell?.(false);
+  }, [tell, when]);
+  return null;
+}
 
 function ResponsiveModal({
   open,
@@ -49,11 +76,41 @@ function ResponsiveModal({
   const settledIsMobile = useIsMobile();
   const mobile = isMobile ?? settledIsMobile;
   const Root = mobile ? Drawer : Dialog;
+  const unsaved = React.useRef(false);
+  const tellUnsaved = React.useCallback((next: boolean) => {
+    unsaved.current = next;
+  }, []);
+  const [asking, setAsking] = React.useState(false);
+  // Closed under the question (a type switch, a save): nothing left to ask.
+  if (asking && !open) setAsking(false);
+  // Refused, the sheet springs back to its rest (hooks/use-phone-sheet.ts).
+  const change = (next: boolean) => {
+    if (!next && mobile && unsaved.current) setAsking(true);
+    else onOpenChange(next);
+  };
   return (
     <MobileCtx.Provider value={mobile}>
-      <Root open={open} onOpenChange={onOpenChange}>
-        {children}
-      </Root>
+      <UnsavedCtx.Provider value={tellUnsaved}>
+        <Root open={open} onOpenChange={change}>
+          {children}
+        </Root>
+        {mobile && (
+          <AlertDialog open={asking && open} onOpenChange={setAsking}>
+            <AlertDialogContent data-testid="discard-confirm">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Discard this?</AlertDialogTitle>
+                <AlertDialogDescription>What you typed will be lost.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep editing</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" data-testid="discard-confirm-yes" onClick={() => onOpenChange(false)}>
+                  Discard
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </UnsavedCtx.Provider>
     </MobileCtx.Provider>
   );
 }
@@ -71,6 +128,7 @@ function ResponsiveModalContent({
   children,
   overlayClassName,
   instant = false,
+  showCloseButton,
   ...props
 }: React.ComponentProps<typeof DialogContent> & { instant?: boolean }) {
   const isMobile = React.useContext(MobileCtx);
@@ -90,6 +148,7 @@ function ResponsiveModalContent({
     <DialogContent
       className={cn(className, instant && NO_ENTER)}
       overlayClassName={cn(overlayClassName, instant && NO_ENTER)}
+      showCloseButton={showCloseButton}
       {...props}
     >
       {children}
@@ -97,16 +156,48 @@ function ResponsiveModalContent({
   );
 }
 
-function ResponsiveModalHeader({ className, ...props }: React.ComponentProps<'div'>) {
+/**
+ * On the phone, the sheet's bar: close key on the left, title in the middle,
+ * held at the top while the form scrolls under it. `closable={false}` stills
+ * the key while closing would be refused. `plain` keeps the caller's own row.
+ */
+function ResponsiveModalHeader({
+  className,
+  children,
+  closable = true,
+  plain = false,
+  ...props
+}: React.ComponentProps<'div'> & { closable?: boolean; plain?: boolean }) {
   const isMobile = React.useContext(MobileCtx);
-  const C = isMobile ? DrawerHeader : DialogHeader;
-  return <C className={cn(isMobile && 'px-0 text-left', className)} {...props} />;
+  if (!isMobile || plain) {
+    return (
+      <DialogHeader className={cn(isMobile && 'text-left', className)} {...props}>
+        {children}
+      </DialogHeader>
+    );
+  }
+  return (
+    <div
+      data-sheet-handle=""
+      className="bg-modal sticky top-0 z-10 -mx-4 mb-1 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-4 pb-2"
+      {...props}
+    >
+      <DrawerClose
+        aria-label="Close"
+        disabled={!closable}
+        className="m-sheet-key text-foreground flex size-11 items-center justify-center disabled:opacity-40"
+      >
+        <X className="size-[18px]" aria-hidden />
+      </DrawerClose>
+      <div className="min-w-0 text-center">{children}</div>
+    </div>
+  );
 }
 
 function ResponsiveModalTitle({ className, ...props }: React.ComponentProps<typeof DialogTitle>) {
   const isMobile = React.useContext(MobileCtx);
-  const C = isMobile ? DrawerTitle : DialogTitle;
-  return <C className={className} {...props} />;
+  if (isMobile) return <DrawerTitle className={cn('text-[17px] leading-snug', className)} {...props} />;
+  return <DialogTitle className={className} {...props} />;
 }
 
 function ResponsiveModalDescription({
@@ -120,11 +211,12 @@ function ResponsiveModalDescription({
 
 function ResponsiveModalFooter({ className, ...props }: React.ComponentProps<'div'>) {
   const isMobile = React.useContext(MobileCtx);
-  if (isMobile) return <div className={cn('mt-4 flex', className)} {...props} />;
+  if (isMobile) return <div className={cn('mt-4 flex justify-between gap-3', className)} {...props} />;
   return <DialogFooter className={className} {...props} />;
 }
 
 export {
+  ModalUnsaved,
   ResponsiveModal,
   ResponsiveModalContent,
   ResponsiveModalHeader,
