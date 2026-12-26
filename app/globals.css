@@ -1922,18 +1922,18 @@
 }
 /* A + key with its menu open (K2, Kirby 2026-12-26): only the glyph changes,
    springing round into a ×; the key keeps its own face, open or at rest. */
-[data-plus-key] svg {
+.mobile-ground [data-plus-key] svg {
   transition: transform 0.32s cubic-bezier(0.3, 1.45, 0.5, 1);
 }
-[data-plus-key][aria-pressed='true'] svg {
+.mobile-ground [data-plus-key][aria-pressed='true'] svg {
   transform: rotate(45deg);
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-plus-key] svg {
+  .mobile-ground [data-plus-key] svg {
     transition: none;
   }
 }
-[data-reduce-motion='true'] [data-plus-key] svg {
+[data-reduce-motion='true'] .mobile-ground [data-plus-key] svg {
   transition: none;
 }
 /* The ↵ is the same key open and at rest (E6, Kirby 2026-12-25): frosted,
