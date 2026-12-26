@@ -17,8 +17,9 @@ one-time setup in Apple's and Supabase's dashboards, and the secret's automatic 
   `authProviders`. A shell built before that has no list, would refuse the URL, and so gets no
   Apple button. Apple reaches desktop users with the next shell release. Its pending window is
   Google's (kind `oauth`, 10 minutes).
-- **iPhone.** "Continue with Apple" (Apple's own `SignInWithAppleButton`) sits under Google,
-  black or white with the appearance and as tall as Google's button. Apple's sheet asks for
+- **iPhone.** "Continue with Apple" sits under Google as its twin (since 2026-12-26 our own
+  key with Apple's logo, opening Apple's sheet through `authorizationController`; before that
+  Apple's `SignInWithAppleButton`). Apple's sheet asks for
   name and email with the SHA-256 of a fresh nonce, and the app hands the identity token and the
   raw nonce to GoTrue's id_token grant
   (`POST /auth/v1/token?grant_type=id_token`, `provider: apple`), which checks the token against
