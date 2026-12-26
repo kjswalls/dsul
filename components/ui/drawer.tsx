@@ -84,15 +84,18 @@ function DrawerContent({
   className,
   children,
   instant = false,
+  grouped = false,
   onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   /** Take over from a sheet already on screen: no rise. */
   instant?: boolean
+  /** A tinted ground, for contents gathered into cards (components/mobile/sheet-parts.tsx). */
+  grouped?: boolean
 }) {
   return (
     <DrawerPortal>
-      <SheetSurface className={className} instant={instant} onOpenAutoFocus={onOpenAutoFocus} {...props}>
+      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} onOpenAutoFocus={onOpenAutoFocus} {...props}>
         {children}
       </SheetSurface>
     </DrawerPortal>

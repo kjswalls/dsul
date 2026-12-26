@@ -2,15 +2,8 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { ArrowDown, ArrowUp, Clock, Sunrise, Sun, Sunset, ArrowLeftToLine, Redo2, SkipForward, Trash2, Undo2, ListChecks, Pause, Play } from 'lucide-react';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerFooter,
-  DrawerClose,
-} from '@/components/ui/drawer';
-import { Button } from '@/components/ui/button';
+import { SheetAction, SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
+import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useUIStore } from '@/lib/ui-store';
@@ -129,6 +122,12 @@ export function ScheduleSheet() {
     close();
   };
 
+  /** Do it, and close. */
+  const act = (run: () => void) => () => {
+    run();
+    close();
+  };
+
   const onDelete = () => {
     if (!row) return;
     const { id } = row.item;
@@ -142,147 +141,83 @@ export function ScheduleSheet() {
 
   return (
     <Drawer open={!!row} onOpenChange={(o) => !o && close()}>
-      <DrawerContent>
-        <DrawerHeader>
-          <DrawerTitle className="truncate text-left">{row?.item.title}</DrawerTitle>
-        </DrawerHeader>
+      <DrawerContent aria-describedby={undefined} grouped>
+        <SheetBar title={row?.item.title} />
+        <SheetBody>
+          <div className="grid shrink-0 grid-cols-4 gap-2">
+            {BUCKET_ORDER.map((b) => {
+              const { label, icon: Icon } = BUCKET_META[b];
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  className="m-sheet-group flex h-[68px] flex-col items-center justify-center gap-1.5 text-[13px] font-medium text-foreground transition-colors active:bg-accent"
+                  onClick={() => schedule(b)}
+                >
+                  <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} aria-hidden />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="grid grid-cols-2 gap-2 px-4">
-          {BUCKET_ORDER.map((b) => {
-            const { label, icon: Icon } = BUCKET_META[b];
-            return (
-              <Button
-                key={b}
-                variant="outline"
-                className="h-16 flex-col gap-1.5"
-                onClick={() => schedule(b)}
-              >
-                <Icon className="h-5 w-5 text-muted-foreground" />
-                <span className="text-sm font-medium">{label}</span>
-              </Button>
-            );
-          })}
-        </div>
+          <SheetGroup>
+            {canNextDay && (
+              <SheetAction
+                icon={Redo2}
+                label={nextDayLabel(nextDay, todayStr)}
+                testId="sheet-tomorrow-button"
+                onClick={act(() => row && moveTaskToDate(row.item.id, nextDay))}
+              />
+            )}
+            {canBraindump && (
+              <SheetAction
+                icon={ArrowLeftToLine}
+                label="Move to Braindump"
+                onClick={act(() => row && unscheduleTask(row.item.id))}
+              />
+            )}
+            {moves?.up && <SheetAction icon={ArrowUp} label="Move up" testId="sheet-move-up-button" onClick={act(moves.up)} />}
+            {moves?.down && (
+              <SheetAction icon={ArrowDown} label="Move down" testId="sheet-move-down-button" onClick={act(moves.down)} />
+            )}
+            <SheetAction
+              icon={ListChecks}
+              label={isMultiSelected ? 'Deselect' : 'Select'}
+              onClick={act(() => row && useSelectionStore.getState().toggle(row.item.id))}
+            />
+          </SheetGroup>
 
-        <DrawerFooter>
-          <Button
-            variant="ghost"
-            className="justify-start"
-            onClick={() => {
-              if (row) useSelectionStore.getState().toggle(row.item.id);
-              close();
-            }}
-          >
-            <ListChecks className="mr-2 h-4 w-4" /> {isMultiSelected ? 'Deselect' : 'Select'}
-          </Button>
-          {canSkip && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              data-testid={isSkipped ? 'sheet-unskip-button' : 'sheet-skip-button'}
-              onClick={() => {
-                if (row) setItemSkipped(row.item.id, !isSkipped, selectedDate);
-                close();
-              }}
-            >
-              {isSkipped ? (
-                <>
-                  <Undo2 className="mr-2 h-4 w-4" /> Unskip today
-                </>
-              ) : (
-                <>
-                  <SkipForward className="mr-2 h-4 w-4" /> Skip today
-                </>
+          {(canSkip || canPause) && (
+            <SheetGroup>
+              {canSkip && (
+                <SheetAction
+                  icon={isSkipped ? Undo2 : SkipForward}
+                  label={isSkipped ? 'Unskip today' : 'Skip today'}
+                  testId={isSkipped ? 'sheet-unskip-button' : 'sheet-skip-button'}
+                  onClick={act(() => row && setItemSkipped(row.item.id, !isSkipped, selectedDate))}
+                />
               )}
-            </Button>
-          )}
-          {canPause && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              data-testid={isPaused ? 'sheet-resume-button' : 'sheet-pause-button'}
-              onClick={() => {
-                if (row) setItemPaused(row.item.id, !isPaused);
-                close();
-              }}
-            >
-              {isPaused ? (
-                <>
-                  <Play className="mr-2 h-4 w-4" /> Resume
-                </>
-              ) : (
-                <>
-                  <Pause className="mr-2 h-4 w-4" /> Pause
-                </>
+              {canPause && (
+                <SheetAction
+                  icon={isPaused ? Play : Pause}
+                  label={isPaused ? 'Resume' : 'Pause'}
+                  testId={isPaused ? 'sheet-resume-button' : 'sheet-pause-button'}
+                  onClick={act(() => row && setItemPaused(row.item.id, !isPaused))}
+                />
               )}
-            </Button>
+            </SheetGroup>
           )}
           {containerReason && (
-            <p
-              className="text-muted-foreground px-3 py-1 text-xs"
-              data-testid="sheet-suppression-note"
-            >
+            <p className="shrink-0 px-3.5 text-xs text-muted-foreground" data-testid="sheet-suppression-note">
               {suppressionLabel(containerReason, { long: true })}
             </p>
           )}
-          {canNextDay && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              data-testid="sheet-tomorrow-button"
-              onClick={() => {
-                if (row) moveTaskToDate(row.item.id, nextDay);
-                close();
-              }}
-            >
-              <Redo2 className="mr-2 h-4 w-4" /> {nextDayLabel(nextDay, todayStr)}
-            </Button>
-          )}
-          {moves?.up && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              data-testid="sheet-move-up-button"
-              onClick={() => {
-                moves.up?.();
-                close();
-              }}
-            >
-              <ArrowUp className="mr-2 h-4 w-4" /> Move up
-            </Button>
-          )}
-          {moves?.down && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              data-testid="sheet-move-down-button"
-              onClick={() => {
-                moves.down?.();
-                close();
-              }}
-            >
-              <ArrowDown className="mr-2 h-4 w-4" /> Move down
-            </Button>
-          )}
-          {canBraindump && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              onClick={() => {
-                if (row) unscheduleTask(row.item.id);
-                close();
-              }}
-            >
-              <ArrowLeftToLine className="mr-2 h-4 w-4" /> Move to Braindump
-            </Button>
-          )}
-          <Button variant="ghost" className="justify-start text-destructive hover:text-destructive" onClick={onDelete}>
-            <Trash2 className="mr-2 h-4 w-4" /> Delete
-          </Button>
-          <DrawerClose asChild>
-            <Button variant="words">Cancel</Button>
-          </DrawerClose>
-        </DrawerFooter>
+
+          <SheetGroup>
+            <SheetAction icon={Trash2} label="Delete" danger onClick={onDelete} />
+          </SheetGroup>
+        </SheetBody>
       </DrawerContent>
     </Drawer>
   );

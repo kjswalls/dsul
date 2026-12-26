@@ -7,9 +7,8 @@ import {
   Drawer,
   DrawerContent,
   DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
 } from '@/components/ui/drawer';
+import { SheetBar } from '@/components/mobile/sheet-parts';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useSweepNotice, useSyncErrorNotice } from '@/components/notices/notice-sources';
 import { useAINotice } from '@/components/notices/ai-notice';
@@ -411,12 +410,9 @@ export function DockNoticesMobile() {
 function MobileNoticeTray({ notice }: { notice: DockNotice }) {
   return (
     <Drawer open={!!notice.open} onOpenChange={(o) => !o && notice.onOpenChange?.(false)}>
-      {/* max-h-[80vh] comes free from components/ui/drawer.tsx. */}
       <DrawerContent data-testid={notice.trayTestId ?? 'dock-notice-tray'}>
-        <DrawerHeader className="pb-2">
-          <DrawerTitle className="text-left text-base">{notice.trayTitle}</DrawerTitle>
-          <DrawerDescription className="sr-only">{notice.trayDescription}</DrawerDescription>
-        </DrawerHeader>
+        <SheetBar title={notice.trayTitle} />
+        <DrawerDescription className="sr-only">{notice.trayDescription}</DrawerDescription>
         {notice.tray?.('sheet')}
       </DrawerContent>
     </Drawer>

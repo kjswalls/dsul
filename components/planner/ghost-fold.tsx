@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeftToLine, CalendarDays, Check, ChevronDown, ChevronRight, Plus, Redo2, SquareArrowOutUpRight, X } from 'lucide-react';
 import { usePlannerStore } from '@/lib/planner-store';
+import { weekStartIndex } from '@/lib/phone-today';
 import { usePlannerLoaded } from '@/lib/planner-ready';
 import { useMorningStore } from '@/lib/morning-store';
 import { useOverdueInputs } from '@/hooks/use-overdue-today';
@@ -21,9 +22,9 @@ import { RowTitleText } from '@/components/primitives/row-title-text';
 import { RescheduleControl } from '@/components/primitives/reschedule-control';
 import { MetaText, PriorityGlyph, TagDot, formatDuration } from '@/components/primitives/pills';
 import { BUCKET_LABEL_INK } from '@/components/primitives/bucket-card';
-import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
+import { SheetAction, SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
+import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import type { VerbId } from '@/lib/item-verbs';
 import type { Task, TaskItem } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
@@ -415,7 +416,6 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
         {isMobile && (
           <GhostSheet
             item={sheetItem}
-            todayStr={todayStr}
             tomorrow={tomorrow}
             milestones={milestones}
             onClose={() => setSheetFor(null)}
@@ -482,7 +482,6 @@ function GhostFoldBody({ ghosts, todayStr }: { ghosts: TaskItem[]; todayStr: str
       {isMobile && (
         <GhostSheet
           item={sheetItem}
-          todayStr={todayStr}
           tomorrow={tomorrow}
           milestones={milestones}
           onClose={() => setSheetFor(null)}
@@ -701,10 +700,9 @@ function GhostRow({
   );
 }
 
-/** The phone's way to a ghost's verbs: the five as large rows, Keep the ink primary. */
+/** The phone's way to a ghost's verbs: its verbs as rows in cards. */
 function GhostSheet({
   item,
-  todayStr,
   tomorrow,
   milestones,
   onClose,
@@ -715,7 +713,6 @@ function GhostSheet({
   onLetGo,
 }: {
   item: TaskItem | null;
-  todayStr: string;
   tomorrow: string;
   milestones: ReadonlySet<string>;
   onClose: () => void;
@@ -726,6 +723,7 @@ function GhostSheet({
   onLetGo: (t: TaskItem) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
+  const weekStartDay = usePlannerStore((s) => s.weekStartDay);
   // The last item shown, so the sheet keeps its words while it slides away.
   const [shown, setShown] = useState<TaskItem | null>(item);
   if (item && item !== shown) setShown(item);
@@ -749,91 +747,79 @@ function GhostSheet({
         }
       }}
     >
-      <DrawerContent data-testid="ghost-sheet">
-        <DrawerHeader>
-          <DrawerTitle className="truncate text-left">{t?.title}</DrawerTitle>
-          {t && <p className="text-left text-xs text-muted-foreground">Planned for {formatTargetDay(day)}</p>}
-        </DrawerHeader>
-        {t && choosing ? (
-          <div className="flex justify-center px-4">
-            <Calendar
-              mode="single"
-              selected={parseDay(day)}
-              defaultMonth={parseDay(todayStr)}
-              onSelect={(date) => {
-                if (!date) return;
-                const y = date.getFullYear();
-                const m = String(date.getMonth() + 1).padStart(2, '0');
-                const d = String(date.getDate()).padStart(2, '0');
-                run((x) => onMoveTo(x, `${y}-${m}-${d}`))();
-              }}
-              initialFocus
-            />
-          </div>
-        ) : (
-          t && (
-            <DrawerFooter>
-              {canKeep(t) && (
-                <Button className="h-12 justify-start text-sm" data-testid="ghost-sheet-keep" onClick={run(onKeep)}>
-                  <Plus className="mr-2 h-4 w-4" /> Keep for today
-                </Button>
-              )}
-              {canMoveToNextDay(t, 'task', day) && (
-                <Button
-                  variant="ghost"
-                  className="h-12 justify-start text-sm"
-                  data-testid="ghost-sheet-tomorrow"
-                  onClick={run(onTomorrow)}
-                >
-                  <Redo2 className="mr-2 h-4 w-4" /> Move to tomorrow
-                  <span className="ml-auto text-xs text-muted-foreground">{formatTargetDay(tomorrow)}</span>
-                </Button>
-              )}
-              {canReschedule(t, 'task', day) && (
-                <Button
-                  variant="ghost"
-                  className="h-12 justify-start text-sm"
-                  data-testid="ghost-sheet-reschedule"
-                  onClick={() => setChoosing(true)}
-                >
-                  <CalendarDays className="mr-2 h-4 w-4" /> Reschedule
-                </Button>
-              )}
-              {canSendToBraindump(t, 'task', day, milestones) && (
-                <Button
-                  variant="ghost"
-                  className="h-12 justify-start text-sm"
-                  data-testid="ghost-sheet-sidebar"
-                  onClick={run(onSidebar)}
-                >
-                  <ArrowLeftToLine className="mr-2 h-4 w-4" /> Send to Braindump
-                </Button>
-              )}
-              {canLetGo(t) && (
-                <Button
-                  variant="ghost"
-                  className="h-12 justify-start text-sm"
-                  data-testid="ghost-sheet-let-go"
-                  onClick={run(onLetGo)}
-                >
-                  <X className="mr-2 h-4 w-4" /> Let it go
-                  <span className="ml-auto text-xs text-muted-foreground">Kept in history</span>
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                className="h-12 justify-start text-sm"
-                data-testid="ghost-sheet-open"
-                onClick={run((x) => openEditFor(x as unknown as Task, 'task'))}
-              >
-                <SquareArrowOutUpRight className="mr-2 h-4 w-4" /> Open
-              </Button>
-              <DrawerClose asChild>
-                <Button variant="words">Cancel</Button>
-              </DrawerClose>
-            </DrawerFooter>
-          )
-        )}
+      <DrawerContent data-testid="ghost-sheet" aria-describedby={undefined} grouped>
+        <SheetBar
+          title={t?.title}
+          note={t && `Planned for ${formatTargetDay(day)}`}
+          onBack={choosing ? () => setChoosing(false) : undefined}
+        />
+        <SheetBody>
+          {t && choosing ? (
+            <SheetGroup className="px-2 py-1">
+              <MonthSheetCalendar
+                selected={parseDay(day) ?? new Date()}
+                weekStartsOn={weekStartIndex(weekStartDay)}
+                onPick={(date) => {
+                  const y = date.getFullYear();
+                  const m = String(date.getMonth() + 1).padStart(2, '0');
+                  const d = String(date.getDate()).padStart(2, '0');
+                  run((x) => onMoveTo(x, `${y}-${m}-${d}`))();
+                }}
+              />
+            </SheetGroup>
+          ) : (
+            t && (
+              <>
+                <SheetGroup>
+                  {canKeep(t) && <SheetAction icon={Plus} label="Keep for today" testId="ghost-sheet-keep" onClick={run(onKeep)} />}
+                  {canMoveToNextDay(t, 'task', day) && (
+                    <SheetAction
+                      icon={Redo2}
+                      label="Move to tomorrow"
+                      trail={formatTargetDay(tomorrow)}
+                      testId="ghost-sheet-tomorrow"
+                      onClick={run(onTomorrow)}
+                    />
+                  )}
+                  {canReschedule(t, 'task', day) && (
+                    <SheetAction
+                      icon={CalendarDays}
+                      label="Reschedule"
+                      leads
+                      testId="ghost-sheet-reschedule"
+                      onClick={() => setChoosing(true)}
+                    />
+                  )}
+                  {canSendToBraindump(t, 'task', day, milestones) && (
+                    <SheetAction
+                      icon={ArrowLeftToLine}
+                      label="Send to Braindump"
+                      testId="ghost-sheet-sidebar"
+                      onClick={run(onSidebar)}
+                    />
+                  )}
+                </SheetGroup>
+                <SheetGroup>
+                  {canLetGo(t) && (
+                    <SheetAction
+                      icon={X}
+                      label="Let it go"
+                      trail="Kept in history"
+                      testId="ghost-sheet-let-go"
+                      onClick={run(onLetGo)}
+                    />
+                  )}
+                  <SheetAction
+                    icon={SquareArrowOutUpRight}
+                    label="Open"
+                    testId="ghost-sheet-open"
+                    onClick={run((x) => openEditFor(x as unknown as Task, 'task'))}
+                  />
+                </SheetGroup>
+              </>
+            )
+          )}
+        </SheetBody>
       </DrawerContent>
     </Drawer>
   );

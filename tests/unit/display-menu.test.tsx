@@ -1305,7 +1305,7 @@ describe('the touch shell', () => {
     const measured: HTMLElement[] = [];
     const measure = (found: HTMLElement[]) => {
       expect(found.length).toBeGreaterThan(2);
-      for (const el of found) expect(el.className).toMatch(/(^|\s)(min-h-11|size-11)(\s|$)/);
+      for (const el of found) expect(el.className).toMatch(/(^|\s)(min-h-11|min-h-12|size-11)(\s|$)/);
       measured.push(...found);
     };
 

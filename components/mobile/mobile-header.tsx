@@ -12,7 +12,6 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
-  ChevronRight,
   Ellipsis,
   Menu,
   AlignJustify,
@@ -23,7 +22,8 @@ import {
 import { getInitials } from '@/components/planner/user-profile-dropdown';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import { SheetAction, SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
+import { Drawer, DrawerContent, DrawerDescription } from '@/components/ui/drawer';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayShelf } from '@/components/primitives/display-shelf';
 import { DayMessages } from '@/components/notices/day-messages';
@@ -408,88 +408,66 @@ function TitleMenu({
           if (!o) setMonthOpen(false);
         }}
       >
-        <DrawerContent data-testid="mobile-view-sheet">
-          <DrawerHeader className="pb-1">
-            {/* On the month the month's own name is the heading; the sheet's
-                title stays for screen readers only. */}
-            <DrawerTitle className={monthOpen ? 'sr-only' : 'text-left'}>{monthOpen ? 'Pick a month' : 'View'}</DrawerTitle>
-            <DrawerDescription className="sr-only">
-              {monthOpen ? 'Go to any day.' : 'Row size, what shows, and a far date.'}
-            </DrawerDescription>
-          </DrawerHeader>
+        <DrawerContent data-testid="mobile-view-sheet" grouped>
+          <SheetBar
+            title={monthOpen ? 'Pick a month' : 'View'}
+            onBack={monthOpen ? () => setMonthOpen(false) : undefined}
+            backLabel="Back to View"
+          />
+          <DrawerDescription className="sr-only">
+            {monthOpen ? 'Go to any day.' : 'Row size, what shows, and a far date.'}
+          </DrawerDescription>
           {monthOpen ? (
-            <div className="px-3 pt-1 pb-[max(16px,env(safe-area-inset-bottom))]" data-testid="mobile-calendar">
-              <MonthSheetCalendar
-                selected={selectedDate}
-                weekStartsOn={weekStartIndex(weekStartDay)}
-                onPick={(date) => {
-                  setSelectedDate(date);
-                  setMoreOpen(false);
-                  setMonthOpen(false);
-                  onFold();
-                }}
-              />
-            </div>
+            <SheetBody data-testid="mobile-calendar">
+              <SheetGroup className="px-2 py-1">
+                <MonthSheetCalendar
+                  selected={selectedDate}
+                  weekStartsOn={weekStartIndex(weekStartDay)}
+                  onPick={(date) => {
+                    setSelectedDate(date);
+                    setMoreOpen(false);
+                    setMonthOpen(false);
+                    onFold();
+                  }}
+                />
+              </SheetGroup>
+            </SheetBody>
           ) : (
-            <div className="flex flex-col gap-1 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-              <div className="flex items-center gap-3 py-1.5">
-                <span className="w-12 flex-none text-[13px] text-muted-foreground">Rows</span>
+            <SheetBody>
+              <SheetGroup label="Rows" className="p-1.5">
                 <IconTrack
                   label="Rows"
                   testIdPrefix="mobile-density-"
                   labels="all"
-                  className="flex-1"
                   value={density}
                   onChange={setDensity}
                   options={DENSITIES}
                 />
-              </div>
-              <SheetRow
-                testId="mobile-display-open"
-                icon={SlidersHorizontal}
-                label="Display"
-                onClick={() => {
-                  setMoreOpen(false);
-                  onDisplay();
-                }}
-              />
-              <SheetRow
-                testId="mobile-calendar-open"
-                icon={CalendarDays}
-                label="Pick a month"
-                onClick={() => setMonthOpen(true)}
-              />
-            </div>
+              </SheetGroup>
+              <SheetGroup>
+                <SheetAction
+                  testId="mobile-display-open"
+                  icon={SlidersHorizontal}
+                  label="Display"
+                  leads
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onDisplay();
+                  }}
+                />
+                <SheetAction
+                  testId="mobile-calendar-open"
+                  icon={CalendarDays}
+                  label="Pick a month"
+                  leads
+                  onClick={() => setMonthOpen(true)}
+                />
+              </SheetGroup>
+            </SheetBody>
           )}
         </DrawerContent>
       </Drawer>
     </div>
-  );
-}
-
-/** A line of the ⋯ sheet that leads somewhere: icon, words, chevron. */
-function SheetRow({
-  testId,
-  icon: Icon,
-  label,
-  onClick,
-}: {
-  testId: string;
-  icon: typeof Rows3;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      onClick={onClick}
-      className="flex h-11 items-center gap-3 rounded-[10px] px-1 text-left text-[15px] text-foreground transition-colors active:bg-accent"
-    >
-      <Icon className="size-[18px] flex-none text-muted-foreground" strokeWidth={1.75} />
-      <span className="flex-1">{label}</span>
-      <ChevronRight className="size-4 flex-none text-muted-foreground/70" strokeWidth={1.75} />
-    </button>
   );
 }
 

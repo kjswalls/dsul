@@ -176,7 +176,8 @@ export function SurfaceContent({
 }
 
 /** Radix needs a title/description in the a11y tree; the <aside> labels itself
- *  (and a DialogTitle rendered outside a Dialog throws). */
+ *  (and a DialogTitle rendered outside a Dialog throws). On the phone the title
+ *  shows, in the sheet's bar. */
 export function SurfaceA11yHeader({ panel, children }: { panel: boolean; children: ReactNode }) {
   if (panel) return null;
   return <ResponsiveModalHeader className="sr-only">{children}</ResponsiveModalHeader>;

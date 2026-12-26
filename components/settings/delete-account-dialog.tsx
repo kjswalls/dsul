@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+  ResponsiveModal,
+  ResponsiveModalContent,
+  ResponsiveModalDescription,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
+} from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { DECK_DIALOG } from '@/components/ui/deck-dialog';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { ACCOUNT_COPY, accountLine, confirms, consequenceLines, doneMessage } from '@/lib/account-copy';
@@ -73,6 +74,8 @@ export function DeleteAccountDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  // The phone's sheet has its own bar, padding and scroll, and a ✕ for Cancel.
+  const isMobile = useIsMobile();
   const fieldId = useId();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [typed, setTyped] = useState('');
@@ -247,11 +250,14 @@ export function DeleteAccountDialog({
   };
 
   const line = facts ? accountLine(facts) : null;
+  const lead = phase.kind !== 'done' && (
+    <ResponsiveModalDescription className="text-sm leading-relaxed">{ACCOUNT_COPY.lead}</ResponsiveModalDescription>
+  );
   const lines = facts ? consequenceLines(facts, { appleStep: false, web: true }) : [];
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
+    <ResponsiveModal open={open} onOpenChange={handleOpenChange} isMobile={isMobile}>
+      <ResponsiveModalContent
         // Capped, never clipped: with every consequence line it is taller than
         // a phone, a 768px laptop or the desktop app at its 600px minimum, so
         // the body scrolls (a plain overflow container, not <ScrollArea>, which
@@ -275,29 +281,28 @@ export function DeleteAccountDialog({
             if (phase.kind !== 'done') void remove();
           }}
         >
-          <div className={cn(DECK_DIALOG.body, 'gap-4 overflow-y-auto')}>
-            <DialogHeader className="text-left">
-              <DialogTitle className={DECK_DIALOG.title}>
+          <div className={isMobile ? 'flex flex-col gap-4' : cn(DECK_DIALOG.body, 'gap-4 overflow-y-auto')}>
+            <ResponsiveModalHeader className="text-left" closable={!deleting && !leaving}>
+              <ResponsiveModalTitle className={isMobile ? undefined : DECK_DIALOG.title}>
                 {/* Once the account is gone the question is answered. */}
                 {phase.kind === 'done' ? ACCOUNT_COPY.deleteLabel : ACCOUNT_COPY.title}
-              </DialogTitle>
+              </ResponsiveModalTitle>
               {line && (
                 <p className="text-foreground text-sm font-medium" data-testid="delete-account-account">
                   {line}
                 </p>
               )}
-              {phase.kind !== 'done' && (
-                <DialogDescription className="text-sm leading-relaxed">{ACCOUNT_COPY.lead}</DialogDescription>
-              )}
-            </DialogHeader>
+              {!isMobile && lead}
+            </ResponsiveModalHeader>
+            {isMobile && lead}
 
             {phase.kind === 'done' ? (
               // The dialog's description now, so it is read with the dialog.
-              <DialogDescription asChild>
+              <ResponsiveModalDescription asChild>
                 <p role="status" className="text-foreground text-sm leading-relaxed" data-testid="delete-account-done">
                   {phase.message}
                 </p>
-              </DialogDescription>
+              </ResponsiveModalDescription>
             ) : (
               <>
                 {phase.kind === 'loading' && (
@@ -364,12 +369,15 @@ export function DeleteAccountDialog({
 
           {/* Kept serious on purpose (the restyle's round 2): the shell and the
               deck, no flourish. */}
-          <div data-dialog-deck className={DECK_DIALOG.deck}>
+          <div
+            data-dialog-deck={isMobile ? undefined : ''}
+            className={isMobile ? 'mt-5 flex [&>button]:flex-1' : DECK_DIALOG.deck}
+          >
             {phase.kind === 'done' ? (
               <Button
                 ref={doneRef}
                 type="button"
-                size="sm"
+                size={isMobile ? 'default' : 'sm'}
                 onClick={() => void leave()}
                 disabled={leaving}
                 data-testid="delete-account-done-button"
@@ -378,19 +386,21 @@ export function DeleteAccountDialog({
               </Button>
             ) : (
               <>
-                <Button
-                  type="button"
-                  variant="words"
-                  size="sm"
-                  onClick={() => handleOpenChange(false)}
-                  disabled={deleting}
-                >
-                  Cancel
-                </Button>
+                {!isMobile && (
+                  <Button
+                    type="button"
+                    variant="words"
+                    size="sm"
+                    onClick={() => handleOpenChange(false)}
+                    disabled={deleting}
+                  >
+                    Cancel
+                  </Button>
+                )}
                 <Button
                   type="submit"
                   variant="destructive"
-                  size="sm"
+                  size={isMobile ? 'default' : 'sm'}
                   disabled={!canDelete}
                   data-testid="delete-account-submit"
                 >
@@ -400,7 +410,7 @@ export function DeleteAccountDialog({
             )}
           </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </ResponsiveModalContent>
+    </ResponsiveModal>
   );
 }

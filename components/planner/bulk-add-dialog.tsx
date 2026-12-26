@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { FileUp, X } from 'lucide-react';
 import {
+  ModalUnsaved,
   ResponsiveModal,
   ResponsiveModalContent,
   ResponsiveModalHeader,
@@ -273,6 +274,7 @@ export function BulkAddDialog({
         data-testid="bulk-add-dialog"
         className="top-[14vh] w-[calc(100vw-2rem)] translate-y-0 sm:max-w-[520px] max-h-[80vh] overflow-y-auto overflow-x-hidden"
       >
+        <ModalUnsaved when={count > 0} />
         <ResponsiveModalHeader>
           <ResponsiveModalTitle>Add many items</ResponsiveModalTitle>
           <ResponsiveModalDescription>
@@ -455,7 +457,7 @@ export function BulkAddDialog({
             {count === 0 ? 'Nothing to add yet' : `${count} ${count === 1 ? 'item' : 'items'}`}
           </span>
           <div className="flex items-center gap-2">
-            <Button variant="words" onClick={() => onOpenChange(false)}>
+            <Button variant="words" className="max-md:hidden" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button variant="key" onClick={handleSubmit} disabled={count === 0} data-testid="bulk-add-submit">
