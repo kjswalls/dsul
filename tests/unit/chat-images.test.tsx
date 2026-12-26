@@ -38,6 +38,7 @@ import {
   useConversationsStore,
 } from '@/lib/conversations-store';
 import { useRailStore } from '@/lib/rail-store';
+import { usePlannerStore } from '@/lib/planner-store';
 import type { StoredMessage } from '@/lib/conversation-types';
 import { seedAI, CONNECTED_MODEL, OPENCLAW_CHAT } from './helpers/ai-fixtures';
 import { fakeApi, fakeTransport, flush, summary, type FakeApi, type FakeTransport } from './helpers/conversations-fakes';
@@ -366,5 +367,54 @@ describe('the item’s box attaches files to the item', () => {
       'title',
       'This picture went to the AI with your message.'
     );
+  });
+});
+
+// A2 (Kirby, 2026-12-26): the phone's Ask + opens a menu.
+describe("the phone's Ask + menu", () => {
+  const pristine = usePlannerStore.getState();
+  afterEach(() => usePlannerStore.setState(pristine, true));
+  const dockBox = () => screen.getByTestId('chat-dock-input') as HTMLTextAreaElement;
+
+  it('offers pictures to the connected model, and an item or project to anyone', () => {
+    unseed = seedAI(CONNECTED_MODEL);
+    render(<ChatComposer variant="dock" binding={{ kind: 'home' }} />);
+    fireEvent.click(screen.getByTestId('chat-attach'));
+    expect(screen.getByTestId('ask-plus-library')).toBeInTheDocument();
+    expect(screen.getByTestId('ask-plus-camera')).toBeInTheDocument();
+    expect(screen.getByTestId('ask-plus-about')).toBeInTheDocument();
+    cleanup();
+    unseed();
+    unseed = seedAI({ ...OPENCLAW_CHAT, choice: 'openclaw' });
+    render(<ChatComposer variant="dock" binding={{ kind: 'home' }} />);
+    expect(screen.getByTestId('chat-attach')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('chat-attach'));
+    expect(screen.queryByTestId('ask-plus-library')).toBeNull();
+    expect(screen.getByTestId('ask-plus-about')).toBeInTheDocument();
+  });
+
+  it('an item is written in as an @ mention, a project as the words "Ask about this…" writes', () => {
+    unseed = seedAI(CONNECTED_MODEL);
+    usePlannerStore.setState({
+      items: [
+        { id: 'i1', type: 'task', title: 'Call the dentist', status: 'pending' } as never,
+        { id: 'i2', type: 'task', title: 'Pack the books', status: 'pending', project: 'Move house', projectId: 'p1' } as never,
+      ],
+      projects: [{ id: 'p1', name: 'Move house', emoji: '📦' } as never],
+    });
+    render(<ChatComposer variant="dock" binding={{ kind: 'home' }} />);
+    fireEvent.change(dockBox(), { target: { value: 'when?' } });
+    fireEvent.click(screen.getByTestId('chat-attach'));
+    fireEvent.click(screen.getByTestId('ask-plus-about'));
+    fireEvent.change(screen.getByTestId('ask-plus-find'), { target: { value: 'dent' } });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Call the dentist/ }));
+    expect(dockBox().value).toBe('when? @Call the dentist ');
+    expect(screen.queryByTestId('ask-plus-menu')).toBeNull();
+
+    fireEvent.change(dockBox(), { target: { value: "what's left?" } });
+    fireEvent.click(screen.getByTestId('chat-attach'));
+    fireEvent.click(screen.getByTestId('ask-plus-about'));
+    fireEvent.click(screen.getByTestId('ask-plus-project'));
+    expect(dockBox().value).toBe('About my “Move house” project. It has Pack the books. what\'s left?');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Mic, Plus, Square, X } from 'lucide-react';
 import { useDictation } from '@/hooks/use-dictation';
 import { toast } from 'sonner';
@@ -19,6 +19,8 @@ import { AskToChip } from './ask-to-chip';
 import { useAgentsStore } from '@/lib/agents-store';
 import { askToFor, useAskToStore } from '@/lib/ask-to-store';
 import { activeMention, insertMention, mentionChoices } from '@/lib/chat-mentions';
+import { CONTAINER_ASKS, containerAskSubject } from '@/lib/container-asks';
+import { AskPlusMenu } from '@/components/mobile/plus-menu';
 import { activeSlash } from '@/lib/chat-slash';
 import { SlashCommands, type SlashCommandsHandle } from './chat-slash-commands';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -281,6 +283,20 @@ export function ChatComposer({
   }, [attached]);
   useEffect(() => () => revoke(attachedRef.current), []);
   const room = ITEM_FILE_LIMITS.perItem - listed - uploading - attached.length;
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const closePlus = useCallback(() => setPlusOpen(false), []);
+  /** The words the + menu wrote, in the box, with the caret after them. */
+  const writeAndFocus = (text: string) => {
+    setInput(text);
+    setCaret(null);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(text.length, text.length);
+    });
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const attachToItem = async (files: readonly File[]) => {
     const fit: File[] = [];
@@ -559,19 +575,48 @@ export function ChatComposer({
           )}
         >
           {list}
-          {/* + attaches pictures (the model reads them with the next message).
-              With nothing that can read a picture it stays, inert, and says so:
-              the field keeps one shape whoever answers. */}
+          {/* + opens Ask's menu (A2, Kirby 2026-12-26; components/mobile/
+              plus-menu.tsx): pictures for the connected model (the model
+              reads them with the next message), and an item or project to
+              point the question at, for any answerer. */}
+          {plusOpen && (
+            <AskPlusMenu
+              pictures={canAttach && pictures.length < MAX_CHAT_IMAGES}
+              onLibrary={() => {
+                setPlusOpen(false);
+                fileRef.current?.click();
+              }}
+              onCamera={() => {
+                setPlusOpen(false);
+                cameraRef.current?.click();
+              }}
+              onItem={(item) => {
+                setPlusOpen(false);
+                const title = item.title.trim();
+                const lead = input && !/\s$/.test(input) ? `${input} ` : input;
+                writeAndFocus(`${lead}@${title} `);
+              }}
+              onProject={(project) => {
+                setPlusOpen(false);
+                const words = CONTAINER_ASKS.ask.text(containerAskSubject('project', project, items));
+                writeAndFocus(`${words}${input}`);
+              }}
+              onClose={closePlus}
+            />
+          )}
           <button
             type="button"
             data-testid="chat-attach"
             data-m-key=""
-            aria-label="Attach pictures"
-            title={canAttach ? 'Attach pictures' : 'Pictures go to a connected model only'}
-            disabled={!canAttach || isLoading || pictures.length >= MAX_CHAT_IMAGES}
+            data-plus-key=""
+            aria-label="Add a picture, an item or a project"
+            aria-haspopup="menu"
+            aria-expanded={plusOpen}
+            aria-pressed={plusOpen}
+            disabled={isLoading}
             // Keep the caret (and the keyboard) where it is.
             onPointerDown={(e) => e.preventDefault()}
-            onClick={() => fileRef.current?.click()}
+            onClick={() => setPlusOpen((o) => !o)}
             className="flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground disabled:text-muted-foreground"
           >
             {finding ? (
@@ -587,6 +632,19 @@ export function ChatComposer({
             multiple
             hidden
             data-testid="chat-attach-input"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void attach(files);
+            }}
+          />
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            data-testid="chat-camera-input"
             onChange={(e) => {
               const files = Array.from(e.target.files ?? []);
               e.target.value = '';
