@@ -1,7 +1,8 @@
 'use client';
 
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
-import { Calendar } from '@/components/ui/calendar';
+import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
+import { SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
+import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import { usePickDayStore } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { phoneVerbContext, pickPhoneDay } from '@/lib/phone-moves';
@@ -51,33 +52,30 @@ export function PickDaySheet() {
 
   return (
     <Drawer open={!!item} onOpenChange={(o) => !o && close()}>
-      <DrawerContent data-testid="pick-day-sheet">
-        <DrawerHeader>
-          <DrawerTitle className="text-left">Pick a day</DrawerTitle>
-          <DrawerDescription className="truncate text-left">{item?.title}</DrawerDescription>
-        </DrawerHeader>
-        <div className="flex gap-2 px-4">
-          {quick.map((q) => (
-            <button
-              key={q.label}
-              type="button"
-              data-testid={`pick-day-${q.label.toLowerCase().replace(' ', '-')}`}
-              onClick={() => pick(q.day)}
-              className="h-10 flex-1 rounded-[10px] bg-muted text-[14.5px] font-medium text-foreground"
-            >
-              {q.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex justify-center pt-2 pb-[max(16px,env(safe-area-inset-bottom))]">
-          <Calendar
-            mode="single"
-            selected={parseDay(startDate)}
-            defaultMonth={parseDay(startDate) ?? parseDay(today)}
-            weekStartsOn={weekStartIndex(weekStartDay)}
-            onSelect={(d) => d && pick(dayStr(d))}
-          />
-        </div>
+      <DrawerContent data-testid="pick-day-sheet" aria-describedby={undefined} grouped>
+        <SheetBar title="Pick a day" note={item?.title} />
+        <SheetBody>
+          <div className="flex shrink-0 gap-2">
+            {quick.map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                data-testid={`pick-day-${q.label.toLowerCase().replace(' ', '-')}`}
+                onClick={() => pick(q.day)}
+                className="m-sheet-group h-11 flex-1 text-[14.5px] font-medium text-foreground"
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+          <SheetGroup className="px-2 py-1">
+            <MonthSheetCalendar
+              selected={parseDay(startDate)}
+              weekStartsOn={weekStartIndex(weekStartDay)}
+              onPick={(d) => pick(dayStr(d))}
+            />
+          </SheetGroup>
+        </SheetBody>
       </DrawerContent>
     </Drawer>
   );

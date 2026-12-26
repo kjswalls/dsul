@@ -6,7 +6,6 @@ import {
   ArrowUpDown,
   Check,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Eye,
   Flag,
@@ -36,10 +35,9 @@ import {
   Drawer,
   DrawerContent,
   DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
   DrawerTrigger,
 } from '@/components/ui/drawer';
+import { SHEET_ROW_CLASS, SheetBar, SheetGroup } from '@/components/mobile/sheet-parts';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { RailTipContent, useQuietTip } from '@/components/primitives/pills';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -166,10 +164,7 @@ const PANEL = 'w-60 rounded-[10px] p-1 shadow-[var(--shadow-elev-md)]';
  * pressable thing in this sheet is at least this tall, the back affordance
  * included.
  */
-const SHEET_ROW =
-  'flex w-full min-h-11 items-center gap-3 rounded-[10px] px-3 text-left text-sm text-foreground';
-const SHEET_CAP =
-  'px-3 pb-1 pt-3 text-(length:--text-2xs) font-medium uppercase tracking-[0.1em] text-muted-foreground';
+const SHEET_ROW = SHEET_ROW_CLASS;
 
 function Cap({ children }: { children: React.ReactNode }) {
   return <div className={CAP}>{children}</div>;
@@ -426,20 +421,40 @@ function SheetRow({ spec, onDismiss }: { spec: RowSpec; onDismiss: () => void })
 }
 
 function SheetEntries({ entries, onDismiss }: { entries: Entry[]; onDismiss: () => void }) {
+  // A cap or a separator starts the next card; a note reads under its rows.
+  const groups: { key: string; cap?: string; rows: RowSpec[]; notes: { key: string; text: string }[] }[] = [];
+  let next = true;
+  for (const e of entries) {
+    if (e.kind === 'sep') next = true;
+    else if (e.kind === 'cap') {
+      groups.push({ key: e.key, cap: e.label, rows: [], notes: [] });
+      next = false;
+    } else {
+      if (next || groups.length === 0) groups.push({ key: e.key, rows: [], notes: [] });
+      next = false;
+      const group = groups[groups.length - 1];
+      if (e.kind === 'note') group.notes.push({ key: e.key, text: e.text });
+      else group.rows.push(e);
+    }
+  }
   return (
     <>
-      {entries.map((e) => {
-        if (e.kind === 'sep') return <div key={e.key} role="separator" className="my-1 h-px bg-border" />;
-        if (e.kind === 'cap') return <div key={e.key} className={SHEET_CAP}>{e.label}</div>;
-        if (e.kind === 'note') {
-          return (
-            <div key={e.key} className="px-3 pb-1 pt-2 text-xs leading-snug text-muted-foreground">
-              {e.text}
+      {groups.map((g) => (
+        <div key={g.key} className="shrink-0">
+          {g.rows.length > 0 && (
+            <SheetGroup label={g.cap}>
+              {g.rows.map((r) => (
+                <SheetRow key={r.key} spec={r} onDismiss={onDismiss} />
+              ))}
+            </SheetGroup>
+          )}
+          {g.notes.map((n) => (
+            <div key={n.key} className="px-3.5 pt-2 text-xs leading-snug text-muted-foreground">
+              {n.text}
             </div>
-          );
-        }
-        return <SheetRow key={e.key} spec={e} onDismiss={onDismiss} />;
-      })}
+          ))}
+        </div>
+      ))}
     </>
   );
 }
@@ -1448,34 +1463,25 @@ function DisplaySheet({
       <DrawerContent
         data-testid="display-menu"
         data-display-variant="sheet"
+        grouped
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <DrawerHeader className="pb-1">
-          <div className="flex items-center gap-1">
-            {pane && (
-              <button
-                type="button"
-                ref={backRef}
-                data-testid="display-back"
-                aria-label="Back to Display"
-                onClick={() => setPaneId(null)}
-                className="hover-wash -ml-1 flex size-11 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground"
-              >
-                <ChevronLeft className="size-5" />
-              </button>
-            )}
-            <DrawerTitle className="text-left text-base">{pane ? pane.label : 'Display'}</DrawerTitle>
-          </div>
-          <DrawerDescription className="sr-only">
-            {pane
-              ? `Choose a value for ${pane.label}.`
-              : 'Grouping, ordering and filters for this surface.'}
-          </DrawerDescription>
-        </DrawerHeader>
+        <SheetBar
+          title={pane ? pane.label : 'Display'}
+          onBack={pane ? () => setPaneId(null) : undefined}
+          backLabel="Back to Display"
+          backTestId="display-back"
+          backRef={backRef}
+        />
+        <DrawerDescription className="sr-only">
+          {pane
+            ? `Choose a value for ${pane.label}.`
+            : 'Grouping, ordering and filters for this surface.'}
+        </DrawerDescription>
 
         {/* A plain overflow container, never <ScrollArea> — the Radix wrapper
             silently drops a height cap (CLAUDE.md), and this is the one box in
-            the sheet that has to honour one: DrawerContent caps at 80vh and the
+            the sheet that has to honour one: the sheet stops at the status bar and the
             Project / Group pane is as long as the user's data. */}
         {/* `group`, not `menu`. A row's ROLE says what the row means and is shared
             with the model (see the header), but a `menu` CONTAINER also promises a
@@ -1493,26 +1499,26 @@ function DisplaySheet({
           ref={paneRef}
           data-testid="display-sheet-pane"
           data-pane={pane ? pane.id : 'root'}
-          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"
         >
           {pane ? (
             <SheetEntries entries={pane.entries} onDismiss={dismiss} />
           ) : (
             <>
-              <div className={SHEET_CAP}>Structure</div>
-              {structure.map((s) => (
-                <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
-              ))}
-              <div role="separator" className="my-1 h-px bg-border" />
-
-              <div className={SHEET_CAP}>Filter</div>
-              {filterSections.map((s) => (
-                <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
-              ))}
+              <SheetGroup label="Structure">
+                {structure.map((s) => (
+                  <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
+                ))}
+              </SheetGroup>
+              <SheetGroup label="Filter">
+                {filterSections.map((s) => (
+                  <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
+                ))}
+              </SheetGroup>
 
               <SheetEntries entries={showEntries} onDismiss={dismiss} />
 
-              <div role="separator" className="my-1 h-px bg-border" />
+              <SheetGroup>
               <button
                 type="button"
                 role="menuitem"
@@ -1535,6 +1541,7 @@ function DisplaySheet({
                   <span className="shrink-0 font-mono text-xs tabular-nums">{activeCount}</span>
                 )}
               </button>
+              </SheetGroup>
             </>
           )}
         </div>

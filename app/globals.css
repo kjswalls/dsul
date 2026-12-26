@@ -1438,6 +1438,35 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
+/* Grouped (components/mobile/sheet-parts.tsx): the ground steps back so the
+   cards of rows on it read as cards, in every theme. */
+.m-sheet-grouped {
+  background-color: color-mix(in oklab, var(--paper-well) 60%, var(--paper-0));
+}
+.dark .m-sheet-grouped {
+  background-color: var(--paper-2);
+}
+.m-sheet-group {
+  overflow: hidden;
+  border-radius: 18px;
+  background-color: var(--paper-3);
+}
+.m-sheet-group > * + * {
+  box-shadow: inset 0 0.5px 0 color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+/* The bar's key: the K5 key (.m-frost-key), whose tokens live on the shell a
+   portalled sheet is outside of. Solid, since nothing scrolls under it. */
+.m-sheet-key {
+  border-radius: 12px;
+  background-color: var(--paper-3);
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 1.5px 0 color-mix(in oklab, var(--foreground) 12%, transparent),
+    0 4px 12px rgb(0 0 0 / 6%);
+}
+.m-sheet-key:active {
+  translate: 0 1px;
+}
 .m-sheet [data-sheet-handle] {
   touch-action: none;
 }

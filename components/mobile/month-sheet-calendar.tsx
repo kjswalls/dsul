@@ -23,13 +23,14 @@ export function MonthSheetCalendar({
   weekStartsOn,
   onPick,
 }: {
-  selected: Date;
+  /** None for a thing with no day yet: the month opens on today. */
+  selected?: Date;
   weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   onPick: (date: Date) => void;
 }) {
   // Opens on the chosen day's month, not the current one (DayPicker takes
   // `today` as its first month otherwise).
-  const [month, setMonth] = useState(() => startOfMonth(selected));
+  const [month, setMonth] = useState(() => startOfMonth(selected ?? new Date()));
   const now = new Date();
   const away = !isSameMonth(month, now);
 
