@@ -29,6 +29,12 @@ enum ShellMetrics {
     static let fieldInset: CGFloat = 6
     static let innerKeyCorner: CGFloat = 10
     static let fieldKey: CGFloat = fieldHeight - 2 * fieldInset
+    /// The field with the caret in it: a text line over a line of keys, 20pt
+    /// corners (phone web's --m-field-open-h and --m-field-open-radius).
+    static let fieldOpenHeight: CGFloat = 88
+    static let fieldOpenCorner: CGFloat = 20
+    /// The keyboard's curve, which the field grows on (--m-kb-dur, --m-kb-ease).
+    static let fieldCurve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)
     /// Field to tabs: 12pt, the Claude app's gap.
     static let fieldToTabs: CGFloat = 12
     /// A tab's plate: 56 by 38, 12pt corners.
@@ -89,6 +95,8 @@ enum ShellColors {
     static let skirt = dynamic(light: (209, 211, 217, 1), dark: (44, 45, 49, 1))
     /// The hairline round a key or the field (`--hr`).
     static let hairline = dynamic(light: (30, 31, 36, 0.10), dark: (255, 255, 255, 0.10))
+    /// The rim of the open, frosted field (`--m-frost-rim`).
+    static let frostRim = dynamic(light: (30, 31, 36, 0.15), dark: (255, 255, 255, 0.14))
     /// What the fades and the frost fade to.
     static let paper = Color(.systemBackground)
 

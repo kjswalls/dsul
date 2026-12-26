@@ -3,10 +3,8 @@ import AuthenticationServices
 import DsulCore
 import SwiftUI
 
-/// Delete account (memory/plans/account-deletion.md): the avatar menu's
-/// Delete account… on Today, signed in only, through the planner's one sheet
-/// slot (`PlannerSheet.deleteAccount`), so it opens over Today, or stacked on
-/// the braindump sheet while that is up. Its words and the rules that pick
+/// Delete account (memory/plans/account-deletion.md): Settings' account row's
+/// Delete account…, signed in only, a sheet over the Settings sheet. Its words and the rules that pick
 /// them are DsulCore's `AccountDeletion` (lib/account-copy.ts); the web's
 /// twin is components/settings/delete-account-dialog.tsx.
 ///

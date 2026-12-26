@@ -1,6 +1,14 @@
 import DsulCore
 import SwiftUI
 
+/// A day picked in one tap: its word and the day.
+struct QuickDay: Identifiable, Hashable, Sendable {
+    let word: String
+    let day: DayString
+
+    var id: String { word }
+}
+
 /// A day picker over the item sheet, for Reschedule's "Pick a date…" and for
 /// Pause until. Nothing is written until the confirm button, which names the
 /// day ("Move to Thu, Oct 8"): a stray tap on the calendar is not a write, and
@@ -26,15 +34,19 @@ struct DayPickSheet: View {
     let words: DayPickWords
     /// The first day that may be picked; nil for none.
     let earliest: DayString?
+    /// The days a tap picks outright, over the calendar (Today, Tomorrow and
+    /// Next week on Pick a day, as phone web's pick-day-sheet.tsx).
+    let quick: [QuickDay]
     let onPick: (DayString) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Date
 
-    init(words: DayPickWords, initial: DayString, earliest: DayString?,
+    init(words: DayPickWords, initial: DayString, earliest: DayString?, quick: [QuickDay] = [],
          onPick: @escaping (DayString) -> Void) {
         self.words = words
         self.earliest = earliest
+        self.quick = quick
         self.onPick = onPick
         let start = earliest.map { Swift.max(initial, $0) } ?? initial
         _picked = State(initialValue: start.localDate())
@@ -47,6 +59,7 @@ struct DayPickSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if !quick.isEmpty { quickKeys }
                     calendar
                         .datePickerStyle(.graphical)
                         .labelsHidden()
@@ -91,6 +104,30 @@ struct DayPickSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    private var quickKeys: some View {
+        HStack(spacing: 8) {
+            ForEach(quick) { key in
+                Button {
+                    onPick(key.day)
+                    dismiss()
+                } label: {
+                    Text(key.word)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color.primary.opacity(0.06)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .accessibilityHint(formatTargetDay(key.day.description))
+            }
+        }
+        .padding(.top, 4)
     }
 
     /// Not lime, not the label colour, and dark enough under a white number

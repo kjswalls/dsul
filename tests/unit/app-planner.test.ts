@@ -629,7 +629,7 @@ function setUp() {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
   queries = [];
   rpc = vi.fn(async () => ({ data: BUNDLE, error: null }));
-  h.readPhoneChat.mockResolvedValue({ chat: true, target: 'model' });
+  h.readPhoneChat.mockResolvedValue({ chat: true, target: 'model', model: 'Claude Sonnet 4.5' });
   respondWith({
     user_settings: { data: SETTINGS_ROW, error: null },
     user_extensions: EXTENSIONS,
@@ -753,8 +753,8 @@ describe('the payload fixture shared with DsulCore', () => {
       'onboardingCompleted',
       'dismissNudges',
     ]);
-    // Whether chat is available, and nothing else of the AI.
-    expect(generated.ai).toEqual({ chat: true, target: 'model' });
+    // Whether chat is available and who answers, by name; nothing else of the AI.
+    expect(generated.ai).toEqual({ chat: true, target: 'model', model: 'Claude Sonnet 4.5' });
     // The field intents the container route takes, per kind (O8a: a routine's
     // pause and a season's state; O8b the other fields; O9 rename, icon and
     // colour), then its delete (O10) and, last, `create` for a kind the create

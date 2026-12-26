@@ -30,7 +30,8 @@ struct BraindumpDrawerView: View {
     private var keysTop: CGFloat { max(ShellMetrics.keysTop, safeTop - 12) }
 
     var body: some View {
-        let rows = planner.braindump
+        // What waits, then the habits set aside here (Kirby, 2026-12-22).
+        let rows = planner.braindump + planner.parkedHabits
         VStack(spacing: 0) {
             if isStrip {
                 stripHeader(count: rows.count)

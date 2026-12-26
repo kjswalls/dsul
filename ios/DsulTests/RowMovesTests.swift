@@ -209,6 +209,43 @@ import Testing
         #expect(planner.routinePeek(section, on: planner.today) == nil)
     }
 
+    // MARK: A habit set aside
+
+    /// Paused with no return day, a habit waits in the braindump; dropped on
+    /// a part of the day it resumes there (lib/braindump-habits.ts).
+    @Test func aHabitSetAsideComesBackWhereItIsDropped() throws {
+        let planner = makePlanner()
+        let journal = try named(planner, "Journal")
+        #expect(planner.parkedHabits.isEmpty)
+        planner.pause(journal.id, until: nil)
+        #expect(planner.parkedHabits.map(\.id) == [journal.id])
+        #expect(!planner.braindump.contains { $0.id == journal.id })
+
+        planner.placeOnDay(journal.id, bucket: .evening)
+        #expect(planner.parkedHabits.isEmpty)
+        #expect(planner.item(journal.id)?.timeBucket == "evening")
+
+        // On an hour, it takes the hour; on List, the resume is the drop.
+        planner.pause(journal.id, until: nil)
+        planner.schedule(journal.id, startMin: 9 * 60)
+        #expect(planner.item(journal.id)?.startTime == "09:00")
+        #expect(planner.item(journal.id)?.timeBucket == "morning")
+        planner.pause(journal.id, until: nil)
+        planner.placeOnDay(journal.id, bucket: nil)
+        #expect(planner.parkedHabits.isEmpty)
+        #expect(planner.item(journal.id)?.startTime == "09:00")
+    }
+
+    /// One paused until a day comes back by itself, so it doesn't wait there.
+    @Test func aHabitPausedUntilADayIsNotSetAside() throws {
+        let planner = makePlanner()
+        let journal = try named(planner, "Journal")
+        planner.pause(journal.id, until: "2026-10-08")
+        #expect(planner.parkedHabits.isEmpty)
+        planner.placeOnDay(journal.id, bucket: .evening)
+        #expect(planner.item(journal.id)?.pausedUntil == "2026-10-08")
+    }
+
     // MARK: The drawer
 
     @Test func theKeyOpensAndClosesTheDrawer() {

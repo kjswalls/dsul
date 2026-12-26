@@ -31,7 +31,7 @@ enum AuthError: Error, Equatable, Sendable {
     case send(status: Int, code: String?)
 }
 
-/// What SignInWithAppleButton's completion came to, without AuthenticationServices.
+/// What Apple's sheet came to, without AuthenticationServices.
 enum AppleSignInOutcome: Sendable, Equatable {
     case credential(AppleCredential)
     /// ASAuthorizationError.canceled: silent.
@@ -67,7 +67,7 @@ enum AccountDeletionOutcome: Sendable, Equatable {
 ///   record in the token store from before the request until a link signs in,
 ///   with a nonce that the link brings back; a callback without it moves
 ///   nothing (memory/plans/ios-app.md, "Email link").
-/// - Apple, through Apple's own sheet (SignInWithAppleButton) and GoTrue's
+/// - Apple, through Apple's own sheet and GoTrue's
 ///   id_token grant, with no redirect. `beginAppleSignIn` makes a nonce for
 ///   one attempt, held in memory only, and gives Apple's request its hash;
 ///   `finishAppleSignIn` takes it back first, whatever happened, and sends
@@ -262,7 +262,7 @@ final class AuthStore {
 
     // MARK: Sign in with Apple
 
-    /// SignInWithAppleButton's onRequest: starts an attempt (a fresh nonce, state
+    /// The Apple key's tap: starts an attempt (a fresh nonce, state
     /// .signingIn, message cleared) and returns the hash Apple's request carries.
     /// Nil, and nothing changes, unless signed out with no send under way.
     ///
@@ -278,7 +278,7 @@ final class AuthStore {
         return AppleSignIn.hashedNonce(raw) { data in Data(SHA256.hash(data: data)) }
     }
 
-    /// SignInWithAppleButton's onCompletion: ends the attempt (its nonce is cleared
+    /// Apple's sheet closed: ends the attempt (its nonce is cleared
     /// first, whatever happens), and on a credential runs the id_token grant with
     /// the raw nonce. Dropped when no attempt is under way.
     ///

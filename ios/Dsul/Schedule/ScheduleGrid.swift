@@ -113,21 +113,22 @@ private struct HourGutter: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .frame(width: max(0, width - 8), alignment: .leading)
-                    .offset(x: 6, y: CGFloat(hour) * hourPx + 3)
+                    .frame(width: max(0, width - 5), alignment: .leading)
+                    .offset(x: 4, y: CGFloat(hour) * hourPx + 3)
                     .opacity(hour == hidden ? 0 : 1)
                     .accessibilityHidden(hour == hidden)
             }
             if let nowMin {
-                let clock = formatClock(nowMin, timeFormat: timeFormat)
+                // No am/pm: the hours around it say which (phone web's reading).
+                let clock = formatClock(nowMin, timeFormat: timeFormat, meridiem: false)
                 Text(clock)
                     .font(.caption2.monospaced().weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .frame(width: max(0, width - 6), alignment: .leading)
-                    .position(x: 4 + max(0, width - 6) / 2, y: CGFloat(nowMin) / 60 * hourPx)
-                    .accessibilityLabel(Text("Now, \(clock)"))
+                    .frame(width: max(0, width - 5), alignment: .leading)
+                    .position(x: 4 + max(0, width - 5) / 2, y: CGFloat(nowMin) / 60 * hourPx)
+                    .accessibilityLabel(Text("Now, \(formatClock(nowMin, timeFormat: timeFormat))"))
             }
         }
         .frame(width: width, height: 24 * hourPx, alignment: .topLeading)

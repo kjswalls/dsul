@@ -7,7 +7,8 @@ import Foundation
 // - `deriveTimedEntries` and `deriveUntimedRows` (components/views/day-schedule.tsx):
 //   the day's rows on the hour grid and off it;
 // - braindump membership (lib/braindump-members.ts `braindumpMembers`), and
-//   its task test on one row (`isTaskScheduled`);
+//   its task test on one row (`isTaskScheduled`), and the habits set aside
+//   there (lib/braindump-habits.ts `isParkedHabit`);
 // - routine grouping (lib/grouping.ts `routineGroups`, via `groupRows`).
 // Keep in step: a change there without the same change here is drift. Checked
 // against the web by DayItemsFixtureTests (tests/fixtures/day/day-items.json,
@@ -289,6 +290,15 @@ public func braindumpMembers(tasks: [Item], habits: [Item], suppressed: Set<UUID
         return true
     }
     return unscheduledTasks + unscheduledHabits
+}
+
+/// lib/braindump-habits.ts `isParkedHabit`: a habit set aside in the
+/// braindump, which is its own pause with no return date. One paused until a
+/// day comes back by itself; one held by a routine, a season or a trip is
+/// that container's to bring back. Neither is here.
+public func isParkedHabit(_ habit: Item, on today: DayString, timeZone: String) -> Bool {
+    guard habit.isHabit, nonEmpty(habit.pausedUntil) == nil else { return false }
+    return isPausedOn(habit, on: today, timeZone: timeZone)
 }
 
 /// lib/grouping.ts `routineGroups` (`groupRows(rows, 'routine', …)`): ONE row,

@@ -832,6 +832,9 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
     /// POST /api/chat's `target`. Nil (absent, null, anything else) is no
     /// chat: three tabs.
     public var aiTarget: ChatTarget?
+    /// The answering model's display name (`ai.model`), which Ask's open
+    /// field shows. Nil when none answers, or from an older server.
+    public var aiModel: String?
     /// The user's own item types, named (`itemTypes`, from item_types): a
     /// custom item's label, title placeholder and delete words read them
     /// through `caps(_:labels:)`. Nil when the server couldn't read the table,
@@ -867,6 +870,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         settingsWrites: [String]? = nil,
         aiChat: Bool? = nil,
         aiTarget: ChatTarget? = nil,
+        aiModel: String? = nil,
         itemTypes: [ItemTypeLabel]? = nil,
         snoozes: [PlanSnooze]? = nil,
         awayPeriods: [AwayPeriod]? = nil,
@@ -887,6 +891,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.settingsWrites = settingsWrites
         self.aiChat = aiChat
         self.aiTarget = aiTarget
+        self.aiModel = aiModel
         self.itemTypes = itemTypes
         self.snoozes = snoozes
         self.awayPeriods = awayPeriods
@@ -906,15 +911,18 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         case awayPeriods, goals, trashWrites, containerWrites, settingsWrites, ai
     }
 
-    /// `ai`: `{ chat: boolean, target: "model" | "openclaw" | null }`, or null.
+    /// `ai`: `{ chat: boolean, target: "model" | "openclaw" | null,
+    /// model: string | null }`, or null.
     private struct AIAnswer: Decodable {
         var chat: Bool?
         var target: ChatTarget?
-        enum CodingKeys: String, CodingKey { case chat, target }
+        var model: String?
+        enum CodingKeys: String, CodingKey { case chat, target, model }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.chat = try? c.decodeIfPresent(Bool.self, forKey: .chat)
             self.target = try? c.decodeIfPresent(ChatTarget.self, forKey: .target)
+            self.model = try? c.decodeIfPresent(String.self, forKey: .model)
         }
     }
 
@@ -944,6 +952,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         let ai = try? c.decodeIfPresent(AIAnswer.self, forKey: .ai)
         self.aiChat = ai?.chat
         self.aiTarget = ai?.target
+        self.aiModel = ai?.model
         self.itemTypes = c.lossyArrayIfPresent(ItemTypeLabel.self, .itemTypes)
         self.snoozes = c.lossyArrayIfPresent(PlanSnooze.self, .snoozes)
         self.awayPeriods = c.lossyArrayIfPresent(AwayPeriod.self, .awayPeriods)

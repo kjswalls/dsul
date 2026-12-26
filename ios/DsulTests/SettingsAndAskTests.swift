@@ -84,11 +84,18 @@ import Testing
         await planner.refresh()
         #expect(planner.chatAvailable)
         #expect(planner.aiTarget == .openclaw)
+        #expect(planner.answererName == "OpenClaw")
+
+        // The open field names the model, when the server sent a name.
+        await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: "{\"chat\":true,\"target\":\"model\",\"model\":\"Gemini Flash\"}")))
+        await planner.refresh()
+        #expect(planner.answererName == "Gemini Flash")
 
         await server.on(plannerRoute, .status(200, payload(settingsWrites: nil, ai: "null")))
         await planner.refresh()
         #expect(!planner.chatAvailable)
         #expect(planner.aiTarget == nil)
+        #expect(planner.answererName == nil)
     }
 
     @Test func theSampleShowsAsk() {
