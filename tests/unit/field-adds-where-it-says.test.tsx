@@ -39,6 +39,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useMobileNavStore } from '@/lib/mobile-nav-store';
 import { toDateStr } from '@/lib/recurrence';
 import { __resetHeldCapturesForTests } from '@/lib/held-captures';
+import { useItemFilesStore } from '@/lib/item-files-store';
 
 const getTodayStr = () => toDateStr(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 
@@ -164,4 +165,82 @@ describe('the phone field while the planner is still loading', () => {
       expect(place('Call the dentist')).toBe('braindump');
     });
   }
+});
+
+// P2 (Kirby, 2026-12-26): the + key's menu sets what goes with the next add.
+describe('the + menu', () => {
+  const project = { id: 'p1', name: 'Move house', emoji: '📦' };
+  beforeEach(() => {
+    usePlannerStore.setState({ projects: [project as never] });
+  });
+
+  it('a project and a repeat picked from it go on the item, and are cleared after', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-plus-key'));
+    fireEvent.click(screen.getByTestId('plus-menu-project'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Move house/ }));
+    expect(screen.queryByTestId('plus-menu')).toBeNull();
+    expect(screen.getByTestId('add-details-project')).toHaveTextContent('Move house');
+    fireEvent.click(screen.getByTestId('mobile-plus-key'));
+    fireEvent.click(screen.getByTestId('plus-menu-repeat'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Daily' }));
+    type('Water the plants');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    const row = landed('Water the plants') as { project?: string; repeatFrequency?: string; startDate?: string };
+    expect(row.project).toBe('Move house');
+    expect(row.repeatFrequency).toBe('daily');
+    expect(row.startDate).toBe(getTodayStr());
+    expect(screen.queryByTestId('add-details-strip')).toBeNull();
+  });
+
+  it('a time goes on an add to Today', () => {
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-plus-key'));
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '15:00' } });
+    type('Return the jacket');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect((landed('Return the jacket') as { startTime?: string }).startTime).toBe('15:00');
+  });
+
+  it('on the Braindump it offers only a file and a project, and keeps only the project', () => {
+    useMobileNavStore.setState({ braindumpOpen: true });
+    render(<MobileBottomDock />);
+    fireEvent.click(screen.getByTestId('mobile-plus-key'));
+    expect(screen.queryByTestId('plus-menu-time')).toBeNull();
+    expect(screen.queryByTestId('plus-menu-repeat')).toBeNull();
+    fireEvent.click(screen.getByTestId('plus-menu-project'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Move house/ }));
+    type('Sort the garage');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    const row = landed('Sort the garage') as { project?: string; startDate?: string };
+    expect(row.project).toBe('Move house');
+    expect(row.startDate).toBeUndefined();
+  });
+
+  it('a file picked from it is put on the new item once its insert has been tried', async () => {
+    const add = vi.fn(async () => {});
+    const real = useItemFilesStore.getState().add;
+    useItemFilesStore.setState({ add });
+    try {
+      render(<MobileBottomDock />);
+      fireEvent.click(screen.getByTestId('mobile-plus-key'));
+      const file = new File(['x'], 'receipt.pdf', { type: 'application/pdf' });
+      const picker = screen.getByTestId('plus-menu-files').querySelector('input[type=file]') as HTMLInputElement;
+      fireEvent.change(picker, { target: { files: [file] } });
+      expect(screen.getByTestId('add-details-file')).toBeInTheDocument();
+      type('Return the jacket');
+      fireEvent.keyDown(input(), { key: 'Enter' });
+      const row = landed('Return the jacket');
+      await vi.waitFor(() => expect(add).toHaveBeenCalledWith(row.id, [file]));
+      expect(screen.queryByTestId('add-details-file')).toBeNull();
+    } finally {
+      useItemFilesStore.setState({ add: real });
+    }
+  });
+
+  it('waits for the planner: the key does nothing while it loads', () => {
+    usePlannerStore.setState({ isLoading: true, isPreview: true });
+    render(<MobileBottomDock />);
+    expect(screen.getByTestId('mobile-plus-key')).toBeDisabled();
+  });
 });

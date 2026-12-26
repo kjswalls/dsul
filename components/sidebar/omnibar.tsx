@@ -19,7 +19,8 @@ import { RelayField } from '@/components/primitives/relay-field';
 import { AskMark, AskMarkUnlitIcon } from '@/components/ai/ask-mark';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
-import { captureTask } from '@/lib/held-captures';
+import { captureTask, captureWithDetails } from '@/lib/held-captures';
+import { hasDetails, type AddDetails } from '@/lib/add-details';
 import { selectPlannerSettled } from '@/lib/planner-ready';
 import { useUIStore, openEditFor, openAddDialog, openBulkAdd } from '@/lib/ui-store';
 import { openPhonePage } from '@/lib/phone-pages';
@@ -205,6 +206,8 @@ export function Omnibar({
   pageTabsBelow = false,
   addTo,
   panelOnType = false,
+  addDetails,
+  onDetailsUsed,
 }: {
   variant?: OmnibarVariant;
   initialQuery?: string;
@@ -253,6 +256,13 @@ export function Omnibar({
    * frame does not jump before anything is typed.
    */
   panelOnType?: boolean;
+  /**
+   * Dock only, the phone's field: what its + menu set for the next add
+   * (lib/add-details.ts). ↵ files the item with them, then `onDetailsUsed`
+   * tells the dock to clear them.
+   */
+  addDetails?: AddDetails;
+  onDetailsUsed?: () => void;
 } = {}) {
   const isLauncher = variant === 'launcher';
   const isPage = isLauncher && page;
@@ -862,7 +872,10 @@ export function Omnibar({
     }
     // Held while the planner's load is in flight (lib/held-captures.ts), so the text
     // is never lost to a cold load or the preview; everything below runs as for an add.
-    captureTask(addTitle);
+    if (!isLauncher && hasDetails(addDetails)) {
+      captureWithDetails(addTitle, undefined, addDetails);
+      onDetailsUsed?.();
+    } else captureTask(addTitle);
     // The launcher is a one-shot command surface: close after the add. The dock
     // stays open and refocuses for rapid successive capture. Nothing to strike
     // on the way out — `relayOnCapture` is false here by construction (the field
@@ -910,7 +923,10 @@ export function Omnibar({
   const addTodayFromDock = () => {
     if (!addTitle) return quickAdd();
     const s = usePlannerStore.getState();
-    if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
+    if (hasDetails(addDetails)) {
+      captureWithDetails(addTitle, searchTodayStr, addDetails);
+      onDetailsUsed?.();
+    } else if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
     // Held through the load WITH its day, so it lands on today, not in the
     // braindump (Kirby, 2026-12-21: "Add to Today" filed to the Braindump
     // whenever the planner was still loading).
