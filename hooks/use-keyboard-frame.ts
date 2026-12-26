@@ -55,9 +55,13 @@ import { useEffect, useState } from 'react';
  *   the screen into view as it focuses, before the frame has moved it above
  *   the keyboard, and animates that scroll in its own layer. So a field is
  *   lifted off-screen for the one frame WebKit decides in (`dodge`, the trick
- *   react-aria's usePreventScroll uses): nothing to reveal, no scroll. A tap
- *   must be dodged before the focus event, so the tap's own focus is
- *   cancelled at touchend and the field is focused here instead.
+ *   react-aria's usePreventScroll uses): nothing to reveal, no scroll. It is
+ *   done in the focus event and the tap itself is left to the browser.
+ *   react-aria also takes the tap over at touchend and focuses the field
+ *   itself; tried here, a second tap sometimes focused the field with no
+ *   keyboard at all, which a native focus never does (Kirby's trace and
+ *   recording, 2026-12-25). Lifting in the focus event alone held on their
+ *   phone.
  */
 export interface KeyboardFrame {
   /** The shell's height in px, or null for the full screen. */
@@ -93,28 +97,6 @@ const opensKeyboard = (t: EventTarget | null): t is HTMLElement =>
 
 /** How far a field is lifted for the frame WebKit decides whether to scroll it into view. */
 export const DODGE_PX = 2000;
-/**
- * The dodge is on trial: on only in a browser opened once with `?kbdodge=1`
- * (components/mobile/kb-trace.tsx writes it), since a preview can't be
- * signed into. Goes, with the switch, once Kirby has tried it.
- */
-export const DODGE_KEY = 'dsul.kbdodge';
-/**
- * '1': a tap is taken over at touchend and the field focused here (the full
- * trick). '2': only the focus event lifts the field, and the tap focuses it
- * natively: Kirby, 2026-12-25, saw '1' sometimes focus the field with no
- * keyboard on a second tap (the trace: focus, the frame's guess, no viewport
- * change), which a native focus never does.
- */
-const dodgeMode = (): '1' | '2' | null => {
-  try {
-    const v = window.localStorage.getItem(DODGE_KEY);
-    return v === '1' || v === '2' ? v : null;
-  } catch {
-    return null;
-  }
-};
-
 export function useKeyboardFrame(): KeyboardFrame {
   const [frame, setFrame] = useState<KeyboardFrame>(REST);
 
@@ -225,20 +207,9 @@ export function useKeyboardFrame(): KeyboardFrame {
         dodging.delete(el);
       });
     };
-    const onTouchEnd = (e: TouchEvent) => {
-      const el = e.target;
-      if (!opensKeyboard(el) || el === document.activeElement || !inShell(el) || dodgeMode() !== '1') return;
-      // A tap that ended a drag or a long press is not a focus.
-      if (e.cancelable === false) return;
-      e.preventDefault();
-      dodge(el);
-      el.focus({ preventScroll: true });
-    };
     const onFocusIn = (e: FocusEvent) => {
       if (!isField(e.target)) return;
-      // A focus that did not come from a tap (the keyboard's next key, a key
-      // that hands the caret back): lifting it in the focus event is enough.
-      if (opensKeyboard(e.target) && inShell(e.target) && coarse() && dodgeMode() !== null) dodge(e.target);
+      if (opensKeyboard(e.target) && inShell(e.target) && coarse()) dodge(e.target);
       dropping = false;
       guess();
       // The viewport's own resize can come late or not at all: ask again
@@ -280,7 +251,6 @@ export function useKeyboardFrame(): KeyboardFrame {
     window.addEventListener('scroll', pin);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
-    document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false });
     return () => {
       stopGuess();
       clearRechecks();
@@ -291,7 +261,6 @@ export function useKeyboardFrame(): KeyboardFrame {
       window.removeEventListener('scroll', pin);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
-      document.removeEventListener('touchend', onTouchEnd, { capture: true });
     };
   }, []);
 
