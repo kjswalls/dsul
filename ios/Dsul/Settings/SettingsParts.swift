@@ -2,26 +2,24 @@ import DsulCore
 import SwiftUI
 
 // What the Settings sheet's pages are made of (phone web's sheet-parts.tsx):
-// a bar with the title in the middle and Close in the right corner, and cards
-// of rows.
+// a bar with one key and the title in the middle, and cards of rows.
 
-/// One page of the sheet: its bar, then `content` in cards. Close is on every
-/// page; all but the first (`isRoot`) have Back too.
+/// One page of the sheet: its bar, then `content` in cards. With `close` the
+/// key closes the sheet; without, it goes back.
 struct SettingsScreen<Content: View>: View {
     var title: String
-    var isRoot = false
+    var close: (() -> Void)? = nil
     /// The relay field behind the bar and the first card.
     var glows = false
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.closeSettings) private var closeSettings
     @Environment(SamplePlanner.self) private var planner
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 content
-                if !isRoot, let error = planner.settingsError {
+                if close == nil, let error = planner.settingsError {
                     SettingsNote(error).accessibilityAddTraits(.updatesFrequently)
                 }
             }
@@ -45,26 +43,21 @@ struct SettingsScreen<Content: View>: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                if !isRoot {
-                    Button { dismiss() } label: {
-                        QuietKeyLabel(systemName: "chevron.left", isLeading: true)
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.94))
-                    .padding(.leading, -QuietKeyLabel.inset)
-                    .accessibilityLabel("Back")
+                Button {
+                    if let close { close() } else { dismiss() }
+                } label: {
+                    QuietKeyLabel(systemName: close == nil ? "chevron.left" : "xmark")
                 }
+                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .padding(.leading, -QuietKeyLabel.inset)
+                .accessibilityLabel(close == nil ? "Back" : "Close")
                 Spacer()
-                Button { closeSettings?() } label: { QuietKeyLabel(systemName: "xmark") }
-                    .buttonStyle(PressScaleStyle(scale: 0.94))
-                    .padding(.trailing, -QuietKeyLabel.inset)
-                    .accessibilityLabel("Close")
             }
         }
         .frame(height: QuietKeyLabel.tapSize)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, ShellMetrics.bottomRowInset)
-        // The square is then 16pt from the top, as from the side.
-        .padding(.top, ShellMetrics.bottomRowInset - QuietKeyLabel.inset)
+        .padding(.top, 16)
         .padding(.bottom, 6)
     }
 }
