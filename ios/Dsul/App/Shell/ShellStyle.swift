@@ -164,39 +164,29 @@ private struct OpensToFit: ViewModifier {
     }
 }
 
-/// A sheet's Close, always in the right corner, and Back on the left (Kirby's
-/// pick, 2026-12-27; web `.m-sheet-key`): a quiet 36pt grey square with no
-/// shadow, 44pt to tap, its outer corner rounded to run with the sheet's.
+/// A sheet's Close, or Back in its place (Kirby's pick X2, 2026-12-27; web
+/// `.m-sheet-key`): a quiet 30pt grey square with no shadow, 44pt to tap,
+/// always on the left.
 struct QuietKeyLabel: View {
     static let tapSize: CGFloat = 44
-    static let faceSize: CGFloat = 36
+    static let faceSize: CGFloat = 30
     /// From the tap area's edge to the square's: pull a key out by this much
     /// to line its square up with the cards below.
     static let inset = (tapSize - faceSize) / 2
     var systemName: String
-    /// The key is in the left corner, so that is the side that curves.
-    var isLeading = false
-
-    private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: isLeading ? 18 : 10, bottomLeadingRadius: 10,
-                               bottomTrailingRadius: 10, topTrailingRadius: isLeading ? 10 : 18,
-                               style: .continuous)
-    }
 
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Color.secondary)
             .frame(width: Self.faceSize, height: Self.faceSize)
-            .background(shape.fill(Color.primary.opacity(0.08)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.08)))
             .frame(width: Self.tapSize, height: Self.tapSize)
             .contentShape(Rectangle())
     }
 }
 
 extension EnvironmentValues {
-    /// Closes the whole Settings sheet, from any of its pages.
-    @Entry var closeSettings: DismissAction?
     /// The keys sit on the open title menu's card (E2), so they draw no frost.
     @Entry var keysOnCard: Bool = false
     /// The keys are clear glass rather than frost (G4, Today's header).

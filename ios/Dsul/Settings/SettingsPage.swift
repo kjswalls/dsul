@@ -7,8 +7,8 @@ import SwiftUI
 /// (SettingsPages.swift). The list's header and account row sit over the relay
 /// field under heavy frost, which fades out by the first card.
 ///
-/// The close key or a pull down closes Settings from any page; a page's Back
-/// key, or a swipe from the left edge, goes back to the list.
+/// A pull down closes Settings from any page, as the list's close key does; a
+/// page's key, or a swipe from the left edge, goes back to the list.
 struct SettingsPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(SamplePlanner.self) private var planner
@@ -19,7 +19,7 @@ struct SettingsPage: View {
 
     var body: some View {
         NavigationStack {
-            SettingsScreen(title: "Settings", isRoot: true, glows: true) {
+            SettingsScreen(title: "Settings", close: { dismiss() }, glows: true) {
                 accountRow
                 SettingsGroup {
                     pageRow("Look", systemImage: "circle.lefthalf.filled", value: SettingsWords.look(lookRaw)) {
@@ -51,7 +51,6 @@ struct SettingsPage: View {
                 }
             }
         }
-        .environment(\.closeSettings, dismiss)
         .tint(Color.primary)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
