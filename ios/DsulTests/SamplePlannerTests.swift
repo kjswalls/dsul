@@ -57,6 +57,40 @@ import Testing
         #expect(planner.braindump.last?.day == nil)
     }
 
+    /// (P2) The + menu's details ride the add: a time under its part of
+    /// day, a project, and a repeat that starts on its first day.
+    @Test func aTodayAddTakesTheMenusDetails() throws {
+        let planner = makePlanner()
+        let project = try #require(planner.projectRecords.first)
+        let details = AddDetails(startTime: "18:30", projectId: project.id, projectName: project.name,
+                                 repeatFrequency: "weekends")
+        let id = try #require(planner.capture("Laundry", toToday: true, details: details))
+        let item = try #require(planner.item(id))
+        // 2026-10-01 is a Thursday: weekends start on Saturday.
+        #expect(item.startDate == "2026-10-03")
+        #expect(item.repeatFrequency == "weekends")
+        #expect(item.startTime == "18:30")
+        #expect(item.timeBucket == "evening")
+        #expect(item.projectId == project.id)
+    }
+
+    /// A braindump add keeps only the project; no details is a plain add.
+    @Test func aBraindumpAddKeepsOnlyTheProject() throws {
+        let planner = makePlanner()
+        let project = try #require(planner.projectRecords.first)
+        let details = AddDetails(startTime: "09:00", projectId: project.id, projectName: project.name,
+                                 repeatFrequency: "daily")
+        let id = try #require(planner.capture("Idea", toToday: false, details: details))
+        let item = try #require(planner.item(id))
+        #expect(item.startDate == nil)
+        #expect(item.startTime == nil)
+        #expect(item.repeatFrequency == nil || item.repeatFrequency == "none")
+        #expect(item.projectId == project.id)
+
+        let plain = try #require(planner.capture("Plain", toToday: true, details: .none))
+        #expect(planner.item(plain)?.startDate == "2026-10-01")
+    }
+
     @Test func theSampleIsLoadedAndNeverSyncs() {
         let planner = makePlanner()
         #expect(!planner.isLive)
@@ -156,8 +190,8 @@ import Testing
     /// sheet: the one slot shows over it, whatever the drawer is doing.
     @Test func oneSheetShowsWhateverTheDrawerIsDoing() {
         let planner = makePlanner()
-        planner.activeSheet = .capture
-        #expect(planner.activeSheet == .capture)
+        planner.activeSheet = .leftovers
+        #expect(planner.activeSheet == .leftovers)
 
         planner.drawer = .open
         planner.activeSheet = .datePicker

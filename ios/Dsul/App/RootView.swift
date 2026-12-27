@@ -68,7 +68,10 @@ struct RootView: View {
     @State private var photosOpen = false
     @State private var photoPicks: [PhotosPickerItem] = []
     @State private var cameraOpen = false
-    @State private var attachChoice = false
+    /// (2026-12-26) The field's + menu (PlusMenu.swift), and what it set for
+    /// the next add on Today or Braindump (P2).
+    @State private var plusOpen = false
+    @State private var addDetails = AddDetails.none
     /// The open field's chip was tapped: this opening of the field adds to
     /// the other list.
     @State private var destFlipped = false
@@ -250,8 +253,11 @@ struct RootView: View {
             built.insert(newTab)
             fieldFocused = false
             askHeld = false
+            plusOpen = false
             planner.pagesHosted = Self.hostsPages(newTab)
         }
+        // The + menu belongs to the field it was opened on.
+        .onChange(of: planner.drawer) { _, _ in plusOpen = false }
         // Chat went away (a model disconnected on the web), or the first fetch
         // answered that nothing answers after the tab was drawn: Ask goes.
         .onChange(of: planner.askTabShown) { _, available in
@@ -325,11 +331,6 @@ struct RootView: View {
                 if let jpeg = AskPictureEncoder.jpeg(from: image) { ask.attach(jpeg) }
             }
             .ignoresSafeArea()
-        }
-        .confirmationDialog("Add a picture", isPresented: $attachChoice, titleVisibility: .hidden) {
-            Button("Choose from photos") { photosOpen = true }
-            Button("Take a photo") { cameraOpen = true }
-            Button("Cancel", role: .cancel) {}
         }
         .sheet(item: $planner.activeSheet) { sheet in
             PlannerSheetContent(sheet: sheet)
@@ -541,7 +542,12 @@ struct RootView: View {
                 }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
-            if fieldMode == .capture, fieldFocused,
+            plusMenu
+            if fieldMode == .capture, !addDetails.isEmpty {
+                AddDetailsStrip(details: $addDetails, timeFormat: planner.settings.timeFormat)
+                    .transition(.opacity)
+            }
+            if fieldMode == .capture, fieldFocused, !plusOpen,
                !captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 FieldMatches(query: captureText, toToday: capturesToToday,
                              onOpen: { id in
@@ -559,10 +565,11 @@ struct RootView: View {
                            onSubmit: { submit(fieldMode) },
                            streaming: fieldMode == .ask && ask.isStreaming,
                            onStop: { ask.stop() },
-                           attachEnabled: fieldMode == .ask && canAttach,
+                           attachEnabled: fieldMode == .ask && !ask.isStreaming && askWait == nil,
                            toToday: capturesToToday,
                            onFlipDest: { destFlipped.toggle() },
                            answerer: planner.answererName,
+                           plusOpen: plusOpen,
                            finding: fieldMode == .ask ? askWait?.hint : nil,
                            held: fieldMode == .ask && askHeld)
                     .task(id: fieldFocused) { await settleDest() }
@@ -579,6 +586,49 @@ struct RootView: View {
         // by a field on a page covers the bar, as it covered the system tab
         // bar, rather than lifting the field and tabs over that page's field.
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
+    }
+
+    /// The + menu over the field's left end, while it is open.
+    @ViewBuilder private var plusMenu: some View {
+        if plusOpen, let fieldMode {
+            switch fieldMode {
+            case .capture:
+                CapturePlusMenu(details: $addDetails, dated: capturesToToday,
+                                projects: ItemSheetModel.projectChoices(planner.projectRecords),
+                                timeFormat: planner.settings.timeFormat,
+                                onClose: closePlus)
+            case .ask:
+                AskPlusMenu(pictures: canAttach, camera: CameraPicker.isAvailable,
+                            items: planner.items,
+                            projects: ItemSheetModel.projectChoices(planner.projectRecords),
+                            onLibrary: {
+                                closePlus()
+                                fieldFocused = false
+                                photosOpen = true
+                            },
+                            onCamera: {
+                                closePlus()
+                                fieldFocused = false
+                                cameraOpen = true
+                            },
+                            onItem: { title in
+                                closePlus()
+                                let lead = askText.isEmpty || askText.last?.isWhitespace == true ? askText : askText + " "
+                                askText = lead + "@" + title + " "
+                                fieldFocused = true
+                            },
+                            onProject: { project in
+                                closePlus()
+                                let members = projectAskMembers(planner.items, projectId: project.id, name: project.name)
+                                askText = projectAskText(name: project.name, members: members) + askText
+                                fieldFocused = true
+                            })
+            }
+        }
+    }
+
+    private func closePlus() {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { plusOpen = false }
     }
 
     /// Over Ask's field: no answer, or an early question being held.
@@ -626,19 +676,11 @@ struct RootView: View {
         fieldFocused = true
     }
 
-    /// + opens the capture sheet, today's capture.
+    /// (2026-12-26) + opens its menu over the field, and closes it again
+    /// (it is a × meanwhile). The caret stays where it is.
     private func leftKey(_ mode: ShellField.Mode) {
-        switch mode {
-        case .capture:
-            fieldFocused = false
-            planner.activeSheet = .capture
-        case .ask:
-            // (R3) A picture for the question: the library, or the camera
-            // too when the phone has one.
-            guard canAttach else { return }
-            fieldFocused = false
-            if CameraPicker.isAvailable { attachChoice = true } else { photosOpen = true }
-        }
+        if mode == .ask, ask.isStreaming { return }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { plusOpen.toggle() }
     }
 
     /// (R3) May a picture go with the next question? A model is shown
@@ -654,7 +696,10 @@ struct RootView: View {
         case .capture:
             let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                if capturesToToday { planner.captureToToday(trimmed) } else { _ = planner.capture(trimmed) }
+                // (P2) What the + menu set rides this add, then clears.
+                planner.capture(trimmed, toToday: capturesToToday, details: addDetails)
+                addDetails = .none
+                if plusOpen { closePlus() }
             }
             captureText = ""
             fieldFocused = true
@@ -725,8 +770,6 @@ struct PlannerSheetContent: View {
 
     var body: some View {
         switch sheet {
-        case .capture:
-            CaptureSheet()
         case .datePicker:
             DatePickerSheet()
         case .item(let id, let day):
