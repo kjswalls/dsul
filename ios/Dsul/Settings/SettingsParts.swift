@@ -46,19 +46,15 @@ struct SettingsScreen<Content: View>: View {
                 Button {
                     if let close { close() } else { dismiss() }
                 } label: {
-                    Image(systemName: close == nil ? "chevron.left" : "xmark")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.primary)
-                        .frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
-                        .background(FrostKeyBackground())
-                        .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
+                    QuietKeyLabel(systemName: close == nil ? "chevron.left" : "xmark")
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
+                .padding(.leading, -QuietKeyLabel.inset)
                 .accessibilityLabel(close == nil ? "Back" : "Close")
                 Spacer()
             }
         }
-        .frame(height: ShellMetrics.keySize)
+        .frame(height: QuietKeyLabel.tapSize)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, ShellMetrics.bottomRowInset)
         .padding(.top, 16)

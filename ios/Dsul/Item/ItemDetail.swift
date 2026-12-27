@@ -372,9 +372,11 @@ struct ItemDetail: View {
                               typeCaps: ItemCaps) -> some ToolbarContent {
         if isRoot {
             ToolbarItem(placement: .topBarLeading) {
-                Button(role: .close) { dismiss() }
-                    .tint(Color.primary)
+                Button { dismiss() } label: { QuietKeyLabel(systemName: "xmark") }
+                    .buttonStyle(PressScaleStyle(scale: 0.94))
+                    .accessibilityLabel("Close")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         if focus != nil {
             ToolbarItem(placement: .topBarTrailing) {
