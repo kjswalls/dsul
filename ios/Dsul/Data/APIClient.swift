@@ -559,6 +559,96 @@ final class APIClient {
         }
     }
 
+    // MARK: Item files (lib/app-item-files.ts)
+
+    /// GET /api/app/items/<id>/files: the ready files and the pictures' links.
+    func listItemFiles(_ itemId: UUID) async throws -> ItemFileList {
+        let result = try await send("GET", ItemFileRoutes.list(itemId), body: nil)
+        do {
+            return try JSONDecoder().decode(ItemFileList.self, from: result.data)
+        } catch {
+            throw APIError.badResponse
+        }
+    }
+
+    /// One file onto an item: the row, the bytes straight into Storage with
+    /// this session's token (a 10 MB file won't fit a function's body), then
+    /// ready, which checks the bytes against the row. A failure after the row
+    /// deletes it, best effort; one left behind is swept a day later.
+    func addItemFile(_ itemId: UUID, name: String, mime: String, data: Data) async throws -> AppItemFile {
+        let body = ItemFileStartBody(name: name, mime: mime, size: data.count)
+        let started = try await send("POST", ItemFileRoutes.list(itemId), body: try Self.encode(body))
+        guard let start = try? JSONDecoder().decode(ItemFileStart.self, from: started.data) else {
+            throw APIError.badResponse
+        }
+        do {
+            try await putBytes(start, mime: mime, data: data)
+            let ready = try await send("POST", ItemFileRoutes.file(itemId, start.fileId),
+                                       body: Data(#"{"action":"ready"}"#.utf8))
+            guard let answer = try? JSONDecoder().decode(ItemFileReady.self, from: ready.data) else {
+                throw APIError.badResponse
+            }
+            return answer.file
+        } catch {
+            if !(error is CancellationError) {
+                _ = try? await send("DELETE", ItemFileRoutes.file(itemId, start.fileId), body: nil)
+            }
+            throw error
+        }
+    }
+
+    /// GET …/files/<fileId>: a link good for a minute.
+    func itemFileLink(_ itemId: UUID, fileId: String) async throws -> URL {
+        let result = try await send("GET", ItemFileRoutes.file(itemId, fileId), body: nil)
+        guard let link = try? JSONDecoder().decode(ItemFileLink.self, from: result.data) else {
+            throw APIError.badResponse
+        }
+        return link.url
+    }
+
+    /// DELETE …/files/<fileId>: bytes, then the row.
+    func deleteItemFile(_ itemId: UUID, fileId: String) async throws {
+        _ = try await send("DELETE", ItemFileRoutes.file(itemId, fileId), body: nil)
+    }
+
+    /// The bytes, to the address the start answered: Storage's own write,
+    /// which 073's policy lets in only at a not-ready row of this user's. A
+    /// 401 gets one refresh and one retry, as every call's does.
+    private func putBytes(_ start: ItemFileStart, mime: String, data: Data) async throws {
+        func put(_ token: String) async throws -> HTTPResult {
+            var request = URLRequest(url: start.upload.url)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue(start.upload.apikey, forHTTPHeaderField: "apikey")
+            request.setValue(mime, forHTTPHeaderField: "Content-Type")
+            request.setValue("false", forHTTPHeaderField: "x-upsert")
+            request.httpBody = data
+            do {
+                return try await transport(request)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled {
+                throw CancellationError()
+            } catch {
+                throw APIError.unavailable
+            }
+        }
+        let first = try await token(rejecting: nil)
+        var result = try await put(first)
+        if result.status == 401 || (result.status == 400 || result.status == 403) && Self.isExpiredJWT(result.data) {
+            result = try await put(try await token(rejecting: first))
+        }
+        if result.isSuccess { return }
+        if (500...599).contains(result.status) { throw APIError.unavailable }
+        throw APIError.rejected(status: result.status, code: nil)
+    }
+
+    /// Storage answers an expired token with a 400 or 403 whose body says so.
+    private static func isExpiredJWT(_ data: Data) -> Bool {
+        let text = String(decoding: data, as: UTF8.self).lowercased()
+        return text.contains("jwt") && text.contains("exp")
+    }
+
     /// POST /api/app/trash/restore: one row of the bin back where it belongs
     /// (DsulCore `TrashRestoreBody`, `{"id":…,"kind":…}`). Any 2xx is
     /// restored, a row already live included. A refusal is answered rather

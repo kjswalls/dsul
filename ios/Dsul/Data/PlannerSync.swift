@@ -1224,6 +1224,36 @@ final class PlannerSync {
         return try await api.fetchItemHistory(id)
     }
 
+    /// An item's files (ItemFilesStore), which never reach the planner: the
+    /// four calls of lib/app-item-files.ts. Each throws `signedOut` once the
+    /// sync has stopped.
+    func listItemFiles(_ id: UUID) async throws -> ItemFileList {
+        guard !stopped else { throw APIError.signedOut }
+        return try await api.listItemFiles(id)
+    }
+
+    func addItemFile(_ id: UUID, name: String, mime: String, data: Data) async throws -> AppItemFile {
+        guard !stopped else { throw APIError.signedOut }
+        return try await api.addItemFile(id, name: name, mime: mime, data: data)
+    }
+
+    func itemFileLink(_ id: UUID, fileId: String) async throws -> URL {
+        guard !stopped else { throw APIError.signedOut }
+        return try await api.itemFileLink(id, fileId: fileId)
+    }
+
+    func deleteItemFile(_ id: UUID, fileId: String) async throws {
+        guard !stopped else { throw APIError.signedOut }
+        try await api.deleteItemFile(id, fileId: fileId)
+    }
+
+    /// A write that touches the item is still queued: its capture may not
+    /// have reached the server yet, so a file's row (which needs the item
+    /// there) waits.
+    func isQueued(_ id: UUID) -> Bool {
+        return queuedBySubject[.item(id)] != nil
+    }
+
     /// POST /api/app/trash/restore for `row`. The generation moves when it is
     /// sent and again when its answer arrives, so a fetch out across either
     /// comes back raced and is made again (`fetchOnce`); one that lands

@@ -270,6 +270,9 @@ final class SamplePlanner {
     /// Sends this planner's writes and fetches its data. Nil for the sample,
     /// whose changes last until the app quits.
     @ObservationIgnored private(set) var sync: PlannerSync? = nil
+    /// An item's files (ItemFiles.swift), shared by the item page and the
+    /// field's + menu. Attached to a signed-in planner; the sample has none.
+    let files = ItemFilesStore()
     /// How many changes the server doesn't have yet (`noteUnsent`).
     private(set) var unsentCount = 0
     /// What the line under Today's title says about them; nil, nearly always.
@@ -351,6 +354,7 @@ final class SamplePlanner {
         sync = PlannerSync(planner: self, api: api, userId: userId, isDragging: isDragging, now: now,
                            backgroundTime: backgroundTime, keep: keep)
         sync?.openKept()
+        files.planner = self
     }
 
     nonisolated static func uuid(_ n: Int) -> UUID {
