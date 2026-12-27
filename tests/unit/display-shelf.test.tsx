@@ -1422,28 +1422,25 @@ describe('opening the menu from the shelf', () => {
     expect(document.activeElement).not.toBe(trigger());
   });
 
-  it('opens the phone sheet through its own trigger, on the root, after a drilled close', async () => {
+  it('opens the phone sheet through its own trigger, with no menu left from last time', async () => {
     touch.current = true;
     seed({ braindumpGroupBy: 'project' });
     renderBraindump('mobile');
-    const pane = () => screen.getByTestId('display-sheet-pane');
     const sheet = () => screen.getByTestId('display-menu');
 
     fireEvent.click(trigger());
     fireEvent.click(await screen.findByTestId('display-section-priority'));
-    expect(pane()).toHaveAttribute('data-pane', 'priority');
-
+    expect(screen.getByTestId('display-sheet-menu')).toBeInTheDocument();
+    // The first Escape is the menu's, the second the sheet's.
+    fireEvent.keyDown(sheet(), { key: 'Escape' });
     fireEvent.keyDown(sheet(), { key: 'Escape' });
     await waitFor(() => expect(sheet()).toHaveAttribute('data-state', 'closed'));
-    // the drawer keeps the closed sheet mounted in jsdom, still on the drilled pane:
-    // the reset belongs to the NEXT opening.
-    expect(pane()).toHaveAttribute('data-pane', 'priority');
 
     // By test id: in jsdom the drawer leaves the page aria-hidden after a close.
     fireEvent.click(opener());
 
     expect(sheet()).toHaveAttribute('data-state', 'open');
-    expect(pane()).toHaveAttribute('data-pane', 'root');
+    expect(screen.queryByTestId('display-sheet-menu')).toBeNull();
   });
 
   describe('the phone sheet, once it has gone', () => {
@@ -1497,6 +1494,7 @@ describe('opening the menu from the shelf', () => {
       expect(queryShelf()).toBeNull();
       fireEvent.click(within(sheet()).getByRole('menuitemcheckbox', { name: /Medium/ }));
       expect(clause('priority')).toHaveTextContent(/^Medium$/);
+      fireEvent.click(screen.getByTestId('grow-menu-title'));
 
       fireEvent.keyDown(sheet(), { key: 'Escape' });
       await finishExit();
@@ -2032,6 +2030,8 @@ describe('the two mounts', () => {
 
     fireEvent.click(opener());
     fireEvent.click(within(screen.getByTestId('display-menu')).getByTestId('display-reset'));
+    // Reset leaves the sheet up, with the day changing behind it.
+    fireEvent.keyDown(screen.getByTestId('display-menu'), { key: 'Escape' });
 
     expect(queryShelf()).toBeNull();
     expect(useViewStore.getState().braindumpGroupBy).toBe('none');

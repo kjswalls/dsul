@@ -61,8 +61,9 @@ function DrawerClose({
 
 function DrawerOverlay({
   className,
+  sheer = false,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: React.ComponentProps<typeof DialogPrimitive.Overlay> & { sheer?: boolean }) {
   return (
     <DialogPrimitive.Overlay
       data-slot="drawer-overlay"
@@ -72,7 +73,8 @@ function DrawerOverlay({
         // opacity follows the sheet. The top padding is the status bar's
         // inset, which the sheet reads from here. m-sheet-away
         // (app/globals.css) only holds it mounted while the sheet leaves.
-        'm-sheet-away fixed inset-0 z-50 bg-black/25 pt-[env(safe-area-inset-top,0px)] opacity-0 dark:bg-black/50',
+        'm-sheet-away fixed inset-0 z-50 pt-[env(safe-area-inset-top,0px)] opacity-0',
+        sheer ? 'bg-black/15 dark:bg-black/30' : 'bg-black/25 dark:bg-black/50',
         className,
       )}
       {...props}
@@ -86,6 +88,7 @@ function DrawerContent({
   instant = false,
   grouped = false,
   full = false,
+  sheer = false,
   onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -95,10 +98,12 @@ function DrawerContent({
   grouped?: boolean
   /** Full height only: a pull down closes it. */
   full?: boolean
+  /** A lighter dim, for a sheet whose page behind it is worth watching. */
+  sheer?: boolean
 }) {
   return (
     <DrawerPortal>
-      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} full={full} onOpenAutoFocus={onOpenAutoFocus} {...props}>
+      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} full={full} sheer={sheer} onOpenAutoFocus={onOpenAutoFocus} {...props}>
         {children}
       </SheetSurface>
     </DrawerPortal>
@@ -116,9 +121,10 @@ function SheetSurface({
   children,
   instant,
   full,
+  sheer,
   onOpenAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean; full: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean; full: boolean; sheer: boolean }) {
   const { open, autoFocus, close } = React.useContext(Ctx)
   const sheetRef = React.useRef<HTMLDivElement>(null)
   const scrimRef = React.useRef<HTMLDivElement>(null)
@@ -133,7 +139,7 @@ function SheetSurface({
   const { toggleHeight } = usePhoneSheet({ sheetRef, scrimRef, open, instant, full, onClose: close })
   return (
     <>
-      <DrawerOverlay ref={scrimRef} />
+      <DrawerOverlay ref={scrimRef} sheer={sheer} />
       <DialogPrimitive.Content
         ref={setSheet}
         data-slot="drawer-content"

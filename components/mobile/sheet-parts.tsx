@@ -23,6 +23,7 @@ export function SheetBar({
   backLabel = 'Back',
   backTestId,
   backRef,
+  action,
 }: {
   title: ReactNode;
   /** A quiet line under the title: what the sheet is about to act on. */
@@ -31,11 +32,16 @@ export function SheetBar({
   backLabel?: string;
   backTestId?: string;
   backRef?: Ref<HTMLButtonElement>;
+  /** One quiet word across from the key, like Reset. */
+  action?: ReactNode;
 }) {
   return (
     <div
       data-sheet-handle=""
-      className="grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-4 pb-3"
+      className={cn(
+        'grid shrink-0 items-center gap-2 px-4 pb-3',
+        action ? 'grid-cols-[60px_minmax(0,1fr)_60px]' : 'grid-cols-[44px_minmax(0,1fr)_44px]'
+      )}
     >
       {onBack ? (
         <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} className="m-sheet-key size-11">
@@ -50,6 +56,7 @@ export function SheetBar({
         <DrawerTitle className="truncate text-[17px] leading-snug">{title}</DrawerTitle>
         {note && <p className="truncate text-xs text-muted-foreground">{note}</p>}
       </div>
+      {action && <div className="-mr-2 justify-self-end">{action}</div>}
     </div>
   );
 }

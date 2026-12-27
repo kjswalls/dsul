@@ -139,7 +139,8 @@ export function usePhoneSheet({
     const natural = () => {
       const scrolled: HTMLElement[] = [];
       for (const el of [sheet, ...sheet.querySelectorAll<HTMLElement>('*')]) {
-        if (el.scrollTop > 0 && !(el instanceof HTMLTextAreaElement) && scrolls(el)) scrolled.push(el);
+        // A menu floating over the contents (grow-menu.tsx) is no part of their height.
+        if (el.scrollTop > 0 && !(el instanceof HTMLTextAreaElement) && scrolls(el) && !el.closest('[data-sheet-float]')) scrolled.push(el);
       }
       if (scrolled.length > 0) {
         const pad = parseFloat(sheet.style.paddingBottom) || 0;
