@@ -138,7 +138,8 @@ function ResponsiveModalContent({
         instant={instant}
         {...props}
       >
-        <div className="overflow-y-auto overflow-x-hidden px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
+        {/* With a bar, up under the grabber's strip, as SheetBar sits. */}
+        <div className="overflow-y-auto overflow-x-hidden px-4 has-[[data-sheet-handle]]:-mt-2 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
           {children}
         </div>
       </DrawerContent>
@@ -157,7 +158,7 @@ function ResponsiveModalContent({
 }
 
 /**
- * On the phone, the sheet's bar: close key on the left, title in the middle,
+ * On the phone, the sheet's bar: title in the middle, close key in the right corner,
  * held at the top while the form scrolls under it. `closable={false}` stills
  * the key while closing would be refused. `plain` keeps the caller's own row.
  */
@@ -182,14 +183,14 @@ function ResponsiveModalHeader({
       className="bg-modal sticky top-0 z-10 -mx-4 mb-1 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-4 pb-2"
       {...props}
     >
+      <div className="col-start-2 min-w-0 text-center">{children}</div>
       <DrawerClose
         aria-label="Close"
         disabled={!closable}
-        className="m-sheet-key size-11 disabled:opacity-40"
+        className="m-sheet-key size-11 justify-self-end disabled:opacity-40"
       >
         <X className="size-3.5" strokeWidth={2.3} aria-hidden />
       </DrawerClose>
-      <div className="min-w-0 text-center">{children}</div>
     </div>
   );
 }

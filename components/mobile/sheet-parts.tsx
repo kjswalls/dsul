@@ -8,14 +8,17 @@ import { cn } from '@/lib/utils';
 
 /**
  * What goes inside a phone sheet, so each one reads as the same iOS sheet
- * (Kirby's pick, 2026-12-25): a bar with a quiet key on the left and the
- * title in the middle, then rows gathered into rounded cards on the sheet's
+ * (Kirby's pick, 2026-12-25): a bar with the title in the middle and a quiet
+ * close key in the right corner, then rows gathered into rounded cards on the sheet's
  * ground. The sheet itself is components/ui/drawer.tsx, opened with `grouped`.
  */
 
 type Icon = ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number | string }>;
 
-/** The key closes the sheet, or goes back a level when there is one behind. */
+/**
+ * Close is always in the right corner. The left holds Back when there is a
+ * level behind, or a quiet word like Reset.
+ */
 export function SheetBar({
   title,
   note,
@@ -32,31 +35,32 @@ export function SheetBar({
   backLabel?: string;
   backTestId?: string;
   backRef?: Ref<HTMLButtonElement>;
-  /** One quiet word across from the key, like Reset. */
+  /** One quiet word on the left, like Reset. Back takes its place. */
   action?: ReactNode;
 }) {
   return (
     <div
       data-sheet-handle=""
       className={cn(
-        'grid shrink-0 items-center gap-2 px-4 pb-3',
+        // Up under the grabber's strip, so the key sits as far from the top as from the side.
+        '-mt-5 grid shrink-0 items-center gap-2 px-4 pb-3 pt-3',
         action ? 'grid-cols-[60px_minmax(0,1fr)_60px]' : 'grid-cols-[44px_minmax(0,1fr)_44px]'
       )}
     >
       {onBack ? (
-        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} className="m-sheet-key size-11">
+        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} data-side="left" className="m-sheet-key size-11">
           <ChevronLeft className="size-[18px] -translate-x-px" strokeWidth={2.3} aria-hidden />
         </button>
       ) : (
-        <DrawerClose aria-label="Close" className="m-sheet-key size-11">
-          <X className="size-3.5" strokeWidth={2.3} aria-hidden />
-        </DrawerClose>
+        <div className="-ml-2 justify-self-start">{action}</div>
       )}
       <div className="min-w-0 text-center">
         <DrawerTitle className="truncate text-[17px] leading-snug">{title}</DrawerTitle>
         {note && <p className="truncate text-xs text-muted-foreground">{note}</p>}
       </div>
-      {action && <div className="-mr-2 justify-self-end">{action}</div>}
+      <DrawerClose aria-label="Close" className="m-sheet-key size-11 justify-self-end">
+        <X className="size-3.5" strokeWidth={2.3} aria-hidden />
+      </DrawerClose>
     </div>
   );
 }

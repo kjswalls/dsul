@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /**
  * Settings as a sheet on the phone (components/settings/settings-sheet.tsx):
  * ✕ leaves to where it was opened from, over every pane visited in it, and a
- * pane's key is Back. jsdom has no Navigation API, so one is stood in.
+ * pane has Back beside it. jsdom has no Navigation API, so one is stood in.
  */
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => nav }));
@@ -61,6 +61,17 @@ describe('SettingsSheet', () => {
     rerender(<SettingsSheet pane={null}>rows</SettingsSheet>);
     leave();
     expect(go).toHaveBeenCalledWith(-3);
+  });
+
+  it('closes from inside a pane too, over the ones before it', () => {
+    at(4);
+    const { rerender } = render(<SettingsSheet pane={null}>rows</SettingsSheet>);
+    expect(screen.queryByTestId('settings-sheet-back')).toBeNull();
+    at(5);
+    rerender(<SettingsSheet pane="look">rows</SettingsSheet>);
+    expect(screen.getByTestId('settings-sheet-back')).toBeInTheDocument();
+    leave();
+    expect(go).toHaveBeenCalledWith(-2);
   });
 
   it('goes home from a fresh load, and Back from a pane opened straight is the first page', () => {

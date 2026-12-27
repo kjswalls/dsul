@@ -157,8 +157,9 @@ function SheetSurface({
         {...props}
       >
         {/* The grabber shows only where there is another height to go to; its
-            strip drags the sheet either way. */}
-        <div data-sheet-handle="" className="sticky top-0 z-10 flex h-5 shrink-0 justify-center">
+            strip drags the sheet either way. It stops short of the corners,
+            where a bar's keys are, and lies over the bar between them. */}
+        <div data-sheet-handle="" className="sticky top-0 z-[11] mx-16 flex h-5 shrink-0 justify-center">
           <button
             type="button"
             aria-label="Change sheet height"
