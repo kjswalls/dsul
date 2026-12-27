@@ -329,16 +329,24 @@ corner radius.
 This replaces the capture bar described under Today (PR 2) below.
 
 ## Mobile overhaul Today and Week (phase 2)
-The spec's Today and Week rows, on the phone. The title is one button
-(`TodayTitle`): "Today" over "Sat, Dec 12 · List ⌄", or in Week the range in
-words over "Week · List ⌄" ("Dec 6 to 12", `PlannerFormat.weekRangeTitle`). A
-tap opens the title menu (E2, `Today/TitleMenu.swift`) as a top safe-area
-inset under the shell's top, so the layout moves down and keeps its scroll:
-the week strip (today's number lime, a deeper lime on Paper; the chosen day on
-a plate; a swipe moves a week), Day or Week as two words, the layouts on an
-`IconTrack`, and a calendar key for Go to date. A second tap folds it; a swipe
-across the title moves a day (a week in Week). `LayoutSwitcher` is gone; its
-VoiceOver adjustable action and Show week / Show day live on the title.
+The spec's Today and Week rows, on the phone. **E2 (Kirby, 2026-12-26; phone
+web PR #916).** The title is one frosted key as wide as the row between the
+Organize key and the avatar (`TodayTitle`, `shellTopChrome(band: .frost,
+titleFills: true)`): "Today  Sat, Dec 26 ⌄" (`PlannerFormat.headTitle` /
+`headSubtitle`: a relative word and the short date, else the weekday and
+"Dec 26"), or in Week the range and "Week". No layout word. A frost band
+(`ShellTopBand.frost`, web's `.m-top-band`) sits behind the keys and fades
+out 28pt under them. A tap opens the title menu (`Today/TitleMenu.swift`) as
+a raised card OVER the layout (nothing under it moves): a frosted tray with a
+key-face card whose top row is the shell's own keys and title (they drop
+their frost while it is out, `keysOnCard`), then the week strip (today's
+number lime, a deeper lime on Paper; the chosen day on the well; a swipe
+moves a week), one line of Day | Week, the layouts as icons alone
+(`IconTrack(showsNames: false)`) and the calendar key, and Back to today when
+off today. A tap on the title or outside the card folds it; a swipe across
+the title moves a day (a week in Week). Web's Display key and chips have no
+iPhone twin (the iPhone has no Display setting). `LayoutSwitcher` is gone;
+its VoiceOver adjustable action and Show week / Show day live on the title.
 Week offers List and Schedule (`TodayLayout.shown(in:)`); Week Buckets is
 computer only, so `buckets.hasWeek` is false and `WeekBuckets` is unreachable,
 kept until the phone's Week settles. Schedule still has no week form, so Week

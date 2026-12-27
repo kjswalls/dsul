@@ -115,17 +115,28 @@ enum ShellColors {
 /// shape moved down 1.5pt less the face, so it never shows through the glass.
 struct FrostKeyBackground: View {
     var corner: CGFloat = ShellMetrics.keyCorner
+    /// On the open title menu's card the keys lose their own frost: the card
+    /// is their face (E2, phone web's `.m-head-card .m-frost-key`).
+    @Environment(\.keysOnCard) private var onCard
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         ZStack {
-            shape.offset(y: 1.5).subtracting(shape)
-                .fill(ShellColors.skirt.opacity(0.85))
-            shape.fill(.ultraThinMaterial)
-            shape.fill(ShellColors.key.opacity(0.62))
-            shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5)
+            if !onCard {
+                shape.offset(y: 1.5).subtracting(shape)
+                    .fill(ShellColors.skirt.opacity(0.85))
+                shape.fill(.ultraThinMaterial)
+                shape.fill(ShellColors.key.opacity(0.62))
+                shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5)
+            }
         }
+        .animation(.snappy, value: onCard)
     }
+}
+
+extension EnvironmentValues {
+    /// The keys sit on the open title menu's card (E2), so they draw no frost.
+    @Entry var keysOnCard: Bool = false
 }
 
 /// A K5 key around any label: at least 42pt square, wider for a count.

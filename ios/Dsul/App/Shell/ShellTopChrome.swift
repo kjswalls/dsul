@@ -6,13 +6,39 @@ extension View {
     /// fade behind the title only (the corners stay clear so the keys' frost
     /// shows), and content starting 118pt from the screen's top. Rows scroll
     /// under the keys and blur through them.
+    ///
+    /// Today passes `.frost` (E2, Kirby 2026-12-26): a frost band right
+    /// across, the bottom tray's twin upside down, and a title that fills
+    /// the row between the keys (`titleFills`).
     func shellTopChrome<Leading: View, Title: View, Trailing: View>(
+        band: ShellTopBand = .fade,
+        titleFills: Bool = false,
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder title: () -> Title,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        modifier(ShellTopChrome(leading: leading(), title: title(), trailing: trailing()))
+        modifier(ShellTopChrome(band: band, titleFills: titleFills,
+                                leading: leading(), title: title(), trailing: trailing()))
     }
+}
+
+/// What sits behind the shell's top keys.
+enum ShellTopBand: Equatable {
+    /// Page colour behind the title only, the corners clear (K5).
+    case fade
+    /// E2's frost band: 55% paper over a blur, right across, solid to the
+    /// keys' foot plus a little and gone 28pt under that (phone web's
+    /// `.m-top-band`).
+    case frost
+    /// Nothing: something else draws behind the keys (the open title menu's
+    /// card).
+    case none
+}
+
+extension ShellMetrics {
+    /// The top keys' top edge on a phone whose safe area top is `safeTop`:
+    /// 50pt, or lower where the status bar reaches further down.
+    static func keysTopEdge(safeTop: CGFloat) -> CGFloat { max(keysTop, safeTop - 12) }
 }
 
 extension EnvironmentValues {
@@ -21,6 +47,8 @@ extension EnvironmentValues {
 }
 
 private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewModifier {
+    var band: ShellTopBand
+    var titleFills: Bool
     var leading: Leading
     var title: Title
     var trailing: Trailing
@@ -31,7 +59,7 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
 
     /// The keys' top: 50pt from the screen's top, or lower on a phone whose
     /// status bar reaches further down.
-    private var keysTop: CGFloat { max(ShellMetrics.keysTop, safeTop - 12) }
+    private var keysTop: CGFloat { ShellMetrics.keysTopEdge(safeTop: safeTop) }
 
     func body(content: Content) -> some View {
         content
@@ -39,11 +67,19 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
             .safeAreaPadding(.top, max(0, keysTop + ShellMetrics.contentTop - ShellMetrics.keysTop - safeTop))
             .overlay(alignment: .top) {
                 ZStack(alignment: .top) {
-                    TopFade(height: ShellMetrics.topFadeHeight + keysTop - ShellMetrics.keysTop)
+                    switch band {
+                    case .fade:
+                        TopFade(height: ShellMetrics.topFadeHeight + keysTop - ShellMetrics.keysTop)
+                    case .frost:
+                        FrostBand(height: keysTop + ShellMetrics.keySize + 12 + FrostBand.fade)
+                            .transition(.opacity)
+                    case .none:
+                        EmptyView()
+                    }
                     ZStack {
                         title
                             .frame(maxWidth: .infinity)
-                            .padding(.horizontal, ShellMetrics.keySize + 24)
+                            .padding(.horizontal, ShellMetrics.keySize + (titleFills ? 8 : 24))
                         HStack(alignment: .center) {
                             leading
                             Spacer(minLength: 8)
@@ -60,6 +96,31 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
                 }
                 .ignoresSafeArea(edges: .top)
             }
+    }
+}
+
+/// E2's frost band (phone web's `.m-top-band`): 55% paper over the material,
+/// solid to `fade` above its foot, then clear, so rows blur as they pass
+/// under the keys and the title.
+private struct FrostBand: View {
+    static let fade: CGFloat = 28
+    var height: CGFloat
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(ShellColors.paper.opacity(0.55))
+        }
+        .frame(height: height)
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: max(0, (height - Self.fade) / height)),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

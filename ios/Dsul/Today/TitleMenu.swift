@@ -1,63 +1,101 @@
 import DsulCore
 import SwiftUI
 
-/// The title menu (mock #d-r11, E2 "Header grows"): a tap on Today's title
-/// grows the header downward and pushes the day down, holding the selected
-/// day's week as a strip (today's number in lime, the chosen day on a plate),
-/// Day | Week and the layouts as two tracks on one line (T2, 2026-12-15),
-/// the layouts on the same icon track Buckets draws its parts on. A tap on the title folds it again. A swipe along the
-/// strip moves a week; the calendar key opens Go to date for far days.
+/// The title menu (E2 with the card, Kirby's pick 2026-12-26; phone web's
+/// `TitleMenu` in components/mobile/mobile-header.tsx): a tap on Today's
+/// title raises the header into a card over the layout, holding the keys and
+/// the title on its top row, then the selected day's week as a strip (today's
+/// number in lime, the chosen day on a plate) and one line: Day | Week, the
+/// layouts as icons, and the calendar key. Off today, Back to today sits
+/// under it. A tap on the title, or outside the card, folds it. A swipe
+/// along the strip moves a week.
 ///
-/// Today hangs it in a top safe-area inset under the shell's top, so the
-/// layout under it moves down as it opens and every scroll position holds.
-/// Its paper reaches up behind the keys and the title, so the header reads as
-/// one card that grew.
+/// The card lies over the layout and moves nothing under it. Its top row is
+/// empty room: the shell's own keys and title draw there, above it, and drop
+/// their frost while it is out (`keysOnCard`), since the card is their face.
+/// The iPhone has no Display or Rows setting, so there is no Display key.
 struct TitleMenu: View {
     @Binding var layout: TodayLayout
     @Binding var scope: TodayScope
 
     @Environment(SamplePlanner.self) private var planner
+    @Environment(\.shellSafeTop) private var safeTop
 
     private var effectiveScope: TodayScope { layout.effectiveScope(scope) }
 
+    /// Off today in Day; in Week, only when the week doesn't hold today.
+    private var showsToday: Bool {
+        switch effectiveScope {
+        case .day: return !planner.isOnToday
+        case .week: return !planner.isOnTodaysWeek
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
+            // The shell's keys and title row, drawn above the card.
+            Color.clear.frame(height: ShellMetrics.keySize)
             WeekStrip()
-            // T2: two tracks of one height on one line, then the month key
-            // (the iPhone has no Rows or Display setting, so the month is
-            // the whole of web's ⋯ sheet and keeps its own key).
             HStack(spacing: 8) {
                 ScopeTrack(layout: $layout, scope: $scope)
                 IconTrack(items: TodayLayout.shown(in: effectiveScope).map {
                               IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
                           },
-                          selection: $layout, label: "Layout")
+                          selection: $layout, label: "Layout", showsNames: false)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
                 CalendarKey()
             }
+            .padding(.horizontal, 6)
+            if showsToday {
+                Button("Back to today") {
+                    withAnimation(.snappy) { planner.goToToday() }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.primary)
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                .frame(minHeight: 32)
+            }
         }
-        .padding(.horizontal, 16)
-        // Under the title's two lines, not a full gap below them.
-        .padding(.top, -14)
-        .padding(.bottom, 14)
-        .background(alignment: .bottom) {
-            HeaderCard()
-                .ignoresSafeArea(edges: .top)
-        }
+        .padding(.bottom, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .background(HeaderCard())
+        .padding(6)
+        .background(HeaderTray())
+        .padding(.horizontal, ShellMetrics.bottomRowInset - 6)
+        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop) - 6)
+        .ignoresSafeArea(edges: .top)
     }
 }
 
-/// The grown header's paper: the page colour, so the top fade over it never
-/// shows a seam, with rounded bottom corners, a soft shadow and a hairline
-/// under it to part it from the rows.
+/// The card: the keys' face, a hairline and a thin skirt (phone web's
+/// `.m-head-card` while open).
 private struct HeaderCard: View {
     var body: some View {
-        let shape = UnevenRoundedRectangle(bottomLeadingRadius: 24, bottomTrailingRadius: 24,
-                                           style: .continuous)
-        shape
-            .fill(ShellColors.paper)
-            .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-            .overlay(shape.stroke(ShellColors.hairline, lineWidth: 0.5))
-            .accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        ZStack {
+            shape.offset(y: 1.5).subtracting(shape)
+                .fill(ShellColors.skirt.opacity(0.85))
+            shape.fill(TitleMenuColors.card)
+            shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The frosted plate the card is raised in (phone web's open `.m-head-tray`):
+/// the well at 82% over the material, 20pt corners, and a soft shadow that
+/// lifts it off the rows.
+private struct HeaderTray: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        ZStack {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(ShellColors.well.opacity(0.82))
+            shape.strokeBorder(ShellColors.hairline, lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.12), radius: 17, y: 14)
+        .accessibilityHidden(true)
     }
 }
 
@@ -115,11 +153,8 @@ private struct WeekStrip: View {
             .frame(width: 42, height: 50)
             .background {
                 if selected {
-                    ZStack {
-                        plate.fill(ShellColors.face)
-                            .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
-                        plate.strokeBorder(ShellColors.hairline, lineWidth: 0.5)
-                    }
+                    // On the card's face, the well (web's --m-plate).
+                    plate.fill(ShellColors.well)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -225,6 +260,14 @@ private struct CalendarKey: View {
 }
 
 enum TitleMenuColors {
+    /// The open card's face: white on light, the keys' lifted grey on dark
+    /// (phone web's --m-key-face, paper-3 with 16% white).
+    static let card = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 56 / 255, green: 57 / 255, blue: 62 / 255, alpha: 1)
+            : .white
+    })
+
     /// Today's number in the strip: lime, a deeper one on Paper so it reads
     /// as a number (the mock's rgb(98, 146, 0)); Night takes the accent.
     static let todayNumber = Color(uiColor: UIColor { traits in
