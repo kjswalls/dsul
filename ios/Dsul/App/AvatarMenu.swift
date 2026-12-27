@@ -15,6 +15,9 @@ struct AvatarMenu<Extra: View>: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(AuthStore.self) private var auth
     @Environment(\.openSettings) private var openSettings
+    /// On the open title menu's card the key has no frost, so the initials
+    /// keep a ring (Kirby, 2026-12-27; web's `.m-avatar`).
+    @Environment(\.keysOnCard) private var onCard
 
     init(asKey: Bool = false, @ViewBuilder extra: () -> Extra) {
         self.asKey = asKey
@@ -28,6 +31,13 @@ struct AvatarMenu<Extra: View>: View {
             if asKey {
                 initials
                     .font(.subheadline.weight(.semibold))
+                    .frame(width: 30, height: 30)
+                    .overlay {
+                        if onCard {
+                            Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+                                .padding(-3)
+                        }
+                    }
                     .frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
                     .background(FrostKeyBackground())
                     .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))

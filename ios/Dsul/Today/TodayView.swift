@@ -56,7 +56,9 @@ struct TodayView: View {
                             .ignoresSafeArea()
                             .onTapGesture { withAnimation(.snappy) { menuOpen = false } }
                             .accessibilityHidden(true)
-                        TitleMenu(layout: $layout, scope: $scope)
+                        TitleMenu(layout: $layout, scope: $scope) {
+                            withAnimation(.snappy) { menuOpen = false }
+                        }
                     }
                     // Reduce Motion: it fades in place, never grows.
                     .transition(reduceMotion ? .opacity

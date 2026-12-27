@@ -286,7 +286,7 @@ async function pickDateOnMobile(page: Page, targetDateStr: string): Promise<void
   const months = (toY - fromY) * 12 + (toM - fromM);
 
   await page.getByTestId('header-date').first().click();
-  // E2: Pick a month is the calendar key on the title menu's line.
+  // Round 8: the month line's name opens the month in place in the card.
   await page.getByTestId('mobile-calendar-open').click();
   const arrow = page.getByRole('button', {
     name: months > 0 ? 'Go to the Next Month' : 'Go to the Previous Month',

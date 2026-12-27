@@ -344,7 +344,10 @@ their frost while it is out, `keysOnCard`), then the week strip (today's
 number lime, a deeper lime on Paper; the chosen day on the well; a swipe
 moves a week), one line of Day | Week, the layouts as icons alone
 (`IconTrack(showsNames: false)`) and the calendar key, and Back to today when
-off today. A tap on the title or outside the card folds it; a swipe across
+off today. Round 8 (Kirby 2026-12-27): a month line over the strip (`MonthMath.title`, the name opens a
+six-week `MonthGrid` in place; a Today chip at its end while away), the strip pages with the finger
+and scrubs from the chosen day, a grabber pulls the month open, and the line's two tracks share the
+width (no calendar key); the avatar keeps a ring on the card. A tap on the title or outside the card folds it; a swipe across
 the title moves a day (a week in Week). Web's Display key and chips have no
 iPhone twin (the iPhone has no Display setting). `LayoutSwitcher` is gone;
 its VoiceOver adjustable action and Show week / Show day live on the title.

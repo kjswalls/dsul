@@ -111,7 +111,7 @@ struct IconTrack<ID: Hashable>: View {
             .foregroundStyle(selected ? Color.primary : Color.secondary)
             .padding(.horizontal, selected && showsNames ? 12 : 0)
             .frame(minWidth: showsNames ? (selected ? 92 : nil) : 36,
-                   maxWidth: showsNames ? (selected ? nil : .infinity) : 36,
+                   maxWidth: showsNames ? (selected ? nil : .infinity) : .infinity,
                    maxHeight: .infinity)
             .background {
                 if selected {
