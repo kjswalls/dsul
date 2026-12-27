@@ -1477,6 +1477,24 @@
 .m-sheet-key:active::before {
   background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
+/* A word's menu grown over its sheet (components/mobile/grow-menu.tsx). The
+   veil is the sheet's own ground, laid over everything as a scrim is, so the
+   sheet steps back in any theme. */
+.m-grow-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background-color: inherit;
+  opacity: 0.6;
+  touch-action: none;
+}
+.m-grow-menu {
+  border-radius: 20px;
+  background-color: var(--paper-3);
+  box-shadow:
+    0 0 0 0.5px color-mix(in oklab, var(--foreground) 12%, transparent),
+    0 14px 48px rgb(0 0 0 / 26%);
+}
 .m-sheet [data-sheet-handle] {
   touch-action: none;
 }

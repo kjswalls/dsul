@@ -1,19 +1,16 @@
 'use client';
 
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState } from 'react';
 import {
-  AlignJustify,
   ArrowRight,
   ArrowUpDown,
   Check,
   ChevronDown,
-  ChevronRight,
   Eye,
   Flag,
   Folder,
   CalendarRange,
   Hash,
-  Menu,
   ListOrdered,
   Moon,
   RotateCcw,
@@ -21,7 +18,6 @@ import {
   SkipForward,
   SlidersHorizontal,
   Target,
-  type LucideIcon,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -33,14 +29,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTrigger,
-} from '@/components/ui/drawer';
-import { SHEET_ROW_CLASS, SheetBar, SheetGroup } from '@/components/mobile/sheet-parts';
-import { IconTrack } from '@/components/mobile/icon-track';
+import { DisplaySheet } from '@/components/primitives/display-sheet';
+import { roleOf, rowEntry, type Entry, type RowSpec, type Section } from '@/components/primitives/display-rows';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { RailTipContent, useQuietTip } from '@/components/primitives/pills';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -85,7 +75,7 @@ import {
 import { groupByOf, type CanvasGroupBy, type Goal, type GroupBy, type Priority } from '@/lib/planner-types';
 import { TIME_BUCKET_RANGES } from '@/lib/planner-types';
 import { BUCKET_ORDER } from '@/lib/day-items';
-import type { BraindumpGroupBy, PhoneDensity, ViewScope } from '@/lib/view-store';
+import type { BraindumpGroupBy, ViewScope } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
 
 /**
@@ -108,20 +98,14 @@ import { cn } from '@/lib/utils';
  *
  * ## One body, two shells
  *
- * Pointer gets the nested dropdown described above. Touch gets a bottom Drawer
- * that DRILLS IN: the root lists the sections with their current value on the
- * rail, tapping one slides that section into the sheet, and a back affordance
- * returns. Radix submenus are a hover-and-aim pattern — on a phone the second
- * tier opens off-screen or under the thumb, with nothing to dismiss it back to
- * the tier it came from, which is the bug this split fixes.
- *
- * **Drill-in rather than one flattened sheet, because one section is
- * unbounded.** Grouping is 6 values, Ordering 3, Type 3, Priority 4 — but
- * The Project section is every container plus the unset value,
- * which is why it carries a scroller on the desktop panel too. Flattened, a
- * fresh seed already stands ~22 rows tall at the 44px touch floor (~970px, past
- * an 80vh sheet on most phones) and it grows with the user's own data, burying
- * every section below it. Drilled, no pane but that one exceeds six rows.
+ * Pointer gets the nested dropdown described above. The phone gets a sheet that
+ * says the same settings as a sentence (display-sheet.tsx): "Group by type in
+ * default order. Show everything, with any priority…". Each value is a word to
+ * tap, and the word grows into its own menu (components/mobile/grow-menu.tsx).
+ * Radix submenus are a hover-and-aim pattern: on a phone the second tier opens
+ * off-screen or under the thumb. The sheet used to drill into a page per
+ * section instead, which either changed height as you went or left a short page
+ * mostly empty (Kirby, 2026-12-27).
  *
  * The two shells share the ROW MODEL below rather than their markup, which is
  * the lesson of what this menu replaced: two popovers with one body drifted
@@ -135,8 +119,8 @@ import { cn } from '@/lib/utils';
  * `menuitemradio` / `menuitemcheckbox` / `menuitem` the dropdown does, and the
  * ruling that an ACTION row must not be announced as a sixth unselected radio
  * holds in both. The CONTAINER is not shared, and must not be: `role="menu"`
- * promises a keyboard contract Radix implements and this shell does not. See
- * the pane below.
+ * promises a keyboard contract (roving tabindex, arrow wrap, typeahead) that
+ * Radix implements and the sheet does not, so there it is a `group`.
  */
 
 /**
@@ -157,17 +141,6 @@ const ROW_TALL = 'min-h-11 py-1.5 gap-2 rounded-[5px] px-2 text-xs';
 const CAP = 'px-2 pb-1 pt-2 text-(length:--text-2xs) font-medium uppercase tracking-[0.1em] text-muted-foreground';
 /** 240px. Today's popover is 208px, the narrowest menu in the app. */
 const PANEL = 'w-60 rounded-[10px] p-1 shadow-[var(--shadow-elev-md)]';
-
-/**
- * The touch idiom: 44px floor, 14px type, full-bleed rows.
- *
- * 44 and not the mode sheet's 48 for the same reason this shell drills instead
- * of flattening — the Project / Group pane is as long as the user's data, and
- * the floor is what the row has to clear, not what it should aim past. Every
- * pressable thing in this sheet is at least this tall, the back affordance
- * included.
- */
-const SHEET_ROW = SHEET_ROW_CLASS;
 
 function Cap({ children }: { children: React.ReactNode }) {
   return <div className={CAP}>{children}</div>;
@@ -220,74 +193,6 @@ export function ContainerSquare({ color }: { color: string }) {
       aria-hidden="true"
     />
   );
-}
-
-/* ── what the menu contains, described once ─────────────────────────────────*/
-
-/**
- * One row, in either shell.
- *
- * `keepOpen` is the multi-select flag and it means the same thing on both: a
- * three-project selection is three taps, not three re-opens. Single-select
- * dismisses — the dropdown closes, the sheet closes with the drilled pane it
- * was in, because in both cases the choice is complete.
- */
-type RowSpec = {
-  key: string;
-  label: string;
-  checked: boolean;
-  onToggle: () => void;
-  keepOpen: boolean;
-  leading?: React.ReactNode;
-  icon?: LucideIcon;
-  rail?: string;
-  /**
-   * A muted second line under the label — a couple of live examples of what this
-   * option would produce ("Work, Personal…" beneath Project). Illustrative, not
-   * exhaustive: it caps at two names so the row stays one glance, and it sits
-   * BELOW the label rather than on the rail, which the canvas reach-notes own.
-   */
-  hint?: string;
-  disabled?: boolean;
-  /**
-   * Marks a row that DOES something rather than holding a value — "Switch to
-   * List" sits among the grouping options but selects none of them, and
-   * deriving its role from close-behaviour announced it to a screen reader as a
-   * sixth, unselected radio in the set.
-   */
-  action?: boolean;
-};
-
-/** A section's body is rows plus the furniture between them. */
-type Entry =
-  | ({ kind: 'row' } & RowSpec)
-  | { kind: 'sep'; key: string }
-  | { kind: 'cap'; key: string; label: string }
-  | { kind: 'note'; key: string; text: string };
-
-const rowEntry = (spec: RowSpec): Entry => ({ kind: 'row', ...spec });
-
-/** A second tier: a dropdown submenu on pointer, a drilled pane on touch. */
-type Section = {
-  id: string;
-  icon: LucideIcon;
-  label: string;
-  rail: string;
-  set: boolean;
-  entries: Entry[];
-  /** Desktop submenu width. The sheet is always full-bleed. */
-  width?: string;
-  /** The body outgrows the panel; the dropdown scrolls it in place. */
-  scroll?: boolean;
-};
-
-/**
- * The role is a property of the row, not of the shell it is drawn in — see the
- * header. Both renderers ask this so neither can answer it differently.
- */
-function roleOf(spec: RowSpec): 'menuitem' | 'menuitemcheckbox' | 'menuitemradio' {
-  if (spec.action) return 'menuitem';
-  return spec.keepOpen ? 'menuitemcheckbox' : 'menuitemradio';
 }
 
 /* ── the pointer shell ──────────────────────────────────────────────────────*/
@@ -371,114 +276,6 @@ function SubRow({ section }: { section: Section }) {
         )}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
-  );
-}
-
-/* ── the touch shell ────────────────────────────────────────────────────────*/
-
-function SheetRow({ spec, onDismiss }: { spec: RowSpec; onDismiss: () => void }) {
-  const Icon = spec.icon;
-  const role = roleOf(spec);
-  return (
-    <button
-      type="button"
-      role={role}
-      aria-checked={role === 'menuitem' ? undefined : spec.checked}
-      disabled={spec.disabled}
-      // Mirrors what Radix stamps on a disabled menu item, so one assertion
-      // vocabulary reads both shells.
-      data-disabled={spec.disabled ? '' : undefined}
-      onClick={() => {
-        if (spec.disabled) return;
-        spec.onToggle();
-        if (!spec.keepOpen) onDismiss();
-      }}
-      className={cn(
-        SHEET_ROW,
-        spec.checked && 'font-semibold',
-        // --row-selected, not a lime fill: the lime budget is one mark per
-        // surface and it is spent on the trigger dot. This token and not
-        // bg-surface-3, because dark mode orders the hover wash above that.
-        spec.checked && !spec.disabled && 'bg-[var(--row-selected)]',
-        spec.disabled ? 'opacity-50' : 'hover-wash'
-      )}
-    >
-      {spec.leading}
-      {Icon && <Icon className="size-4 shrink-0" />}
-      <span className="flex-1 min-w-0">
-        <span className="block truncate">{spec.label}</span>
-        {spec.hint && (
-          <span className="block truncate text-xs font-normal leading-tight text-muted-foreground">
-            {spec.hint}
-          </span>
-        )}
-      </span>
-      {spec.rail && <span className="shrink-0 text-xs text-muted-foreground">{spec.rail}</span>}
-      {/* The sheet's rows are flex children that must not squeeze the check; the
-          dropdown's own item already carries `[&_svg]:shrink-0`, so asking for it
-          in the shared Tick would put a class in the desktop DOM that this branch
-          has no business changing. */}
-      <Tick on={spec.checked} className="shrink-0" />
-    </button>
-  );
-}
-
-function SheetEntries({ entries, onDismiss }: { entries: Entry[]; onDismiss: () => void }) {
-  // A cap or a separator starts the next card; a note reads under its rows.
-  const groups: { key: string; cap?: string; rows: RowSpec[]; notes: { key: string; text: string }[] }[] = [];
-  let next = true;
-  for (const e of entries) {
-    if (e.kind === 'sep') next = true;
-    else if (e.kind === 'cap') {
-      groups.push({ key: e.key, cap: e.label, rows: [], notes: [] });
-      next = false;
-    } else {
-      if (next || groups.length === 0) groups.push({ key: e.key, rows: [], notes: [] });
-      next = false;
-      const group = groups[groups.length - 1];
-      if (e.kind === 'note') group.notes.push({ key: e.key, text: e.text });
-      else group.rows.push(e);
-    }
-  }
-  return (
-    <>
-      {groups.map((g) => (
-        <div key={g.key} className="shrink-0">
-          {g.rows.length > 0 && (
-            <SheetGroup label={g.cap}>
-              {g.rows.map((r) => (
-                <SheetRow key={r.key} spec={r} onDismiss={onDismiss} />
-              ))}
-            </SheetGroup>
-          )}
-          {g.notes.map((n) => (
-            <div key={n.key} className="px-3.5 pt-2 text-xs leading-snug text-muted-foreground">
-              {n.text}
-            </div>
-          ))}
-        </div>
-      ))}
-    </>
-  );
-}
-
-/** The drill-in row: the section, its current value, and where tapping goes. */
-function SheetSectionRow({ section, onOpen }: { section: Section; onOpen: () => void }) {
-  const Icon = section.icon;
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      aria-haspopup="menu"
-      data-testid={`display-section-${section.id}`}
-      onClick={onOpen}
-      className={cn(SHEET_ROW, 'hover-wash')}
-    >
-      <Icon className="size-4 shrink-0" />
-      <span className={cn('flex-1 truncate', section.set && 'font-semibold')}>{section.label}</span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{section.rail}</span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-    </button>
   );
 }
 
@@ -790,6 +587,8 @@ export function DisplayMenu({
       // at all, so the row always accounts for the clause the trigger is
       // counting.
       rail: groupReach.note ? `${groupLabel} · ${groupReach.note}` : groupLabel,
+      phrase: groupLabel === 'None' ? 'nothing' : groupLabel.toLowerCase(),
+      note: groupReach.note,
       set: groupSet,
       entries: [
         ...groupOptions.map((o) => {
@@ -827,6 +626,8 @@ export function DisplayMenu({
       icon: ArrowUpDown,
       label: 'Ordering',
       rail: sortBlocked ? `${sortLabel} · ${sortBlocked}` : sortLabel,
+      phrase: sortBy === 'title' ? 'A to Z' : sortLabel.toLowerCase(),
+      note: sortBlocked,
       set: sortSet,
       entries: [
         ...SORT_BY_OPTIONS.map((o) => {
@@ -858,6 +659,10 @@ export function DisplayMenu({
             icon: Hash,
             label: 'Type',
             rail: TYPE_OPTIONS.find((o) => o.value === view.typeFilter)?.label ?? 'All',
+            phrase:
+              view.typeFilter === 'all'
+                ? 'everything'
+                : (TYPE_OPTIONS.find((o) => o.value === view.typeFilter)?.label ?? 'everything').toLowerCase(),
             set: typeSet,
             entries: TYPE_OPTIONS.map((o) =>
               rowEntry({
@@ -877,6 +682,7 @@ export function DisplayMenu({
       icon: Flag,
       label: 'Priority',
       rail: priorityRail(filters.priorities),
+      phrase: priorityPhrase(filters.priorities),
       set: filters.priorities.length > 0,
       width: 'w-56',
       entries: [
@@ -917,6 +723,7 @@ export function DisplayMenu({
       // is exactly the distinction migration 039 removed.
       label: CONTAINER_KINDS.project.label,
       rail: containerRail(filters.containers),
+      phrase: containerPhrase(filters.containers),
       set: filters.containers.length > 0,
       // Values are still stored PREFIXED (`project:Work`). Not because a second
       // namespace exists any more, but because these keys share a keyspace with
@@ -995,6 +802,7 @@ export function DisplayMenu({
             icon: Target,
             label: 'Goal',
             rail: goalRail(filters.goals, goals),
+            phrase: goalPhrase(filters.goals, goals),
             set: filters.goals.length > 0,
             // Like `container`, and for the same reason: its length is the
             // user's own data. The dropdown scrolls it; the sheet drills into it.
@@ -1032,6 +840,7 @@ export function DisplayMenu({
     { kind: 'cap', key: 'show-cap', label: 'Show' },
     rowEntry({
       key: 'hide-finished',
+      chip: { under: 'show', label: 'Finished', flip: true },
       icon: Eye,
       label: 'Hide finished',
       checked: filters.hideFinished,
@@ -1050,6 +859,7 @@ export function DisplayMenu({
           // leaves both alone. In the order the day's foot draws their lines.
           rowEntry({
             key: 'show-skipped',
+            chip: { under: 'show', label: 'Skipped' },
             icon: SkipForward,
             label: 'Show skipped',
             hint: 'Gather them at the foot of each day',
@@ -1059,6 +869,7 @@ export function DisplayMenu({
           }),
           rowEntry({
             key: 'show-paused',
+            chip: { under: 'show', label: 'Paused' },
             icon: Moon,
             label: 'Show paused',
             hint: 'Gather them at the foot of each day',
@@ -1068,6 +879,7 @@ export function DisplayMenu({
           }),
           rowEntry({
             key: 'planner-routines',
+            chip: { under: 'fold', label: 'Routines' },
             icon: ListOrdered,
             label: 'Routines',
             hint: 'Fold each routine into one row',
@@ -1077,6 +889,7 @@ export function DisplayMenu({
           }),
           rowEntry({
             key: 'planner-projects',
+            chip: { under: 'fold', label: 'Projects' },
             icon: Folder,
             label: 'Projects',
             hint: 'Fold each project in the day list',
@@ -1089,6 +902,7 @@ export function DisplayMenu({
             ? [
                 rowEntry({
                   key: 'planner-seasons',
+                  chip: { under: 'show', label: 'Seasons' },
                   icon: CalendarRange,
                   label: 'Seasons',
                   hint: 'A band naming the seasons on today',
@@ -1102,6 +916,7 @@ export function DisplayMenu({
             ? [
                 rowEntry({
                   key: 'planner-goals',
+                  chip: { under: 'show', label: 'Goals' },
                   icon: Target,
                   label: 'Goals',
                   hint: 'A row for each goal with something due this week',
@@ -1118,6 +933,7 @@ export function DisplayMenu({
           // the list like any other row.
           rowEntry({
             key: 'group-paused',
+            chip: { under: 'apart', label: 'Paused habits' },
             icon: Moon,
             label: 'Group paused',
             hint: 'Gather paused habits under their own heading',
@@ -1141,7 +957,7 @@ export function DisplayMenu({
       open: (from) => {
         if (isTouch) {
           // Through the drawer's OWN trigger, the sheet's one opening path: that is
-          // where DisplaySheet resets its drilled pane. A click, because a
+          // where DisplaySheet puts away the last opening's menu. A click, because a
           // Drawer trigger opens on click.
           triggerRef.current?.click();
           // Set AFTER the click, whose opening edge clears it.
@@ -1361,236 +1177,33 @@ export function DisplayMenu({
   );
 }
 
-/**
- * The touch shell: one bottom sheet, two levels.
- *
- * The root is the dropdown's own top level — the same sections in the same
- * order, each showing what it is currently set to — and tapping one replaces
- * the sheet's body with that section, titled, with a back affordance where a
- * submenu would have had nothing. Nothing about WHAT a row does changes here;
- * only how you reach it.
- *
- * Pane state lives in the sheet rather than in a store: it is not a preference,
- * it is where you are standing inside a control that is currently open, and it
- * must not survive the sheet being dismissed. A drilled pane belongs to ONE
- * opening, and it is reset when the NEXT one begins — see the handler below for
- * why the close edge is the wrong one on both counts.
- */
-function DisplaySheet({
-  trigger,
-  structure,
-  filterSections,
-  showEntries,
-  activeCount,
-  reset,
-  rows,
-  onOpening,
-  onCloseAutoFocus,
-}: {
-  trigger: React.ReactNode;
-  /** Lead the root with the phone's Rows track (see DisplayMenu's `rows`). */
-  rows?: boolean;
-  structure: Section[];
-  filterSections: Section[];
-  showEntries: Entry[];
-  activeCount: number;
-  reset: () => void;
-  /** Called on the opening edge, beside the pane reset — every opening passes it. */
-  onOpening?: () => void;
-  /** Where focus goes as the sheet closes; handed through the drawer to Radix's Dialog. */
-  onCloseAutoFocus?: (e: Event) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [paneId, setPaneId] = useState<string | null>(null);
-  const dismiss = () => setOpen(false);
+/** "any goal" · "Work" · "Work or Home" · "3 projects", for the phone's sentence. */
+function eitherOf(names: string[], any: string, many: string): string {
+  if (names.length === 0) return any;
+  return names.length > 2 ? `${names.length} ${many}` : names.join(' or ');
+}
 
-  const paneRef = useRef<HTMLDivElement>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
-  /** What the focus effect below compares against; see it for why. */
-  const lastPane = useRef<string | null>(null);
-
-  const pane =
-    [...structure, ...filterSections].find((s) => s.id === paneId) ?? null;
-
-  /**
-   * Focus follows the drill, in both directions.
-   *
-   * Every one of these transitions unmounts the button that was pressed, and a
-   * focused element that unmounts leaves focus on `<body>` — arrows, tab order
-   * and a screen reader's reading cursor all restart from the top of the
-   * document. The desktop submenu gets this from Radix; the sheet has to do it
-   * by hand. It is not a touch-only nicety: `useIsMobile` is viewport-based, so
-   * any window under 768px reaches this shell with a physical keyboard.
-   *
-   * In an effect rather than in the handlers because the element to focus does
-   * not exist until the new level has rendered. The first open is skipped —
-   * the drawer's `autoFocus` owns that one.
-   */
-  useEffect(() => {
-    const previous = lastPane.current;
-    lastPane.current = paneId;
-    if (!open || previous === paneId) return;
-    if (paneId) {
-      // The pane's first row, or the way back if it somehow has none.
-      const first = paneRef.current?.querySelector<HTMLElement>(
-        '[role="menuitem"]:not([disabled]),[role="menuitemcheckbox"]:not([disabled]),[role="menuitemradio"]:not([disabled])'
-      );
-      (first ?? backRef.current)?.focus();
-    } else if (previous) {
-      // Back lands on the row you came from, not on the top of the list.
-      paneRef.current
-        ?.querySelector<HTMLElement>(`[data-testid="display-section-${previous}"]`)
-        ?.focus();
-    }
-  }, [paneId, open]);
-
-  return (
-    <Drawer
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        // Reset on the OPENING edge, not the closing one. Two reasons, and the
-        // close edge fails both. `open` is controlled here, so the drawer calls this
-        // back only for its OWN dismissals — escape, backdrop, swipe — and every
-        // close the sheet performs itself (a single-select pick, "Switch to
-        // List", Reset) goes through setOpen and would skip a reset written
-        // here. And the close edge is the wrong edge anyway: the sheet is still
-        // sliding out, so clearing there swaps the body under the exit
-        // animation. Opening is one path, the drawer's own trigger, and this lands in
-        // the same batch as `setOpen(true)` — the first frame of the new sheet
-        // is already the root, whichever way the last one closed. The
-        // Display shelf opens the sheet by clicking that same trigger,
-        // through DisplayMenu's handle, so it comes this way too.
-        if (next) {
-          setPaneId(null);
-          // The focus effect would otherwise read the last opening's pane as a
-          // change and pull focus onto a section row behind the drawer's own.
-          lastPane.current = null;
-          onOpening?.();
-        }
-      }}
-      // The first control rather than the sheet itself: this sheet is the only
-      // route to grouping and filtering on a phone, and a list of rows.
-      autoFocus
-    >
-      <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-
-      <DrawerContent
-        data-testid="display-menu"
-        data-display-variant="sheet"
-        grouped
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <SheetBar
-          title={pane ? pane.label : 'Display'}
-          onBack={pane ? () => setPaneId(null) : undefined}
-          backLabel="Back to Display"
-          backTestId="display-back"
-          backRef={backRef}
-        />
-        <DrawerDescription className="sr-only">
-          {pane
-            ? `Choose a value for ${pane.label}.`
-            : 'Grouping, ordering and filters for this surface.'}
-        </DrawerDescription>
-
-        {/* A plain overflow container, never <ScrollArea> — the Radix wrapper
-            silently drops a height cap (CLAUDE.md), and this is the one box in
-            the sheet that has to honour one: the sheet stops at the status bar and the
-            Project / Group pane is as long as the user's data. */}
-        {/* `group`, not `menu`. A row's ROLE says what the row means and is shared
-            with the model (see the header), but a `menu` CONTAINER also promises a
-            keyboard contract — roving tabindex, arrow wrap, Home/End, typeahead —
-            that Radix implements for the dropdown and this shell does not. Claiming
-            it flips a screen reader into application mode, where the arrows it has
-            just been told to use do nothing. `group` is the honest container for a
-            set of rows whose item roles still carry their meaning: browse mode
-            stays on, the arrows keep working, and every row is a real button in the
-            tab order. If this shell ever grows roving focus, this becomes `menu`
-            again in the same commit. */}
-        <div
-          role="group"
-          aria-label={pane ? pane.label : 'Display'}
-          ref={paneRef}
-          data-testid="display-sheet-pane"
-          data-pane={pane ? pane.id : 'root'}
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"
-        >
-          {pane ? (
-            <SheetEntries entries={pane.entries} onDismiss={dismiss} />
-          ) : (
-            <>
-              {rows && <RowsGroup />}
-              <SheetGroup label="Structure">
-                {structure.map((s) => (
-                  <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
-                ))}
-              </SheetGroup>
-              <SheetGroup label="Filter">
-                {filterSections.map((s) => (
-                  <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
-                ))}
-              </SheetGroup>
-
-              <SheetEntries entries={showEntries} onDismiss={dismiss} />
-
-              <SheetGroup>
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="display-reset"
-                data-disabled={activeCount === 0 ? '' : undefined}
-                disabled={activeCount === 0}
-                onClick={() => {
-                  reset();
-                  dismiss();
-                }}
-                className={cn(
-                  SHEET_ROW,
-                  'text-muted-foreground',
-                  activeCount === 0 ? 'opacity-50' : 'hover-wash'
-                )}
-              >
-                <RotateCcw className="size-4 shrink-0" />
-                <span className="flex-1">Reset display</span>
-                {activeCount > 0 && (
-                  <span className="shrink-0 font-mono text-xs tabular-nums">{activeCount}</span>
-                )}
-              </button>
-              </SheetGroup>
-            </>
-          )}
-        </div>
-      </DrawerContent>
-    </Drawer>
+function priorityPhrase(values: PriorityFilterValue[]): string {
+  const picked = PRIORITY_FILTER_ORDER.filter((v) => values.includes(v)).map((v) =>
+    v === NO_PRIORITY ? 'no' : priorityFilterLabel(v).toLowerCase()
   );
+  const said = eitherOf(picked, 'any', 'priorities');
+  return picked.length > 2 ? said : `${said} priority`;
+}
+
+function containerPhrase(values: string[]): string {
+  const names = values.map((v) =>
+    v === NO_CONTAINER ? CONTAINER_KINDS.project.unsetLabel!.toLowerCase() : v.slice(v.indexOf(':') + 1)
+  );
+  const noun = CONTAINER_KINDS.project.label.toLowerCase();
+  return eitherOf(names, `any ${noun}`, `${noun}s`);
+}
+
+function goalPhrase(ids: string[], goals: readonly Goal[]): string {
+  return eitherOf(ids.map((id) => goals.find((g) => g.id === id)?.name ?? UNKNOWN_GOAL_LABEL.toLowerCase()), 'any goal', 'goals');
 }
 
 /** "Any" · the single value's name · the count. */
-/** The phone's two row heights. */
-const DENSITIES: { value: PhoneDensity; label: string; icon: typeof Menu }[] = [
-  { value: 'comfortable', label: 'Snug', icon: Menu },
-  { value: 'compact', label: 'Compact', icon: AlignJustify },
-];
-
-/** Rows, at the top of the phone's Display sheet: Snug or Compact. */
-function RowsGroup() {
-  const density = useViewStore((s) => s.phoneDensity);
-  const setDensity = useViewStore((s) => s.setPhoneDensity);
-  return (
-    <SheetGroup label="Rows" className="p-1.5">
-      <IconTrack
-        label="Rows"
-        testIdPrefix="mobile-density-"
-        labels="all"
-        value={density}
-        onChange={setDensity}
-        options={DENSITIES}
-      />
-    </SheetGroup>
-  );
-}
-
 function priorityRail(values: PriorityFilterValue[]): string {
   if (values.length === 0) return 'Any';
   if (values.length === 1) {

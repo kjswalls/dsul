@@ -2160,3 +2160,27 @@ because the menu writes on click and stays open, so holding the write would lag 
 The opacity fades lime for those 220ms: a third transient exception to the accent rule,
 taken with Kirby's pick. It is read from the stores, so a new Display field joins
 `viewKeys()` there or it will not dip.
+
+---
+
+## Addendum 2026-12-27: the phone's sheet is a sentence
+
+The phone no longer drills. Kirby disliked both ways a drilled sheet could behave (a short pane
+left empty space; a sheet that fitted each pane kept moving the eye), and picked, over five mock
+rounds (last: https://claude.ai/artifact/9S5NbbGiBSbYgNVCoiD5Uu, layout 1 "Full rows"):
+
+- **A sentence whose values are words to tap**: "Group by type in default order. Show everything,
+  with any priority, from any project, for any goal." A set value is underlined in lime. Each word
+  is held to the comma after it, so a line never starts with one.
+- **The word grows into its own menu** (`components/mobile/grow-menu.tsx`), after the Claude app's
+  submenus. One pick folds it back; a filter stays up for several. Escape or a tap away puts away
+  the menu before the sheet.
+- **The switches are chips that fill their rows**, lit when you see the thing, so "Hide finished"
+  is the chip "Finished". Folding has its own heading, because it hides nothing.
+- **Nothing you choose closes the sheet**, Reset included. It is short and its dim is lighter
+  (`sheer`) so the day shows changing behind it.
+
+Both shells still draw one row model, now in `components/primitives/display-rows.ts`. A new section
+needs a `phrase`, and a new switch needs a `chip`, or it is missing on the phone; a test counts the
+chips against the dropdown's switches. A value that does nothing here says so under the sentence
+(`note`), where the desktop has its rail. The iPhone app has no Display sheet.

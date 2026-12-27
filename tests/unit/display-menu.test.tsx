@@ -932,17 +932,16 @@ describe('the Goal clause', () => {
 });
 
 /**
- * The touch shell — one bottom sheet that drills, in place of nested submenus.
+ * The phone's sheet: the settings as a sentence whose words open their own
+ * menus, over chips for the switches (components/primitives/display-sheet.tsx).
  *
- * A Radix submenu is a hover-and-aim pattern: on a phone the second tier opens
- * off-screen or under the thumb, with no way back to the tier it came from.
- * These cases pin the three things that split can get wrong — that the second
- * tier is REACHABLE and RETURNABLE, that a row writes exactly what its pointer
- * twin writes, and that the pointer shell is still the pointer shell.
+ * These cases pin what a second shell can get wrong: that every section is
+ * reachable from its word, that a row writes exactly what its pointer twin
+ * writes, that the menu goes before the sheet does, and that the pointer shell
+ * is still the pointer shell.
  *
- * the drawer holds its content through the exit transition and jsdom fires no
- * transitionend, so a closed sheet is asserted by `data-state`, not by absence
- * (the same reading tests/unit/mobile-dock.test.tsx takes).
+ * The drawer holds its content through the exit transition and jsdom fires no
+ * transitionend, so a closed sheet is asserted by `data-state`, not by absence.
  */
 describe('the touch shell', () => {
   holdSheetExit();
@@ -958,13 +957,23 @@ describe('the touch shell', () => {
     fireEvent.click(screen.getByTestId(`display-trigger-${surface}`));
 
   const pane = () => screen.getByTestId('display-sheet-pane');
+  const sheet = () => screen.getByTestId('display-menu');
+  const word = (section: string) => screen.getByTestId(`display-section-${section}`);
+  const queryMenu = () => screen.queryByTestId('display-sheet-menu');
+  const said = () => pane().querySelector('p')!.textContent;
 
-  /** Open the sheet and drill into a section by its id. */
-  async function drill(section: string) {
+  /** Open the sheet and tap a section's word. */
+  async function tapWord(section: string) {
     openSheet();
     fireEvent.click(await screen.findByTestId(`display-section-${section}`));
-    return pane();
+    return screen.getByTestId('display-sheet-menu');
   }
+
+  const GOALS = [
+    { id: 'g1', name: 'Learn Chinese', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
+    { id: 'g2', name: 'Marathon', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
+    { id: 'g3', name: 'Ship v1', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
+  ] as Goal[];
 
   it('cancels a held Enter on the trigger, whose default is the click that opens the sheet', () => {
     render(<DisplayMenu surface="canvas" trigger="icon" scope="day" />);
@@ -974,162 +983,136 @@ describe('the touch shell', () => {
     expect(fireEvent.keyDown(trigger, { key: 'Enter' })).toBe(true);
   });
 
-  it('opens a sheet rather than a dropdown, and keeps the second tier behind it', async () => {
+  it('opens a sheet that says the settings as a sentence, with the values behind its words', async () => {
+    usePlannerStore.setState({ goals: GOALS });
     render(<DisplayMenu surface="canvas" trigger="icon" scope="day" />);
     openSheet();
 
-    expect(await screen.findByTestId('display-menu')).toHaveAttribute(
-      'data-display-variant',
-      'sheet'
+    expect(await screen.findByTestId('display-menu')).toHaveAttribute('data-display-variant', 'sheet');
+    expect(said()).toBe(
+      'Group by type in default order. Show everything, with any priority, from any project, for any goal.'
     );
-    expect(pane()).toHaveAttribute('data-pane', 'root');
-
-    // The root is sections, not values: every grouping/ordering/type/priority
-    // option lives one level down. Flattening them here is the design this
-    // shell deliberately did not pick — see the header of display-menu.tsx.
-    expect(within(pane()).queryAllByRole('menuitemradio')).toHaveLength(0);
-    expect(screen.getByTestId('display-section-grouping')).toHaveTextContent('Grouping');
-    // The rail still says what it is set to, exactly as the submenu trigger does.
-    expect(screen.getByTestId('display-section-priority')).toHaveTextContent('Any');
+    expect(queryMenu()).toBeNull();
+    expect(within(sheet()).queryAllByRole('menuitemradio')).toHaveLength(0);
+    // The word's name says which setting it is, not only its value.
+    expect(word('priority')).toHaveAccessibleName('Priority: any priority');
   });
 
-  it('drills into a section and comes back — the affordance a submenu never had', async () => {
+  it('says what is set, and counts past two', async () => {
+    seed({
+      canvasGroupBy: 'priority',
+      canvasSortBy: 'title',
+      typeFilter: 'habits',
+      canvasFilters: { ...EMPTY_VIEW_FILTERS, priorities: ['none', 'high'], containers: ['project:Work', 'project:Home', 'project:Health'] },
+    });
     render(<DisplayMenu surface="canvas" />);
-    await drill('grouping');
-
-    expect(pane()).toHaveAttribute('data-pane', 'grouping');
-    expect(await screen.findByRole('menuitemradio', { name: /Time bucket/ })).toBeInTheDocument();
-    // The sections themselves are gone while drilled: one level is on screen at
-    // a time, which is what makes the back button meaningful.
-    expect(screen.queryByTestId('display-section-priority')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('display-back'));
-
-    expect(pane()).toHaveAttribute('data-pane', 'root');
-    expect(screen.getByTestId('display-section-priority')).toBeInTheDocument();
+    openSheet();
+    await screen.findByTestId('display-sheet-pane');
+    expect(said()).toMatch(/^Group by priority in A to Z order\. Show habits, with high or no priority, from 3 projects[,.]/);
+    expect(word('priority')).toHaveAttribute('data-set');
+    expect(word('grouping')).toHaveAttribute('data-set');
   });
 
-  /**
-   * One property, every close path: the next opening starts at the root.
-   *
-   * The first version of this closed with Escape alone — which is the drawer's OWN
-   * dismissal, and the only kind that reaches a controlled `onOpenChange`. Every
-   * close the sheet performed itself skipped the reset, so a phone that picked a
-   * grouping value re-opened on the Grouping pane with Filter, Show, Paused
-   * scopes and Reset all behind a back chevron. Parameterised so that deleting
-   * the reset turns ALL of these red rather than none of them.
-   *
-   * A swipe-down is absent because jsdom cannot produce one, not because it goes
-   * unpinned: the drawer measures a drag through `getComputedStyle(el).transform`,
-   * which jsdom leaves undefined and `getTranslate` throws on. It resolves
-   * through the drawer's own `closeDrawer()` — the same controlled `onOpenChange(false)`
-   * the backdrop and Escape rows below take.
-   */
-  const closePaths: {
-    name: string;
-    prepare?: () => void;
-    section: string;
-    close: () => void;
-  }[] = [
-    {
-      name: 'Escape',
-      section: 'priority',
-      close: () => fireEvent.keyDown(screen.getByTestId('display-menu'), { key: 'Escape' }),
-    },
-    {
-      name: 'a backdrop tap',
-      section: 'container',
-      close: () => {
+  it('keeps every comma and full stop on the line of the word before it', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    openSheet();
+    await screen.findByTestId('display-sheet-pane');
+    for (const id of ['type', 'priority', 'container']) {
+      const held = word(id).parentElement!;
+      expect(held.className).toMatch(/whitespace-nowrap/);
+      expect(held.textContent).toMatch(/[,.]$/);
+    }
+  });
+
+  it('grows a menu from the tapped word, and folds it back from its title', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    const menu = await tapWord('grouping');
+
+    expect(within(menu).getByRole('menuitemradio', { name: /Time bucket/ })).toBeInTheDocument();
+    // What is under it cannot be pressed by mistake meanwhile.
+    expect(pane().closest('[inert]')).not.toBeNull();
+
+    fireEvent.click(screen.getByTestId('grow-menu-title'));
+    expect(queryMenu()).toBeNull();
+    expect(pane().closest('[inert]')).toBeNull();
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+  });
+
+  it.each([
+    ['Escape', () => fireEvent.keyDown(sheet(), { key: 'Escape' })],
+    ['a tap on the rest of the sheet', () => fireEvent.click(screen.getByTestId('grow-menu-veil'))],
+    [
+      'a tap off the sheet',
+      () => {
         const overlay = document.querySelector('[data-slot="drawer-overlay"]')!;
         fireEvent.pointerDown(overlay, { button: 0, ctrlKey: false, pointerType: 'mouse' });
         fireEvent.click(overlay);
       },
-    },
-    {
-      // The primary interaction this shell exists for, and the one the Escape-
-      // only version missed: every Grouping / Ordering / Type pick closes here.
-      name: 'a single-select pick',
-      section: 'grouping',
-      close: () => fireEvent.click(screen.getByRole('menuitemradio', { name: /Priority/ })),
-    },
-    {
-      name: 'the Switch to List escape',
-      prepare: () => seed({ layout: 'buckets', canvasGroupBy: 'bucket' }),
-      section: 'grouping',
-      close: () => fireEvent.click(screen.getByRole('menuitem', { name: /Switch to List/ })),
-    },
-  ];
-
-  it.each(closePaths)(
-    're-opens on the root after $name, because a pane is where you stood',
-    async ({ prepare, section, close }) => {
-      prepare?.();
-      render(<DisplayMenu surface="canvas" />);
-      await drill(section);
-      expect(pane()).toHaveAttribute('data-pane', section);
-
-      close();
-      await waitFor(() =>
-        expect(screen.getByTestId('display-menu')).toHaveAttribute('data-state', 'closed')
-      );
-      // Still showing what it was showing: the reset is on the OPENING edge, so
-      // the body cannot change under the exit animation.
-      expect(pane()).toHaveAttribute('data-pane', section);
-
-      openSheet();
-      expect(pane()).toHaveAttribute('data-pane', 'root');
-    }
-  );
-
-  it('writes what its pointer twin writes, and dismisses on a completed choice', async () => {
+    ],
+  ])('%s puts away the menu and leaves the sheet', async (_, away) => {
     render(<DisplayMenu surface="canvas" />);
-    await drill('grouping');
+    await tapWord('priority');
+    // Radix arms its outside-pointer listener a tick after the content mounts.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    away();
+    await waitFor(() => expect(queryMenu()).toBeNull());
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+
+    // And the next Escape is the sheet's.
+    fireEvent.keyDown(sheet(), { key: 'Escape' });
+    await waitFor(() => expect(sheet()).toHaveAttribute('data-state', 'closed'));
+  });
+
+  it('writes what its pointer twin writes, folds on a completed choice, and keeps the sheet', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    await tapWord('grouping');
 
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Priority/ }));
 
     expect(view().canvasGroupBy).toBe('priority');
-    // Single-select closes the whole sheet, the way the dropdown closes: the
-    // choice is complete, and the surface behind it has just changed shape.
-    await waitFor(() =>
-      expect(screen.getByTestId('display-menu')).toHaveAttribute('data-state', 'closed')
-    );
+    await waitFor(() => expect(queryMenu()).toBeNull());
+    expect(said()).toMatch(/^Group by priority in/);
+    // The day behind is the point: it changes while the sheet stays.
+    expect(sheet()).toHaveAttribute('data-state', 'open');
   });
 
-  it('draws one Show section: Hide finished, Show skipped and Show paused first, then the containers', async () => {
+  it('draws the switches as chips, lit when you see the thing', async () => {
     render(<DisplayMenu surface="canvas" />);
     openSheet();
-    const rows = (await screen.findAllByRole('menuitemcheckbox')).map((r) => r.textContent ?? '');
-    const at = (label: string) => rows.findIndex((t) => t.startsWith(label));
-    expect(at('Hide finished')).toBeGreaterThanOrEqual(0);
-    expect(at('Show skipped')).toBe(at('Hide finished') + 1);
-    expect(at('Show paused')).toBe(at('Show skipped') + 1);
-    expect(at('Routines')).toBe(at('Show paused') + 1);
-    expect(at('Projects')).toBe(at('Routines') + 1);
-    expect(screen.queryByText('On the planner')).toBeNull();
-    expect(screen.queryByText('Everywhere')).toBeNull();
-  });
+    await screen.findByTestId('display-sheet-pane');
+    const names = screen.getAllByRole('switch').map((c) => c.textContent);
+    expect(names.slice(0, 3)).toEqual(['Finished', 'Skipped', 'Paused']);
+    expect(names.slice(-2)).toEqual(['Routines', 'Projects']);
 
-  it('writes the flat Show rows, which only the sheet root ever draws', async () => {
-    // These two live below the sections rather than inside one, so nothing above
-    // covers them: the pointer cases reach them through MenuEntries.
-    render(<DisplayMenu surface="canvas" />);
-    openSheet();
-
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Hide finished/ }));
+    const finished = screen.getByRole('switch', { name: 'Finished' });
+    expect(finished).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(finished);
     expect(view().canvasFilters.hideFinished).toBe(true);
+    expect(finished).toHaveAttribute('aria-checked', 'false');
 
-    // Everywhere, not this surface — a planner-store setting reachable here.
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Show paused/ }));
-    expect(usePlannerStore.getState().showPausedOnGrid).toBe(true);
-
-    // Both are multi-select, so the sheet is still up and still on the root.
-    expect(pane()).toHaveAttribute('data-pane', 'root');
-    expect(screen.getByTestId('display-menu')).toHaveAttribute('data-state', 'open');
+    // Everywhere, not this surface: a planner-store setting reachable here.
+    const before = usePlannerStore.getState().showPausedOnGrid;
+    fireEvent.click(screen.getByRole('switch', { name: 'Paused' }));
+    expect(usePlannerStore.getState().showPausedOnGrid).toBe(!before);
+    expect(sheet()).toHaveAttribute('data-state', 'open');
   });
 
-  it('writes a priority value, and the unset one, from the drilled pane', async () => {
+  it('draws every switch the dropdown has', async () => {
+    // A row with no `chip` would exist on desktop only, and nothing else would say so.
     render(<DisplayMenu surface="canvas" />);
-    await drill('priority');
+    openSheet();
+    await screen.findByTestId('display-sheet-pane');
+    const chips = screen.getAllByRole('switch').length;
+    cleanup();
+    touch.current = false;
+    render(<DisplayMenu surface="canvas" />);
+    openMenu();
+    expect(await screen.findAllByRole('menuitemcheckbox')).toHaveLength(chips);
+  });
+
+  it('writes a priority value, and the unset one', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    await tapWord('priority');
 
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /^High/ }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /No priority/ }));
@@ -1139,78 +1122,54 @@ describe('the touch shell', () => {
     expect(view().braindumpFilters.priorities).toEqual([]);
   });
 
-  it('moves focus with the drill, in both directions', async () => {
-    // The pressed button unmounts on every one of these transitions, and a
-    // focused element that unmounts leaves focus on <body> — where arrows, tab
-    // order and a screen reader's reading cursor all restart from the top of the
-    // document. Radix gives the desktop submenu this; the sheet does it by hand.
+  it('moves focus into the menu and back to its word', async () => {
     render(<DisplayMenu surface="canvas" />);
-    openSheet();
-    await screen.findByTestId('display-section-grouping');
+    await tapWord('grouping');
+    // The value in force: seed() is Day × List, drawn by Type.
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: /^Type/ }));
 
-    fireEvent.click(screen.getByTestId('display-section-grouping'));
-    // seed() is Day × List, whose first Grouping row is the real None
-    // ('ungrouped'), above Type (its unset look, canvasNoneGrouping).
-    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: /^None/ }));
-
-    fireEvent.click(screen.getByTestId('display-back'));
-    // Back lands on the row you came from, not the top of the list.
-    expect(document.activeElement).toBe(screen.getByTestId('display-section-grouping'));
+    fireEvent.click(screen.getByTestId('grow-menu-title'));
+    expect(document.activeElement).toBe(word('grouping'));
   });
 
   it('does not claim a menu container it has no keyboard contract for', async () => {
-    // A row's ROLE is shared with the model and still says what the row means.
-    // The CONTAINER is not: role="menu" promises roving tabindex, arrow wrap,
-    // Home/End and typeahead — Radix's for the dropdown, nobody's here — and
-    // claiming it flips a screen reader into application mode where the arrows
-    // it was just told to use do nothing.
+    // role="menu" promises roving tabindex, arrow wrap, Home/End and typeahead,
+    // which Radix gives the dropdown and nobody gives this.
     render(<DisplayMenu surface="canvas" />);
-    openSheet();
-
-    expect(await screen.findByTestId('display-sheet-pane')).toHaveAttribute('role', 'group');
-    expect(screen.getByTestId('display-section-grouping')).toHaveAttribute('role', 'menuitem');
-    expect(screen.getByRole('menuitemcheckbox', { name: /Hide finished/ })).toBeInTheDocument();
+    expect(await tapWord('grouping')).toHaveAttribute('role', 'group');
+    expect(pane()).toHaveAttribute('role', 'group');
   });
 
-  it('keeps the sheet on its pane for multi-select, so three picks are three taps', async () => {
+  it('keeps the menu up for multi-select, so three picks are three taps', async () => {
     render(<DisplayMenu surface="canvas" />);
-    await drill('container');
+    await tapWord('container');
 
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Work/ }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Home/ }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Health/ }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(view().canvasFilters.containers).toEqual([
-      'project:Work',
-      'project:Home',
-      'project:Health',
-    ]);
-    expect(pane()).toHaveAttribute('data-pane', 'container');
-    expect(screen.getByTestId('display-menu')).toHaveAttribute('data-state', 'open');
+    expect(view().canvasFilters.containers).toEqual(['project:Work', 'project:Home', 'project:Health']);
+    expect(queryMenu()).not.toBeNull();
   });
 
-  it('carries the disabled reason down with the value it belongs to', async () => {
-    // The rail is the whole explanation for an inert value, and it is the first
-    // thing a re-layout for touch drops. Buckets × Time bucket is the one
-    // combination that is genuinely inert (Phase 5a).
-    seed({ layout: 'buckets' });
+  it('gives the reason an inert value is inert, in its menu and under the sentence', async () => {
+    seed({ layout: 'buckets', canvasGroupBy: 'bucket' });
     render(<DisplayMenu surface="canvas" />);
-    await drill('grouping');
+    await tapWord('grouping');
 
     const bucket = await screen.findByRole('menuitemradio', { name: /Time bucket/ });
     expect(bucket).toHaveAttribute('data-disabled');
     expect(bucket).toHaveTextContent('Already by bucket');
-    expect(screen.getByRole('menuitemradio', { name: /Priority/ })).toHaveTextContent(
-      'Untimed rows only'
-    );
+    expect(screen.getByRole('menuitemradio', { name: /Priority/ })).toHaveTextContent('Untimed rows only');
+    expect(within(pane()).getByText('Grouping: Already by bucket')).toBeInTheDocument();
   });
 
   it('announces an action row as an action here too', async () => {
-    // The shell does not change what a row MEANS, so "Switch to List" is a
-    // menuitem in both — never a sixth unselected radio in a set of five.
+    // "Switch to List" is a menuitem in both shells, never an unselected radio.
     seed({ layout: 'buckets', canvasGroupBy: 'bucket' });
     render(<DisplayMenu surface="canvas" />);
-    await drill('grouping');
+    await tapWord('grouping');
 
     const escape = await screen.findByRole('menuitem', { name: /Switch to List/ });
     expect(escape).not.toHaveAttribute('aria-checked');
@@ -1219,7 +1178,7 @@ describe('the touch shell', () => {
     expect(view().layout).toBe('list');
   });
 
-  it('offers Reset from the root, disabled when nothing is set', async () => {
+  it('offers Reset once something is set, and stays open for it', async () => {
     render(<DisplayMenu surface="canvas" />);
     openSheet();
     expect(await screen.findByTestId('display-reset')).toBeDisabled();
@@ -1232,34 +1191,21 @@ describe('the touch shell', () => {
 
     expect(view().canvasGroupBy).toBe('none');
     expect(view().canvasFilters).toEqual(EMPTY_VIEW_FILTERS);
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+    expect(document.activeElement).toBe(word('grouping'));
   });
 
-  it('puts the Goal section on a phone too, and writes the id from the drilled pane', async () => {
-    // The whole reason the section is a `Section` in `filterSections` rather
-    // than inline JSX: the sheet renders that array and nothing else, so a Goal
-    // filter written against the pointer shell's components exists on desktop
-    // only. Group-by Goal reached both shells for free — it is data in
-    // lib/view-options.ts — which is exactly what made the gap easy to miss.
-    usePlannerStore.setState({
-      goals: [
-        { id: 'g1', name: 'Learn Chinese', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
-        { id: 'g2', name: 'Marathon', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
-      ] as Goal[],
-    });
+  it('puts the Goal section on a phone too, notes and all', async () => {
+    usePlannerStore.setState({ goals: GOALS });
     render(<DisplayMenu surface="canvas" />);
-    await drill('goal');
-
-    expect(pane()).toHaveAttribute('data-pane', 'goal');
-    // The note is an Entry, so it crosses; a bare <div> under the rows would not.
-    expect(within(pane()).getByText(/Milestones and check-ins count as members/)).toBeTruthy();
+    const menu = await tapWord('goal');
+    expect(within(menu).getByText(/Milestones and check-ins count as members/)).toBeTruthy();
 
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Learn Chinese/ }));
-    // Multi-select, exactly as on pointer: the union is built without re-opening.
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Marathon/ }));
 
     expect(view().canvasFilters.goals).toEqual(['g1', 'g2']);
-    expect(pane()).toHaveAttribute('data-pane', 'goal');
-    expect(screen.getByTestId('display-menu')).toHaveAttribute('data-state', 'open');
+    expect(said()).toMatch(/for Learn Chinese or Marathon\.$/);
   });
 
   it('withholds the same sections from the braindump that the dropdown does', async () => {
@@ -1268,64 +1214,43 @@ describe('the touch shell', () => {
     await screen.findByTestId('display-sheet-pane');
 
     expect(screen.queryByTestId('display-section-type')).toBeNull();
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Show paused/ })).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Group paused/ })).toBeInTheDocument();
-    expect(screen.getByTestId('display-section-priority')).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Hide finished/ })).toBeInTheDocument();
+    expect(said()).toMatch(/Show items with any priority, from any project/);
+    expect(screen.getAllByRole('switch').map((c) => c.textContent)).toEqual(['Finished', 'Paused habits']);
   });
 
-  it('gives every pressable thing in every pane a 44px floor', async () => {
-    // The one rule that is invisible until a thumb misses. Asserted on the CLASS
-    // because jsdom lays nothing out — `min-h-11` and `size-11` are both 44px,
-    // and no third spelling is allowed in here.
-    //
-    // Walked pane by pane, radios included. The root-only version of this stayed
-    // green with SheetRow mutated to `min-h-7` for radio rows, because the root
-    // draws no menuitemradio at all: every Grouping / Ordering / Type value row —
-    // the majority of the rows a phone ever presses — sat outside what it counted.
-    const rows = (root: HTMLElement) =>
-      within(root)
-        .queryAllByRole('menuitem')
-        .concat(within(root).queryAllByRole('menuitemcheckbox'))
-        .concat(within(root).queryAllByRole('menuitemradio'));
+  it('opens with no menu showing, however the last opening ended', async () => {
+    render(<DisplayMenu surface="canvas" />);
+    await tapWord('priority');
+    // The close key is under the veil, so a swipe is how a sheet goes with its
+    // menu up; jsdom cannot swipe, and the trigger toggles the same state.
+    openSheet();
+    await waitFor(() => expect(sheet()).toHaveAttribute('data-state', 'closed'));
+    openSheet();
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+    expect(queryMenu()).toBeNull();
+  });
 
-    // Three goals so the Goal pane has rows to measure — seed() empties them,
-    // and an empty pane would sail past `measure`'s own floor below.
-    usePlannerStore.setState({
-      goals: [
-        { id: 'g1', name: 'Learn Chinese', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
-        { id: 'g2', name: 'Marathon', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
-        { id: 'g3', name: 'Ship v1', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] },
-      ] as Goal[],
-    });
+  it('gives every pressable thing in the sheet and its menus a 44px floor', async () => {
+    // On the CLASS, because jsdom lays nothing out.
+    usePlannerStore.setState({ goals: GOALS });
     render(<DisplayMenu surface="canvas" />);
     openSheet();
     await screen.findByTestId('display-sheet-pane');
+    const FLOOR = /(^|\s)(min-h-11|min-h-12|size-11)(\s|$)/;
+    const buttons = () => within(sheet()).getAllByRole('button', { hidden: true }).concat(within(sheet()).queryAllByRole('switch'));
+    for (const el of buttons()) if (el.dataset.testid !== 'sheet-grabber') expect(el.className).toMatch(FLOOR);
 
-    const measured: HTMLElement[] = [];
-    const measure = (found: HTMLElement[]) => {
-      expect(found.length).toBeGreaterThan(2);
-      for (const el of found) expect(el.className).toMatch(/(^|\s)(min-h-11|min-h-12|size-11)(\s|$)/);
-      measured.push(...found);
-    };
-
-    measure(rows(pane()));
-
+    let radios = 0;
     for (const section of ['grouping', 'ordering', 'type', 'priority', 'container', 'goal']) {
-      fireEvent.click(screen.getByTestId(`display-section-${section}`));
-      expect(pane()).toHaveAttribute('data-pane', section);
-      measure(rows(pane()));
-
-      // The back affordance is drawn only while drilled, so it is measured here.
-      expect(screen.getByTestId('display-back').className).toMatch(/(^|\s)size-11(\s|$)/);
-      fireEvent.click(screen.getByTestId('display-back'));
+      fireEvent.click(word(section));
+      const rows = [...screen.getByTestId('display-sheet-menu').querySelectorAll('button')];
+      expect(rows.length).toBeGreaterThan(3);
+      for (const el of rows) expect(el.className).toMatch(FLOOR);
+      radios += rows.filter((el) => el.getAttribute('role') === 'menuitemradio').length;
+      fireEvent.click(screen.getByTestId('grow-menu-title'));
     }
-
-    // Guards the walk itself. Grouping's 8 values (Day × List adds None above Type), Ordering's 3 and Type's 3 are
-    // the rows the root-only version never saw; if the drill stopped opening,
-    // every assertion above would pass over an empty pane and this would not.
-    // (Grouping was 6 before the aspire axis added Goal to the vocabulary.)
-    expect(measured.filter((el) => el.getAttribute('role') === 'menuitemradio')).toHaveLength(14);
+    // Grouping's 8 values (Day × List adds None above Type), Ordering's 3, Type's 3.
+    expect(radios).toBe(14);
   });
 });
 

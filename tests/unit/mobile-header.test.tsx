@@ -331,7 +331,7 @@ describe('the title menu (E2)', () => {
     openMenu();
     fireEvent.click(screen.getByTestId('mobile-display-open'));
     // Rows moved into Display when the ⋯ sheet went.
-    expect(await screen.findByTestId('mobile-density-comfortable')).toHaveTextContent('Snug');
+    expect(await screen.findByTestId('mobile-density-comfortable')).toHaveAccessibleName('Snug');
     fireEvent.click(screen.getByTestId('mobile-density-compact'));
     expect(useViewStore.getState().phoneDensity).toBe('compact');
   });
