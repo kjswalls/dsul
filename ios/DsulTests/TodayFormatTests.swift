@@ -226,6 +226,21 @@ import UIKit
         #expect(PlannerFormat.nothingPlanned == "Nothing planned.")
     }
 
+    // MARK: E2's title key (2026-12-26)
+
+    /// A relative word and the short date; off those days the weekday and
+    /// the date alone, as phone web's mobile-header.tsx words it.
+    @Test func theTitleKeyIsARelativeWordOrTheWeekday() {
+        let thursday = day("2026-10-01")
+        #expect(PlannerFormat.headTitle(selected: thursday, today: thursday, locale: us) == "Today")
+        #expect(PlannerFormat.headSubtitle(selected: thursday, today: thursday, locale: us) == "Thu, Oct 1")
+        #expect(PlannerFormat.headTitle(selected: thursday, today: day("2026-09-30"), locale: us) == "Tomorrow")
+        #expect(PlannerFormat.headTitle(selected: thursday, today: day("2026-10-02"), locale: us) == "Yesterday")
+        let far = day("2026-09-20")
+        #expect(PlannerFormat.headTitle(selected: thursday, today: far, locale: us) == "Thursday")
+        #expect(PlannerFormat.headSubtitle(selected: thursday, today: far, locale: us) == "Oct 1")
+    }
+
     // MARK: Copy
 
     /// Never an em dash: the range's dash is the system's en dash.

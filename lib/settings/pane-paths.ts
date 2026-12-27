@@ -13,7 +13,8 @@ export const ROOT_PANE_PATHS = [
   'extensions',
   'make',
   'dsul',
-  // Aliases the app links by (PANE_ALIASES): /settings/ai, /settings/account.
+  // Aliases the app links by (PANE_ALIASES): /settings/ai, /settings/account, /settings/help.
   'ai',
   'account',
+  'help',
 ] as const;

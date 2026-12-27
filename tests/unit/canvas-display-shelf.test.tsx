@@ -824,146 +824,99 @@ describe('the desktop mount, under the view pill', () => {
   });
 });
 
-describe('the phone mount, at the foot of the Today card', () => {
+/**
+ * The phone shows the same summary as chips under the header (E2, Kirby's pick
+ * 2026-12-26; components/mobile/display-chips.tsx), not the shelf's paragraph:
+ * one chip per setting and per value, each opening Display, each with its ✕.
+ */
+describe('the phone mount: chips under the header', () => {
+  const chips = () => screen.getByTestId('display-chips');
+  const queryChips = () => screen.queryByTestId('display-chips');
+  const chipXs = () => within(chips()).queryAllByRole('button', { name: /^Remove / });
+  const title = () => screen.getByTestId('header-date');
+
   it.each(states)('shows exactly when the canvas trigger is lit: $name', ({ view, lit }) => {
     seed(view);
     renderPhoneHeader();
 
     expect(trigger()).toHaveAttribute('data-active', String(lit));
-    expect(queryShelf() !== null).toBe(lit);
+    expect(queryChips() !== null).toBe(lit);
+    // The desktop's paragraph is not on the phone.
+    expect(queryShelf()).toBeNull();
   });
 
-  it('sits last under the top row, with touch targets and no floor', () => {
-    // Four ✕s, so Reset is drawn after the settings' own.
-    seed(FOUR_ENDING_IN_A_PHRASE);
+  it('sits in the header under the title, one chip per setting and per value, each with its ✕', () => {
+    seed({
+      canvasGroupBy: 'project',
+      canvasFilters: filters({ priorities: ['high', 'low'], hideFinished: true }),
+    });
     renderPhoneHeader();
 
-    // Last, under the date row, so the line sits over the content it
-    // describes.
-    const block = shelf().parentElement!;
-    expect(block.lastElementChild).toBe(shelf());
-    expect(block.closest('header')).toContainElement(screen.getByTestId('header-date'));
-
-    // The row is as wide as the screen, so no containment.
-    expect(shelf()).toHaveClass('px-1', 'pt-0', 'pb-1');
-    expect(shelf()).not.toHaveClass('contain-inline-size');
-    expect(shelf().style.minWidth).toBe('');
-    // 28px targets on a thumb's surface, as the Braindump tab's: the text and
-    // Reset reach 5px above and below, and each setting's ✕ is 25 × 28px,
-    // reaching only the 4px gap toward its words.
-    expect(opener()).toHaveClass('before:absolute', 'before:-inset-y-[5px]');
-    expect(resetButton()).toHaveClass(
-      'relative',
-      'before:absolute',
-      'before:-inset-x-[6px]',
-      'before:-inset-y-[5px]'
-    );
-    expect(removeXs()).toHaveLength(4);
-    for (const x of removeXs()) {
-      expect(x).toHaveClass(
-        'w-[14px]',
-        'before:absolute',
-        'before:-left-[4px]',
-        'before:-right-[7px]',
-        'before:-inset-y-[5px]'
-      );
-      // Nothing hovers on a phone, so no ✕ waits for it: each is drawn at
-      // rest, in flow 4px after its words, and takes the tap.
-      expect(x).toHaveClass('relative', 'ml-[4px]', 'text-muted-foreground', 'pointer-events-auto');
-      expect(x).not.toHaveClass('absolute');
-      expect(x).not.toHaveClass('text-transparent');
-      expect(x).not.toHaveClass('pointer-events-none');
-    }
-    // Nor do the words take ink from a hover or from their ✕'s focus. Under a
-    // pointer that ink says which setting a ✕ that shows only on hover will
-    // take off; here every ✕ is drawn beside its words already.
-    for (const el of shelf().querySelectorAll('*')) {
-      expect(el.getAttribute('class') ?? '').not.toMatch(/(^|\s)group-(hover|has-\[:focus-visible\])\//);
-    }
+    expect(chips().closest('header')).toContainElement(title());
+    expect(chipXs().map((x) => x.getAttribute('aria-label'))).toEqual([
+      'Remove Grouped by Project',
+      'Remove Priority: High',
+      'Remove Priority: Low',
+      'Remove Hide finished',
+    ]);
   });
 
   it('is not on the Ask tab, whatever the canvas holds', () => {
-    // The chat tab is on screen only while something can answer.
     const unseed = seedAI(CONNECTED_MODEL);
     try {
-      for (const tab of ['chat'] as const) {
-        seed({ canvasGroupBy: 'project', canvasFilters: filters({ hideFinished: true }) });
-        useMobileNavStore.setState({ activeTab: tab });
-        renderPhoneHeader();
-
-        expect(queryShelf()).toBeNull();
-        cleanup();
-      }
+      seed({ canvasGroupBy: 'project', canvasFilters: filters({ hideFinished: true }) });
+      useMobileNavStore.setState({ activeTab: 'chat' });
+      renderPhoneHeader();
+      expect(queryChips()).toBeNull();
     } finally {
       unseed();
     }
   });
 
-  it('comes and goes with the tab, with its hooks above the early return', async () => {
-    // A hook below the Today-only return runs on Today and not on the others,
-    // and React throws the moment the count changes between renders.
+  it('comes and goes with the tab, and still opens the menu after the round trip', async () => {
     const unseed = seedAI(CONNECTED_MODEL);
     seed({ canvasGroupBy: 'project' });
     renderPhoneHeader();
-    expect(shelf()).toBeInTheDocument();
+    expect(chips()).toBeInTheDocument();
 
     act(() => useMobileNavStore.setState({ activeTab: 'chat' }));
-    expect(queryShelf()).toBeNull();
+    expect(queryChips()).toBeNull();
 
     act(() => useMobileNavStore.setState({ activeTab: 'today' }));
-    expect(shelf()).toBeInTheDocument();
+    expect(chips()).toBeInTheDocument();
     unseed();
 
-    // And the ref still reaches the menu across the round trip.
-    fireEvent.click(opener());
+    fireEvent.click(within(chips()).getByRole('button', { name: /Open Display$/ }));
     expect(await screen.findByTestId('display-menu')).toBeInTheDocument();
   });
 
-  it('opens the sheet from its text and brings focus back to it', async () => {
+  it('opens the sheet from a chip and brings focus back to the title', async () => {
     touch.current = true;
     seed({ canvasGroupBy: 'project' });
     renderPhoneHeader();
 
-    fireEvent.click(opener());
+    fireEvent.click(within(chips()).getByRole('button', { name: 'Grouped by Project. Open Display' }));
     const sheet = screen.getByTestId('display-menu');
     expect(sheet).toHaveAttribute('data-state', 'open');
     expect(sheet).toHaveAttribute('data-display-variant', 'sheet');
 
     fireEvent.keyDown(sheet, { key: 'Escape' });
     await finishExit();
-    await waitFor(() => expect(document.activeElement).toBe(opener()));
+    await waitFor(() => expect(document.activeElement).toBe(title()));
   });
 
-  it('resets from the sheet its text opens, and focus lands on the icon trigger', async () => {
+  it('hands focus to the title when the last ✕ takes the chips away', () => {
     touch.current = true;
-    seed({ canvasGroupBy: 'project', canvasFilters: filters({ hideFinished: true }) });
+    seed({ canvasGroupBy: 'project' });
     renderPhoneHeader();
+    const x = chipXs()[0];
+    x.focus();
 
-    fireEvent.click(opener());
-    fireEvent.click(within(screen.getByTestId('display-menu')).getByTestId('display-reset'));
+    fireEvent.click(x);
 
-    expect(queryShelf()).toBeNull();
+    expect(queryChips()).toBeNull();
     expect(useViewStore.getState().canvasGroupBy).toBe('none');
-    await finishExit();
-    // Through the card's [&>button] wrapper, to the icon trigger itself.
-    await waitFor(() => expect(document.activeElement).toBe(trigger()));
-  });
-
-  it.each([
-    { name: 'the last setting’s ✕', view: { canvasGroupBy: 'project' } as ViewSeed, x: () => removeXs()[0] },
-    { name: 'Reset', view: FOUR_ENDING_IN_A_PHRASE, x: () => resetButton() },
-  ])('hands focus to the icon trigger when $name takes the shelf away', ({ view, x }) => {
-    touch.current = true;
-    seed(view);
-    renderPhoneHeader();
-    const pressed = x();
-    pressed.focus();
-
-    fireEvent.click(pressed);
-
-    expect(queryShelf()).toBeNull();
-    // Through the card's [&>button] wrapper, to the icon trigger itself, not <body>.
-    expect(document.activeElement).toBe(trigger());
+    expect(document.activeElement).toBe(title());
   });
 
   it('takes one canvas value off with its own ✕, hands focus on, and leaves the braindump alone', () => {
@@ -973,7 +926,7 @@ describe('the phone mount, at the foot of the Today card', () => {
       braindumpFilters: filters({ priorities: ['high'] }),
     });
     renderPhoneHeader();
-    const high = removeXs().find((x) => x.getAttribute('aria-label') === 'Remove Priority: High')!;
+    const high = chipXs().find((x) => x.getAttribute('aria-label') === 'Remove Priority: High')!;
     high.focus();
 
     fireEvent.click(high);
@@ -983,15 +936,23 @@ describe('the phone mount, at the foot of the Today card', () => {
     expect(document.activeElement).toHaveAccessibleName('Remove Priority: Low');
   });
 
-  it('keeps 5px between the rows its paragraph or a filter wraps into, the reach each ✕ takes', () => {
-    seed(TWO_RUNS);
-    renderPhoneHeader();
-    expectFiveBetweenRows();
-  });
-
   it('has nothing that can fade a lime glyph between it and the header', () => {
     seed(...LIME_SEED);
     renderPhoneHeader();
-    expectNothingFadesLime(shelf().closest('header')!);
+    const header = chips().closest('header')!;
+    const lime = [...chips().querySelectorAll<HTMLElement>('[style]')].filter((el) =>
+      /var\(--priority-low\)|var\(--accent-8\)/.test(el.getAttribute('style') ?? '')
+    );
+    expect(lime).toHaveLength(2);
+    for (const glyph of lime) {
+      let node: HTMLElement | null = glyph;
+      while (node && node !== header) {
+        expect(node.getAttribute('class') ?? '').not.toMatch(CAN_FADE);
+        expect(node.style.opacity).toBe('');
+        node = node.parentElement;
+      }
+      expect(node).toBe(header);
+    }
   });
 });
+

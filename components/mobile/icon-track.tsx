@@ -49,9 +49,11 @@ export function IconTrack<T extends string>({
   /**
    * 'on' (S1): only the chosen option shows its name, on a wider plate.
    * 'all': every option shows its name, all the same width (the T2 title
-   * menu's Day | Week and Rows). An option with no icon always shows its name.
+   * menu's Day | Week and Rows). 'none': icons alone, all the same width,
+   * the name only in the accessible label (the title menu's layouts, M1). An
+   * option with no icon always shows its name.
    */
-  labels?: 'on' | 'all';
+  labels?: 'on' | 'all' | 'none';
   className?: string;
 }) {
   return (
@@ -68,8 +70,8 @@ export function IconTrack<T extends string>({
       {options.map((o) => {
         const Icon = o.icon;
         const on = o.value === value;
-        const even = labels === 'all';
-        const named = even || on || !Icon;
+        const even = labels !== 'on';
+        const named = !Icon || labels === 'all' || (labels === 'on' && on);
         return (
           <button
             key={o.value}
@@ -92,12 +94,13 @@ export function IconTrack<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               'relative flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] text-[13px] transition-[flex-grow,background-color,color] duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none',
+              labels === 'none' && 'w-9 flex-none',
               on
                 ? cn(
-                    even ? 'flex-1' : 'flex-[2.6]',
+                    labels === 'none' ? '' : even ? 'flex-1' : 'flex-[2.6]',
                     'bg-[var(--m-key-face)] font-semibold text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)]'
                   )
-                : 'flex-1 text-muted-foreground',
+                : cn(labels !== 'none' && 'flex-1', 'text-muted-foreground'),
               on && o.now && 'shadow-[0_1px_2px_rgb(0_0_0/8%),inset_0_-2px_0_var(--primary)]'
             )}
           >

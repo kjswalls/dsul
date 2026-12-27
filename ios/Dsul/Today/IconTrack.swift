@@ -33,6 +33,10 @@ struct IconTrack<ID: Hashable>: View {
     var onPick: (ID) -> Void = { _ in }
     /// Set where the stops are drop targets (Buckets' parts), nil elsewhere.
     var drop: IconTrackDrop<ID>? = nil
+    /// False draws icons alone, the chosen one on its plate with no name
+    /// (the title menu's layouts, E2 2026-12-26; web's `labels="none"`). The
+    /// names stay VoiceOver's.
+    var showsNames: Bool = true
 
     @Namespace private var plateSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -96,7 +100,7 @@ struct IconTrack<ID: Hashable>: View {
                                 .offset(y: 7)
                         }
                     }
-                if selected {
+                if selected && showsNames {
                     Text(item.title)
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
@@ -105,8 +109,9 @@ struct IconTrack<ID: Hashable>: View {
                 }
             }
             .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .padding(.horizontal, selected ? 12 : 0)
-            .frame(minWidth: selected ? 92 : nil, maxWidth: selected ? nil : .infinity,
+            .padding(.horizontal, selected && showsNames ? 12 : 0)
+            .frame(minWidth: showsNames ? (selected ? 92 : nil) : 36,
+                   maxWidth: showsNames ? (selected ? nil : .infinity) : 36,
                    maxHeight: .infinity)
             .background {
                 if selected {

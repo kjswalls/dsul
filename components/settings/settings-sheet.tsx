@@ -25,11 +25,14 @@ export const SHEET_LEAVE_MS = 360;
  */
 export function SettingsSheet({
   pane,
+  title,
   backdrop,
   children,
 }: {
   /** The pane showing, null on the phone's short first page. */
   pane: PaneId | null;
+  /** The bar's name, where the phone's page for a pane has its own. */
+  title?: string;
   /** Drawn on the sheet's ground, behind its bar and rows. */
   backdrop?: ReactNode;
   children: ReactNode;
@@ -78,12 +81,12 @@ export function SettingsSheet({
       >
         {backdrop}
         <SheetBar
-          title={pane ? (paneById(pane)?.name ?? 'Settings') : 'Settings'}
+          title={title ?? (pane ? (paneById(pane)?.name ?? 'Settings') : 'Settings')}
           onBack={pane ? goBack : undefined}
           backTestId="settings-sheet-back"
         />
-        {/* Per pane, so each one starts at its top. */}
-        <div key={pane ?? ''} data-testid="settings-sheet-scroll" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {/* Per page, so each one starts at its top. */}
+        <div key={`${pane ?? ''}:${title ?? ''}`} data-testid="settings-sheet-scroll" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {children}
         </div>
       </DrawerContent>
