@@ -72,6 +72,10 @@ struct RootView: View {
     /// the next add on Today or Braindump (P2).
     @State private var plusOpen = false
     @State private var addDetails = AddDetails.none
+    /// The photos and files the + menu picked for the next add, and the
+    /// picker it opened (ItemFiles.swift).
+    @State private var addFiles: [PickedFile] = []
+    @State private var addSource: FileSource? = nil
     /// The open field's chip was tapped: this opening of the field adds to
     /// the other list.
     @State private var destFlipped = false
@@ -543,8 +547,8 @@ struct RootView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             plusMenu
-            if fieldMode == .capture, !addDetails.isEmpty {
-                AddDetailsStrip(details: $addDetails, timeFormat: planner.settings.timeFormat)
+            if fieldMode == .capture, !addDetails.isEmpty || !addFiles.isEmpty {
+                AddDetailsStrip(details: $addDetails, files: $addFiles, timeFormat: planner.settings.timeFormat)
                     .transition(.opacity)
             }
             if fieldMode == .capture, fieldFocused, !plusOpen,
@@ -586,6 +590,12 @@ struct RootView: View {
         // by a field on a page covers the bar, as it covered the system tab
         // bar, rather than lifting the field and tabs over that page's field.
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
+        // (2026-12-27) The + menu's Photo or file, held for the next add. On
+        // the bar rather than the body, whose chain is already at the
+        // type-checker's limit.
+        .filePickers($addSource, maxCount: ItemFileLimits.perItem - addFiles.count) { picked in
+            addFiles = Array((addFiles + picked).prefix(ItemFileLimits.perItem))
+        }
     }
 
     /// The + menu over the field's left end, while it is open.
@@ -596,6 +606,12 @@ struct RootView: View {
                 CapturePlusMenu(details: $addDetails, dated: capturesToToday,
                                 projects: ItemSheetModel.projectChoices(planner.projectRecords),
                                 timeFormat: planner.settings.timeFormat,
+                                files: planner.files.offers && addFiles.count < ItemFileLimits.perItem,
+                                onFiles: { source in
+                                    closePlus()
+                                    fieldFocused = false
+                                    addSource = source
+                                },
                                 onClose: closePlus)
             case .ask:
                 AskPlusMenu(pictures: canAttach, camera: CameraPicker.isAvailable,
@@ -697,8 +713,10 @@ struct RootView: View {
             let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 // (P2) What the + menu set rides this add, then clears.
-                planner.capture(trimmed, toToday: capturesToToday, details: addDetails)
+                let id = planner.capture(trimmed, toToday: capturesToToday, details: addDetails)
+                if let id, !addFiles.isEmpty { planner.files.add(id, addFiles) }
                 addDetails = .none
+                addFiles = []
                 if plusOpen { closePlus() }
             }
             captureText = ""

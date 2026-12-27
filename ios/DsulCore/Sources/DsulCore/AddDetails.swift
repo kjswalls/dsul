@@ -1,6 +1,6 @@
 // The phone field's + menu (P2, Kirby 2026-12-26), as lib/add-details.ts has
 // it: what the menu set for the next add, and which of it an add keeps.
-// Files are the web's alone for now: the iPhone app holds no item files.
+// Files ride beside these on the iPhone (the shell holds them; ItemFiles.swift).
 
 /// lib/add-details.ts `ADD_REPEATS`: the repeats the menu offers, in its
 /// order (custom days need the item page).

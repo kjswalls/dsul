@@ -3,10 +3,10 @@ import DsulCore
 
 // The field's + key and the menus it opens (Kirby 2026-12-26), the phone
 // web's components/mobile/plus-menu.tsx:
-// - On Today and Braindump (P2) it sets details for the next add: a time and
-//   a repeat (Today only, they need a day) and a project. They wait in a strip
-//   over the field until ↵ files the item. The web's Photo or file row is
-//   left out: the iPhone app holds no item files yet.
+// - On Today and Braindump (P2) it sets details for the next add: photos or
+//   files, a time and a repeat (Today only, they need a day) and a project.
+//   They wait in a strip over the field until ↵ files the item; the files are
+//   then added to it (ItemFiles.swift), a picture shown as its thumbnail (N1).
 // - On Ask (A2) it adds pictures, from the library or the camera, or an item
 //   or a project: an item as an @mention, a project as the web's "About my …"
 //   words, so nothing new reaches the AI's context.
@@ -163,9 +163,12 @@ struct CapturePlusMenu: View {
     var dated: Bool
     var projects: [ProjectChoice]
     var timeFormat: TimeFormat
+    /// May a photo or file go with the add (files on the server, room left)?
+    var files: Bool = false
+    var onFiles: (FileSource) -> Void = { _ in }
     var onClose: () -> Void
 
-    private enum Page { case root, time, project, repeats }
+    private enum Page { case root, files, time, project, repeats }
     @State private var page: Page = .root
     @State private var pickedTime = Date()
 
@@ -173,6 +176,7 @@ struct CapturePlusMenu: View {
         PlusCard {
             switch page {
             case .root: root
+            case .files: filesPage
             case .time: timePage
             case .project: projectPage
             case .repeats: repeatPage
@@ -182,6 +186,9 @@ struct CapturePlusMenu: View {
     }
 
     @ViewBuilder private var root: some View {
+        if files {
+            PlusRow(icon: "photo.badge.plus", title: "Photo or file", chevron: true) { page = .files }
+        }
         if dated {
             PlusRow(icon: "clock", title: "Time",
                     detail: details.startTime.map { addTimeLabel($0, timeFormat: timeFormat) },
@@ -201,12 +208,22 @@ struct CapturePlusMenu: View {
                 page = .repeats
             }
         }
-        if !dated && projects.isEmpty {
+        if !dated && projects.isEmpty && !files {
             Text("Make a project in Organize to file adds here.")
                 .font(.footnote)
                 .foregroundStyle(Color.secondary)
                 .padding(10)
         }
+    }
+
+    /// The web's file input offers these three on an iPhone.
+    @ViewBuilder private var filesPage: some View {
+        PlusBack(title: "Photo or file") { page = .root }
+        PlusRow(icon: "photo.on.rectangle", title: "Photo library") { onFiles(.library) }
+        if CameraPicker.isAvailable {
+            PlusRow(icon: "camera", title: "Take photo") { onFiles(.camera) }
+        }
+        PlusRow(icon: "folder", title: "Choose a file") { onFiles(.files) }
     }
 
     @ViewBuilder private var timePage: some View {
@@ -272,11 +289,15 @@ struct CapturePlusMenu: View {
 /// What the + menu set, over the field: a chip each, with a × to drop it.
 struct AddDetailsStrip: View {
     @Binding var details: AddDetails
+    @Binding var files: [PickedFile]
     var timeFormat: TimeFormat
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
+                ForEach(files) { file in
+                    fileChip(file)
+                }
                 if let time = details.startTime {
                     chip("clock", addTimeLabel(time, timeFormat: timeFormat)) { details.startTime = nil }
                 }
@@ -293,6 +314,46 @@ struct AddDetailsStrip: View {
             .padding(.horizontal, 4)
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+
+    /// N1: a picture as its thumbnail alone, any other file as its type's
+    /// badge and name; a × in the corner takes it out.
+    private func fileChip(_ file: PickedFile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let remove = { files.removeAll { $0.id == file.id } }
+        return HStack(spacing: 6) {
+            ZStack {
+                shape.fill(ShellColors.well)
+                if let preview = file.preview {
+                    Image(uiImage: preview).resizable().scaledToFill()
+                } else {
+                    Text(itemFileBadge(name: file.name, mime: file.mime))
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Color.secondary)
+                }
+            }
+            .frame(width: 28, height: 28)
+            .clipShape(shape)
+            if file.preview == nil {
+                Text(file.name)
+                    .font(.footnote)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 120)
+            }
+            Button(action: remove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 22, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(file.name)")
+        }
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(ShellColors.face))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(ShellColors.hairline, lineWidth: 0.5))
     }
 
     private func chip(_ icon: String, _ words: String, remove: @escaping () -> Void) -> some View {

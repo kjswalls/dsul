@@ -125,6 +125,8 @@ struct ItemDetail: View {
     /// The subtask field is up in place of the "Add a subtask" row, and what
     /// it holds.
     @State private var addingSubtask = false
+    /// Which picker Add photo or file opened (ItemFiles.swift).
+    @State private var fileSource: FileSource? = nil
     @State private var subtaskDraft = ""
     /// Where VoiceOver goes as subtask entry starts and ends: to the field,
     /// then back to the row, rather than staying on a view that has gone.
@@ -201,6 +203,9 @@ struct ItemDetail: View {
         .onChange(of: editor) { old, new in
             guard new == nil, let old, let kind = ItemSheetModel.chipKind(closing: old, on: id) else { return }
             settleVoiceOver(on: kind)
+        }
+        .filePickers($fileSource, maxCount: planner.files.room(id)) { picked in
+            planner.files.add(id, picked)
         }
         .confirmationDialog(confirmTitle, isPresented: $confirming, titleVisibility: .visible,
                             presenting: confirm) { pending in
@@ -389,6 +394,13 @@ struct ItemDetail: View {
     private func moreMenu(_ item: SampleItem, _ ctx: VerbContext, verbs: SheetVerbs,
                           typeCaps: ItemCaps) -> some View {
         Menu {
+            // The web panel's ⋯ "Attach a file", with the phone's three ways.
+            if planner.files.offers, planner.files.room(item.id) > 0 {
+                Menu("Add photo or file", systemImage: "paperclip") {
+                    FileSourceButtons(choose: { fileSource = $0 })
+                }
+                Divider()
+            }
             ForEach(verbs.menu, id: \.self) { verb in
                 if verb == .delete, verbs.menu.first != SheetVerb.delete {
                     Divider()
@@ -457,6 +469,11 @@ struct ItemDetail: View {
             // Under a habit, the steps: ticked per day (`subtasksPerDay`).
             if typeCaps.subtasks {
                 subtaskSection(item, children: children)
+            }
+
+            // Files (the web's ItemFilesSection): nothing until there is one.
+            if planner.files.offers {
+                ItemFilesSection(itemId: item.id, onAdd: { fileSource = $0 })
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
