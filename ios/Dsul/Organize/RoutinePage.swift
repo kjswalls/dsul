@@ -399,7 +399,8 @@ private struct StepPickerSheet: View {
             }
         }
         .tint(Color.primary)
-        .presentationDetents([.medium, .large])
+        // The search field takes about a row.
+        .opensToFit(rows: initial.candidates.count + 1)
         .onChange(of: found == nil) { _, gone in
             if gone { dismiss() }
         }

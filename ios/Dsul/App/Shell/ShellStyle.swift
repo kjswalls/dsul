@@ -137,6 +137,29 @@ struct FrostKeyBackground: View {
     }
 }
 
+extension View {
+    /// A sheet round a list: it opens at half while its rows fit there, and
+    /// full once they don't (Kirby, 2026-12-27; web lib/phone-sheet.ts). Read
+    /// once, as it opens, so the sheet never resizes itself as rows leave.
+    func opensToFit(rows: Int) -> some View {
+        modifier(OpensToFit(rows: rows))
+    }
+}
+
+private struct OpensToFit: ViewModifier {
+    /// About what half a phone shows under a sheet's bar.
+    static let halfHolds = 6
+    @State private var detent: PresentationDetent
+
+    init(rows: Int) {
+        _detent = State(initialValue: rows > Self.halfHolds ? .large : .medium)
+    }
+
+    func body(content: Content) -> some View {
+        content.presentationDetents([.medium, .large], selection: $detent)
+    }
+}
+
 /// A sheet's Close, or Back in its place (Kirby's pick X2, 2026-12-27; web
 /// `.m-sheet-key`): a quiet 30pt grey square with no shadow, 44pt to tap,
 /// always on the left.

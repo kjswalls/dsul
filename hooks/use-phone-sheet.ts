@@ -26,8 +26,8 @@ import { isStandaloneHere } from '@/lib/reminders/reach';
 /**
  * Moves a phone sheet (components/ui/drawer.tsx) the way iOS moves one: it
  * rises on a spring, follows the finger, keeps the finger's speed when let go,
- * can be caught mid-flight, rises with the keyboard, and resizes to its
- * contents. lib/phone-sheet.ts holds the numbers.
+ * can be caught mid-flight, rises with the keyboard, and, while its contents
+ * fit, resizes to them. lib/phone-sheet.ts holds the numbers.
  *
  * Styles are written straight onto the elements, never through React: a drag
  * is sixty writes a second and nothing else on the sheet depends on them.
@@ -107,6 +107,8 @@ export function usePhoneSheet({
     const mini: Spring = { x: 0, v: 0, to: 0 };
     let height = 0;
     let rests: SheetRests = { mini: 0, full: 0, canFull: false };
+    /** Its contents have outgrown a card this opening: two heights until it closes. */
+    let tall = false;
     let isOpen = false;
     let settled = false;
     let raf = 0;
@@ -152,13 +154,21 @@ export function usePhoneSheet({
       return n;
     };
 
+    /** On its way to full the lower rest waits, or the sheet would dip first. */
+    const aimMini = () => {
+      mini.to = q.to === 2 && settled ? mini.x : rests.mini;
+    };
+
     const measure = (jump = false) => {
       height = scrim.clientHeight;
       const safeTop = parseFloat(getComputedStyle(scrim).paddingTop) || 0;
-      rests = sheetRests({ height, safeTop, under: under.to, natural: full ? Infinity : natural() });
-      mini.to = rests.mini;
-      if (jump) mini.x = mini.to;
-      if (!rests.canFull && q.to === 2) q.to = 1;
+      rests = sheetRests({ height, safeTop, under: under.to, natural: full || tall ? Infinity : natural() });
+      const grew = rests.canFull && !tall;
+      tall = rests.canFull;
+      // Outgrown while open: up to full from where it stands.
+      if (grew && settled && q.to === 1) q.to = 2;
+      if (jump) mini.x = rests.mini;
+      aimMini();
       sheet.toggleAttribute('data-resizable', rests.canFull && !full);
     };
 
@@ -179,6 +189,8 @@ export function usePhoneSheet({
       const calm = (dragging || isCalm(q, 0.0008)) && isCalm(under, 0.3) && isCalm(mini, 0.3);
       if (calm) {
         if (!dragging) q.x = q.to;
+        // Full: nothing drawn reads the lower rest, so it can catch up unseen.
+        if (q.x === 2) mini.to = rests.mini;
         under.x = under.to;
         mini.x = mini.to;
       }
@@ -186,6 +198,7 @@ export function usePhoneSheet({
       raf = calm ? 0 : requestAnimationFrame(tick);
     };
     const run = () => {
+      aimMini();
       if (raf) return;
       last = performance.now();
       raf = requestAnimationFrame(tick);
@@ -400,10 +413,9 @@ export function usePhoneSheet({
       remeasure = requestAnimationFrame(() => {
         remeasure = 0;
         if (!isOpen || drag?.mode === 'sheet') return;
-        const before = mini.to;
-        const could = rests.canFull;
+        const before = rests;
         measure();
-        if (mini.to !== before || rests.canFull !== could) run();
+        if (rests.mini !== before.mini || rests.canFull !== before.canFull) run();
       });
     };
     const onResize = () => {
@@ -435,9 +447,10 @@ export function usePhoneSheet({
         isOpen = next;
         window.clearTimeout(backTimer);
         if (next) {
+          tall = false;
           measure(!settled);
           readUnder();
-          q.to = full ? 2 : 1;
+          q.to = rests.canFull ? 2 : 1;
           if (instant && !settled) q.x = q.to;
           // A field that took focus as the sheet mounted was heard by nobody.
           if (typing() && lastKeyboard && window.matchMedia('(pointer: coarse)').matches) setUnder(lastKeyboard);
