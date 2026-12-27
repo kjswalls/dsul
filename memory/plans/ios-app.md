@@ -2630,9 +2630,11 @@ citing the web file it follows:
 - **A list sheet opens to fit** (2026-12-27, `opensToFit(rows:)`): half while
   its rows fit there, full once they don't (leftovers, a routine's step picker,
   a season's routines). The web measures instead (`lib/phone-sheet.ts`).
-- **A sheet's X is quiet and on the left** (2026-12-27, `QuietKeyLabel`, web
-  `.m-sheet-key`): a 30pt grey square, 44pt to tap, on Settings (Back takes the
-  same spot) and the item sheet. Forms keep the system's Cancel and Done.
+- **A sheet's X is quiet and in the right corner** (2026-12-27, `QuietKeyLabel`,
+  web `.m-sheet-key`): a 36pt grey square, 44pt to tap, 16pt from the top and
+  the side, its outer corner running with the sheet's. On Settings, where a page
+  has Back mirrored on the left too, and on the item sheet, whose ⋯ is on the
+  left. Forms keep the system's Cancel and Done. (It was on the left for a day.)
 - **Settings is a full sheet**, closed by its X or a pull down; Delete account
   opens over it. `LookRoot` also sets the windows' interface style, since
   `preferredColorScheme` going back to nil leaves an open sheet in the old look.

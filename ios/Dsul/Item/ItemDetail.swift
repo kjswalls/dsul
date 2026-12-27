@@ -364,20 +364,14 @@ struct ItemDetail: View {
         withAnimation(.snappy) { planner.runMove(move, on: item.id, day: acting) }
     }
 
-    /// Close on the first page; ⋯ on the right, or, while a field has focus,
-    /// Done, which ends the edit and so sends it. A nav-bar button rather
+    /// Close in the right corner of the first page, with ⋯ across from it (a
+    /// page pushed over it has the system's Back there, so ⋯ goes right). While
+    /// a field has focus ⋯ gives way to Done, beside Close, which ends the edit
+    /// and so sends it. A nav-bar button rather
     /// than a keyboard toolbar, which SwiftUI repeats across a stack's pages.
     @ToolbarContentBuilder
     private func toolbarItems(_ item: SampleItem, _ ctx: VerbContext, verbs: SheetVerbs,
                               typeCaps: ItemCaps) -> some ToolbarContent {
-        if isRoot {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: { QuietKeyLabel(systemName: "xmark") }
-                    .buttonStyle(PressScaleStyle(scale: 0.94))
-                    .accessibilityLabel("Close")
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
         if focus != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done", systemImage: "checkmark") { focus = nil }
@@ -385,9 +379,17 @@ struct ItemDetail: View {
             }
         }
         if focus == nil && !verbs.menu.isEmpty {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: isRoot ? .topBarLeading : .topBarTrailing) {
                 moreMenu(item, ctx, verbs: verbs, typeCaps: typeCaps)
             }
+        }
+        if isRoot {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { dismiss() } label: { QuietKeyLabel(systemName: "xmark") }
+                    .buttonStyle(PressScaleStyle(scale: 0.94))
+                    .accessibilityLabel("Close")
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 
