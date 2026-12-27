@@ -39,6 +39,8 @@ export interface SheetBox {
   under: number;
   /** The height the contents would take, uncapped. */
   natural: number;
+  /** Always its contents' height, however tall: a card that opens a part of itself and folds it again. */
+  hug?: boolean;
 }
 
 export interface SheetRests {
@@ -49,9 +51,9 @@ export interface SheetRests {
   canFull: boolean;
 }
 
-export function sheetRests({ height, safeTop, under, natural }: SheetBox): SheetRests {
+export function sheetRests({ height, safeTop, under, natural, hug = false }: SheetBox): SheetRests {
   const full = safeTop + SHEET_TOP_GAP;
-  const canFull = natural > height * SHEET_FIT_MAX;
+  const canFull = !hug && natural > height * SHEET_FIT_MAX;
   const want = canFull ? height * SHEET_MINI : natural;
   // Never above full: over a keyboard a card is what is left between them.
   const room = Math.max(0, height - under - SHEET_INSET - full);

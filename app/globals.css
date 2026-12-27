@@ -1486,8 +1486,8 @@
 .m-sheet-key:active::before {
   background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
-/* The row sheet's days (components/mobile/schedule-sheet.tsx): the chosen day is
-   an ink plate; the weekdays something repeats on, several at once, are soft. */
+/* The row sheet's weekdays (components/mobile/schedule-sheet.tsx): the ones
+   something repeats on, several at once, on soft plates. */
 .m-day-strip {
   padding: 6px;
   border-radius: 20px;
@@ -1499,10 +1499,6 @@
 }
 .m-day-strip > button:active {
   background-color: var(--accent);
-}
-.m-day-strip > [role='radio'][aria-checked='true'] {
-  background-color: var(--foreground);
-  color: var(--background);
 }
 .m-day-strip > [role='checkbox'] {
   color: var(--muted-foreground);

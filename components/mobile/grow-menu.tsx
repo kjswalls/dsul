@@ -3,8 +3,6 @@
 import { useCallback, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { ChevronDown } from 'lucide-react';
 
-import { cn } from '@/lib/utils';
-
 /**
  * What was tapped becomes its own menu (Kirby's pick F, 2026-12-27, after the
  * Claude app's submenus): it grows from the tapped word or row, which turns
@@ -42,7 +40,6 @@ export function GrowMenu({
   from,
   title,
   value,
-  keys,
   onClose,
   children,
   testId,
@@ -51,10 +48,7 @@ export function GrowMenu({
   /** What was tapped. Read again as the menu folds: it may have moved. */
   from: () => HTMLElement | null;
   title: string;
-  /** What is chosen now, on the title's line. */
-  value?: string;
-  /** Buttons at the end of the title's line, like a month's arrows. */
-  keys?: ReactNode;
+  value: string;
   onClose: () => void;
   children: ReactNode;
   testId?: string;
@@ -147,21 +141,18 @@ export function GrowMenu({
         data-sheet-no-drag=""
         className="m-grow-menu absolute inset-x-4 z-30 flex flex-col overflow-hidden"
       >
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            aria-expanded
-            aria-label={`${title}, close`}
-            data-testid="grow-menu-title"
-            onClick={close}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-3.5 text-left text-[15px]"
-          >
-            <span className={cn('truncate font-semibold', !keys && 'flex-1')}>{title}</span>
-            {value && <span className="max-w-[60%] truncate text-sm text-muted-foreground">{value}</span>}
-            <ChevronDown className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-          </button>
-          {keys && <div className="flex shrink-0 pr-1">{keys}</div>}
-        </div>
+        <button
+          type="button"
+          aria-expanded
+          aria-label={`${title}, close`}
+          data-testid="grow-menu-title"
+          onClick={close}
+          className="flex min-h-12 w-full shrink-0 items-center gap-2.5 px-3.5 text-left text-[15px]"
+        >
+          <span className="flex-1 truncate font-semibold">{title}</span>
+          <span className="max-w-[60%] truncate text-sm text-muted-foreground">{value}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+        </button>
         <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t-[0.5px] border-border py-1">
           {children}
         </div>

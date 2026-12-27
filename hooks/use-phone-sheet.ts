@@ -78,6 +78,7 @@ export function usePhoneSheet({
   open,
   instant,
   full = false,
+  hug = false,
   onClose,
 }: {
   sheetRef: RefObject<HTMLElement | null>;
@@ -87,6 +88,8 @@ export function usePhoneSheet({
   instant: boolean;
   /** Full is its only height: it opens there, and a pull down closes it. */
   full?: boolean;
+  /** Follow the contents at any height, never growing to full. */
+  hug?: boolean;
   onClose: () => void;
 }): { toggleHeight: () => void } {
   const live = useRef({ onClose });
@@ -163,7 +166,7 @@ export function usePhoneSheet({
     const measure = (jump = false) => {
       height = scrim.clientHeight;
       const safeTop = parseFloat(getComputedStyle(scrim).paddingTop) || 0;
-      rests = sheetRests({ height, safeTop, under: under.to, natural: full || tall ? Infinity : natural() });
+      rests = sheetRests({ height, safeTop, under: under.to, natural: full || tall ? Infinity : natural(), hug });
       const grew = rests.canFull && !tall;
       tall = rests.canFull;
       // Outgrown while open: up to full from where it stands.
@@ -491,7 +494,7 @@ export function usePhoneSheet({
       window.removeEventListener('scroll', pin);
       window.removeEventListener('resize', onResize);
     };
-    // The refs never change identity, and `instant` and `full` are latched at the mount.
+    // The refs never change identity, and `instant`, `full` and `hug` are latched at the mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { addMonths, format, startOfMonth } from 'date-fns';
+import { addDays, addMonths, differenceInCalendarDays, format, startOfMonth } from 'date-fns';
 import {
   ArrowDown,
   ArrowLeftToLine,
   ArrowUp,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ListChecks,
@@ -22,6 +23,7 @@ import {
 import { GrowMenu, type GrowMenuHandle } from '@/components/mobile/grow-menu';
 import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
 import { SheetBar, SheetBody } from '@/components/mobile/sheet-parts';
+import { MonthGrabber, WeekStrip } from '@/components/mobile/week-strip';
 import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import { suppressionLabel, suppressionReason } from '@/lib/active';
 import { useAwayStore } from '@/lib/away-store';
@@ -45,7 +47,7 @@ import { useUIStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
 
 type Icon = ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number | string }>;
-type MenuId = 'day' | 'time' | 'repeat' | 'calendar';
+type MenuId = 'day' | 'time' | 'repeat';
 
 /** How long a pick shows its check before the menu folds away. */
 const PICKED_MS = 130;
@@ -56,7 +58,9 @@ const PICKED_MS = 130;
  * (Kirby's pick, 2026-12-27; mock row-actions-r4, "Mixed").
  *
  * Choosing a day, a time or a repeat keeps the sheet open, since the planner
- * behind it changes as you choose. Everything under the days does one thing
+ * behind it changes as you choose. The days swipe, scrub and open into a month
+ * as the header's do, but swiping only looks: the item moves when a day is
+ * tapped, or when a scrub lets go, so a scrub is one Undo. Everything under the days does one thing
  * and closes. A repeating item, habit or task, trades the next seven days for
  * the weekdays it falls on: moving one of those by a day would move the series.
  *
@@ -71,9 +75,18 @@ export function ScheduleSheet() {
   // Held past the close, so the sheet does not empty as it slides away.
   const [shown, setShown] = useState({ row, dateStr, moves });
   const [menu, setMenu] = useState<MenuId | null>(null);
+  /** The month the days have opened into, or null for the strip. */
+  const [month, setMonth] = useState<Date | null>(null);
+  /** The seven days swiped to, counted in weeks from today; null follows the item's day. */
+  const [page, setPage] = useState<number | null>(null);
+  /** The day under a scrubbing finger, not yet written. */
+  const [scrub, setScrub] = useState<string | null>(null);
   if (row && (row !== shown.row || dateStr !== shown.dateStr || moves !== shown.moves)) {
     setShown({ row, dateStr, moves });
     setMenu(null);
+    setMonth(null);
+    setPage(null);
+    setScrub(null);
   }
 
   const { items, routines, seasons, weekStartDay, timeFormat } = usePlannerStore(
@@ -90,7 +103,6 @@ export function ScheduleSheet() {
   // Selecting starts here on touch: holding a row lifts it.
   const isSelected = useSelectionStore((s) => (shown.row ? s.selectedIds.has(shown.row.item.id) : false));
 
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const bodyRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<GrowMenuHandle>(null);
   const picked = useRef(0);
@@ -124,13 +136,21 @@ export function ScheduleSheet() {
   const reason = suppressionReason(item, todayStr, { userTimezone: tz, routines, seasons, away });
   const containerReason = reason && reason.kind !== 'paused' ? reason : null;
 
+  // What the sheet says while a finger is still choosing.
+  const day = scrub ?? startDate;
+  const today = noonOf(todayStr);
+  // Seven days from today, not a calendar week: on a Saturday that would be six
+  // days gone. An item on another day opens on the seven that hold it.
+  const shownPage = page ?? Math.floor(differenceInCalendarDays(noonOf(startDate ?? todayStr), today) / 7);
+  const from = addDays(today, shownPage * 7);
+  const toggleMonth = (open: boolean) => setMonth(open ? startOfMonth(day && page === null ? noonOf(day) : addDays(from, 3)) : null);
+
   const next = Array.from({ length: 7 }, (_, i) => addDaysStr(todayStr, i));
   const order = weekOrder(weekStartDay);
   const daysOn = daysOf(item);
 
   const openMenu = (id: MenuId) => {
     window.clearTimeout(picked.current);
-    if (id === 'calendar') setMonth(startOfMonth(noonOf(startDate ?? todayStr)));
     setMenu(id);
   };
   /** One pick is the whole choice: let the check show, then fold. */
@@ -146,6 +166,8 @@ export function ScheduleSheet() {
   };
 
   const setDay = (day: string) => {
+    setPage(null);
+    setScrub(null);
     if (day !== startDate) pickPhoneDay(item.id, shown.dateStr, day);
   };
   const setTime = (bucket: TimeBucket) => {
@@ -200,11 +222,11 @@ export function ScheduleSheet() {
   const when = repeats
     ? word('repeat', 'Repeat', repeatPhrase(item, order), repeatPhrase(before, order))
     : canDay
-      ? word('day', 'Day', dayPhrase(startDate, todayStr), dayPhrase(wasDate, todayStr), startDate ? '' : '.')
+      ? word('day', 'Day', dayPhrase(day, todayStr), dayPhrase(wasDate, todayStr), startDate ? '' : '.')
       : dayPhrase(startDate, todayStr);
 
   const project = item.project && item.project !== 'none' ? item.project : null;
-  const dayNote = !startDate ? 'Braindump' : startDate === todayStr ? 'Today' : startDate === next[1] ? 'Tomorrow' : formatTargetDay(startDate);
+  const dayNote = !day ? 'Braindump' : day === todayStr ? 'Today' : day === next[1] ? 'Tomorrow' : formatTargetDay(day);
   const note = [repeats ? cadenceLabel(item) : dayNote, project].filter(Boolean).join(', ');
 
   // Move up and Move down were asked of the list the row was in when tapped.
@@ -235,7 +257,7 @@ export function ScheduleSheet() {
 
   const tiles = [
     canDay && (
-      <Tile key="calendar" icon={CalendarDays} label="Another day" testId="sheet-another-day" opens="calendar" onClick={() => openMenu('calendar')} />
+      <Tile key="calendar" icon={CalendarDays} label="Another day" testId="sheet-another-day" expanded={!!month} onClick={() => toggleMonth(!month)} />
     ),
     !repeats && can('braindump') && (
       <Tile key="braindump" icon={ArrowLeftToLine} label="Braindump" testId="sheet-braindump-button" onClick={act(() => ITEM_VERBS.braindump.run(item, ctx))} />
@@ -260,6 +282,7 @@ export function ScheduleSheet() {
         aria-describedby={undefined}
         data-testid="row-actions-sheet"
         grouped
+        hug
         onEscapeKeyDown={menuFirst}
         onInteractOutside={menuFirst}
       >
@@ -268,30 +291,70 @@ export function ScheduleSheet() {
           <SheetBody ref={bodyRef} className="gap-0">
             <p className="shrink-0 text-pretty px-1.5 text-[23px] font-medium leading-10 tracking-[-0.015em] text-muted-foreground">
               Do it {when}
-              {(repeats || startDate) && <> {timeWord}</>}
+              {/* The time keeps its own line, so the sheet stands still as the day's words change length. */}
+              {(repeats || startDate) && (
+                <>
+                  {' '}
+                  <br />
+                  {timeWord}
+                </>
+              )}
               {!repeats && !startDate && !canDay && '.'}
             </p>
 
             {canDay && (
-              <div role="radiogroup" aria-label="Day" className="m-day-strip mt-4 grid shrink-0 grid-cols-7">
-                {next.map((day) => {
-                  const d = noonOf(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      role="radio"
-                      aria-checked={day === startDate}
-                      aria-label={format(d, 'EEEE, MMMM d')}
-                      data-testid={`sheet-day-${day}`}
-                      onClick={() => setDay(day)}
-                      className="flex h-[62px] flex-col items-center justify-center gap-0.5 text-lg font-medium tabular-nums"
-                    >
-                      <span className="text-xs font-normal opacity-70">{DAY_SHORT[d.getDay()]}</span>
-                      {d.getDate()}
-                    </button>
-                  );
-                })}
+              <div className="mt-4 shrink-0 rounded-[20px] bg-[var(--paper-3)] px-1.5 pt-1" data-testid="sheet-days">
+                <div className="flex h-10 items-center">
+                  <button
+                    type="button"
+                    aria-expanded={!!month}
+                    data-testid="sheet-month-line"
+                    onClick={() => toggleMonth(!month)}
+                    className="flex h-10 items-center gap-1 rounded-xl px-2 text-[13px] font-semibold active:bg-accent"
+                  >
+                    {format(month ?? addDays(from, 3), 'MMMM yyyy')}
+                    <ChevronDown
+                      aria-hidden
+                      strokeWidth={2.25}
+                      className={cn(
+                        'size-3 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none',
+                        month && 'rotate-180'
+                      )}
+                    />
+                  </button>
+                  {month && (
+                    <div className="ml-auto flex">
+                      <MonthKey icon={ChevronLeft} name="Go to the Previous Month" onClick={() => setMonth(addMonths(month, -1))} />
+                      <MonthKey icon={ChevronRight} name="Go to the Next Month" onClick={() => setMonth(addMonths(month, 1))} />
+                    </div>
+                  )}
+                </div>
+                {month ? (
+                  <div data-testid="sheet-calendar">
+                    <MonthSheetCalendar
+                      header={false}
+                      selected={startDate ? noonOf(startDate) : undefined}
+                      weekStartsOn={weekStartIndex(weekStartDay)}
+                      month={month}
+                      onMonthChange={setMonth}
+                      onPick={(d) => {
+                        setDay(format(d, 'yyyy-MM-dd'));
+                        setMonth(null);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <WeekStrip
+                    tone="ink"
+                    from={from}
+                    selectedDate={day ? noonOf(day) : undefined}
+                    onPick={(d) => setDay(format(d, 'yyyy-MM-dd'))}
+                    onPage={(delta) => setPage(shownPage + delta)}
+                    onScrub={(d) => setScrub(format(d, 'yyyy-MM-dd'))}
+                    onScrubEnd={() => scrub && setDay(scrub)}
+                  />
+                )}
+                <MonthGrabber open={!!month} onOpen={toggleMonth} />
               </div>
             )}
             {repeats && (
@@ -358,42 +421,13 @@ export function ScheduleSheet() {
           </SheetBody>
         </div>
 
-        {menu === 'calendar' ? (
-          <GrowMenu
-            key="calendar"
-            ref={menuRef}
-            from={() => opener('calendar')}
-            title={format(month, 'MMMM yyyy')}
-            testId="sheet-calendar"
-            onClose={() => setMenu(null)}
-            keys={
-              <>
-                <MonthKey icon={ChevronLeft} name="Go to the Previous Month" onClick={() => setMonth((m) => addMonths(m, -1))} />
-                <MonthKey icon={ChevronRight} name="Go to the Next Month" onClick={() => setMonth((m) => addMonths(m, 1))} />
-              </>
-            }
-          >
-            <div className="px-2">
-              <MonthSheetCalendar
-                header={false}
-                snug
-                selected={startDate ? noonOf(startDate) : undefined}
-                weekStartsOn={weekStartIndex(weekStartDay)}
-                month={month}
-                onMonthChange={setMonth}
-                onPick={(d) => {
-                  setDay(format(d, 'yyyy-MM-dd'));
-                  settle();
-                }}
-              />
-            </div>
-          </GrowMenu>
-        ) : menu ? (
+        {menu && (
           <GrowMenu
             key={menu}
             ref={menuRef}
             from={() => opener(menu)}
             title={{ day: 'Day', time: 'Time of day', repeat: 'Repeat' }[menu]}
+            value={{ day: dayNote, time: item.startTime ? timePhrase(item, timeFormat) : TIME_WORDS[item.timeBucket ?? 'anytime'].name, repeat: cadenceLabel(item) }[menu]}
             testId="sheet-word-menu"
             onClose={() => setMenu(null)}
           >
@@ -431,7 +465,7 @@ export function ScheduleSheet() {
                 />
               ))}
           </GrowMenu>
-        ) : null}
+        )}
       </DrawerContent>
     </Drawer>
   );
@@ -442,15 +476,15 @@ function Tile({
   icon: Icon,
   label,
   testId,
-  opens,
+  expanded,
   disabled,
   onClick,
 }: {
   icon: Icon;
   label: string;
   testId: string;
-  /** The menu this grows into. */
-  opens?: MenuId;
+  /** For the one that opens the month above it. */
+  expanded?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -458,8 +492,7 @@ function Tile({
     <button
       type="button"
       data-testid={testId}
-      data-opens={opens}
-      aria-haspopup={opens ? 'true' : undefined}
+      aria-expanded={expanded}
       disabled={disabled}
       onClick={onClick}
       className="flex h-12 min-w-0 items-center justify-center gap-2 rounded-2xl bg-[var(--paper-3)] px-2 text-[15px] font-medium text-foreground transition-colors active:bg-accent disabled:text-muted-foreground disabled:opacity-60"
@@ -506,7 +539,7 @@ function Key({
 
 function MonthKey({ icon: Icon, name, onClick }: { icon: Icon; name: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={name} onClick={onClick} className="flex size-11 items-center justify-center rounded-full text-foreground active:bg-accent">
+    <button type="button" aria-label={name} onClick={onClick} className="flex size-10 items-center justify-center rounded-full text-foreground active:bg-accent">
       <Icon className="size-5" aria-hidden />
     </button>
   );

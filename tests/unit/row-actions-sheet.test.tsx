@@ -44,6 +44,8 @@ function open(item: { id: string; type: string }, dateStr: string | null = today
   );
   return screen.getByTestId('row-actions-sheet');
 }
+const dayKey = (day: string) => screen.getAllByTestId('week-day').find((b) => b.dataset.date === day)!;
+const undos = () => usePlannerStore.getState().historyIndex;
 const isOpen = () => useScheduleSheet.getState().row !== null;
 
 beforeEach(() => {
@@ -100,7 +102,7 @@ describe('a one-off task', () => {
     const sheet = open(TASK);
     expect(sheet).toHaveTextContent('Do it today in the morning.');
     expect(screen.getByTestId('sheet-word-day')).not.toHaveAttribute('data-set');
-    fireEvent.click(screen.getByTestId(`sheet-day-${tomorrow}`));
+    fireEvent.click(dayKey(tomorrow));
     expect(live('t1').startDate).toBe(tomorrow);
     expect(live('t1').timeBucket).toBe('morning');
     expect(isOpen()).toBe(true);
@@ -117,16 +119,44 @@ describe('a one-off task', () => {
     expect(isOpen()).toBe(true);
   });
 
-  it('opens a month for any other day', async () => {
+  it('opens a month for any other day', () => {
     open(TASK);
     fireEvent.click(screen.getByTestId('sheet-another-day'));
-    const menu = screen.getByTestId('sheet-calendar');
-    fireEvent.click(within(menu).getByLabelText('Go to the Next Month'));
-    fireEvent.click(within(menu).getAllByText('15')[0]);
+    fireEvent.click(screen.getByLabelText('Go to the Next Month'));
+    fireEvent.click(within(screen.getByTestId('sheet-calendar')).getAllByText('15')[0]);
     expect(live('t1').startDate).toMatch(/-15$/);
     expect(String(live('t1').startDate) > today).toBe(true);
-    await waitFor(() => expect(screen.queryByTestId('sheet-calendar')).toBeNull());
+    // Folded back to the seven days that hold it.
+    expect(screen.queryByTestId('sheet-calendar')).toBeNull();
+    expect(dayKey(live('t1').startDate as string)).toHaveAttribute('data-chosen');
     expect(isOpen()).toBe(true);
+  });
+
+  it('only looks when the days are swiped', () => {
+    open(TASK);
+    const row = screen.getByRole('group', { name: 'Week' });
+    fireEvent.pointerDown(dayKey(tomorrow), { clientX: 300, clientY: 0 });
+    fireEvent.pointerMove(row, { clientX: 200, clientY: 0 });
+    fireEvent.pointerUp(row, { clientX: 200, clientY: 0 });
+    expect(live('t1').startDate).toBe(today);
+    expect(dayKey(addDaysStr(today, 7))).toBeInTheDocument();
+    expect(screen.getByTestId('sheet-word-day')).toHaveTextContent('today');
+  });
+
+  it('writes a scrub once, when the finger lifts', () => {
+    open(TASK);
+    const row = screen.getByRole('group', { name: 'Week' });
+    row.getBoundingClientRect = () => ({ left: 0, width: 700, top: 0, right: 700, bottom: 60, height: 60, x: 0, y: 0, toJSON: () => '' });
+    fireEvent.pointerDown(dayKey(today), { clientX: 50, clientY: 0 });
+    fireEvent.pointerMove(row, { clientX: 150, clientY: 0 });
+    fireEvent.pointerMove(row, { clientX: 250, clientY: 0 });
+    expect(live('t1').startDate).toBe(today);
+    fireEvent.pointerMove(row, { clientX: 150, clientY: 0 });
+    expect(screen.getByTestId('sheet-word-day')).toHaveTextContent('tomorrow');
+    const before = undos();
+    fireEvent.pointerUp(row, { clientX: 150, clientY: 0 });
+    expect(live('t1').startDate).toBe(tomorrow);
+    expect(undos()).toBe(before + 1);
   });
 
   it('goes back to the Braindump and closes', () => {
@@ -140,9 +170,9 @@ describe('a one-off task', () => {
     const up = vi.fn();
     open(TASK, today, { up, down: null });
     expect(screen.getByTestId('sheet-move-down-button')).toBeDisabled();
-    fireEvent.click(screen.getByTestId(`sheet-day-${tomorrow}`));
+    fireEvent.click(dayKey(tomorrow));
     expect(screen.getByTestId('sheet-move-up-button')).toBeDisabled();
-    fireEvent.click(screen.getByTestId(`sheet-day-${today}`));
+    fireEvent.click(dayKey(today));
     fireEvent.click(screen.getByTestId('sheet-move-up-button'));
     expect(up).toHaveBeenCalledOnce();
     expect(isOpen()).toBe(false);
@@ -163,7 +193,7 @@ describe('a Braindump row', () => {
     expect(sheet).toHaveTextContent('Do it someday.');
     expect(screen.queryByTestId('sheet-word-time')).toBeNull();
     expect(screen.queryByTestId('sheet-braindump-button')).toBeNull();
-    fireEvent.click(screen.getByTestId(`sheet-day-${today}`));
+    fireEvent.click(dayKey(today));
     expect(live('t2').startDate).toBe(today);
     expect(sheet).toHaveTextContent('Do it today at any time.');
   });

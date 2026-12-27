@@ -23,6 +23,10 @@ describe('where a sheet rests', () => {
     expect(r.mini).toBeCloseTo(448);
   });
 
+  it('one that hugs stays a card however tall its contents', () => {
+    expect(sheetRests({ ...box(900), hug: true })).toEqual({ mini: 800 - 8 - 60, full: 60, canFull: false });
+  });
+
   it('over a keyboard it is what fits between the keys and the status bar', () => {
     expect(sheetRests(box(600, 340)).mini).toBe(800 - 340 - 8 - 60);
   });
