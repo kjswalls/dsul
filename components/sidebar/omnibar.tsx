@@ -205,6 +205,8 @@ export function Omnibar({
   page = false,
   pageTabsBelow = false,
   addTo,
+  addDay,
+  addDayWord = 'Today',
   panelOnType = false,
   addDetails,
   onDetailsUsed,
@@ -250,6 +252,13 @@ export function Omnibar({
    * the add row is the plain capture it has always been.
    */
   addTo?: 'today' | 'braindump';
+  /**
+   * The phone field's day (`yyyy-MM-dd`) for `addTo: 'today'`: the day the
+   * planner is showing (lib/field-day.ts), and the word that names it.
+   * Unset, today.
+   */
+  addDay?: string;
+  addDayWord?: string;
   /**
    * Dock only: the results panel waits for the first character (Kirby's P1,
    * 2026-12-21), so a focus raises only the keyboard and the field, and the
@@ -916,21 +925,23 @@ export function Omnibar({
   };
 
   /**
-   * The phone field's add to today (`addTo`): the words as a task on today,
-   * then the bar answers as any dock add does (relay, cleared, caret kept).
-   * Before the planner has settled it is held as any capture is, with its day.
+   * The phone field's add to a day (`addTo`): the words as a task on the day
+   * the planner is showing (`addDay`, today when unset), then the bar answers
+   * as any dock add does (relay, cleared, caret kept). Before the planner has
+   * settled it is held as any capture is, with its day.
    */
   const addTodayFromDock = () => {
     if (!addTitle) return quickAdd();
     const s = usePlannerStore.getState();
+    const day = addDay ?? searchTodayStr;
     if (hasDetails(addDetails)) {
-      captureWithDetails(addTitle, searchTodayStr, addDetails);
+      captureWithDetails(addTitle, day, addDetails);
       onDetailsUsed?.();
-    } else if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: searchTodayStr });
-    // Held through the load WITH its day, so it lands on today, not in the
+    } else if (selectPlannerSettled(s)) s.addTask({ title: addTitle, startDate: day });
+    // Held through the load WITH its day, so it lands on that day, not in the
     // braindump (Kirby, 2026-12-21: "Add to Today" filed to the Braindump
     // whenever the planner was still loading).
-    else captureTask(addTitle, 'task', searchTodayStr);
+    else captureTask(addTitle, 'task', day);
     useCommandUsageStore.getState().record('create.task');
     if (relayOnCapture) {
       setFiled((n) => n + 1);
@@ -1721,7 +1732,7 @@ export function Omnibar({
                             </span>
                           ) : addTo && !isLauncher ? (
                             <span className="truncate">
-                              Add to {addTo === 'today' ? 'Today' : 'Braindump'}
+                              Add to {addTo === 'today' ? addDayWord : 'Braindump'}
                               {addTitle ? (
                                 <>
                                   {' '}
@@ -1755,7 +1766,7 @@ export function Omnibar({
                           onSelect={addTo === 'today' ? quickAdd : addTodayFromDock}
                         >
                           <Plus className="h-4 w-4 text-muted-foreground" />
-                          <span className="truncate">Add to {addTo === 'today' ? 'Braindump' : 'Today'}</span>
+                          <span className="truncate">Add to {addTo === 'today' ? 'Braindump' : addDayWord}</span>
                         </CommandItem>
                       )}
                       {commandRows.map(renderCommandRow)}

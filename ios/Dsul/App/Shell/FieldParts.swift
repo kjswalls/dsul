@@ -102,12 +102,14 @@ struct FrostFieldKeyFace: View {
 /// under Reduce Motion.
 struct DestChip: View {
     var toToday: Bool
+    /// The planner's day, as the field names it.
+    var dayWord: String = "Today"
     var action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var word: String { toToday ? "Today" : "Braindump" }
-    private var other: String { toToday ? "Braindump" : "Today" }
+    private var word: String { toToday ? dayWord : "Braindump" }
+    private var other: String { toToday ? "Braindump" : dayWord }
 
     var body: some View {
         Button(action: action) {

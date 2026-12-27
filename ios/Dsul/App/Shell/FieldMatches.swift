@@ -12,6 +12,8 @@ struct FieldMatches: View {
     /// The field is Today's: Return adds to today, the other action to the
     /// braindump.
     var toToday: Bool
+    /// The planner's day, as the field names it.
+    var dayWord: String = "Today"
     var onOpen: (UUID) -> Void
     var onAddOther: () -> Void
 
@@ -37,10 +39,10 @@ struct FieldMatches: View {
             }
             Button(action: onAddOther) {
                 row(icon: toToday ? "tray" : "sun.max",
-                    text: Text("Add to \(toToday ? "Braindump" : "Today") \(Text("\u{201C}\(trimmed)\u{201D}").foregroundStyle(Color.secondary))"))
+                    text: Text("Add to \(toToday ? "Braindump" : dayWord) \(Text("\u{201C}\(trimmed)\u{201D}").foregroundStyle(Color.secondary))"))
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
-            .accessibilityLabel("Add \(trimmed) to \(toToday ? "Braindump" : "Today")")
+            .accessibilityLabel("Add \(trimmed) to \(toToday ? "Braindump" : dayWord)")
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)

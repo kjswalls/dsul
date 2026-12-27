@@ -33,6 +33,9 @@ import { cn } from '@/lib/utils';
 import { BraindumpGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
 import { AddDetailsStrip, PlusKey, PlusMenu } from '@/components/mobile/plus-menu';
 import { NO_DETAILS, type AddDetails } from '@/lib/add-details';
+import { format } from 'date-fns';
+import { fieldDayWord } from '@/lib/field-day';
+import { usePlannerStore } from '@/lib/planner-store';
 
 
 /**
@@ -161,6 +164,11 @@ export function MobileBottomDock() {
   }
   const home = braindumpOpen ? 'braindump' : 'today';
   const dest: 'today' | 'braindump' = destFlip ? (home === 'today' ? 'braindump' : 'today') : home;
+  // The day an add to the planner lands on: the one it is showing (Kirby,
+  // 2026-12-27), named as the header names it (lib/field-day.ts).
+  const selectedDate = usePlannerStore((s) => s.selectedDate);
+  const addDay = format(selectedDate, 'yyyy-MM-dd');
+  const dayWord = fieldDayWord(addDay, format(new Date(), 'yyyy-MM-dd'));
 
   // What the + menu has set for the next add (P2, Kirby 2026-12-26). Kept
   // through the caret leaving (a picker takes it) until ↵ files the item.
@@ -224,13 +232,15 @@ export function MobileBottomDock() {
               // ↵ adds to the tab the field is on (Kirby, 2026-12-21), and the
               // panel waits for the first letter (P1).
               addTo={dest}
+              addDay={addDay}
+              addDayWord={dayWord}
               panelOnType
               addDetails={details}
               onDetailsUsed={clearDetails}
-              placeholder={dest === 'braindump' ? 'Add to Braindump' : 'Add to Today'}
+              placeholder={dest === 'braindump' ? 'Add to Braindump' : `Add to ${dayWord}`}
               capsule={{
                 leading: <PlusKey open={plusOpen} onToggle={() => setPlusOpen((o) => !o)} />,
-                mid: <DestChip dest={dest} onFlip={() => setDestFlip((f) => !f)} />,
+                mid: <DestChip dest={dest} dayWord={dayWord} onFlip={() => setDestFlip((f) => !f)} />,
                 enterKey: true,
               }}
             />
@@ -288,8 +298,18 @@ function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
  * glyph and word are keyed on the place so each flip replays the keyframes
  * (globals.css, `.m-field-chip [data-chip-in]`); nothing plays on mount.
  */
-function DestChip({ dest, onFlip }: { dest: 'today' | 'braindump'; onFlip: () => void }) {
-  const other = dest === 'today' ? 'Braindump' : 'Today';
+function DestChip({
+  dest,
+  dayWord,
+  onFlip,
+}: {
+  dest: 'today' | 'braindump';
+  /** The planner's day, as the field names it ("Today", "Friday", "Jan 5"). */
+  dayWord: string;
+  onFlip: () => void;
+}) {
+  const other = dest === 'today' ? 'Braindump' : dayWord;
+  const word = dest === 'today' ? dayWord : 'Braindump';
   const ref = useRef<HTMLButtonElement>(null);
   const width = useRef<number | null>(null);
   const shown = useRef(dest);
@@ -317,7 +337,7 @@ function DestChip({ dest, onFlip }: { dest: 'today' | 'braindump'; onFlip: () =>
       type="button"
       data-testid="omnibar-dest-chip"
       className="m-field-chip"
-      aria-label={`Adds to ${dest === 'today' ? 'Today' : 'Braindump'}. Tap to add to ${other} instead`}
+      aria-label={`Adds to ${word}. Tap to add to ${other} instead`}
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
@@ -336,7 +356,7 @@ function DestChip({ dest, onFlip }: { dest: 'today' | 'braindump'; onFlip: () =>
         )}
       </span>
       <span key={`w-${dest}`} data-chip-in={spins ? 'word' : undefined}>
-        {dest === 'today' ? 'Today' : 'Braindump'}
+        {word}
       </span>
     </button>
   );

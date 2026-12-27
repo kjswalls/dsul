@@ -197,6 +197,9 @@ struct ShellField: View {
     var attachEnabled: Bool = false
     /// (2026-12-21) Where a capture lands, for the placeholder and the chip.
     var toToday: Bool = true
+    /// (2026-12-27) The planner's day, as the field names it ("Today",
+    /// "Friday", "Jan 5"), for the placeholder and the chip.
+    var dayWord: String = "Today"
     /// The chip's tap: the other list, for this opening of the field.
     var onFlipDest: () -> Void = {}
     /// Who answers on Ask, by name, in the open field; nil shows nothing.
@@ -214,7 +217,7 @@ struct ShellField: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var open: Bool { focused.wrappedValue }
-    private var captureTo: String { toToday ? "Today" : "Braindump" }
+    private var captureTo: String { toToday ? dayWord : "Braindump" }
 
     private var placeholder: String {
         switch mode {
@@ -276,7 +279,7 @@ struct ShellField: View {
         if open {
             switch mode {
             case .capture:
-                DestChip(toToday: toToday, action: onFlipDest)
+                DestChip(toToday: toToday, dayWord: dayWord, action: onFlipDest)
                     .transition(.opacity)
             case .ask:
                 if let answerer {

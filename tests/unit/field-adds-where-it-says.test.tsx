@@ -113,6 +113,22 @@ describe('the phone field adds where its label says', () => {
     });
   }
 
+  for (const [how, add] of ways) {
+    it(`on another day, the field names it and adds there, by ${how}`, () => {
+      const day = new Date();
+      day.setDate(day.getDate() + 2);
+      usePlannerStore.setState({ selectedDate: day });
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      render(<MobileBottomDock />);
+      expect(input()).toHaveAttribute('placeholder', `Add to ${days[day.getDay()]}`);
+      expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent(days[day.getDay()]);
+      type('Pick up the cake');
+      act(add);
+      const ymd = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      expect(landed('Pick up the cake').startDate).toBe(ymd);
+    });
+  }
+
   it('the other place, from the row under the first', () => {
     render(<MobileBottomDock />);
     type('Buy stamps');
