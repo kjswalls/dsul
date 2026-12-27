@@ -2616,6 +2616,13 @@ citing the web file it follows:
   (`ai.model` in the planner payload, a display name only).
 - **Sign-in** (`Auth/SignInView.swift`, `Mascot`, `GoogleMark`): the web's
   phone page. The tiles show at the rim only.
+- **Settings is a short list** (2026-12-27, web components/settings/phone-settings.tsx):
+  one screen of rows that say how each thing is set, with pages behind them
+  (`SettingsPages.swift`; `SettingsScreen` and the row parts in
+  `SettingsParts.swift`) on the sheet's own NavigationStack. Week starts on and
+  Time format write from the phone now (`weekStartDay`, `timeFormat` in
+  `SETTINGS_WRITES`). AI, Connections, help and All settings open the web. The
+  phase 5 section above describes the page this replaced.
 - **Settings is a full sheet**, closed by its X or a pull down; Delete account
   opens over it. `LookRoot` also sets the windows' interface style, since
   `preferredColorScheme` going back to nil leaves an open sheet in the old look.

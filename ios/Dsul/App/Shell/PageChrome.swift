@@ -242,7 +242,7 @@ extension View {
 /// swipe from the left edge. This puts it back on every pushed page: the
 /// stack's edge-pan asks `PopGestureDelegate`, which lets it begin whenever
 /// there is a page to go back to.
-private struct PopGestureHook: UIViewControllerRepresentable {
+struct PopGestureHook: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> HookController { HookController() }
     func updateUIViewController(_ controller: HookController, context: Context) {}
 

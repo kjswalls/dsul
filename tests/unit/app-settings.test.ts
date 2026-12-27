@@ -113,6 +113,8 @@ describe('POST /api/app/settings', () => {
       'lastCallEnabled',
       'lastCallTime',
       'leftoversOnToday',
+      'weekStartDay',
+      'timeFormat',
       'onboardingCompleted',
       'dismissNudges',
     ]);
@@ -123,6 +125,18 @@ describe('POST /api/app/settings', () => {
     // Each one the phone web's own key (lib/phone-hint-keys.ts), so a hint
     // seen on one never shows on the other.
     for (const id of PHONE_HINT_NUDGES) expect(PHONE_HINTS).toContain(id);
+  });
+
+  it("writes the week's first day and the clock, and only the values the web has", async () => {
+    const res = await post({ weekStartDay: 'monday', timeFormat: '24h' });
+    expect(res.status).toBe(200);
+    expect(queries.map((q) => q.calls)).toEqual([
+      [['upsert', [{ user_id: USER, week_start_day: 'monday', time_format: '24h' }, { onConflict: 'user_id' }]]],
+    ]);
+    queries = [];
+    expect((await post({ weekStartDay: 'friday' })).status).toBe(400);
+    expect((await post({ timeFormat: '36h' })).status).toBe(400);
+    expect(queries).toEqual([]);
   });
 
   it('marks the tour done, and nothing else', async () => {

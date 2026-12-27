@@ -104,6 +104,8 @@
     "lastCallEnabled",
     "lastCallTime",
     "leftoversOnToday",
+    "weekStartDay",
+    "timeFormat",
     "onboardingCompleted",
     "dismissNudges"
   ],

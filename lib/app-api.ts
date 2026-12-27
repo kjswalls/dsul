@@ -888,6 +888,7 @@ export type PhoneHintNudge = (typeof PHONE_HINT_NUDGES)[number];
  * What the phone writes here, each the column the web's own code writes:
  * Habit reminders, the last call and its time, and Leftovers on Today
  * (lib/reminder-store.ts, lib/morning-store.ts saveSettings, phase 5); the
+ * week's first day and the clock (lib/planner-store.ts); the
  * first-run tour's end (onboarding_completed, lib/user-profile.ts
  * setOnboardingComplete) and the hints seen (dismissed_nudges, appended to,
  * never replaced; phase 6).
@@ -897,6 +898,8 @@ export const SETTINGS_WRITES = [
   'lastCallEnabled',
   'lastCallTime',
   'leftoversOnToday',
+  'weekStartDay',
+  'timeFormat',
   'onboardingCompleted',
   'dismissNudges',
 ] as const;
@@ -908,6 +911,8 @@ const SETTINGS_COLUMN: Record<Exclude<AppSettingsWrite, 'dismissNudges'>, string
   lastCallEnabled: 'habit_last_call_enabled',
   lastCallTime: 'habit_last_call_time',
   leftoversOnToday: 'morning_check_enabled',
+  weekStartDay: 'week_start_day',
+  timeFormat: 'time_format',
   onboardingCompleted: 'onboarding_completed',
 };
 
@@ -917,6 +922,8 @@ export const SettingsWriteSchema = z
     lastCallEnabled: z.boolean().optional(),
     lastCallTime: TimeStrSchema.optional(),
     leftoversOnToday: z.boolean().optional(),
+    weekStartDay: z.enum(['sunday', 'monday', 'saturday']).optional(),
+    timeFormat: z.enum(['12h', '24h']).optional(),
     // Only ever done: the tour is never put back from a phone.
     onboardingCompleted: z.literal(true).optional(),
     // Ids to add to the dismissed set; only the phone's own hints.
@@ -935,7 +942,7 @@ export const SettingsWriteSchema = z
  * moving answers 409.
  * Answers `{ ok: true }`; the phone reads the planner again for the stored
  * values. Body: any of `{ remindersEnabled, lastCallEnabled, lastCallTime
- * ('HH:mm'), leftoversOnToday, onboardingCompleted (true only),
+ * ('HH:mm'), leftoversOnToday, weekStartDay, timeFormat, onboardingCompleted (true only),
  * dismissNudges (PHONE_HINT_NUDGES) }`, nothing else.
  */
 export async function postSettings(req: Request): Promise<Response> {

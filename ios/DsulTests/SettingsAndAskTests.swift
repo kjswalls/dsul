@@ -155,6 +155,25 @@ import Testing
         #expect(planner.settings.leftoversOnToday == false)
     }
 
+    @Test func theListSaysHowEachThingIsSet() {
+        var settings = PlannerSettings()
+        #expect(SettingsWords.reminders(settings) == nil)
+        #expect(SettingsWords.day(settings) == "Sun, 12-hour")
+        settings.remindersEnabled = false
+        settings.lastCallEnabled = true
+        #expect(SettingsWords.reminders(settings) == "Off")
+        settings.remindersEnabled = true
+        settings.lastCallTime = "20:30"
+        settings.timeFormat = .twentyFourHour
+        settings.weekStartDay = .monday
+        #expect(SettingsWords.reminders(settings) == "On, last call 20:30")
+        #expect(SettingsWords.day(settings) == "Mon, 24-hour")
+        settings.lastCallEnabled = false
+        #expect(SettingsWords.reminders(settings) == "On")
+        #expect(SettingsWords.look("system") == "Auto")
+        #expect(SettingsWords.look("night") == "Night")
+    }
+
     // MARK: Search
 
     @Test func addToTodayCapturesOntoToday() {
