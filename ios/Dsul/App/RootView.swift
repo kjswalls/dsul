@@ -566,10 +566,10 @@ struct RootView: View {
                            streaming: fieldMode == .ask && ask.isStreaming,
                            onStop: { ask.stop() },
                            attachEnabled: fieldMode == .ask && !ask.isStreaming && askWait == nil,
-                           plusOpen: plusOpen,
                            toToday: capturesToToday,
                            onFlipDest: { destFlipped.toggle() },
                            answerer: planner.answererName,
+                           plusOpen: plusOpen,
                            finding: fieldMode == .ask ? askWait?.hint : nil,
                            held: fieldMode == .ask && askHeld)
                     .task(id: fieldFocused) { await settleDest() }
