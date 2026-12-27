@@ -38,11 +38,11 @@ export function SheetBar({
       className="grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-4 pb-3"
     >
       {onBack ? (
-        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} className="m-sheet-key">
+        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} className="m-sheet-key size-11">
           <ChevronLeft className="size-[18px] -translate-x-px" strokeWidth={2.3} aria-hidden />
         </button>
       ) : (
-        <DrawerClose aria-label="Close" className="m-sheet-key">
+        <DrawerClose aria-label="Close" className="m-sheet-key size-11">
           <X className="size-3.5" strokeWidth={2.3} aria-hidden />
         </DrawerClose>
       )}

@@ -185,7 +185,7 @@ function ResponsiveModalHeader({
       <DrawerClose
         aria-label="Close"
         disabled={!closable}
-        className="m-sheet-key disabled:opacity-40"
+        className="m-sheet-key size-11 disabled:opacity-40"
       >
         <X className="size-3.5" strokeWidth={2.3} aria-hidden />
       </DrawerClose>
