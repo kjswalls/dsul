@@ -8,7 +8,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 import { SettingsShell } from '@/components/settings/settings-shell';
-import { PhoneSettings, SettingsGlow } from '@/components/settings/phone-settings';
+import { PhoneSettings, SettingsGlow, phoneSettingsPage } from '@/components/settings/phone-settings';
 import { SettingsSheet } from '@/components/settings/settings-sheet';
 import { SETTINGS_PAGE_WIDTH } from '@/components/settings/page-width';
 import { ConfirmDialog } from '@/components/shell/confirm-dialog';
@@ -521,7 +521,22 @@ function SettingsSurface() {
   // planner-store's `isLoading` — the seven-table item load — is deliberately
   // not part of it.
   const hydrated = settingsBelongToUser(userId, hydratedUserId);
-  const phonePage = !path && !focusId && isMobile;
+  /* ── Which surface a phone gets ───────────────────────────────────────────
+     The bare address is the short list, and some panes have a phone page of
+     their own. A ?focus= wants the full pane, the only one with every row, and
+     keeps it once the shell has consumed the param: `fullFor` is the path it
+     was given on. A different path, or Back and Forward, lets go of it. */
+  const [fullFor, setFullFor] = useState<string | null>(null);
+  if (focusId && fullFor !== pathname) setFullFor(pathname);
+  else if (!focusId && fullFor !== null && fullFor !== pathname) setFullFor(null);
+  useEffect(() => {
+    const letGo = () => setFullFor(null);
+    window.addEventListener('popstate', letGo);
+    return () => window.removeEventListener('popstate', letGo);
+  }, []);
+  const wantsFull = Boolean(focusId) || fullFor === pathname;
+  const phonePage = !path && !wantsFull && isMobile;
+  const phonePane = isMobile && !wantsFull ? phoneSettingsPage(path) : null;
 
   // Delete account sits OUTSIDE the gate, so it keeps its state when the gate
   // drops. A browser can switch accounts under an open dialog (an email link
@@ -541,10 +556,10 @@ function SettingsSurface() {
     <>
       {hydrated ? (
         <div data-testid="settings-page" data-settings-state="ready">
-          {/* The phone's short page at a bare /settings (mobile overhaul phase
-              5); every pane address is the full surface, on a phone too. */}
           {phonePage ? (
             <PhoneSettings ctx={ctx} />
+          ) : phonePane ? (
+            <phonePane.Page ctx={ctx} />
           ) : (
           <SettingsShell
             // One mount per pane, as when each pane was its own navigation:
@@ -556,6 +571,9 @@ function SettingsSurface() {
             focusId={focusId}
             isMobile={isMobile}
             inSheet={isMobile}
+            // AI and Connections are rows of the phone's list, so they are
+            // pages there: no search or section strip over them.
+            alone={isMobile && !wantsFull && (pane === 'beacon' || pane === 'connections')}
             onOpenDestination={openDestination}
           />
           )}
@@ -578,7 +596,7 @@ function SettingsSurface() {
   return (
     <>
       {isMobile ? (
-        <SettingsSheet pane={phonePage ? null : pane} backdrop={phonePage && <SettingsGlow />}>
+        <SettingsSheet pane={phonePage ? null : pane} title={phonePane?.title} backdrop={phonePage && <SettingsGlow />}>
           {surface}
         </SettingsSheet>
       ) : (

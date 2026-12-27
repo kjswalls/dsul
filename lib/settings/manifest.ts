@@ -2300,7 +2300,12 @@ export function isPaneId(value: string): value is PaneId {
  * ALL_PANES: an alias is a second way to the same pane, not a pane, so the
  * rail, search and every pane lookup still see one AI pane.
  */
-export const PANE_ALIASES: Readonly<Record<string, RootPaneId>> = Object.freeze({ ai: 'beacon', account: 'dsul' });
+export const PANE_ALIASES: Readonly<Record<string, RootPaneId>> = Object.freeze({
+  ai: 'beacon',
+  account: 'dsul',
+  // The phone draws this one as a page of its own (components/settings/phone-settings.tsx).
+  help: 'dsul',
+});
 
 /** The other direction: the path a pane is linked by. Only the panes with an alias are here. */
 export const PANE_PATHS: Readonly<Partial<Record<PaneId, string>>> = Object.freeze({ beacon: 'ai', dsul: 'account' });

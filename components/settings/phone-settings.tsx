@@ -1,19 +1,35 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
-import { SettingsLink } from './settings-link';
+import { useId, useSyncExternalStore, type ComponentType, type ReactNode, type SVGProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ChevronRight, LifeBuoy, LogOut, Palmtree } from 'lucide-react';
+import {
+  Bell,
+  Cable,
+  ChevronRight,
+  CircleHelp,
+  Contrast,
+  Globe,
+  LogOut,
+  MessageSquare,
+  Palmtree,
+  Play,
+  SlidersHorizontal,
+  Sunrise,
+  Trash2,
+} from 'lucide-react';
 
-import { Switch } from '@/components/ui/switch';
+import { SHEET_ROW_CLASS, SheetGroup } from '@/components/mobile/sheet-parts';
 import { RelayField } from '@/components/primitives/relay-field';
-import { SettingRow } from './setting-row';
-import { SettingsCard, SettingsSectionLabel } from './settings-card';
-import { themeScope } from './look-mini';
+import { Switch } from '@/components/ui/switch';
+import { TimeField } from '@/components/ui/time-picker';
 import { AIPaneMark } from './ai-pane';
+import { themeScope } from './look-mini';
+import { PendingControl } from './setting-row';
+import { SettingsLink } from './settings-link';
+import { SettingTray } from './setting-tray';
 
-import { settingById, type SettingCtx, type SettingRecord } from '@/lib/settings/manifest';
+import { displayValue, paneHref, settingById, type SettingCtx, type SettingRecord } from '@/lib/settings/manifest';
 import { isShown } from '@/lib/settings/groups';
 import {
   DARK_LOOKS,
@@ -28,78 +44,97 @@ import { usePaletteStore } from '@/lib/palette-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useSessionUserStore } from '@/lib/session-user-store';
 import { useAICapabilities, useAIConnectionStore } from '@/lib/ai-connection-store';
+import { openClawStatus } from '@/lib/ai-pane-state';
 import { useAwayStore } from '@/lib/away-store';
 import { activeTrip, openVacationCard } from '@/lib/away-actions';
 import { shortAwayDay } from '@/lib/away-dates';
 import { toDateStr } from '@/lib/recurrence';
 import { RELAY } from '@/lib/relay-config';
 import { openSetup } from '@/lib/open-chat';
+import { formatClock } from '@/lib/time-text';
 import { IOS_TAB_REMINDERS_NOTE, isIosBrowserTabHere } from '@/lib/reminders/reach';
 import { cn } from '@/lib/utils';
 
 /**
- * The phone's Settings page (mobile overhaul phase 5, A4 + H1b): a short page
- * for what the phone is for, at the bare /settings on a phone. The avatar key
- * opens it (components/mobile/mobile-header.tsx), in the sheet that holds its
- * bar and scrolls it (settings-sheet.tsx).
+ * The phone's Settings (Kirby's pick "A. Short list", 2026-12-27): one screen
+ * of rows at the bare /settings, each saying how it is set now and opening a
+ * page with room for the choice. The avatar key opens it, in the sheet that
+ * holds its bar and scrolls it (settings-sheet.tsx).
  *
- * From the top: you (your account), Look (the six
- * themes as tiles, and Match the phone), Reminders, Today (Leftovers on Today,
- * Vacation mode), AI, Help and Sign out. Everything else is computer only and
- * gets one line at the foot.
+ * The pages are the panes' own addresses (/settings/look, /notifications,
+ * /day, /account) drawn for the phone, plus Help at /settings/help, an alias
+ * of Account, which holds the same rows on the computer. AI and Connections
+ * are the full panes. A `?focus=` link opens the full pane on a phone too,
+ * since only it has every row (app/settings/[[...pane]]/page.tsx).
  *
- * Not a fork of settings: every switch here is the manifest's own record
- * (lib/settings/manifest.ts) drawn by the same SettingRow, written through
- * the record's own write with the page's ctx, so a change here is the same
- * change the full pane makes. The theme tiles write `look.lightTheme`,
- * `look.darkTheme` and `look.theme`, as the Look pane's picker does.
- *
- * H1b: the relay field (the dock's and the day-done aurora's squares) glows
- * behind the header and your row under heavy frost, and fades out by the
- * first group. Frost and a mask, never an opacity, so its lime keeps its
- * strength; it breathes slowly and holds one still frame with animations off.
+ * Not a fork of settings: every control here reads and writes the manifest's
+ * own record (lib/settings/manifest.ts), so a change here is the same change
+ * the full pane makes.
  */
 export function PhoneSettings({ ctx }: { ctx: SettingCtx }) {
+  const value = (id: string) => displayValue(settingById(id)!, settingById(id)!.read(ctx));
+  const time12 = settingById('day.timeFormat')!.read(ctx) !== '24h';
+  const remind = Boolean(settingById('rituals.reminders')!.read(ctx));
+  const lastCall = remind && Boolean(settingById('rituals.lastCall')!.read(ctx));
+  const at = formatClock(String(settingById('rituals.lastCallTime')!.read(ctx)), time12 ? '12h' : '24h');
   return (
-    <main data-testid="phone-settings" className="pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <div className="mx-auto flex max-w-[480px] flex-col gap-6 px-4 pt-1">
-        <AccountRow />
-        <LookSection ctx={ctx} />
+    <PhonePane testId="phone-settings">
+      <AccountRow />
+      <SheetGroup>
+        <LookRow ctx={ctx} />
+        <Row
+          icon={Bell}
+          label="Reminders"
+          value={!remind ? 'Off' : lastCall ? `On, last call ${at}` : 'On'}
+          href={paneHref('notifications')}
+          testId="phone-settings-reminders"
+        />
+        <Row
+          icon={Sunrise}
+          label="Your day"
+          value={`${value('day.weekStart').slice(0, 3)}, ${value('day.timeFormat')}`}
+          href={paneHref('day')}
+          testId="phone-settings-day"
+        />
+        <VacationRow />
+      </SheetGroup>
+      <SheetGroup>
+        <AIRow />
+        <ConnectionsRow />
+      </SheetGroup>
+      <SheetGroup>
+        <Row icon={CircleHelp} label="Help and feedback" href="/settings/help" testId="phone-settings-help" />
+      </SheetGroup>
+    </PhonePane>
+  );
+}
 
-        <Group title="Reminders">
-          <InstallForReminders />
-          <Rows ctx={ctx} ids={['rituals.reminders', 'rituals.push', 'rituals.lastCall', 'rituals.lastCallTime']} />
-        </Group>
+/** The phone's own page for an address, and its name in the bar. Null: the full pane. */
+export function phoneSettingsPage(path: string | undefined): { title: string; Page: ComponentType<{ ctx: SettingCtx }> } | null {
+  switch (path) {
+    case 'look':
+      return { title: 'Look', Page: PhoneLook };
+    case 'notifications':
+      return { title: 'Reminders', Page: PhoneReminders };
+    case 'day':
+      return { title: 'Your day', Page: PhoneDay };
+    case 'account':
+    case 'dsul':
+      return { title: 'Account', Page: PhoneAccount };
+    case 'help':
+      return { title: 'Help', Page: PhoneHelp };
+    default:
+      return null;
+  }
+}
 
-        <Group title="Today">
-          <Rows ctx={ctx} ids={['rituals.morningCheck']} />
-          <VacationRow />
-        </Group>
-
-        <SettingsCard>
-          <AIRow />
-        </SettingsCard>
-
-        <SettingsCard>
-          <LinkRow
-            icon={<LifeBuoy className="size-4" aria-hidden />}
-            label="Help and feedback"
-            onClick={() => ctx.actions?.openBugReport()}
-            testId="phone-settings-help"
-          />
-          <LinkRow
-            icon={<LogOut className="size-4" aria-hidden />}
-            label="Sign out"
-            onClick={() => ctx.actions?.signOut()}
-            testId="phone-settings-sign-out"
-            chevron={false}
-          />
-        </SettingsCard>
-
-        <p data-testid="phone-settings-elsewhere" className="px-1 text-xs leading-relaxed text-muted-foreground">
-          Extensions, mods, Looks, keyboard shortcuts and agent keys are on the computer, at do.dsul.app.
-        </p>
-      </div>
+function PhonePane({ testId, children }: { testId: string; children: ReactNode }) {
+  return (
+    <main
+      data-testid={testId}
+      className="mx-auto flex max-w-[480px] flex-col gap-3.5 px-4 pt-1 pb-[max(2rem,env(safe-area-inset-bottom))]"
+    >
+      {children}
     </main>
   );
 }
@@ -129,198 +164,125 @@ export function SettingsGlow() {
   );
 }
 
-/**
- * In an iPhone Safari tab: iOS sends web push only to the Home Screen app, so
- * Reminders opens with how to get there (phase 7). The Push row under it says
- * the same and offers no permission prompt (lib/settings/manifest.ts).
- */
-function InstallForReminders() {
-  const iosTab = useSyncExternalStore(
-    noSubscribe,
-    () => isIosBrowserTabHere(),
-    () => false
+type RowIcon = ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number | string }>;
+
+/** A row that goes somewhere (href) or does something (onClick). */
+function Row({
+  icon: Icon,
+  label,
+  value,
+  href,
+  onClick,
+  testId,
+  danger = false,
+  trail,
+}: {
+  icon?: RowIcon;
+  label: ReactNode;
+  value?: string;
+  href?: string;
+  onClick?: () => void;
+  testId: string;
+  danger?: boolean;
+  /** Drawn between the value and the chevron. */
+  trail?: ReactNode;
+}) {
+  const cls = cn(SHEET_ROW_CLASS, danger && 'text-destructive');
+  const body = (
+    <>
+      {Icon && <Icon className={cn('size-[18px] shrink-0', !danger && 'text-muted-foreground')} strokeWidth={1.75} aria-hidden />}
+      <span className="shrink-0">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-right text-[14px] text-muted-foreground">{value}</span>
+      {trail}
+      {href && <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" strokeWidth={1.75} aria-hidden />}
+    </>
   );
-  if (!iosTab) return null;
+  return href ? (
+    <SettingsLink href={href} data-testid={testId} className={cls}>
+      {body}
+    </SettingsLink>
+  ) : (
+    <button type="button" data-testid={testId} onClick={onClick} className={cls}>
+      {body}
+    </button>
+  );
+}
+
+/** A quiet line under a card. */
+function Note({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <p data-testid="phone-settings-install-reminders" className="px-4 pt-3 pb-1 text-xs leading-relaxed text-muted-foreground">
-      {IOS_TAB_REMINDERS_NOTE}
+    <p data-testid={testId} className="-mt-1.5 px-3.5 text-[13px] leading-snug text-muted-foreground">
+      {children}
     </p>
   );
 }
-const noSubscribe = () => () => {};
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+/* ── The list's own rows ───────────────────────────────────────────────── */
+
+function initialsOf(name: string): string {
   return (
-    <section className="flex flex-col">
-      <SettingsSectionLabel>{title}</SettingsSectionLabel>
-      <SettingsCard>{children}</SettingsCard>
-    </section>
+    name
+      .split(/[\s@.]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join('') || '·'
   );
 }
 
 /** You: your picture or initials, your name and email, and the way to your account. */
 function AccountRow() {
   const user = useSessionUserStore((s) => s.user);
-  const name = user?.displayName ?? user?.email ?? 'You';
-  const initials =
-    (user?.displayName ?? user?.email ?? '')
-      .split(/[\s@.]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
-      .join('') || '·';
   return (
-    <SettingsLink
-      href="/settings/account"
-      data-testid="phone-settings-account"
-      className="flex items-center gap-3 rounded-[14px] px-1 py-1"
-    >
-      {user?.avatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the provider's avatar URL, as the user menu draws it
-        <img src={user.avatarUrl} alt="" className="m-settings-key size-[42px] rounded-[12px] object-cover" />
-      ) : (
-        <span aria-hidden className="m-settings-key grid size-[42px] place-items-center rounded-[12px] text-[13px] font-semibold text-foreground">
-          {initials}
-        </span>
-      )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[16px] font-semibold text-foreground">{name}</span>
-        {user?.email && user.displayName && (
-          <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+    <SheetGroup>
+      <SettingsLink href={paneHref('dsul')} data-testid="phone-settings-account" className={cn(SHEET_ROW_CLASS, 'min-h-[62px] py-2')}>
+        {user?.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the provider's avatar URL, as the user menu draws it
+          <img src={user.avatarUrl} alt="" className="size-10 shrink-0 rounded-[12px] object-cover" />
+        ) : (
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-secondary text-[13px] font-semibold">
+            {initialsOf(user?.displayName ?? user?.email ?? '')}
+          </span>
         )}
-      </span>
-      <span className="flex shrink-0 items-center gap-0.5 text-[13px] text-muted-foreground">
-        Account
-        <ChevronRight className="size-3.5" aria-hidden />
-      </span>
-    </SettingsLink>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">{user?.displayName ?? user?.email ?? 'You'}</span>
+          {user?.email && user.displayName && <span className="truncate text-[13px] text-muted-foreground">{user.email}</span>}
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" strokeWidth={1.75} aria-hidden />
+      </SettingsLink>
+    </SheetGroup>
+  );
+}
+
+/** Look: Auto, or the theme that shows, with a chip of its ground and accent. */
+function LookRow({ ctx }: { ctx: SettingCtx }) {
+  const look = usePhoneLook(ctx);
+  const shown = look.tiles.find((t) => t.mode === look.showing && t.value === look.current[t.mode]);
+  return (
+    <Row
+      icon={Contrast}
+      label="Look"
+      value={look.following ? 'Auto' : (shown?.label ?? 'Your own')}
+      href={paneHref('look')}
+      testId="phone-settings-look"
+      trail={
+        <span
+          aria-hidden
+          {...themeScope(look.showing, look.picks)}
+          className={cn(look.showing === 'dark' && 'dark', 'grid h-[22px] w-[30px] shrink-0 place-items-center rounded-[7px] border border-border bg-background')}
+        >
+          <span className="size-[9px] rounded-[3px] bg-primary" />
+        </span>
+      }
+    />
   );
 }
 
 /**
- * Look: the six themes as tiles (three light, three dark) and Match the phone.
- *
- * A tile is a theme for its own mode. Picked while the app follows the phone,
- * it becomes that mode's theme and the phone still decides which shows; picked
- * otherwise, it also pins its mode, so the tile tapped is what shows. Pressed
- * tiles are the themes that can show: one while pinned, the light and the dark
- * pick while following the phone. The writes are the Look pane's records.
- */
-function LookSection({ ctx }: { ctx: SettingCtx }) {
-  const lightPick = useLookStore((s) => s.light);
-  const darkPick = useLookStore((s) => s.dark);
-  const tint = usePaletteStore((s) => s.palette);
-  const { resolvedTheme, setTheme: setThemeNow } = useTheme();
-  const light = resolveLightPick(lightPick);
-  const dark = resolveDarkPick(darkPick);
-  const theme = String(settingById('look.theme')!.read(ctx));
-  const following = theme !== 'light' && theme !== 'dark';
-  const resolved = resolvedTheme ?? ctx.resolvedTheme;
-  const showing: 'light' | 'dark' = resolved === 'dark' ? 'dark' : resolved === 'light' ? 'light' : theme === 'dark' ? 'dark' : 'light';
-
-  /** The mode write, eased only when what shows changes (as LookPicker's writeMode). */
-  const writeMode = (next: 'light' | 'dark' | 'system', lands: 'light' | 'dark') => {
-    settingById('look.theme')!.write(next, lands === showing ? { ...ctx, setTheme: setThemeNow } : ctx);
-  };
-
-  const pick = (mode: 'light' | 'dark', value: string) => {
-    const saved = mode === 'light' ? lightPick : darkPick;
-    if (saved !== value) settingById(mode === 'light' ? 'look.lightTheme' : 'look.darkTheme')!.write(value, ctx);
-    if (!following && theme !== mode) writeMode(mode, mode);
-  };
-
-  const tiles = [
-    ...LIGHT_LOOKS.map((l) => ({ mode: 'light' as const, value: l.value, label: l.label })),
-    ...DARK_LOOKS.map((l) => ({ mode: 'dark' as const, value: l.value, label: l.label })),
-  ];
-
-  return (
-    <section className="flex flex-col" aria-labelledby="phone-look-label">
-      <SettingsSectionLabel id="phone-look-label">Look</SettingsSectionLabel>
-      <div role="group" aria-label="Theme" className="grid grid-cols-6 gap-1.5">
-        {tiles.map((t) => {
-          const current = t.mode === 'light' ? light : dark;
-          const pressed = current === t.value && (following || showing === t.mode);
-          const picks = {
-            light: (t.mode === 'light' ? t.value : light) as LightPick,
-            dark: (t.mode === 'dark' ? t.value : dark) as DarkPick,
-            tint,
-          };
-          return (
-            <button
-              key={`${t.mode}-${t.value}`}
-              type="button"
-              aria-pressed={pressed}
-              aria-label={`${t.label} (${t.mode})`}
-              data-testid={`phone-look-${t.value}`}
-              onClick={() => pick(t.mode, t.value)}
-              className="flex min-w-0 flex-col items-center gap-1 rounded-[12px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <span
-                aria-hidden
-                {...themeScope(t.mode, picks)}
-                className={cn(
-                  t.mode === 'dark' && 'dark',
-                  'grid h-11 w-full place-items-center rounded-[11px] border bg-background font-serif text-[15px] font-semibold text-foreground',
-                  pressed ? 'border-foreground shadow-[0_0_0_1.5px_var(--foreground)]' : 'border-border'
-                )}
-              >
-                Aa
-              </span>
-              <span className={cn('truncate text-(length:--text-2xs)', pressed ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
-                {t.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <SettingsCard className="mt-3">
-        <label className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
-          <span className="text-sm font-medium text-foreground">Match the phone</span>
-          <Switch
-            data-testid="phone-look-match"
-            checked={following}
-            onCheckedChange={(on) => writeMode(on ? 'system' : showing, showing)}
-          />
-        </label>
-      </SettingsCard>
-    </section>
-  );
-}
-
-/** The manifest's own rows, as the full pane draws them; a row whose parent switch is off is not drawn. */
-function Rows({ ctx, ids }: { ctx: SettingCtx; ids: readonly string[] }) {
-  return (
-    <>
-      {ids.map((id) => {
-        const record = settingById(id) as SettingRecord | undefined;
-        if (!record || !isShown(record, ctx)) return null;
-        let value: string | boolean = record.defaultValue;
-        try {
-          value = record.read(ctx);
-        } catch {
-          value = record.defaultValue;
-        }
-        return (
-          <SettingRow
-            key={id}
-            record={record}
-            ctx={ctx}
-            value={value}
-            onWrite={(next) => record.write(next, ctx)}
-            onReset={() => record.write(record.defaultValue, ctx)}
-          />
-        );
-      })}
-    </>
-  );
-}
-
-/**
- * Vacation mode: what the user menu's item says ("Vacation until Tue"), and
- * the same card. The card lives on the planner, so the tap arms it there and
- * goes home, where it opens (ui-store survives the navigation). Hidden until
- * trips have loaded, and for good when migration 071 is missing.
+ * Vacation: what the user menu's item says ("Until Tue"), and the same card.
+ * The card lives on the planner, so the tap arms it there and goes home, where
+ * it opens (ui-store survives the navigation). Hidden until trips have
+ * loaded, and for good when migration 071 is missing.
  */
 function VacationRow() {
   const router = useRouter();
@@ -338,11 +300,12 @@ function VacationRow() {
         ? `Until ${shortAwayDay(trip.endsOn, todayStr)}`
         : 'On';
   return (
-    <LinkRow
-      icon={<Palmtree className="size-4" aria-hidden />}
-      label="Vacation mode"
+    <Row
+      icon={Palmtree}
+      label="Vacation"
       value={value}
       testId="phone-settings-vacation"
+      trail={<ChevronRight className="size-4 shrink-0 text-muted-foreground/70" strokeWidth={1.75} aria-hidden />}
       onClick={() => {
         openVacationCard();
         router.push('/');
@@ -376,56 +339,304 @@ function AIRow() {
           : 'Off';
   const toSetup = !canChat && (askInvite || askFix);
   return (
-    <LinkRow
-      icon={<AIPaneMark className="size-4" />}
+    <Row
+      icon={AIPaneMark}
       label="AI"
       value={value}
-      href={toSetup ? undefined : '/settings/ai'}
-      onClick={
-        toSetup
-          ? () => {
-              if (openSetup(true)) router.push('/');
-            }
-          : undefined
-      }
+      href={toSetup ? undefined : paneHref('beacon')}
+      trail={toSetup && <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" strokeWidth={1.75} aria-hidden />}
+      onClick={() => {
+        if (openSetup(true)) router.push('/');
+      }}
       testId="phone-settings-ai"
     />
   );
 }
 
-function LinkRow({
-  icon,
-  label,
-  value,
-  href,
-  onClick,
-  testId,
-  chevron = true,
-}: {
-  icon: ReactNode;
-  label: string;
-  value?: string;
-  href?: string;
-  onClick?: () => void;
-  testId: string;
-  chevron?: boolean;
-}) {
-  const body = (
-    <>
-      <span className="text-muted-foreground">{icon}</span>
-      <span className="flex-1 text-sm font-medium text-foreground">{label}</span>
-      {value && <span className="truncate text-[13px] text-muted-foreground">{value}</span>}
-      {chevron && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
-    </>
+/** Connections: names OpenClaw when it is paired; the pane has the rest. */
+function ConnectionsRow() {
+  const paired = useAIConnectionStore((s) => openClawStatus(s.openclaw).paired);
+  return (
+    <Row
+      icon={Cable}
+      label="Connections"
+      value={paired ? 'OpenClaw' : undefined}
+      href={paneHref('connections')}
+      testId="phone-settings-connections"
+    />
   );
-  const cls = 'flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent';
-  return href ? (
-    <SettingsLink href={href} data-testid={testId} className={cls}>
-      {body}
-    </SettingsLink>
-  ) : (
-    <button type="button" data-testid={testId} onClick={onClick} className={cls}>
-      {body}
-    </button>
+}
+
+/* ── Controls drawn from a manifest record ─────────────────────────────── */
+
+/**
+ * One record as a sheet row: its label over its one-line description, with
+ * the whole width for them, and a switch or a time at the end. Off screen
+ * while the switch it depends on is off.
+ */
+function RecordRow({ id, ctx, label, onWrite }: { id: string; ctx: SettingCtx; label?: string; onWrite?: (next: boolean) => void }) {
+  const uid = useId();
+  const record = settingById(id) as SettingRecord;
+  if (!isShown(record, ctx)) return null;
+  const pending = record.pending?.(ctx) ?? false;
+  const unavailable = pending ? null : (record.unavailable?.(ctx) ?? null);
+  const detail = unavailable ?? record.description;
+  const words = (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className={cn(unavailable && 'text-muted-foreground')}>{label ?? record.label}</span>
+      {detail && (
+        <span id={`${uid}-d`} className="text-[13px] leading-snug text-muted-foreground first-letter:uppercase">
+          {detail}
+        </span>
+      )}
+    </span>
+  );
+  const cls = cn(SHEET_ROW_CLASS, 'py-2 active:bg-transparent');
+  if (record.control === 'time') {
+    return (
+      <div data-setting-row={id} className={cls}>
+        {words}
+        <TimeField
+          ariaLabel={label ?? record.label}
+          aria-describedby={`${uid}-d`}
+          value={String(record.read(ctx))}
+          onChange={(next) => record.write(next, ctx)}
+        />
+      </div>
+    );
+  }
+  return (
+    <label data-setting-row={id} className={cls}>
+      {words}
+      {pending ? (
+        <PendingControl label={record.label} />
+      ) : (
+        <Switch
+          aria-label={label ?? record.label}
+          aria-describedby={detail ? `${uid}-d` : undefined}
+          checked={Boolean(record.read(ctx))}
+          disabled={unavailable !== null}
+          onCheckedChange={(next) => (onWrite ? onWrite(next) : record.write(next, ctx))}
+        />
+      )}
+    </label>
+  );
+}
+
+/** An enum record under its label, its options across the whole row. */
+function RecordTray({ id, ctx, label }: { id: string; ctx: SettingCtx; label?: string }) {
+  const record = settingById(id) as SettingRecord;
+  return (
+    <div data-setting-row={id} className="flex flex-col gap-2 px-3.5 pt-3 pb-3.5 text-[15px] text-foreground">
+      <span aria-hidden>{label ?? record.label}</span>
+      <SettingTray
+        wide
+        label={label ?? record.label}
+        options={record.options ?? []}
+        value={String(record.read(ctx))}
+        onChange={(next) => record.write(next, ctx)}
+        testId={`setting-${id}`}
+      />
+    </div>
+  );
+}
+
+/* ── Look ──────────────────────────────────────────────────────────────── */
+
+const MODES = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'Auto' },
+] as const;
+
+/**
+ * What the phone's look is, and the Look pane's own writes.
+ *
+ * A tile is a theme for its own mode. Picked on Auto it becomes that mode's
+ * theme and the phone still decides which shows; picked otherwise it also
+ * pins its mode, so the tile tapped is what shows. Pressed tiles are the
+ * themes that can show: one while pinned, one of each on Auto.
+ */
+function usePhoneLook(ctx: SettingCtx) {
+  const lightPick = useLookStore((s) => s.light);
+  const darkPick = useLookStore((s) => s.dark);
+  const tint = usePaletteStore((s) => s.palette);
+  const { resolvedTheme, setTheme: setThemeNow } = useTheme();
+  const current = { light: resolveLightPick(lightPick), dark: resolveDarkPick(darkPick) };
+  const theme = String(settingById('look.theme')!.read(ctx));
+  const following = theme !== 'light' && theme !== 'dark';
+  const resolved = resolvedTheme ?? ctx.resolvedTheme;
+  const showing: 'light' | 'dark' = resolved === 'dark' ? 'dark' : resolved === 'light' ? 'light' : theme === 'dark' ? 'dark' : 'light';
+
+  /** The mode write, eased only when what shows changes (as LookPicker's writeMode). */
+  const writeMode = (next: 'light' | 'dark' | 'system', lands?: 'light' | 'dark') => {
+    const to =
+      lands ?? (next !== 'system' ? next : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    settingById('look.theme')!.write(next, to === showing ? { ...ctx, setTheme: setThemeNow } : ctx);
+  };
+  const pick = (mode: 'light' | 'dark', value: string) => {
+    const saved = mode === 'light' ? lightPick : darkPick;
+    if (saved !== value) settingById(mode === 'light' ? 'look.lightTheme' : 'look.darkTheme')!.write(value, ctx);
+    if (!following && theme !== mode) writeMode(mode, mode);
+  };
+  const tiles = [
+    ...LIGHT_LOOKS.map((l) => ({ mode: 'light' as const, value: l.value as string, label: l.label })),
+    ...DARK_LOOKS.map((l) => ({ mode: 'dark' as const, value: l.value as string, label: l.label })),
+  ];
+  const picks: { light: LightPick; dark: DarkPick; tint: typeof tint } = { ...current, tint };
+  return { current, following, showing, mode: following ? 'system' : theme, writeMode, pick, tiles, picks };
+}
+
+/** Light, Dark or Auto over the six themes, each a small list in its own colours. */
+function PhoneLook({ ctx }: { ctx: SettingCtx }) {
+  const look = usePhoneLook(ctx);
+  return (
+    <PhonePane testId="phone-look">
+      <SettingTray
+        wide
+        label="Mode"
+        options={MODES}
+        value={look.mode}
+        onChange={(next) => look.writeMode(next as 'light' | 'dark' | 'system')}
+        testId="phone-look-mode"
+      />
+      {(['light', 'dark'] as const).map((mode) => (
+        <section key={mode} className="flex flex-col gap-2">
+          <h2 className="px-3.5 text-[13px] font-medium text-muted-foreground">{mode === 'light' ? 'Light' : 'Dark'}</h2>
+          <div role="group" aria-label={mode === 'light' ? 'Light theme' : 'Dark theme'} className="grid grid-cols-3 gap-2.5">
+            {look.tiles
+              .filter((t) => t.mode === mode)
+              .map((t) => {
+                const pressed = look.current[mode] === t.value && (look.following || look.showing === mode);
+                return (
+                  <button
+                    key={t.value}
+                    type="button"
+                    aria-pressed={pressed}
+                    aria-label={`${t.label} (${mode})`}
+                    data-testid={`phone-look-${t.value}`}
+                    onClick={() => look.pick(mode, t.value)}
+                    className="flex min-w-0 flex-col items-center gap-1.5 rounded-[14px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <span aria-hidden className={cn('w-full rounded-[14px]', pressed && 'shadow-[0_0_0_2px_var(--foreground)]')}>
+                      <span
+                        {...themeScope(mode, { ...look.picks, [mode]: t.value })}
+                        className={cn(mode === 'dark' && 'dark', 'flex w-full flex-col gap-[7px] rounded-[14px] border border-border bg-background p-3')}
+                      >
+                        {['60%', '85%', '48%'].map((w, i) => (
+                          <span key={w} className="flex items-center gap-1.5">
+                            <span className={cn('size-[9px] shrink-0 rounded-[3px]', i === 0 ? 'bg-primary' : 'border border-muted-foreground')} />
+                            <span className="h-[5px] rounded-full bg-foreground/70" style={{ width: w }} />
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                    <span className={cn('truncate text-[13px]', pressed ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{t.label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        </section>
+      ))}
+      <Note>Auto follows your phone and uses one of each.</Note>
+      <SheetGroup>
+        <Row icon={SlidersHorizontal} label="More look settings" href={`${paneHref('look')}?focus=look.typeface`} testId="phone-look-more" />
+      </SheetGroup>
+    </PhonePane>
+  );
+}
+
+/* ── Reminders ─────────────────────────────────────────────────────────── */
+
+/**
+ * One page for the reminders and whether they reach this phone. Switching
+ * reminders on asks for this phone's push too, since the tap is the gesture a
+ * permission prompt needs and reminders with nowhere to ring do nothing.
+ * Switching them off leaves push alone: it is per device, and other things
+ * use it.
+ */
+function PhoneReminders({ ctx }: { ctx: SettingCtx }) {
+  const iosTab = useSyncExternalStore(noSubscribe, isIosBrowserTabHere, () => false);
+  const on = Boolean(settingById('rituals.reminders')!.read(ctx));
+  const turn = (next: boolean) => {
+    settingById('rituals.reminders')!.write(next, ctx);
+    const push = settingById('rituals.push')!;
+    if (next && ctx.push && !push.read(ctx) && !push.unavailable?.(ctx)) push.write(true, ctx);
+  };
+  return (
+    <PhonePane testId="phone-reminders">
+      <SheetGroup>
+        <RecordRow id="rituals.reminders" ctx={ctx} onWrite={turn} />
+        {/* iOS sends web push only to the Home Screen app: in a Safari tab the
+            note below says how to get there, and nothing here could be switched. */}
+        {!iosTab && <RecordRow id="rituals.push" ctx={ctx} label="On this phone" />}
+      </SheetGroup>
+      {iosTab && <Note testId="phone-settings-install-reminders">{IOS_TAB_REMINDERS_NOTE}</Note>}
+      {on && (
+        <SheetGroup>
+          <RecordRow id="rituals.lastCall" ctx={ctx} />
+          <RecordRow id="rituals.lastCallTime" ctx={ctx} />
+        </SheetGroup>
+      )}
+      <Note>Set a habit’s own time on the habit.</Note>
+      <SheetGroup>
+        <Row label="Send a test" onClick={() => ctx.actions?.sendTestPush()} testId="phone-reminders-test" />
+      </SheetGroup>
+    </PhonePane>
+  );
+}
+const noSubscribe = () => () => {};
+
+/* ── Your day, Account, Help ───────────────────────────────────────────── */
+
+function PhoneDay({ ctx }: { ctx: SettingCtx }) {
+  return (
+    <PhonePane testId="phone-day">
+      <SheetGroup>
+        <RecordTray id="day.weekStart" ctx={ctx} />
+        <RecordTray id="day.timeFormat" ctx={ctx} />
+      </SheetGroup>
+      <SheetGroup>
+        <RecordRow id="rituals.morningCheck" ctx={ctx} />
+      </SheetGroup>
+    </PhonePane>
+  );
+}
+
+function PhoneAccount({ ctx }: { ctx: SettingCtx }) {
+  const email = useSessionUserStore((s) => s.user?.email);
+  return (
+    <PhonePane testId="phone-account">
+      {email && (
+        <SheetGroup>
+          <div className={cn(SHEET_ROW_CLASS, 'active:bg-transparent')}>
+            Email
+            <span className="min-w-0 flex-1 truncate text-right text-[14px] text-muted-foreground">{email}</span>
+          </div>
+        </SheetGroup>
+      )}
+      <SheetGroup>
+        <Row icon={LogOut} label="Sign out" onClick={() => ctx.actions?.signOut()} testId="phone-settings-sign-out" />
+      </SheetGroup>
+      <SheetGroup>
+        <Row icon={Trash2} label="Delete account" danger onClick={() => ctx.actions?.deleteAccount()} testId="phone-settings-delete" />
+      </SheetGroup>
+    </PhonePane>
+  );
+}
+
+function PhoneHelp({ ctx }: { ctx: SettingCtx }) {
+  return (
+    <PhonePane testId="phone-help">
+      <SheetGroup>
+        <Row icon={MessageSquare} label="Send feedback" onClick={() => ctx.actions?.openBugReport()} testId="phone-settings-feedback" />
+        <Row icon={Play} label="Replay the tour" onClick={() => ctx.actions?.replayTour()} testId="phone-settings-tour" />
+        <Row icon={Globe} label="What’s new" value="dsul.app" onClick={() => ctx.actions?.openSite()} testId="phone-settings-site" />
+      </SheetGroup>
+      <SheetGroup>
+        <Row icon={SlidersHorizontal} label="All settings" href={paneHref('rituals')} testId="phone-settings-all" />
+      </SheetGroup>
+      <Note testId="phone-settings-elsewhere">Extensions, mods, layouts and shortcuts are easier on the computer, at do.dsul.app.</Note>
+    </PhonePane>
   );
 }

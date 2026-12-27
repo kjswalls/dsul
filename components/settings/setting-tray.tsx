@@ -34,6 +34,7 @@ export function SettingTray({
   disabled,
   describedBy,
   testId,
+  wide = false,
   onChange,
 }: {
   id?: string;
@@ -43,6 +44,8 @@ export function SettingTray({
   disabled?: boolean;
   describedBy?: string;
   testId?: string;
+  /** Across the whole row, at a finger's height: the phone's settings pages. */
+  wide?: boolean;
   onChange: (next: string) => void;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -66,6 +69,7 @@ export function SettingTray({
       aria-disabled={disabled || undefined}
       data-testid={testId}
       data-slot="tray"
+      data-wide={wide || undefined}
       className="tray"
     >
       {options.map((option, index) => {
