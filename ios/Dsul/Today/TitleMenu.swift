@@ -17,6 +17,8 @@ import SwiftUI
 struct TitleMenu: View {
     @Binding var layout: TodayLayout
     @Binding var scope: TodayScope
+    /// A day picked from the month folds the whole card, as on the web.
+    var onFold: () -> Void = {}
 
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.shellSafeTop) private var safeTop
@@ -56,6 +58,7 @@ struct TitleMenu: View {
                         planner.select(day)
                         monthOpen = false
                     }
+                    onFold()
                 }
                 .transition(.opacity)
             } else {

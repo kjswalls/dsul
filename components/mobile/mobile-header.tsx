@@ -238,6 +238,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
                 scope={scope}
                 layout={layout}
                 week={week}
+                onFold={fold}
                 onDisplay={() => {
                   fold();
                   // After the menu has folded, so the Display menu's own focus
@@ -276,11 +277,14 @@ function TitleMenu({
   scope,
   layout,
   week,
+  onFold,
   onDisplay,
 }: {
   scope: 'day' | 'week';
   layout: ViewLayout;
   week: Date[];
+  /** A day picked from the month folds the whole card, as it always has. */
+  onFold: () => void;
   onDisplay: () => void;
 }) {
   const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore(
@@ -385,6 +389,7 @@ function TitleMenu({
             onPick={(date) => {
               goToDay(date);
               setMonthOpen(false);
+              onFold();
             }}
           />
         </div>

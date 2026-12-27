@@ -285,12 +285,9 @@ async function pickDateOnMobile(page: Page, targetDateStr: string): Promise<void
   // many arrow taps separate the two grids.
   const months = (toY - fromY) * 12 + (toM - fromM);
 
-  // The card stays open after a pick (round 8), so a second trip finds it
-  // open already: tapping the title then would fold it shut.
-  const monthLine = page.getByTestId('mobile-calendar-open');
-  if (!(await monthLine.isVisible())) await page.getByTestId('header-date').first().click();
+  await page.getByTestId('header-date').first().click();
   // Round 8: the month line's name opens the month in place in the card.
-  await monthLine.click();
+  await page.getByTestId('mobile-calendar-open').click();
   const arrow = page.getByRole('button', {
     name: months > 0 ? 'Go to the Next Month' : 'Go to the Previous Month',
   });

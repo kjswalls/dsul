@@ -193,7 +193,7 @@ describe('the week strip and the month (round 8)', () => {
     expect(screen.getAllByTestId('week-day')[0]).toHaveAttribute('data-date', '2026-08-23');
   });
 
-  it('opens the month in place from its name, picks a day there, and folds back to the strip', () => {
+  it('opens the month in place from its name, picks a day there, and folds the card', () => {
     renderHeader();
     openMenu();
     fireEvent.click(screen.getByTestId('mobile-calendar-open'));
@@ -204,9 +204,8 @@ describe('the week strip and the month (round 8)', () => {
     const sept10 = screen.getByTestId('mobile-calendar').querySelector('[data-day="2026-09-10"] button')!;
     fireEvent.click(sept10);
     expect(usePlannerStore.getState().selectedDate.toDateString()).toBe(new Date(2026, 8, 10).toDateString());
-    // Folded back to the strip, the card still open.
-    expect(screen.getAllByTestId('week-day')).toHaveLength(7);
-    expect(screen.getByTestId('mobile-view-menu')).toBeInTheDocument();
+    // A day picked from the month folds the whole card, as before round 8.
+    expect(screen.queryByTestId('mobile-view-menu')).not.toBeInTheDocument();
   });
 
   it('opens and folds the month with a pull on the grabber', () => {
