@@ -1454,25 +1454,34 @@
 .m-sheet-group > * + * {
   box-shadow: inset 0 0.5px 0 color-mix(in oklab, var(--foreground) 12%, transparent);
 }
-/* The bar's key (Kirby's pick X2, 2026-12-27): a quiet 30px grey square, no
-   shadow, inside a 44px button (size-11 in the markup). The pull left lines the square up with the
-   cards below, and it is always on the left: Close, or Back in its place. */
+/* The bar's keys (Kirby's pick, 2026-12-27): a quiet 36px grey square, no
+   shadow, inside a 44px button (size-11 in the markup). Close is always in the
+   sheet's right corner, 16px from the top and the side, and its outer corner
+   runs with the sheet's own curve (34 less the 16). Back is its mirror. The
+   pull outward lines the square up with the cards below. */
 .m-sheet-key {
   isolation: isolate;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-left: -7px;
+  margin-right: -4px;
   color: var(--muted-foreground);
+}
+.m-sheet-key[data-side='left'] {
+  margin-right: 0;
+  margin-left: -4px;
 }
 .m-sheet-key::before {
   content: '';
   position: absolute;
-  inset: 7px;
+  inset: 4px;
   z-index: -1;
-  border-radius: 10px;
+  border-radius: 10px 18px 10px 10px;
   background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.m-sheet-key[data-side='left']::before {
+  border-radius: 18px 10px 10px;
 }
 .m-sheet-key:active::before {
   background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
