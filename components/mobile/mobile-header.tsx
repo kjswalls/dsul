@@ -4,22 +4,22 @@ import { useAskTab } from '@/lib/use-ask-tab';
 import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { useSwipeable } from 'react-swipeable';
-import { addDays, format, isSameDay, isToday, isTomorrow, isYesterday } from 'date-fns';
+import { addDays, addMonths, format, isSameDay, isToday, isTomorrow, isYesterday, startOfMonth } from 'date-fns';
 import {
   Rows3,
   List,
   Clock,
   ChevronDown,
-  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   SlidersHorizontal,
+  Undo2,
   User,
 } from 'lucide-react';
 import { getInitials } from '@/components/planner/user-profile-dropdown';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
-import { SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
-import { Drawer, DrawerContent, DrawerDescription } from '@/components/ui/drawer';
+import { WeekStrip } from '@/components/mobile/week-strip';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayChips } from '@/components/mobile/display-chips';
 import { DayMessages } from '@/components/notices/day-messages';
@@ -238,7 +238,6 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
                 scope={scope}
                 layout={layout}
                 week={week}
-                onFold={fold}
                 onDisplay={() => {
                   fold();
                   // After the menu has folded, so the Display menu's own focus
@@ -277,13 +276,11 @@ function TitleMenu({
   scope,
   layout,
   week,
-  onFold,
   onDisplay,
 }: {
   scope: 'day' | 'week';
   layout: ViewLayout;
   week: Date[];
-  onFold: () => void;
   onDisplay: () => void;
 }) {
   const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore(
@@ -291,20 +288,21 @@ function TitleMenu({
   );
   const { setScope, setLayout } = useViewStore(useShallow((s) => ({ setScope: s.setScope, setLayout: s.setLayout })));
   const displayLit = useDisplaySummary('canvas').activeCount > 0;
+  // The month opens in place, from the strip (round 8): the month line's
+  // name or the grabber under the strip.
   const [monthOpen, setMonthOpen] = useState(false);
+  const [month, setMonth] = useState(() => startOfMonth(selectedDate));
   const today = new Date();
   // "Back to today" while the day (or, on Week, the week) on screen is not it.
   const away = scope === 'week' ? !week.some((d) => isSameDay(d, today)) : !isToday(selectedDate);
+  // The month line names the strip's month (by its middle day, so a week
+  // across two months reads as the one it is mostly in), or the open month.
+  const lineMonth = monthOpen ? month : week[3];
 
-  // The strip pages a week at a time under a sideways swipe. The direction is
-  // goToDate's: 'left' moves forward in time (the new day comes in from the
-  // right), 'right' moves back, the same as the desktop chevrons.
-  const swipe = useSwipeable({
-    onSwipedLeft: () => goToDate(addDays(selectedDate, 7), 'left'),
-    onSwipedRight: () => goToDate(addDays(selectedDate, -7), 'right'),
-    trackMouse: false,
-    delta: 40,
-  });
+  const openMonth = (open: boolean) => {
+    if (open) setMonth(startOfMonth(selectedDate));
+    setMonthOpen(open);
+  };
 
   const pickScope = (next: 'day' | 'week') => {
     if (next === scope) return;
@@ -313,8 +311,7 @@ function TitleMenu({
     setScope(next);
   };
 
-  const menuKey =
-    'pointer-events-auto relative grid size-[38px] flex-none place-items-center rounded-[11px] bg-[var(--m-plate)] text-muted-foreground transition-colors active:text-foreground';
+  const lineKey = 'grid size-[30px] place-items-center rounded-[9px] text-muted-foreground active:bg-[var(--m-plate)]';
 
   return (
     <div
@@ -323,48 +320,96 @@ function TitleMenu({
       // The card grows by its own height; no fade: the strip's lime today
       // would otherwise be faded through this parent's opacity (CLAUDE.md's
       // accent rule).
-      className="pointer-events-auto flex flex-col gap-2.5 px-0.5 pt-2.5 pb-1.5 animate-in slide-in-from-top-1 duration-200 motion-reduce:animate-none"
+      className="pointer-events-auto flex flex-col gap-1 px-0.5 pt-2 pb-0.5 animate-in slide-in-from-top-1 duration-200 motion-reduce:animate-none"
     >
-      <div role="group" aria-label="Week" className="grid grid-cols-7 gap-1" {...swipe}>
-        {week.map((d) => {
-          const chosen = isSameDay(d, selectedDate);
-          const isNow = isSameDay(d, today);
-          return (
-            <button
-              key={d.toDateString()}
-              type="button"
-              data-testid="week-day"
-              data-date={format(d, 'yyyy-MM-dd')}
-              aria-pressed={chosen}
-              aria-label={format(d, 'EEEE, MMMM d') + (isNow ? ', today' : '')}
-              onClick={() => goToDate(d, d > selectedDate ? 'left' : d < selectedDate ? 'right' : null)}
-              className={cn(
-                'flex h-[50px] flex-col items-center justify-center gap-0.5 rounded-[12px] transition-colors',
-                chosen && 'bg-[var(--m-plate)]'
-              )}
-            >
-              <span className="text-[10px] font-medium uppercase leading-3 text-muted-foreground">
-                {format(d, 'EEEEE')}
-              </span>
-              <span
-                className={cn(
-                  'text-[17px] leading-5 tabular-nums',
-                  isNow ? 'font-semibold text-day-today' : 'text-foreground'
-                )}
-              >
-                {format(d, 'd')}
-              </span>
+      {/* The month line (B2, round 8): the month's name, which opens the
+          month in place, and Back to today at its end while you are away. */}
+      <div className="flex h-[30px] items-center gap-1 px-1">
+        <button
+          type="button"
+          data-testid="mobile-calendar-open"
+          aria-expanded={monthOpen}
+          aria-controls={monthOpen ? 'mobile-month' : undefined}
+          aria-label={`${format(lineMonth, 'MMMM yyyy')}. ${monthOpen ? 'Fold the month' : 'Open the month'}`}
+          onClick={() => openMonth(!monthOpen)}
+          className="flex h-[30px] items-center gap-1 rounded-[9px] px-1 text-[13px] font-semibold active:bg-[var(--m-plate)]"
+        >
+          {format(lineMonth, 'MMMM yyyy')}
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              'size-3 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none',
+              monthOpen && 'rotate-180'
+            )}
+            strokeWidth={2.25}
+          />
+        </button>
+        {monthOpen && (
+          <>
+            {/* Named as DayPicker names its own arrows (the e2e helper finds
+                them by these words); a sideways swipe turns it too. */}
+            <button type="button" aria-label="Go to the Previous Month" onClick={() => setMonth((m) => addMonths(m, -1))} className={lineKey}>
+              <ChevronLeft className="size-4" />
             </button>
-          );
-        })}
+            <button type="button" aria-label="Go to the Next Month" onClick={() => setMonth((m) => addMonths(m, 1))} className={lineKey}>
+              <ChevronRight className="size-4" />
+            </button>
+          </>
+        )}
+        <span className="flex-1" />
+        {away && (
+          <button
+            type="button"
+            data-testid="header-today"
+            aria-label="Back to today"
+            onClick={() => {
+              goToDay(today);
+              if (monthOpen) setMonth(startOfMonth(today));
+            }}
+            className="flex h-[26px] items-center gap-1 rounded-full bg-[var(--m-plate)] px-2.5 text-[12.5px] font-semibold text-foreground"
+          >
+            <Undo2 aria-hidden className="size-3" strokeWidth={2.25} />
+            Today
+          </button>
+        )}
       </div>
 
+      {monthOpen ? (
+        <div id="mobile-month" data-testid="mobile-calendar" className="px-0.5">
+          <MonthSheetCalendar
+            header={false}
+            selected={selectedDate}
+            month={month}
+            onMonthChange={setMonth}
+            weekStartsOn={weekStartIndex(weekStartDay)}
+            onPick={(date) => {
+              goToDay(date);
+              setMonthOpen(false);
+            }}
+          />
+        </div>
+      ) : (
+        <WeekStrip
+          selectedDate={selectedDate}
+          weekStartDay={weekStartDay}
+          onPick={(d) => goToDate(d, d > selectedDate ? 'left' : d < selectedDate ? 'right' : null)}
+          // goToDate's direction: 'left' moves forward in time (the new day
+          // comes in from the right), as the desktop chevrons do.
+          onPage={(delta) => goToDate(addDays(selectedDate, delta * 7), delta > 0 ? 'left' : 'right')}
+          onScrub={(d) => setSelectedDate(d)}
+        />
+      )}
+
+      <MonthGrabber open={monthOpen} onOpen={openMonth} />
+
+      {/* R1 Fill (round 8): the two tracks share the width, Display at the
+          end; the month key is gone, since the strip opens the month. */}
       <div className="flex items-center gap-2">
         <IconTrack
           label="Day or week"
           testIdPrefix="mobile-scope-"
           labels="all"
-          className="w-[112px] flex-none"
+          className="flex-1"
           value={scope}
           onChange={pickScope}
           options={[
@@ -376,71 +421,64 @@ function TitleMenu({
           label="Layout"
           testIdPrefix="mobile-layout-"
           labels="none"
-          className="flex-none"
+          className="flex-[1.25]"
           value={layout}
           onChange={setLayout}
           options={phoneLayouts(scope).map((l) => ({ value: l, ...LAYOUT_META[l] }))}
         />
-        <span className="flex-1" />
         <button
           type="button"
           data-testid="mobile-display-open"
           aria-label={displayLit ? 'Display, some settings on' : 'Display'}
           aria-haspopup="dialog"
           onClick={onDisplay}
-          className={menuKey}
+          className="pointer-events-auto relative grid size-[38px] flex-none place-items-center rounded-[11px] bg-[var(--m-plate)] text-muted-foreground transition-colors active:text-foreground"
         >
           <SlidersHorizontal className="size-[17px]" strokeWidth={1.75} />
           {displayLit && (
             <span aria-hidden className="absolute right-[7px] top-[7px] size-[6px] rounded-full bg-primary" />
           )}
         </button>
-        <button
-          type="button"
-          data-testid="mobile-calendar-open"
-          aria-label="Pick a month"
-          aria-haspopup="dialog"
-          aria-expanded={monthOpen}
-          onClick={() => setMonthOpen(true)}
-          className={menuKey}
-        >
-          <CalendarDays className="size-[17px]" strokeWidth={1.75} />
-        </button>
       </div>
+    </div>
+  );
+}
 
-      {away && (
-        <button
-          type="button"
-          data-testid="header-today"
-          onClick={() => {
-            goToDay(today);
-          }}
-          className="-mt-1 h-8 self-start rounded-[9px] px-1 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
-        >
-          Back to today
-        </button>
-      )}
-
-      {/* The month, from the calendar key. */}
-      <Drawer open={monthOpen} onOpenChange={setMonthOpen}>
-        <DrawerContent data-testid="mobile-view-sheet" grouped>
-          <SheetBar title="Pick a month" />
-          <DrawerDescription className="sr-only">Go to any day.</DrawerDescription>
-          <SheetBody data-testid="mobile-calendar">
-            <SheetGroup className="px-2 py-1">
-              <MonthSheetCalendar
-                selected={selectedDate}
-                weekStartsOn={weekStartIndex(weekStartDay)}
-                onPick={(date) => {
-                  setSelectedDate(date);
-                  setMonthOpen(false);
-                  onFold();
-                }}
-              />
-            </SheetGroup>
-          </SheetBody>
-        </DrawerContent>
-      </Drawer>
+/**
+ * The grabber under the strip: pull down to open the month in place, up to
+ * fold it; a tap toggles. A pointer-only twin of the month line's name, which
+ * is the control a screen reader or keyboard uses, so it is hidden from both.
+ */
+function MonthGrabber({ open, onOpen }: { open: boolean; onOpen: (open: boolean) => void }) {
+  const start = useRef<number | null>(null);
+  const done = useRef(false);
+  return (
+    <div
+      aria-hidden
+      data-testid="mobile-month-grabber"
+      onPointerDown={(e) => {
+        start.current = e.clientY;
+        done.current = false;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (start.current == null || done.current) return;
+        const dy = e.clientY - start.current;
+        if ((dy > 20 && !open) || (dy < -20 && open)) {
+          done.current = true;
+          onOpen(!open);
+        }
+      }}
+      onPointerUp={() => {
+        if (start.current != null && !done.current) onOpen(!open);
+        start.current = null;
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+      }}
+      className="grid h-4 cursor-ns-resize touch-none place-items-center"
+    >
+      <span className="h-1 w-[34px] rounded-full bg-muted-foreground/40" />
     </div>
   );
 }
@@ -485,14 +523,14 @@ export function AvatarKey({ href }: { href: string }) {
       className="m-frost-key pointer-events-auto flex flex-none items-center justify-center overflow-hidden text-[14px] font-semibold text-foreground"
     >
       {user?.avatarUrl ? (
-        <Avatar className="size-[30px]">
+        <Avatar className="m-avatar size-[30px]">
           <AvatarImage src={user.avatarUrl} alt="" />
           <AvatarFallback className="bg-transparent text-[13px] font-semibold text-foreground">
             {initials ?? <User className="size-[18px]" strokeWidth={1.75} />}
           </AvatarFallback>
         </Avatar>
       ) : initials ? (
-        <span>{initials}</span>
+        <span className="m-avatar grid size-[30px] place-items-center rounded-full">{initials}</span>
       ) : (
         <User className="size-[18px]" strokeWidth={1.75} />
       )}

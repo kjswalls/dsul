@@ -22,15 +22,29 @@ export function MonthSheetCalendar({
   selected,
   weekStartsOn,
   onPick,
+  month: shownMonth,
+  onMonthChange,
+  header = true,
 }: {
   /** None for a thing with no day yet: the month opens on today. */
   selected?: Date;
   weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   onPick: (date: Date) => void;
+  /** The month shown, when the caller holds it (the title menu's month line). */
+  month?: Date;
+  onMonthChange?: (month: Date) => void;
+  /** False drops the name and arrows row, for a caller that draws its own. */
+  header?: boolean;
 }) {
   // Opens on the chosen day's month, not the current one (DayPicker takes
   // `today` as its first month otherwise).
-  const [month, setMonth] = useState(() => startOfMonth(selected ?? new Date()));
+  const [ownMonth, setOwnMonth] = useState(() => startOfMonth(selected ?? new Date()));
+  const month = shownMonth ?? ownMonth;
+  const setMonth = (next: Date | ((m: Date) => Date)) => {
+    const value = typeof next === 'function' ? next(month) : next;
+    if (onMonthChange) onMonthChange(value);
+    else setOwnMonth(value);
+  };
   const now = new Date();
   const away = !isSameMonth(month, now);
 
@@ -44,39 +58,41 @@ export function MonthSheetCalendar({
 
   return (
     <div className="w-full" {...swipe}>
-      <div className="flex h-11 items-center">
-        <span className="select-none pl-1 text-[17px] font-semibold tracking-tight" aria-live="polite">
-          {format(month, 'MMMM yyyy')}
-        </span>
-        {away && (
+      {header && (
+        <div className="flex h-11 items-center">
+          <span className="select-none pl-1 text-[17px] font-semibold tracking-tight" aria-live="polite">
+            {format(month, 'MMMM yyyy')}
+          </span>
+          {away && (
+            <button
+              type="button"
+              data-testid="mobile-calendar-this-month"
+              onClick={() => setMonth(startOfMonth(now))}
+              className="ml-1 flex h-11 items-center px-2 text-[13px] text-muted-foreground active:text-foreground"
+            >
+              This month
+            </button>
+          )}
+          {/* Named as DayPicker names its own arrows, which these replace
+              (tests/e2e/helpers/app.ts finds them by these words). */}
           <button
             type="button"
-            data-testid="mobile-calendar-this-month"
-            onClick={() => setMonth(startOfMonth(now))}
-            className="ml-1 flex h-11 items-center px-2 text-[13px] text-muted-foreground active:text-foreground"
+            aria-label="Go to the Previous Month"
+            onClick={() => setMonth((m) => addMonths(m, -1))}
+            className="ml-auto flex size-11 items-center justify-center rounded-full text-foreground active:bg-secondary"
           >
-            This month
+            <ChevronLeft className="size-5" />
           </button>
-        )}
-        {/* Named as DayPicker names its own arrows, which these replace
-            (tests/e2e/helpers/app.ts finds them by these words). */}
-        <button
-          type="button"
-          aria-label="Go to the Previous Month"
-          onClick={() => setMonth((m) => addMonths(m, -1))}
-          className="ml-auto flex size-11 items-center justify-center rounded-full text-foreground active:bg-secondary"
-        >
-          <ChevronLeft className="size-5" />
-        </button>
-        <button
-          type="button"
-          aria-label="Go to the Next Month"
-          onClick={() => setMonth((m) => addMonths(m, 1))}
-          className="flex size-11 items-center justify-center rounded-full text-foreground active:bg-secondary"
-        >
-          <ChevronRight className="size-5" />
-        </button>
-      </div>
+          <button
+            type="button"
+            aria-label="Go to the Next Month"
+            onClick={() => setMonth((m) => addMonths(m, 1))}
+            className="flex size-11 items-center justify-center rounded-full text-foreground active:bg-secondary"
+          >
+            <ChevronRight className="size-5" />
+          </button>
+        </div>
+      )}
       <Calendar
         mode="single"
         // A tap on the chosen day picks it again rather than clearing it.

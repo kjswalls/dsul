@@ -94,7 +94,8 @@ export function IconTrack<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               'relative flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] text-[13px] transition-[flex-grow,background-color,color] duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none',
-              labels === 'none' && 'w-9 flex-none',
+              // Icons alone share the track, at least 36px each.
+              labels === 'none' && 'min-w-9 flex-1',
               on
                 ? cn(
                     labels === 'none' ? '' : even ? 'flex-1' : 'flex-[2.6]',

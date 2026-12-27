@@ -143,6 +143,95 @@ describe('the title', () => {
   });
 });
 
+describe('the week strip and the month (round 8)', () => {
+  const row = () => screen.getByRole('group', { name: 'Week' });
+  /** jsdom lays nothing out: give the strip a 280px row at x 0. */
+  const layOut = () =>
+    vi.spyOn(row(), 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 280, height: 50, right: 280, bottom: 50, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+
+  it('pages a whole week on a sideways drag, forward on a drag left', () => {
+    renderHeader();
+    openMenu();
+    layOut();
+    const day = screen.getAllByTestId('week-day')[4];
+    fireEvent.pointerDown(day, { clientX: 200, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(row(), { clientX: 120, clientY: 22, pointerId: 1 });
+    fireEvent.pointerUp(row(), { clientX: 120, clientY: 22, pointerId: 1 });
+    // Aug 24 (Monday) + 7.
+    expect(usePlannerStore.getState().selectedDate.getDate()).toBe(31);
+    expect(usePlannerStore.getState().navDirection).toBe('left');
+  });
+
+  it('leaves the week alone on a short drag, and the drag is not a tap', () => {
+    renderHeader();
+    openMenu();
+    layOut();
+    const day = screen.getAllByTestId('week-day')[4];
+    fireEvent.pointerDown(day, { clientX: 200, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(row(), { clientX: 188, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(row(), { clientX: 188, clientY: 20, pointerId: 1 });
+    fireEvent.click(day);
+    expect(usePlannerStore.getState().selectedDate.getDate()).toBe(24);
+  });
+
+  it('scrubs: a press on the chosen day and a drag along the row moves the pick day by day', () => {
+    renderHeader();
+    openMenu();
+    layOut();
+    const chosen = screen.getAllByTestId('week-day')[1];
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.pointerDown(chosen, { clientX: 60, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(row(), { clientX: 140, clientY: 20, pointerId: 1 });
+    // 140 of 280 is the fourth column: Wednesday Aug 26.
+    expect(usePlannerStore.getState().selectedDate.getDate()).toBe(26);
+    fireEvent.pointerMove(row(), { clientX: 275, clientY: 20, pointerId: 1 });
+    expect(usePlannerStore.getState().selectedDate.getDate()).toBe(29);
+    fireEvent.pointerUp(row(), { clientX: 275, clientY: 20, pointerId: 1 });
+    // Still the same week: a scrub never pages.
+    expect(screen.getAllByTestId('week-day')[0]).toHaveAttribute('data-date', '2026-08-23');
+  });
+
+  it('opens the month in place from its name, picks a day there, and folds back to the strip', () => {
+    renderHeader();
+    openMenu();
+    fireEvent.click(screen.getByTestId('mobile-calendar-open'));
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryAllByTestId('week-day')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the Next Month' }));
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveTextContent('September 2026');
+    const sept10 = screen.getByTestId('mobile-calendar').querySelector('[data-day="2026-09-10"] button')!;
+    fireEvent.click(sept10);
+    expect(usePlannerStore.getState().selectedDate.toDateString()).toBe(new Date(2026, 8, 10).toDateString());
+    // Folded back to the strip, the card still open.
+    expect(screen.getAllByTestId('week-day')).toHaveLength(7);
+    expect(screen.getByTestId('mobile-view-menu')).toBeInTheDocument();
+  });
+
+  it('opens and folds the month with a pull on the grabber', () => {
+    renderHeader();
+    openMenu();
+    const grab = screen.getByTestId('mobile-month-grabber');
+    fireEvent.pointerDown(grab, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(grab, { clientY: 130, pointerId: 1 });
+    fireEvent.pointerUp(grab, { clientY: 130, pointerId: 1 });
+    expect(screen.getByTestId('mobile-calendar')).toBeInTheDocument();
+    fireEvent.pointerDown(grab, { clientY: 130, pointerId: 1 });
+    fireEvent.pointerMove(grab, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(grab, { clientY: 100, pointerId: 1 });
+    expect(screen.queryByTestId('mobile-calendar')).toBeNull();
+  });
+
+  it('puts Back to today on the month line as a chip', async () => {
+    renderHeader();
+    openMenu();
+    const back = await screen.findByTestId('header-today');
+    expect(back).toHaveAccessibleName('Back to today');
+    expect(back).toHaveTextContent('Today');
+  });
+});
+
 describe('the title menu (E2)', () => {
   it('grows under the title on a tap and folds on the next', () => {
     renderHeader();
@@ -213,12 +302,14 @@ describe('the title menu (E2)', () => {
     expect(useViewStore.getState().layout).toBe('schedule');
   });
 
-  it('puts Display and the month on the line, and no ⋯', () => {
+  it('puts Display on the line, the month on its own line over the strip, and no ⋯', () => {
     renderHeader();
     openMenu();
     expect(screen.queryByTestId('mobile-view-more')).toBeNull();
     expect(screen.getByTestId('mobile-display-open')).toHaveAccessibleName('Display');
-    expect(screen.getByTestId('mobile-calendar-open')).toHaveAccessibleName('Pick a month');
+    // Round 8: the month's name opens the month in place; no month key.
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveAccessibleName('August 2026. Open the month');
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveTextContent('August 2026');
     // The layouts are icons alone; their names are in the labels.
     expect(screen.getByTestId('mobile-layout-buckets')).toHaveTextContent('');
     expect(screen.getByTestId('mobile-layout-buckets')).toHaveAccessibleName('Buckets');
