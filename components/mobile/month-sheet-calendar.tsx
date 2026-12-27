@@ -5,6 +5,7 @@ import { useSwipeable } from 'react-swipeable';
 import { addMonths, format, isSameMonth, startOfMonth } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 /**
  * Pick a month, sized for a thumb (Kirby, 2026-12-21: the desktop picker in a
@@ -25,6 +26,7 @@ export function MonthSheetCalendar({
   month: shownMonth,
   onMonthChange,
   header = true,
+  snug = false,
 }: {
   /** None for a thing with no day yet: the month opens on today. */
   selected?: Date;
@@ -35,6 +37,8 @@ export function MonthSheetCalendar({
   onMonthChange?: (month: Date) => void;
   /** False drops the name and arrows row, for a caller that draws its own. */
   header?: boolean;
+  /** 36px rows, so six weeks fit in a menu grown inside a short sheet. */
+  snug?: boolean;
 }) {
   // Opens on the chosen day's month, not the current one (DayPicker takes
   // `today` as its first month otherwise).
@@ -115,8 +119,8 @@ export function MonthSheetCalendar({
           weekdays: 'flex',
           weekday: 'flex-1 select-none pb-1 pt-1 text-center text-[12px] font-normal text-muted-foreground',
           week: 'flex w-full',
-          day: 'relative flex h-11 flex-1 select-none items-center justify-center p-0 text-center',
-          day_button: '!size-10 !min-w-0 !aspect-auto rounded-[10px] text-[15px] tabular-nums',
+          day: cn('relative flex flex-1 select-none items-center justify-center p-0 text-center', snug ? 'h-9' : 'h-11'),
+          day_button: cn('!min-w-0 !aspect-auto rounded-[10px] text-[15px] tabular-nums', snug ? '!h-9 !w-11' : '!size-10'),
           outside: 'text-muted-foreground/60 aria-selected:text-muted-foreground',
         }}
       />

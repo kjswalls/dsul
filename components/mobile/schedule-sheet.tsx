@@ -1,224 +1,545 @@
 'use client';
 
+import { useEffect, useRef, useState, type ComponentType, type SVGProps } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowDown, ArrowUp, Clock, Sunrise, Sun, Sunset, ArrowLeftToLine, Redo2, SkipForward, Trash2, Undo2, ListChecks, Pause, Play } from 'lucide-react';
-import { SheetAction, SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
+import { addMonths, format, startOfMonth } from 'date-fns';
+import {
+  ArrowDown,
+  ArrowLeftToLine,
+  ArrowUp,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ListChecks,
+  Pause,
+  Play,
+  SkipForward,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
+
+import { GrowMenu, type GrowMenuHandle } from '@/components/mobile/grow-menu';
+import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
+import { SheetBar, SheetBody } from '@/components/mobile/sheet-parts';
 import { Drawer, DrawerContent } from '@/components/ui/drawer';
-import { usePlannerStore } from '@/lib/planner-store';
+import { suppressionLabel, suppressionReason } from '@/lib/active';
 import { useAwayStore } from '@/lib/away-store';
-import { useUIStore } from '@/lib/ui-store';
+import { cadenceLabel } from '@/lib/cadence';
+import { addDaysStr } from '@/lib/container-schedule';
+import { BUCKET_ORDER } from '@/lib/day-items';
+import { repeatPatch } from '@/lib/item-edit';
+import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
+import { ITEM_VERBS, deleteConfirmRequest } from '@/lib/item-verbs';
+import { moveWords, phoneVerbContext, pickPhoneDay } from '@/lib/phone-moves';
+import { weekStartIndex } from '@/lib/phone-today';
+import type { Item, TimeBucket } from '@/lib/planner-types';
+import { usePlannerStore } from '@/lib/planner-store';
+import { isRecurring } from '@/lib/recurrence';
+import { DAY_SHORT, REPEAT_PRESETS, ruleFor, weekOrder } from '@/lib/repeat-days';
+import { formatTargetDay } from '@/lib/row-moves';
+import { DAY_LONG, dayPhrase, daysOf, noonOf, repeatPhrase, timePhrase, TIME_WORDS } from '@/lib/row-sentence';
 import { useScheduleSheet } from '@/lib/schedule-sheet-store';
 import { useSelectionStore } from '@/lib/selection-store';
-import { getItemTypeConfig, isPausable } from '@/lib/item-registry';
-import { deleteConfirmRequest } from '@/lib/item-verbs';
-import { BUCKET_ORDER } from '@/lib/day-items';
-import { isRecurring, isSkippedOnDate, toDateStr } from '@/lib/recurrence';
-import { isPausedOn, suppressionReason, suppressionLabel } from '@/lib/active';
-import { milestoneItemIds } from '@/lib/goals';
-import { canMoveToNextDay, canSendToBraindump, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
-import type { TimeBucket, Task } from '@/lib/planner-types';
+import { useUIStore } from '@/lib/ui-store';
+import { cn } from '@/lib/utils';
 
-const BUCKET_META: Record<TimeBucket, { label: string; icon: typeof Clock }> = {
-  anytime: { label: 'Anytime', icon: Clock },
-  morning: { label: 'Morning', icon: Sunrise },
-  afternoon: { label: 'Afternoon', icon: Sun },
-  evening: { label: 'Evening', icon: Sunset },
-};
+type Icon = ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number | string }>;
+type MenuId = 'day' | 'time' | 'repeat' | 'calendar';
+
+/** How long a pick shows its check before the menu folds away. */
+const PICKED_MS = 130;
 
 /**
- * Mobile tap-to-schedule sheet. A row's ellipsis opens it; picking a bucket
- * schedules the item for the currently selected day (tasks) or assigns its
- * bucket (habits) — the same store commands a drop emits, so undo works. Also
- * offers skip/unskip (recurring items of a skippable type), unschedule
- * (scheduled tasks) and delete.
+ * What a planner row's ⋯ (or a held row's More) opens on the phone: when the
+ * item is, as a sentence whose words grow into menus, over the days to tap
+ * (Kirby's pick, 2026-12-27; mock row-actions-r4, "Mixed").
+ *
+ * Choosing a day, a time or a repeat keeps the sheet open, since the planner
+ * behind it changes as you choose. Everything under the days does one thing
+ * and closes. A repeating item, habit or task, trades the next seven days for
+ * the weekdays it falls on: moving one of those by a day would move the series.
+ *
+ * Every write is one the rest of the app makes, so each is one Undo.
  */
 export function ScheduleSheet() {
   const row = useScheduleSheet((s) => s.row);
-  const close = useScheduleSheet((s) => s.close);
-  const rowDateStr = useScheduleSheet((s) => s.dateStr);
+  const dateStr = useScheduleSheet((s) => s.dateStr);
   const moves = useScheduleSheet((s) => s.moves);
-  const {
-    scheduleTask,
-    assignHabitToBucket,
-    unscheduleTask,
-    moveTaskToDate,
-    setItemSkipped,
-    setItemPaused,
-    deleteTask,
-    deleteHabit,
-    selectedDate,
-    userTimezone,
-    items,
-    routines,
-    seasons,
-    goals,
-  } = usePlannerStore(useShallow((s) => ({ scheduleTask: s.scheduleTask, assignHabitToBucket: s.assignHabitToBucket, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, setItemPaused: s.setItemPaused, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, selectedDate: s.selectedDate, userTimezone: s.userTimezone, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals })));
+  const close = useScheduleSheet((s) => s.close);
+
+  // Held past the close, so the sheet does not empty as it slides away.
+  const [shown, setShown] = useState({ row, dateStr, moves });
+  const [menu, setMenu] = useState<MenuId | null>(null);
+  if (row && (row !== shown.row || dateStr !== shown.dateStr || moves !== shown.moves)) {
+    setShown({ row, dateStr, moves });
+    setMenu(null);
+  }
+
+  const { items, routines, seasons, weekStartDay, timeFormat } = usePlannerStore(
+    useShallow((s) => ({
+      items: s.items,
+      routines: s.routines,
+      seasons: s.seasons,
+      weekStartDay: s.weekStartDay,
+      timeFormat: s.timeFormat,
+    }))
+  );
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
-  // Mobile multi-select entry: no long-press (that gesture belongs to dnd-kit's
-  // TouchSensor drag), so selection is toggled here from the action sheet. Two+
-  // selected raises the same bulk bar as desktop.
-  const isMultiSelected = useSelectionStore((s) => (row ? s.selectedIds.has(row.item.id) : false));
+  // Selecting starts here on touch: holding a row lifts it.
+  const isSelected = useSelectionStore((s) => (shown.row ? s.selectedIds.has(shown.row.item.id) : false));
 
-  const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const task = row?.itemType === 'task' ? (row.item as Task) : null;
-  const taskScheduled = !!task && (task.isScheduled || !!task.timeBucket);
+  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<GrowMenuHandle>(null);
+  const picked = useRef(0);
+  useEffect(() => () => window.clearTimeout(picked.current), []);
+  const opener = (id: MenuId) => bodyRef.current?.querySelector<HTMLElement>(`[data-opens="${id}"]`) ?? null;
 
-  // Skip/unskip lives here because touch has no hover: the row's control
-  // cluster is desktop-only, so without this the capability simply does not
-  // exist on mobile (#195). Same registry gate the row uses.
-  const dateStr = toDateStr(selectedDate, tz);
-  const projected = row?.item as { type?: string; customType?: string } | undefined;
-  const typeName = projected?.type === 'custom' ? projected.customType! : row?.itemType;
-  const canSkip =
-    !!row && !!typeName && getItemTypeConfig(typeName).skippable && isRecurring(row.item);
-  const isSkipped = canSkip && isSkippedOnDate(row.item, dateStr);
+  // A menu that folds hands focus back to what it grew from, once that is live again.
+  const lastMenu = useRef<MenuId | null>(null);
+  useEffect(() => {
+    const previous = lastMenu.current;
+    lastMenu.current = menu;
+    if (row && previous && !menu) opener(previous)?.focus({ preventScroll: true });
+  }, [menu, row]);
 
-  // Pause, same parity reasoning as skip above. Two deliberate differences:
-  //
-  // The live item is re-resolved from the store rather than read off `row`,
-  // which is a snapshot taken when the sheet opened and never refreshed. Every
-  // other row here closes the sheet immediately so nobody notices; pause state
-  // has to be right the moment it is read.
-  //
-  // And it resolves at TODAY, not `dateStr`. That variable is the navigated
-  // day, which is correct for a per-occurrence skip and wrong for a pause —
-  // Resume would disappear whenever the user walked to a day outside the pause
-  // interval, and the sheet also opens from braindump rows, which have no date
-  // at all.
-  const liveItem = row ? items.find((i) => i.id === row.item.id) : undefined;
-  const todayStr = toDateStr(new Date(), tz);
-  const canPause = !!liveItem && isPausable(liveItem);
-  const isPaused = !!liveItem && isPausedOn(liveItem, todayStr, tz);
-  // The button above stays ITEM-level on purpose — it is what Pause/Resume can
-  // actually act on, and offering Resume for a container-caused hide would be a
-  // genuine no-op. But the sheet is the only place a paused row is reachable on
-  // touch, so when the cause is a container it has to SAY so: otherwise the
-  // user taps Resume, the row stays hidden, and nothing anywhere explains it.
-  const reason = liveItem
-    ? suppressionReason(liveItem, todayStr, { userTimezone: tz, routines, seasons, away })
-    : null;
+  if (!shown.row) return null;
+
+  // The row is a snapshot from the moment it was tapped, and it is what the
+  // changed words are measured against. The item is the store's own.
+  const before = shown.row.item as Item;
+  const item = items.find((i) => i.id === before.id) ?? before;
+  const isHabit = shown.row.itemType === 'habit';
+  const ctx = phoneVerbContext(item, shown.dateStr);
+  const { todayStr, tz } = ctx;
+  const repeats = isHabit || isRecurring(item);
+  const startDate = item.type === 'habit' ? undefined : item.startDate;
+  const can = (id: 'reschedule' | 'braindump' | 'skip' | 'unskip' | 'pause' | 'resume') => ITEM_VERBS[id].eligible(item, ctx);
+  const canDay = !repeats && can('reschedule');
+
+  // Pause above is the item's own. When a container hides it instead, Resume
+  // would do nothing, so the sheet says who is holding it.
+  const reason = suppressionReason(item, todayStr, { userTimezone: tz, routines, seasons, away });
   const containerReason = reason && reason.kind !== 'paused' ? reason : null;
 
-  // Put-it-off verbs, gated exactly as the desktop row's (lib/row-moves.ts),
-  // off the live item. The next day is only offered for a dated row: a
-  // braindump row opens with no date, and has no day to put off.
-  // Asked at the row's own day (a week column's, not the selected one) — the
-  // same date the desktop row carries from.
-  const moveDateStr = rowDateStr ?? dateStr;
-  const nextDay = nextDayTarget(moveDateStr, todayStr);
-  const canNextDay =
-    !!rowDateStr && !!liveItem && !!row && canMoveToNextDay(liveItem, row.itemType, moveDateStr);
-  const canBraindump =
-    taskScheduled &&
-    !!liveItem &&
-    !!row &&
-    canSendToBraindump(liveItem, row.itemType, moveDateStr, milestoneItemIds(goals ?? []));
+  const next = Array.from({ length: 7 }, (_, i) => addDaysStr(todayStr, i));
+  const order = weekOrder(weekStartDay);
+  const daysOn = daysOf(item);
 
-  const schedule = (bucket: TimeBucket) => {
-    if (!row) return;
-    if (row.itemType === 'task') scheduleTask(row.item.id, bucket, undefined, toDateStr(selectedDate, tz));
-    else assignHabitToBucket(row.item.id, bucket);
-    close();
+  const openMenu = (id: MenuId) => {
+    window.clearTimeout(picked.current);
+    if (id === 'calendar') setMonth(startOfMonth(noonOf(startDate ?? todayStr)));
+    setMenu(id);
+  };
+  /** One pick is the whole choice: let the check show, then fold. */
+  const settle = () => {
+    window.clearTimeout(picked.current);
+    picked.current = window.setTimeout(() => menuRef.current?.close(), PICKED_MS);
+  };
+  /** Escape, or a tap off the sheet, puts away the menu before the sheet. */
+  const menuFirst = (e: Event) => {
+    if (!menu) return;
+    e.preventDefault();
+    menuRef.current?.close();
   };
 
+  const setDay = (day: string) => {
+    if (day !== startDate) pickPhoneDay(item.id, shown.dateStr, day);
+  };
+  const setTime = (bucket: TimeBucket) => {
+    if (bucket === (item.timeBucket ?? 'anytime') && !item.startTime) return;
+    const s = usePlannerStore.getState();
+    if (isHabit) s.assignHabitToBucket(item.id, bucket);
+    // No date: a time of day leaves the item, or its series, on the day it has.
+    else s.scheduleTask(item.id, bucket, undefined, undefined, { landsOn: ctx.dateStr });
+  };
+  const setDays = (days: number[]) => {
+    const rule = ruleFor(days);
+    const patch = repeatPatch('habit', rule.frequency, rule.days ?? [], 1);
+    const s = usePlannerStore.getState();
+    if (isHabit) s.updateHabit(item.id, patch);
+    else s.updateTask(item.id, patch);
+  };
   /** Do it, and close. */
   const act = (run: () => void) => () => {
     run();
     close();
   };
 
-  const onDelete = () => {
-    if (!row) return;
-    const { id } = row.item;
-    const isTask = row.itemType === 'task';
-    close();
-    // The type's own title and words, as every other delete prompt: to the Trash, not gone.
-    confirm(
-      deleteConfirmRequest(row.item, typeName ?? row.itemType, () => (isTask ? deleteTask(id) : deleteHabit(id)))
+  const word = (id: MenuId, label: string, phrase: string, was: string, after = '') => {
+    const set = phrase !== was;
+    return (
+      // The full stop is held to its word, so no line starts with one.
+      <span className="inline-flex max-w-full whitespace-nowrap align-bottom">
+        <button
+          type="button"
+          aria-haspopup="true"
+          aria-expanded={menu === id}
+          aria-label={`${label}: ${phrase}`}
+          data-opens={id}
+          data-testid={`sheet-word-${id}`}
+          data-set={set || undefined}
+          onClick={() => openMenu(id)}
+          className={cn(
+            // 44px to press on a 40px line: the 2px each side falls between lines.
+            '-my-0.5 min-h-11 truncate rounded-md font-semibold text-foreground underline underline-offset-[6px] active:bg-accent',
+            set ? 'decoration-primary decoration-[3px]' : 'decoration-foreground/25 decoration-[1.5px]'
+          )}
+        >
+          {phrase}
+        </button>
+        {after}
+      </span>
     );
   };
 
+  const wasDate = isHabit ? undefined : (before as { startDate?: string }).startDate;
+  const timeWord = word('time', 'Time of day', timePhrase(item, timeFormat), timePhrase(before, timeFormat), '.');
+  const when = repeats
+    ? word('repeat', 'Repeat', repeatPhrase(item, order), repeatPhrase(before, order))
+    : canDay
+      ? word('day', 'Day', dayPhrase(startDate, todayStr), dayPhrase(wasDate, todayStr), startDate ? '' : '.')
+      : dayPhrase(startDate, todayStr);
+
+  const project = item.project && item.project !== 'none' ? item.project : null;
+  const dayNote = !startDate ? 'Braindump' : startDate === todayStr ? 'Today' : startDate === next[1] ? 'Tomorrow' : formatTargetDay(startDate);
+  const note = [repeats ? cadenceLabel(item) : dayNote, project].filter(Boolean).join(', ');
+
+  // Move up and Move down were asked of the list the row was in when tapped.
+  const placed =
+    startDate === wasDate && item.timeBucket === before.timeBucket && item.startTime === before.startTime && daysOn.join() === daysOf(before).join();
+
+  const skipped = can('unskip');
+  const paused = can('resume');
+  const pausable = paused || can('pause');
+  const pause = {
+    icon: paused ? Play : Pause,
+    label: paused ? 'Resume' : 'Pause',
+    testId: paused ? 'sheet-resume-button' : 'sheet-pause-button',
+    onClick: act(() => ITEM_VERBS[paused ? 'resume' : 'pause'].run(item, ctx)),
+  };
+
+  const onDelete = () => {
+    close();
+    // The type's own title and words, as every other delete prompt: to the Trash, not gone.
+    confirm(
+      deleteConfirmRequest(item, itemTypeName(item), () => {
+        const s = usePlannerStore.getState();
+        if (isHabit) s.deleteHabit(item.id);
+        else s.deleteTask(item.id);
+      })
+    );
+  };
+
+  const tiles = [
+    canDay && (
+      <Tile key="calendar" icon={CalendarDays} label="Another day" testId="sheet-another-day" opens="calendar" onClick={() => openMenu('calendar')} />
+    ),
+    !repeats && can('braindump') && (
+      <Tile key="braindump" icon={ArrowLeftToLine} label="Braindump" testId="sheet-braindump-button" onClick={act(() => ITEM_VERBS.braindump.run(item, ctx))} />
+    ),
+    repeats && getItemTypeConfig(itemTypeName(item)).skippable && (
+      <Tile
+        key="skip"
+        icon={skipped ? Undo2 : SkipForward}
+        label={skipped ? 'Unskip' : moveWords(item, ctx).skip}
+        testId={skipped ? 'sheet-unskip-button' : 'sheet-skip-button'}
+        // Done already, or no longer on this day: it keeps its place and rests.
+        disabled={!skipped && !can('skip')}
+        onClick={act(() => ITEM_VERBS[skipped ? 'unskip' : 'skip'].run(item, ctx))}
+      />
+    ),
+    repeats && pausable && <Tile key="pause" {...pause} />,
+  ].filter(Boolean);
+
   return (
     <Drawer open={!!row} onOpenChange={(o) => !o && close()}>
-      <DrawerContent aria-describedby={undefined} grouped>
-        <SheetBar title={row?.item.title} />
-        <SheetBody>
-          <div className="grid shrink-0 grid-cols-4 gap-2">
-            {BUCKET_ORDER.map((b) => {
-              const { label, icon: Icon } = BUCKET_META[b];
-              return (
-                <button
-                  key={b}
-                  type="button"
-                  className="m-sheet-group flex h-[68px] flex-col items-center justify-center gap-1.5 text-[13px] font-medium text-foreground transition-colors active:bg-accent"
-                  onClick={() => schedule(b)}
-                >
-                  <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} aria-hidden />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          <SheetGroup>
-            {canNextDay && (
-              <SheetAction
-                icon={Redo2}
-                label={nextDayLabel(nextDay, todayStr)}
-                testId="sheet-tomorrow-button"
-                onClick={act(() => row && moveTaskToDate(row.item.id, nextDay))}
-              />
-            )}
-            {canBraindump && (
-              <SheetAction
-                icon={ArrowLeftToLine}
-                label="Move to Braindump"
-                onClick={act(() => row && unscheduleTask(row.item.id))}
-              />
-            )}
-            {moves?.up && <SheetAction icon={ArrowUp} label="Move up" testId="sheet-move-up-button" onClick={act(moves.up)} />}
-            {moves?.down && (
-              <SheetAction icon={ArrowDown} label="Move down" testId="sheet-move-down-button" onClick={act(moves.down)} />
-            )}
-            <SheetAction
-              icon={ListChecks}
-              label={isMultiSelected ? 'Deselect' : 'Select'}
-              onClick={act(() => row && useSelectionStore.getState().toggle(row.item.id))}
-            />
-          </SheetGroup>
-
-          {(canSkip || canPause) && (
-            <SheetGroup>
-              {canSkip && (
-                <SheetAction
-                  icon={isSkipped ? Undo2 : SkipForward}
-                  label={isSkipped ? 'Unskip today' : 'Skip today'}
-                  testId={isSkipped ? 'sheet-unskip-button' : 'sheet-skip-button'}
-                  onClick={act(() => row && setItemSkipped(row.item.id, !isSkipped, selectedDate))}
-                />
-              )}
-              {canPause && (
-                <SheetAction
-                  icon={isPaused ? Play : Pause}
-                  label={isPaused ? 'Resume' : 'Pause'}
-                  testId={isPaused ? 'sheet-resume-button' : 'sheet-pause-button'}
-                  onClick={act(() => row && setItemPaused(row.item.id, !isPaused))}
-                />
-              )}
-            </SheetGroup>
-          )}
-          {containerReason && (
-            <p className="shrink-0 px-3.5 text-xs text-muted-foreground" data-testid="sheet-suppression-note">
-              {suppressionLabel(containerReason, { long: true })}
+      <DrawerContent
+        aria-describedby={undefined}
+        data-testid="row-actions-sheet"
+        grouped
+        onEscapeKeyDown={menuFirst}
+        onInteractOutside={menuFirst}
+      >
+        <div inert={!!menu} className="flex min-h-0 flex-1 flex-col">
+          <SheetBar title={item.title} note={note} />
+          <SheetBody ref={bodyRef} className="gap-0">
+            <p className="shrink-0 text-pretty px-1.5 text-[23px] font-medium leading-10 tracking-[-0.015em] text-muted-foreground">
+              Do it {when}
+              {(repeats || startDate) && <> {timeWord}</>}
+              {!repeats && !startDate && !canDay && '.'}
             </p>
-          )}
 
-          <SheetGroup>
-            <SheetAction icon={Trash2} label="Delete" danger onClick={onDelete} />
-          </SheetGroup>
-        </SheetBody>
+            {canDay && (
+              <div role="radiogroup" aria-label="Day" className="m-day-strip mt-4 grid shrink-0 grid-cols-7">
+                {next.map((day) => {
+                  const d = noonOf(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      role="radio"
+                      aria-checked={day === startDate}
+                      aria-label={format(d, 'EEEE, MMMM d')}
+                      data-testid={`sheet-day-${day}`}
+                      onClick={() => setDay(day)}
+                      className="flex h-[62px] flex-col items-center justify-center gap-0.5 text-lg font-medium tabular-nums"
+                    >
+                      <span className="text-xs font-normal opacity-70">{DAY_SHORT[d.getDay()]}</span>
+                      {d.getDate()}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {repeats && (
+              <div role="group" aria-label="Repeats on" className="m-day-strip mt-4 grid shrink-0 grid-cols-7 gap-[3px]">
+                {order.map((d) => {
+                  const on = daysOn.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      aria-label={DAY_LONG[d]}
+                      // Something that repeats keeps at least one day.
+                      aria-disabled={on && daysOn.length === 1}
+                      data-testid={`sheet-repeat-${d}`}
+                      onClick={() => {
+                        if (!on) setDays([...daysOn, d]);
+                        else if (daysOn.length > 1) setDays(daysOn.filter((x) => x !== d));
+                      }}
+                      className="h-11 text-sm"
+                    >
+                      {DAY_SHORT[d]}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {tiles.length > 0 && <div className="mt-2 grid shrink-0 auto-cols-fr grid-flow-col gap-2">{tiles}</div>}
+
+            {containerReason && (
+              <p className="shrink-0 px-1.5 pt-3 text-xs text-muted-foreground" data-testid="sheet-suppression-note">
+                {suppressionLabel(containerReason, { long: true })}
+              </p>
+            )}
+
+            <div className="m-key-row mt-3 flex shrink-0 gap-2">
+              {shown.moves && (
+                <div>
+                  <Key icon={ArrowUp} name="Move up" testId="sheet-move-up-button" disabled={!placed || !shown.moves.up} onClick={act(() => shown.moves?.up?.())} />
+                  <Key
+                    icon={ArrowDown}
+                    name="Move down"
+                    testId="sheet-move-down-button"
+                    disabled={!placed || !shown.moves.down}
+                    onClick={act(() => shown.moves?.down?.())}
+                  />
+                </div>
+              )}
+              <div>
+                <Key
+                  icon={ListChecks}
+                  label={isSelected ? 'Deselect' : 'Select'}
+                  testId="sheet-select-button"
+                  onClick={act(() => useSelectionStore.getState().toggle(item.id))}
+                />
+                {!repeats && pausable && <Key {...pause} />}
+              </div>
+              <div>
+                <Key icon={Trash2} label="Delete" testId="sheet-delete-button" danger onClick={onDelete} />
+              </div>
+            </div>
+          </SheetBody>
+        </div>
+
+        {menu === 'calendar' ? (
+          <GrowMenu
+            key="calendar"
+            ref={menuRef}
+            from={() => opener('calendar')}
+            title={format(month, 'MMMM yyyy')}
+            testId="sheet-calendar"
+            onClose={() => setMenu(null)}
+            keys={
+              <>
+                <MonthKey icon={ChevronLeft} name="Go to the Previous Month" onClick={() => setMonth((m) => addMonths(m, -1))} />
+                <MonthKey icon={ChevronRight} name="Go to the Next Month" onClick={() => setMonth((m) => addMonths(m, 1))} />
+              </>
+            }
+          >
+            <div className="px-2">
+              <MonthSheetCalendar
+                header={false}
+                snug
+                selected={startDate ? noonOf(startDate) : undefined}
+                weekStartsOn={weekStartIndex(weekStartDay)}
+                month={month}
+                onMonthChange={setMonth}
+                onPick={(d) => {
+                  setDay(format(d, 'yyyy-MM-dd'));
+                  settle();
+                }}
+              />
+            </div>
+          </GrowMenu>
+        ) : menu ? (
+          <GrowMenu
+            key={menu}
+            ref={menuRef}
+            from={() => opener(menu)}
+            title={{ day: 'Day', time: 'Time of day', repeat: 'Repeat' }[menu]}
+            testId="sheet-word-menu"
+            onClose={() => setMenu(null)}
+          >
+            {menu === 'day' &&
+              next.map((day, i) => (
+                <Pick
+                  key={day}
+                  label={i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : DAY_LONG[noonOf(day).getDay()]}
+                  rail={i > 1 ? format(noonOf(day), 'MMM d') : undefined}
+                  on={day === startDate}
+                  onClick={() => setDay(day)}
+                  onPicked={settle}
+                />
+              ))}
+            {menu === 'time' &&
+              BUCKET_ORDER.map((b) => (
+                <Pick
+                  key={b}
+                  label={TIME_WORDS[b].name}
+                  on={!item.startTime && b === (item.timeBucket ?? 'anytime')}
+                  onClick={() => setTime(b)}
+                  onPicked={settle}
+                />
+              ))}
+            {menu === 'repeat' &&
+              REPEAT_PRESETS.map((p) => (
+                <Pick
+                  key={p.value}
+                  label={p.value === 'daily' ? 'Every day' : p.label}
+                  on={daysOn.join() === p.days.join()}
+                  onClick={() => {
+                    if (daysOn.join() !== p.days.join()) setDays(p.days);
+                  }}
+                  onPicked={settle}
+                />
+              ))}
+          </GrowMenu>
+        ) : null}
       </DrawerContent>
     </Drawer>
+  );
+}
+
+/** One of the two things most often done to a row. */
+function Tile({
+  icon: Icon,
+  label,
+  testId,
+  opens,
+  disabled,
+  onClick,
+}: {
+  icon: Icon;
+  label: string;
+  testId: string;
+  /** The menu this grows into. */
+  opens?: MenuId;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      data-opens={opens}
+      aria-haspopup={opens ? 'true' : undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-12 min-w-0 items-center justify-center gap-2 rounded-2xl bg-[var(--paper-3)] px-2 text-[15px] font-medium text-foreground transition-colors active:bg-accent disabled:text-muted-foreground disabled:opacity-60"
+    >
+      <Icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+/** A key in the bottom row: a small icon and its word, or the icon alone. */
+function Key({
+  icon: Icon,
+  label,
+  name,
+  testId,
+  danger,
+  disabled,
+  onClick,
+}: {
+  icon: Icon;
+  label?: string;
+  /** What a screen reader says for an icon alone. */
+  name?: string;
+  testId: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-label={name}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(danger ? 'text-destructive' : 'text-muted-foreground', label ? 'gap-[5px] px-2' : 'px-3')}
+    >
+      <Icon className={label ? 'size-3.5' : 'size-[17px]'} strokeWidth={label ? 1.9 : 1.75} aria-hidden />
+      {label}
+    </button>
+  );
+}
+
+function MonthKey({ icon: Icon, name, onClick }: { icon: Icon; name: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={name} onClick={onClick} className="flex size-11 items-center justify-center rounded-full text-foreground active:bg-accent">
+      <Icon className="size-5" aria-hidden />
+    </button>
+  );
+}
+
+/** A line in a word's menu. Picking it is the whole choice, so the menu then folds. */
+function Pick({
+  label,
+  rail,
+  on,
+  onClick,
+  onPicked,
+}: {
+  label: string;
+  rail?: string;
+  on: boolean;
+  onClick: () => void;
+  onPicked: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={on}
+      onClick={() => {
+        onClick();
+        onPicked();
+      }}
+      className={cn('flex min-h-11 w-full items-center gap-3 px-3.5 text-left text-[15px] text-foreground active:bg-accent', on && 'font-medium')}
+    >
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {rail && <span className="shrink-0 text-xs text-muted-foreground">{rail}</span>}
+      {on && <Check className="size-4 shrink-0" aria-hidden />}
+    </button>
   );
 }
