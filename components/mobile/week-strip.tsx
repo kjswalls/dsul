@@ -25,24 +25,37 @@ const FLICK_AT_PX = 24;
  *   buzz where the browser has one.
  * - A tap picks a day.
  *
+ * The row sheet (schedule-sheet.tsx) draws the same strip in ink: there the week
+ * shown (`from`) and the chosen day are held apart, so paging only looks.
+ *
  * Pointer events, `touch-action: pan-y`, so the page keeps its vertical
  * gestures and the strip takes the horizontal ones.
  */
 export function WeekStrip({
   selectedDate,
-  weekStartDay,
+  weekStartDay = 'sunday',
+  from,
+  tone = 'plate',
   onPick,
   onPage,
   onScrub,
+  onScrubEnd,
 }: {
-  selectedDate: Date;
-  weekStartDay: WeekStart;
+  /** None: a thing with no day yet, so nothing to scrub. */
+  selectedDate?: Date;
+  weekStartDay?: WeekStart;
+  /** The first of the seven days shown. Left out, the chosen day's own week. */
+  from?: Date;
+  /** `ink` is the row sheet's: taller, whole weekday names, an ink plate. */
+  tone?: 'plate' | 'ink';
   /** A tap on a day. */
   onPick: (day: Date) => void;
   /** A week paged by a drag: +1 forward, -1 back. */
   onPage: (delta: 1 | -1) => void;
   /** The pick moved by a scrub, one day at a time. */
   onScrub: (day: Date) => void;
+  /** The finger lifted after a scrub that moved. */
+  onScrubEnd?: () => void;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; t: number; mode: 'none' | 'page' | 'scrub'; moved: boolean } | null>(null);
@@ -50,7 +63,11 @@ export function WeekStrip({
   const [gliding, setGliding] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const today = new Date();
-  const weeks = [-7, 0, 7].map((d) => weekOf(addDays(selectedDate, d), weekStartDay));
+  const isChosen = (d: Date) => !!selectedDate && isSameDay(d, selectedDate);
+  const weeks = [-7, 0, 7].map((d) =>
+    from ? Array.from({ length: 7 }, (_, i) => addDays(from, d + i)) : weekOf(addDays(selectedDate ?? today, d), weekStartDay)
+  );
+  const ink = tone === 'ink';
 
   const reduce = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -80,7 +97,7 @@ export function WeekStrip({
     const my = e.clientY - d.y;
     if (d.mode === 'scrub') {
       const day = dayAt(e.clientX);
-      if (day && !isSameDay(day, selectedDate)) {
+      if (day && !isChosen(day)) {
         d.moved = true;
         navigator.vibrate?.(4);
         onScrub(day);
@@ -112,6 +129,7 @@ export function WeekStrip({
       el.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => el.removeEventListener('click', swallow, { capture: true }), 0);
     }
+    if (d.mode === 'scrub' && d.moved) onScrubEnd?.();
     if (d.mode !== 'page') return;
     const mx = e.clientX - d.x;
     const speed = Math.abs(mx) / Math.max(1, e.timeStamp - d.t);
@@ -164,7 +182,7 @@ export function WeekStrip({
               className="grid w-1/3 grid-cols-7 gap-1"
             >
               {week.map((d) => {
-                const chosen = isSameDay(d, selectedDate);
+                const chosen = isChosen(d);
                 const isNow = isSameDay(d, today);
                 return (
                   <button
@@ -173,22 +191,31 @@ export function WeekStrip({
                     data-testid={w === 1 ? 'week-day' : undefined}
                     data-date={format(d, 'yyyy-MM-dd')}
                     data-chosen={(w === 1 && chosen) || undefined}
+                    // On a sheet, a drag from the chosen day is a scrub, never the sheet's.
+                    data-sheet-no-drag={(w === 1 && chosen) || undefined}
                     aria-pressed={chosen}
                     aria-label={format(d, 'EEEE, MMMM d') + (isNow ? ', today' : '')}
                     onClick={() => onPick(d)}
                     className={cn(
-                      'flex h-[50px] flex-col items-center justify-center gap-0.5 rounded-[12px] transition-[background-color,box-shadow]',
-                      chosen && 'bg-[var(--m-plate)]',
-                      chosen && scrubbing && 'shadow-[0_0_0_1.5px_var(--muted-foreground)]'
+                      'flex flex-col items-center justify-center gap-0.5 transition-[background-color,box-shadow]',
+                      ink ? 'h-[62px] rounded-[14px]' : 'h-[50px] rounded-[12px]',
+                      chosen && (ink ? 'bg-foreground' : 'bg-[var(--m-plate)]'),
+                      chosen && scrubbing && !ink && 'shadow-[0_0_0_1.5px_var(--muted-foreground)]'
                     )}
                   >
-                    <span className="text-[10px] font-medium uppercase leading-3 text-muted-foreground">
-                      {format(d, 'EEEEE')}
+                    <span
+                      className={cn(
+                        ink ? 'text-xs' : 'text-[10px] font-medium uppercase leading-3',
+                        ink && chosen ? 'text-background/75' : 'text-muted-foreground'
+                      )}
+                    >
+                      {format(d, ink ? 'EEE' : 'EEEEE')}
                     </span>
                     <span
                       className={cn(
-                        'text-[17px] leading-5 tabular-nums',
-                        isNow ? 'font-semibold text-day-today' : 'text-foreground',
+                        'leading-5 tabular-nums',
+                        ink ? 'text-lg font-medium' : 'text-[17px]',
+                        ink && chosen ? 'text-background' : isNow ? 'font-semibold text-day-today' : 'text-foreground',
                         chosen && !isNow && 'font-semibold'
                       )}
                     >
@@ -202,5 +229,49 @@ export function WeekStrip({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The grabber under the strip: pull down to open the month in place, up to
+ * fold it; a tap toggles. A pointer-only twin of the month line's name, which
+ * is the control a screen reader or keyboard uses, so it is hidden from both.
+ */
+export function MonthGrabber({ open, onOpen }: { open: boolean; onOpen: (open: boolean) => void }) {
+  const start = useRef<number | null>(null);
+  const done = useRef(false);
+  return (
+    // A button, or Chrome on Android gives a touch on it to the day above.
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      // On a sheet, this pull is the month's, not the sheet's.
+      data-sheet-no-drag=""
+      data-testid="mobile-month-grabber"
+      onPointerDown={(e) => {
+        start.current = e.clientY;
+        done.current = false;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (start.current == null || done.current) return;
+        const dy = e.clientY - start.current;
+        if ((dy > 20 && !open) || (dy < -20 && open)) {
+          done.current = true;
+          onOpen(!open);
+        }
+      }}
+      onPointerUp={() => {
+        if (start.current != null && !done.current) onOpen(!open);
+        start.current = null;
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+      }}
+      className="grid h-4 w-full cursor-ns-resize touch-none place-items-center"
+    >
+      <span className="h-1 w-[34px] rounded-full bg-muted-foreground/40" />
+    </button>
   );
 }

@@ -88,6 +88,7 @@ function DrawerContent({
   instant = false,
   grouped = false,
   full = false,
+  hug = false,
   sheer = false,
   onOpenAutoFocus,
   ...props
@@ -98,12 +99,14 @@ function DrawerContent({
   grouped?: boolean
   /** Full height only: a pull down closes it. */
   full?: boolean
+  /** Always as tall as its contents, for a sheet that opens a part of itself and folds it again. */
+  hug?: boolean
   /** A lighter dim, for a sheet whose page behind it is worth watching. */
   sheer?: boolean
 }) {
   return (
     <DrawerPortal>
-      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} full={full} sheer={sheer} onOpenAutoFocus={onOpenAutoFocus} {...props}>
+      <SheetSurface className={cn(grouped && 'm-sheet-grouped', className)} instant={instant} full={full} hug={hug} sheer={sheer} onOpenAutoFocus={onOpenAutoFocus} {...props}>
         {children}
       </SheetSurface>
     </DrawerPortal>
@@ -121,10 +124,11 @@ function SheetSurface({
   children,
   instant,
   full,
+  hug,
   sheer,
   onOpenAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean; full: boolean; sheer: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { instant: boolean; full: boolean; hug: boolean; sheer: boolean }) {
   const { open, autoFocus, close } = React.useContext(Ctx)
   const sheetRef = React.useRef<HTMLDivElement>(null)
   const scrimRef = React.useRef<HTMLDivElement>(null)
@@ -136,7 +140,7 @@ function SheetSurface({
     },
     [portalRef],
   )
-  const { toggleHeight } = usePhoneSheet({ sheetRef, scrimRef, open, instant, full, onClose: close })
+  const { toggleHeight } = usePhoneSheet({ sheetRef, scrimRef, open, instant, full, hug, onClose: close })
   return (
     <>
       <DrawerOverlay ref={scrimRef} sheer={sheer} />

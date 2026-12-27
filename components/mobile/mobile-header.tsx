@@ -19,7 +19,7 @@ import {
 import { getInitials } from '@/components/planner/user-profile-dropdown';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
-import { WeekStrip } from '@/components/mobile/week-strip';
+import { MonthGrabber, WeekStrip } from '@/components/mobile/week-strip';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayChips } from '@/components/mobile/display-chips';
 import { DayMessages } from '@/components/notices/day-messages';
@@ -445,45 +445,6 @@ function TitleMenu({
           )}
         </button>
       </div>
-    </div>
-  );
-}
-
-/**
- * The grabber under the strip: pull down to open the month in place, up to
- * fold it; a tap toggles. A pointer-only twin of the month line's name, which
- * is the control a screen reader or keyboard uses, so it is hidden from both.
- */
-function MonthGrabber({ open, onOpen }: { open: boolean; onOpen: (open: boolean) => void }) {
-  const start = useRef<number | null>(null);
-  const done = useRef(false);
-  return (
-    <div
-      aria-hidden
-      data-testid="mobile-month-grabber"
-      onPointerDown={(e) => {
-        start.current = e.clientY;
-        done.current = false;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-      }}
-      onPointerMove={(e) => {
-        if (start.current == null || done.current) return;
-        const dy = e.clientY - start.current;
-        if ((dy > 20 && !open) || (dy < -20 && open)) {
-          done.current = true;
-          onOpen(!open);
-        }
-      }}
-      onPointerUp={() => {
-        if (start.current != null && !done.current) onOpen(!open);
-        start.current = null;
-      }}
-      onPointerCancel={() => {
-        start.current = null;
-      }}
-      className="grid h-4 cursor-ns-resize touch-none place-items-center"
-    >
-      <span className="h-1 w-[34px] rounded-full bg-muted-foreground/40" />
     </div>
   );
 }

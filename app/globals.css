@@ -1486,6 +1486,62 @@
 .m-sheet-key:active::before {
   background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
+/* The row sheet's weekdays (components/mobile/schedule-sheet.tsx): the ones
+   something repeats on, several at once, on soft plates. */
+.m-day-strip {
+  padding: 6px;
+  border-radius: 20px;
+  background-color: var(--paper-3);
+}
+.m-day-strip > button {
+  border-radius: 14px;
+  transition: background-color 150ms;
+}
+.m-day-strip > button:active {
+  background-color: var(--accent);
+}
+.m-day-strip > [role='checkbox'] {
+  color: var(--muted-foreground);
+}
+.m-day-strip > [role='checkbox'][aria-checked='true'] {
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* Its bottom row (Kirby's pick, "Mixed"): soft grouped keys. The end groups'
+   outer corners run with the sheet's own curve. */
+.m-key-row > div {
+  display: flex;
+  flex: auto;
+  overflow: hidden;
+  border-radius: 12px;
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.m-key-row > div:first-child {
+  border-bottom-left-radius: 23px;
+}
+.m-key-row > div:last-child {
+  border-bottom-right-radius: 23px;
+}
+.m-key-row button {
+  display: flex;
+  flex: auto;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.m-key-row button + button {
+  box-shadow: inset 0.5px 0 color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+.m-key-row button:active {
+  background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+.m-key-row button:disabled {
+  opacity: 0.4;
+}
 /* A word's menu grown over its sheet (components/mobile/grow-menu.tsx). The
    veil is the sheet's own ground, laid over everything as a scrim is, so the
    sheet steps back in any theme. */
