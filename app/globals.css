@@ -1454,18 +1454,30 @@
 .m-sheet-group > * + * {
   box-shadow: inset 0 0.5px 0 color-mix(in oklab, var(--foreground) 12%, transparent);
 }
-/* The bar's key: the K5 key (.m-frost-key), whose tokens live on the shell a
-   portalled sheet is outside of. Solid, since nothing scrolls under it. */
+/* The bar's key (Kirby's pick X2, 2026-12-27): a quiet 30px grey square, no
+   shadow, inside a 44px button. The pull left lines the square up with the
+   cards below, and it is always on the left: Close, or Back in its place. */
 .m-sheet-key {
-  border-radius: 12px;
-  background-color: var(--paper-3);
-  box-shadow:
-    inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 10%, transparent),
-    0 1.5px 0 color-mix(in oklab, var(--foreground) 12%, transparent),
-    0 4px 12px rgb(0 0 0 / 6%);
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -7px;
+  color: var(--muted-foreground);
 }
-.m-sheet-key:active {
-  translate: 0 1px;
+.m-sheet-key::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  z-index: -1;
+  border-radius: 10px;
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.m-sheet-key:active::before {
+  background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
 .m-sheet [data-sheet-handle] {
   touch-action: none;

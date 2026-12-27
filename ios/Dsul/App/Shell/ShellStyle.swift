@@ -137,6 +137,28 @@ struct FrostKeyBackground: View {
     }
 }
 
+/// A sheet's Close, or Back in its place (Kirby's pick X2, 2026-12-27; web
+/// `.m-sheet-key`): a quiet 30pt grey square with no shadow, 44pt to tap,
+/// always on the left.
+struct QuietKeyLabel: View {
+    static let tapSize: CGFloat = 44
+    static let faceSize: CGFloat = 30
+    /// From the tap area's edge to the square's: pull a key out by this much
+    /// to line its square up with the cards below.
+    static let inset = (tapSize - faceSize) / 2
+    var systemName: String
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Color.secondary)
+            .frame(width: Self.faceSize, height: Self.faceSize)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.08)))
+            .frame(width: Self.tapSize, height: Self.tapSize)
+            .contentShape(Rectangle())
+    }
+}
+
 extension EnvironmentValues {
     /// The keys sit on the open title menu's card (E2), so they draw no frost.
     @Entry var keysOnCard: Bool = false

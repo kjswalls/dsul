@@ -2623,6 +2623,9 @@ citing the web file it follows:
   Time format write from the phone now (`weekStartDay`, `timeFormat` in
   `SETTINGS_WRITES`). AI, Connections, help and All settings open the web. The
   phase 5 section above describes the page this replaced.
+- **A sheet's X is quiet and on the left** (2026-12-27, `QuietKeyLabel`, web
+  `.m-sheet-key`): a 30pt grey square, 44pt to tap, on Settings (Back takes the
+  same spot) and the item sheet. Forms keep the system's Cancel and Done.
 - **Settings is a full sheet**, closed by its X or a pull down; Delete account
   opens over it. `LookRoot` also sets the windows' interface style, since
   `preferredColorScheme` going back to nil leaves an open sheet in the old look.

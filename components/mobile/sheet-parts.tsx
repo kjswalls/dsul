@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * What goes inside a phone sheet, so each one reads as the same iOS sheet
- * (Kirby's pick, 2026-12-25): a bar with a frosted key on the left and the
+ * (Kirby's pick, 2026-12-25): a bar with a quiet key on the left and the
  * title in the middle, then rows gathered into rounded cards on the sheet's
  * ground. The sheet itself is components/ui/drawer.tsx, opened with `grouped`.
  */
@@ -32,19 +32,18 @@ export function SheetBar({
   backTestId?: string;
   backRef?: Ref<HTMLButtonElement>;
 }) {
-  const key = 'm-sheet-key flex size-11 items-center justify-center text-foreground';
   return (
     <div
       data-sheet-handle=""
       className="grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-4 pb-3"
     >
       {onBack ? (
-        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} className={key}>
-          <ChevronLeft className="size-5" aria-hidden />
+        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} className="m-sheet-key">
+          <ChevronLeft className="size-[18px] -translate-x-px" strokeWidth={2.3} aria-hidden />
         </button>
       ) : (
-        <DrawerClose aria-label="Close" className={key}>
-          <X className="size-[18px]" aria-hidden />
+        <DrawerClose aria-label="Close" className="m-sheet-key">
+          <X className="size-3.5" strokeWidth={2.3} aria-hidden />
         </DrawerClose>
       )}
       <div className="min-w-0 text-center">
