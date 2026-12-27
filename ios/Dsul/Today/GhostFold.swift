@@ -723,7 +723,8 @@ struct LeftoversSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        // Its "Keep all" row counts too.
+        .opensToFit(rows: planner.ghostRows.count + 1)
         .sheet(item: $picked) { pick in
             GhostSheet(id: pick.id)
                 .environment(planner)

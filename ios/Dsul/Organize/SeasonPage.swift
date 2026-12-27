@@ -235,7 +235,7 @@ private struct RoutineChoiceSheet: View {
             }
         }
         .tint(Color.primary)
-        .presentationDetents([.medium, .large])
+        .opensToFit(rows: edit.candidates.count)
     }
 }
 

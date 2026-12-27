@@ -9,15 +9,17 @@
  * a change of contents can all meet halfway without a jump.
  *
  * A sheet whose contents fit rests at their height and has no full height, as
- * an iOS sheet with one detent. A longer one rests at about half and can be
- * pulled to full.
+ * an iOS sheet with one detent. A longer one has two, and opens at full
+ * (Kirby, 2026-12-27); a pull down takes it to about half. Once a sheet has two
+ * heights it keeps them for that opening, so a short page inside a long sheet
+ * never resizes it, as an iOS sheet keeps its detent through a push and a pop.
  */
 
 /** The gap round a floating sheet. */
 export const SHEET_INSET = 8;
 /** The tallest a sheet that fits its contents may be, as a share of the screen. */
 export const SHEET_FIT_MAX = 0.8;
-/** Where a longer sheet rests, as a share of the screen. */
+/** A longer sheet's lower rest, as a share of the screen. */
 export const SHEET_MINI = 0.56;
 /** What a full sheet leaves above itself, under the status bar. */
 export const SHEET_TOP_GAP = 10;

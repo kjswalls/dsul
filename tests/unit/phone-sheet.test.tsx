@@ -17,7 +17,7 @@ describe('where a sheet rests', () => {
     expect(sheetRests(box(300))).toEqual({ mini: 300, full: 60, canFull: false });
   });
 
-  it('a longer one rests at about half and can go full', () => {
+  it('a longer one can go full, and rests lower at about half', () => {
     const r = sheetRests(box(900));
     expect(r.canFull).toBe(true);
     expect(r.mini).toBeCloseTo(448);
@@ -193,6 +193,60 @@ describe('the sheet', () => {
     expect(onTap).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Today'));
     expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  describe('its height', () => {
+    const top = () => {
+      const { height, bottom } = screen.getByTestId('sheet').style;
+      return H - parseFloat(height) - parseFloat(bottom);
+    };
+    /** The contents change to be this tall. */
+    const contents = async (px: number) => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(px);
+      screen.getByText('Today').setAttribute('class', `h-${px}`);
+      await rest();
+      await rest();
+    };
+    const FULL = 10;
+
+    it('opens at its contents when they fit, and follows them', async () => {
+      render(<Host />);
+      await rest();
+      expect(top()).toBe(H - 8 - 300);
+      await contents(400);
+      expect(top()).toBe(H - 8 - 400);
+    });
+
+    it('opens full when they do not', async () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
+      render(<Host />);
+      await rest();
+      expect(top()).toBe(FULL);
+    });
+
+    it('keeps its height when a page inside it is short, and on the way back', async () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
+      render(<Host />);
+      await rest();
+      await contents(300);
+      expect(top()).toBe(FULL);
+      await contents(900);
+      expect(top()).toBe(FULL);
+      // Lowered by hand, it stays there too.
+      fireEvent.click(screen.getByTestId('sheet-grabber'));
+      await rest();
+      const half = top();
+      expect(half).toBeCloseTo(H - 8 - H * 0.56);
+      await contents(300);
+      expect(top()).toBeCloseTo(half);
+    });
+
+    it('goes full once its contents outgrow it', async () => {
+      render(<Host />);
+      await rest();
+      await contents(900);
+      expect(top()).toBe(FULL);
+    });
   });
 
   it('Escape closes it', () => {

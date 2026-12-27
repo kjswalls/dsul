@@ -2623,6 +2623,9 @@ citing the web file it follows:
   Time format write from the phone now (`weekStartDay`, `timeFormat` in
   `SETTINGS_WRITES`). AI, Connections, help and All settings open the web. The
   phase 5 section above describes the page this replaced.
+- **A list sheet opens to fit** (2026-12-27, `opensToFit(rows:)`): half while
+  its rows fit there, full once they don't (leftovers, a routine's step picker,
+  a season's routines). The web measures instead (`lib/phone-sheet.ts`).
 - **A sheet's X is quiet and on the left** (2026-12-27, `QuietKeyLabel`, web
   `.m-sheet-key`): a 30pt grey square, 44pt to tap, on Settings (Back takes the
   same spot) and the item sheet. Forms keep the system's Cancel and Done.
