@@ -121,11 +121,15 @@ struct FrostKeyBackground: View {
     /// On the open title menu's card the keys lose their own frost: the card
     /// is their face (E2, phone web's `.m-head-card .m-frost-key`).
     @Environment(\.keysOnCard) private var onCard
+    /// Today's header keys are clear glass (G4, Kirby 2026-12-27).
+    @Environment(\.keysGlass) private var glass
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         ZStack {
-            if !onCard {
+            if glass && !onCard {
+                GlassKeyFace(shape: shape)
+            } else if !onCard {
                 shape.offset(y: 1.5).subtracting(shape)
                     .fill(ShellColors.skirt.opacity(0.85))
                 shape.fill(.ultraThinMaterial)
@@ -162,6 +166,31 @@ struct QuietKeyLabel: View {
 extension EnvironmentValues {
     /// The keys sit on the open title menu's card (E2), so they draw no frost.
     @Entry var keysOnCard: Bool = false
+    /// The keys are clear glass rather than frost (G4, Today's header).
+    @Entry var keysGlass: Bool = false
+}
+
+/// G4's clear glass (phone web's `.m-head .m-frost-key`): barely tinted, the
+/// material lifting what passes under it, a bright top rim and a faint sheen
+/// at the foot.
+private struct GlassKeyFace: View {
+    var shape: RoundedRectangle
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(LinearGradient(colors: [ShellColors.key.opacity(0.26), ShellColors.key.opacity(0.10)],
+                                      startPoint: .top, endPoint: .bottom))
+            shape.fill(LinearGradient(colors: [.clear, Color.primary.opacity(0.07)],
+                                      startPoint: .center, endPoint: .bottom))
+            shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.28 : 0.95), .clear],
+                                              startPoint: .top, endPoint: .center),
+                               lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.10), radius: 9, y: 6)
+    }
 }
 
 /// A K5 key around any label: at least 42pt square, wider for a count.

@@ -57,21 +57,21 @@ const LAYOUT_META: Record<ViewLayout, { label: string; icon: typeof Rows3 }> = {
 
 /**
  * Mobile header on Today, E2 (Kirby's pick, 2026-12-26, mock "top controls"
- * rounds 4 and 5), drawn the same as the iPhone app's. It floats over the
- * view, which scrolls under it:
+ * rounds 4 and 5) in G4's dress (Kirby's pick, 2026-12-27, round 7), drawn
+ * the same as the iPhone app's. It floats over the view, which scrolls under
+ * it:
  *
- *   - Left, a 42pt frosted key: Organize.
- *   - Middle, the title on a frosted key of its own, one line: "Today
+ *   - Left, a 42pt key in clear glass (.m-head .m-frost-key): Organize.
+ *   - Middle, the title as bare words, one line, no key behind them: "Today
  *     Fri, Dec 25 ⌄", a weekday and its date on another day, or on Week the
  *     range and "Week". The layout is not in it (Kirby, 2026-12-26): the
  *     menu shows it.
  *   - Right, the same key with your avatar: Settings.
- *   - Under them, while Display has anything set, one frosted chip per
+ *   - Under them, while Display has anything set, one glass chip per
  *     setting (components/mobile/display-chips.tsx), each with its ✕.
  *
- * Behind all of it, the frost band (.m-top-band): the bottom tray's twin
- * upside down, solid to the chips and gone 28px under them, so rows blur as
- * they pass under the header rather than meeting a patch behind the title.
+ * Behind all of it, a fade to clear (.m-head-fade): the page colour thinning
+ * to nothing past the keys, no blur, so nothing reads as a bar.
  *
  * A tap on the title opens the title menu as a card over the list: the title
  * row and the menu (the week strip, then one line of Day | Week, the layouts
@@ -146,9 +146,9 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
       }}
       // Floats over the view. The header itself takes no taps, so a row
       // under its empty middle band is still a row; each control opts back in.
-      className="pointer-events-none absolute inset-x-0 top-0 z-30"
+      className="m-head pointer-events-none absolute inset-x-0 top-0 z-30"
     >
-      <span aria-hidden className="m-top-band pointer-events-none absolute inset-x-0 top-0" />
+      <span aria-hidden className="m-head-fade pointer-events-none absolute inset-x-0 top-0" />
 
       {/* Open, a tap anywhere off the card folds it. Not a button in the tab
           order: Escape and the title already fold it from the keyboard. */}
@@ -189,7 +189,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
                     : 'Layout and date'
                 }
                 onClick={() => setMenuOpen((o) => !o)}
-                className="m-frost-key m-head-title pointer-events-auto flex min-w-0 flex-1 select-none items-center justify-center gap-1.5 px-3 text-[15px] leading-5 [-webkit-touch-callout:none]"
+                className="m-head-title pointer-events-auto flex min-w-0 flex-1 select-none items-center justify-center gap-1.5 px-3 text-[15px] leading-5 [-webkit-touch-callout:none]"
               >
                 {mounted ? (
                   <>

@@ -68,7 +68,7 @@ struct TodayView: View {
             .plannerBanner()
             // The open card is the keys' face, so the band steps aside for it
             // (and, below, the keys drop their frost).
-            .shellTopChrome(band: menuOpen ? .none : .frost, titleFills: true) {
+            .shellTopChrome(band: menuOpen ? .none : .clear, titleFills: true) {
                 OrganizeKey(action: openOrganize)
             } title: {
                 TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope,
@@ -91,6 +91,8 @@ struct TodayView: View {
                 }
             }
             .environment(\.keysOnCard, menuOpen)
+            // G4: Today's keys are clear glass.
+            .environment(\.keysGlass, true)
         }
     }
 
@@ -171,8 +173,8 @@ private struct DayGlide: ViewModifier {
     }
 }
 
-/// E2's title (Kirby, 2026-12-26): one frosted key as wide as the row
-/// between the keys, "Today" then "Sat, Dec 26" muted, then ⌄; in Week,
+/// E2's title (Kirby, 2026-12-26) in G4's dress (2026-12-27): bare words
+/// centred between the keys, no key behind them, "Today" then "Sat, Dec 26" muted, then ⌄; in Week,
 /// "Dec 6 to 12" then "Week". No layout word: the layout shows itself. The
 /// key opens and folds the title menu, its chevron turning up while open; a
 /// swipe across moves a day, or a week in Week. Back to today lives in the
@@ -212,12 +214,12 @@ private struct TodayTitle: View {
             }
             .lineLimit(1)
             .animation(.default, value: planner.savedHere)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: ShellMetrics.keySize, maxHeight: ShellMetrics.keySize)
-            .background(FrostKeyBackground())
+            .padding(.horizontal, 10)
+            .frame(minHeight: ShellMetrics.keySize, maxHeight: ShellMetrics.keySize)
             .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
         }
-        .buttonStyle(PressScaleStyle(scale: 0.97))
+        // G4: bare words, a soft plate only while pressed.
+        .buttonStyle(TitlePressStyle())
         // High priority, so a swipe never also toggles the menu.
         .highPriorityGesture(DragGesture(minimumDistance: 24).onEnded { value in
             let dx = value.translation.width
@@ -310,6 +312,20 @@ private struct TodayTitle: View {
                                            weekStart: planner.settings.weekStartDay)
                 + ", " + PlannerFormat.spokenWeekRange(start: weekStart, today: planner.today)
         }
+    }
+}
+
+/// G4's title press: a soft plate behind the words while held, and the
+/// shell's small press scale.
+private struct TitlePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.07 : 0))
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
 
