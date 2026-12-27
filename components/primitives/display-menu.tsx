@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
+  AlignJustify,
   ArrowRight,
   ArrowUpDown,
   Check,
@@ -12,6 +13,7 @@ import {
   Folder,
   CalendarRange,
   Hash,
+  Menu,
   ListOrdered,
   Moon,
   RotateCcw,
@@ -38,6 +40,7 @@ import {
   DrawerTrigger,
 } from '@/components/ui/drawer';
 import { SHEET_ROW_CLASS, SheetBar, SheetGroup } from '@/components/mobile/sheet-parts';
+import { IconTrack } from '@/components/mobile/icon-track';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { RailTipContent, useQuietTip } from '@/components/primitives/pills';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -82,7 +85,7 @@ import {
 import { groupByOf, type CanvasGroupBy, type Goal, type GroupBy, type Priority } from '@/lib/planner-types';
 import { TIME_BUCKET_RANGES } from '@/lib/planner-types';
 import { BUCKET_ORDER } from '@/lib/day-items';
-import type { BraindumpGroupBy, ViewScope } from '@/lib/view-store';
+import type { BraindumpGroupBy, PhoneDensity, ViewScope } from '@/lib/view-store';
 import { cn } from '@/lib/utils';
 
 /**
@@ -501,9 +504,17 @@ export function DisplayMenu({
   trigger = 'label',
   align = 'end',
   scope: scopeProp,
+  rows = false,
   ref,
 }: {
   surface: DisplaySurface;
+  /**
+   * The phone's Today: the sheet leads with Rows (Snug or Compact), the
+   * phone's row height, which moved here from the title menu's ⋯ sheet when
+   * that sheet went (E2, 2026-12-26). The setting is the phone's own; the
+   * desktop dropdown never shows it.
+   */
+  rows?: boolean;
   /** Labelled pill for the canvas capsule; 24px icon for the braindump header. */
   trigger?: 'label' | 'icon';
   align?: 'start' | 'end';
@@ -1243,6 +1254,7 @@ export function DisplayMenu({
         showEntries={showEntries}
         activeCount={activeCount}
         reset={reset}
+        rows={rows}
         onOpening={() => {
           returnTo.current = null;
         }}
@@ -1371,10 +1383,13 @@ function DisplaySheet({
   showEntries,
   activeCount,
   reset,
+  rows,
   onOpening,
   onCloseAutoFocus,
 }: {
   trigger: React.ReactNode;
+  /** Lead the root with the phone's Rows track (see DisplayMenu's `rows`). */
+  rows?: boolean;
   structure: Section[];
   filterSections: Section[];
   showEntries: Entry[];
@@ -1505,6 +1520,7 @@ function DisplaySheet({
             <SheetEntries entries={pane.entries} onDismiss={dismiss} />
           ) : (
             <>
+              {rows && <RowsGroup />}
               <SheetGroup label="Structure">
                 {structure.map((s) => (
                   <SheetSectionRow key={s.id} section={s} onOpen={() => setPaneId(s.id)} />
@@ -1551,6 +1567,30 @@ function DisplaySheet({
 }
 
 /** "Any" · the single value's name · the count. */
+/** The phone's two row heights. */
+const DENSITIES: { value: PhoneDensity; label: string; icon: typeof Menu }[] = [
+  { value: 'comfortable', label: 'Snug', icon: Menu },
+  { value: 'compact', label: 'Compact', icon: AlignJustify },
+];
+
+/** Rows, at the top of the phone's Display sheet: Snug or Compact. */
+function RowsGroup() {
+  const density = useViewStore((s) => s.phoneDensity);
+  const setDensity = useViewStore((s) => s.setPhoneDensity);
+  return (
+    <SheetGroup label="Rows" className="p-1.5">
+      <IconTrack
+        label="Rows"
+        testIdPrefix="mobile-density-"
+        labels="all"
+        value={density}
+        onChange={setDensity}
+        options={DENSITIES}
+      />
+    </SheetGroup>
+  );
+}
+
 function priorityRail(values: PriorityFilterValue[]): string {
   if (values.length === 0) return 'Any';
   if (values.length === 1) {

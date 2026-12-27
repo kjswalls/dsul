@@ -15,6 +15,10 @@ import { useUIStore } from '@/lib/ui-store';
  * icon would pass with either half wrong.
  */
 
+// The Display menu picks its sheet off this; the phone's tests turn it on.
+const touch = vi.hoisted(() => ({ current: false }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => touch.current }));
+
 vi.mock('@/lib/db', () => ({
   fetchItems: vi.fn(async () => []),
   fetchProjects: vi.fn(async () => []),
@@ -85,32 +89,44 @@ beforeEach(() => {
   useViewStore.setState({ layout: 'buckets', scope: 'day', phoneAllParts: false });
   useMobileNavStore.setState({ activeTab: 'today' });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  touch.current = false;
+});
 
 describe('the title', () => {
-  it('names the day and the layout, and carries the date for the e2e helpers', () => {
+  it('names the day on one line, leaves the layout to the menu, and carries the date for the e2e helpers', () => {
     renderHeader();
     const title = screen.getByTestId('header-date');
     expect(title).toHaveAttribute('data-date', '2026-08-24');
-    expect(title).toHaveTextContent('Monday');
-    expect(title).toHaveTextContent('Mon, Aug 24 · Buckets');
+    // A weekday, then its date alone (Kirby, 2026-12-26: no layout word).
+    expect(title).toHaveTextContent(/^MondayAug 24$/);
+    expect(title).not.toHaveTextContent('Buckets');
     // The week strip lives in the title menu, folded at rest.
     expect(screen.queryAllByTestId('week-day')).toHaveLength(0);
     expect(title).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('names the week as a range on Week, with the layout under it', () => {
+  it('names the week as a range on Week, and says Week beside it', () => {
     useViewStore.setState({ scope: 'week', layout: 'schedule' });
     renderHeader();
     const title = screen.getByTestId('header-date');
-    expect(title).toHaveTextContent('Aug 23 to 29');
-    expect(title).toHaveTextContent('Week · Schedule');
+    expect(title).toHaveTextContent(/^Aug 23 to 29Week$/);
+  });
+
+  it('says Today with the short date on today', () => {
+    usePlannerStore.setState({ selectedDate: new Date() });
+    renderHeader();
+    const title = screen.getByTestId('header-date');
+    expect(title.textContent).toMatch(/^Today[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
   });
 
   it('draws a stored Week Buckets as Week List, which the phone offers', () => {
     useViewStore.setState({ scope: 'week', layout: 'buckets' });
     renderHeader();
-    expect(screen.getByTestId('header-date')).toHaveTextContent('Week · List');
+    openMenu();
+    expect(screen.getByTestId('mobile-layout-list')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('mobile-layout-buckets')).toBeNull();
   });
 
   it('offers a way back to today on another day, and none on today', async () => {
@@ -197,16 +213,35 @@ describe('the title menu (E2)', () => {
     expect(useViewStore.getState().layout).toBe('schedule');
   });
 
-  it('sets Compact rows from the ⋯ sheet, and calls the default Snug', async () => {
+  it('puts Display and the month on the line, and no ⋯', () => {
+    renderHeader();
+    openMenu();
+    expect(screen.queryByTestId('mobile-view-more')).toBeNull();
+    expect(screen.getByTestId('mobile-display-open')).toHaveAccessibleName('Display');
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveAccessibleName('Pick a month');
+    // The layouts are icons alone; their names are in the labels.
+    expect(screen.getByTestId('mobile-layout-buckets')).toHaveTextContent('');
+    expect(screen.getByTestId('mobile-layout-buckets')).toHaveAccessibleName('Buckets');
+  });
+
+  it('folds on a tap off the card, and on Escape', () => {
+    renderHeader();
+    openMenu();
+    fireEvent.click(screen.getByTestId('mobile-menu-scrim'));
+    expect(screen.queryByTestId('mobile-view-menu')).toBeNull();
+    openMenu();
+    fireEvent.keyDown(screen.getByTestId('mobile-view-menu'), { key: 'Escape' });
+    expect(screen.queryByTestId('mobile-view-menu')).toBeNull();
+  });
+
+  it('sets Compact rows from the Display sheet, and calls the default Snug', async () => {
+    touch.current = true;
     useViewStore.setState({ phoneDensity: 'comfortable' });
     renderHeader();
     openMenu();
-    // T2: Rows, Display and Pick a month live behind ⋯.
-    expect(screen.queryByTestId('mobile-density-comfortable')).toBeNull();
-    fireEvent.click(screen.getByTestId('mobile-view-more'));
+    fireEvent.click(screen.getByTestId('mobile-display-open'));
+    // Rows moved into Display when the ⋯ sheet went.
     expect(await screen.findByTestId('mobile-density-comfortable')).toHaveTextContent('Snug');
-    expect(screen.getByTestId('mobile-display-open')).toHaveTextContent('Display');
-    expect(screen.getByTestId('mobile-calendar-open')).toHaveTextContent('Pick a month');
     fireEvent.click(screen.getByTestId('mobile-density-compact'));
     expect(useViewStore.getState().phoneDensity).toBe('compact');
   });
