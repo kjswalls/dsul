@@ -126,6 +126,12 @@ struct RootView: View {
         (tab == .today && planner.drawer == .closed) != destFlipped
     }
 
+    /// (2026-12-27) The day an add to the planner lands on: the one it is
+    /// showing, named as the web's field names it (DsulCore `fieldDayWord`).
+    private var captureDayWord: String {
+        fieldDayWord(planner.selectedDay, today: planner.today)
+    }
+
     /// (Phase 4) An item's page is on top of the tab on screen: its foot
     /// keys take the bar's place.
     private var itemPageOnTop: Bool {
@@ -553,7 +559,7 @@ struct RootView: View {
             }
             if fieldMode == .capture, fieldFocused, !plusOpen,
                !captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                FieldMatches(query: captureText, toToday: capturesToToday,
+                FieldMatches(query: captureText, toToday: capturesToToday, dayWord: captureDayWord,
                              onOpen: { id in
                                  fieldFocused = false
                                  captureText = ""
@@ -571,6 +577,7 @@ struct RootView: View {
                            onStop: { ask.stop() },
                            attachEnabled: fieldMode == .ask && !ask.isStreaming && askWait == nil,
                            toToday: capturesToToday,
+                           dayWord: captureDayWord,
                            onFlipDest: { destFlipped.toggle() },
                            answerer: planner.answererName,
                            plusOpen: plusOpen,
@@ -687,7 +694,11 @@ struct RootView: View {
     private func addToOtherTab() {
         let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if capturesToToday { _ = planner.capture(trimmed) } else { planner.captureToToday(trimmed) }
+        if capturesToToday {
+            _ = planner.capture(trimmed)
+        } else {
+            planner.captureToToday(trimmed, on: planner.selectedDay)
+        }
         captureText = ""
         fieldFocused = true
     }
@@ -713,7 +724,8 @@ struct RootView: View {
             let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 // (P2) What the + menu set rides this add, then clears.
-                let id = planner.capture(trimmed, toToday: capturesToToday, details: addDetails)
+                let id = planner.capture(trimmed, toToday: capturesToToday, onDay: planner.selectedDay,
+                                         details: addDetails)
                 if let id, !addFiles.isEmpty { planner.files.add(id, addFiles) }
                 addDetails = .none
                 addFiles = []

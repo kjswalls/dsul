@@ -91,6 +91,24 @@ import Testing
         #expect(planner.item(plain)?.startDate == "2026-10-01")
     }
 
+    /// (2026-12-27) The field adds to the day the planner shows, and a
+    /// repeat starts from that day.
+    @Test func anAddLandsOnTheDayOnScreen() throws {
+        let planner = makePlanner()
+        let friday = try #require(DayString("2026-10-02"))
+        let plain = try #require(planner.capture("Cake", toToday: true, onDay: friday, details: .none))
+        #expect(planner.item(plain)?.startDate == "2026-10-02")
+
+        let weekly = AddDetails(repeatFrequency: "weekends")
+        let id = try #require(planner.capture("Market", toToday: true, onDay: friday, details: weekly))
+        // From Friday 2026-10-02, weekends start on Saturday the 3rd.
+        #expect(planner.item(id)?.startDate == "2026-10-03")
+
+        planner.captureToToday("Stamps", on: friday)
+        #expect(planner.items.last?.startDate == "2026-10-02")
+        #expect(fieldDayWord(friday, today: planner.today) == "Tomorrow")
+    }
+
     @Test func theSampleIsLoadedAndNeverSyncs() {
         let planner = makePlanner()
         #expect(!planner.isLive)
