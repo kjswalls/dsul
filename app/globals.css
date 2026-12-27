@@ -1741,23 +1741,58 @@
   mask: linear-gradient(90deg, transparent 0 78px, #000 128px calc(100% - 128px), transparent calc(100% - 66px));
 }
 
-/* E2's frost band (Kirby, 2026-12-26): the bottom tray's twin, upside down.
-   The same 55% paper over a 12px blur, from the top edge down behind the keys,
-   the title and the chips, solid to their foot and gone 28px under it, so rows
-   blur as they pass under the header. Sized off the header (--m-head-h, held
-   while the title menu's card is out). */
-.m-top-band {
+/* G4's fade to clear (Kirby's pick, 2026-12-27, mock "top controls" round 7):
+   no blur band behind the header, just the page colour thinning to nothing
+   from the top edge down past the keys (and the chips), so rows come into view
+   sharp as they leave the header. Sized off the header (--m-head-h, held while
+   the title menu's card is out). */
+.m-head-fade {
   height: calc(var(--m-head-h, var(--m-content-top)) + 28px);
-  background-color: color-mix(in oklab, var(--background) 55%, transparent);
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-mask: linear-gradient(to bottom, #000 0 calc(100% - 28px), transparent);
-  mask: linear-gradient(to bottom, #000 0 calc(100% - 28px), transparent);
+  background: linear-gradient(
+    var(--background) 0,
+    color-mix(in oklab, var(--background) 85%, transparent) 40%,
+    transparent
+  );
 }
 
-/* E2's title: a frosted key as wide as the row leaves it. */
+/* G4's keys: clear glass, barely tinted, a blur that lifts the colour of
+   what passes under them, a bright top rim and a faint sheen at the foot.
+   Only the header's keys and chips; every other frosted key keeps its frost. */
+.m-head {
+  --m-glass-rim: rgb(255 255 255 / 95%);
+}
+.dark .m-head {
+  --m-glass-rim: rgb(255 255 255 / 28%);
+}
+.m-head .m-frost-key,
+.m-head .m-chip {
+  background: linear-gradient(
+    color-mix(in oklab, var(--m-key-face) 26%, transparent),
+    color-mix(in oklab, var(--m-key-face) 10%, transparent)
+  );
+  backdrop-filter: blur(10px) saturate(1.8) brightness(1.04);
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 var(--m-glass-rim),
+    inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 10%, transparent),
+    inset 0 -8px 14px -10px color-mix(in oklab, var(--foreground) 14%, transparent),
+    0 6px 18px rgb(0 0 0 / 10%);
+}
+.dark .m-head .m-frost-key,
+.dark .m-head .m-chip {
+  backdrop-filter: blur(10px) saturate(1.6) brightness(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.6) brightness(1.15);
+}
+
+/* G4's title: bare words between the keys, no key behind them. A soft
+   plate shows only while pressed. */
 .m-head-title {
   height: var(--m-key);
+  border-radius: var(--m-key-radius);
+  -webkit-touch-callout: none;
+}
+.m-head-title:active {
+  background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
 }
 
 /* E2's card (mock "top controls" round 5). At rest the tray and the card are
@@ -1766,14 +1801,16 @@
    title row and the title menu on the key face, a thin skirt under it, and
    the chips in the tray below, as desktop's shelf sits under its card header.
    The tray's negative margin keeps the row exactly where it was at rest, so
-   opening moves nothing. */
+   opening moves nothing. The card pads its contents 8px off its edges
+   (Kirby, 2026-12-27: room between the card's edge and the keys), its 20px
+   corners concentric with the keys' 12 inside them. */
 .m-head-tray {
-  border-radius: 20px;
+  border-radius: 24px;
   transition: background-color 0.2s, box-shadow 0.2s;
 }
 .m-head-tray[data-open] {
-  margin: -6px -6px 0;
-  padding: 6px 6px 0;
+  margin: -12px -12px 0;
+  padding: 4px 4px 0;
   background-color: color-mix(in oklab, var(--m-plate) 82%, transparent);
   backdrop-filter: blur(14px) saturate(1.3);
   -webkit-backdrop-filter: blur(14px) saturate(1.3);
@@ -1782,12 +1819,13 @@
     0 14px 34px rgb(0 0 0 / 12%);
 }
 .m-head-tray[data-open]:not(:has(.m-chips)) {
-  padding-bottom: 6px;
+  padding-bottom: 4px;
 }
 .m-head-card {
-  border-radius: 14px;
+  border-radius: 20px;
 }
 .m-head-tray[data-open] .m-head-card {
+  padding: 8px;
   background-color: var(--m-key-face);
   box-shadow:
     inset 0 0 0 0.5px var(--m-key-hair),
@@ -1795,7 +1833,8 @@
 }
 /* On the card, the keys and the title lose their own frost: the card is
    their face. */
-.m-head-tray[data-open] .m-head-card .m-frost-key {
+.m-head-tray[data-open] .m-head-card .m-frost-key,
+.m-head .m-head-tray[data-open] .m-head-card .m-frost-key {
   background: none;
   box-shadow: none;
   backdrop-filter: none;
@@ -1814,7 +1853,8 @@
     inset 0 0 0 0.5px var(--m-key-hair),
     0 1px 0 color-mix(in oklab, var(--m-key-skirt) 85%, transparent);
 }
-.m-head-tray[data-open] .m-chip {
+.m-head-tray[data-open] .m-chip,
+.m-head .m-head-tray[data-open] .m-chip {
   background: none;
   box-shadow: none;
   backdrop-filter: none;

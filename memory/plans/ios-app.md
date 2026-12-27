@@ -330,15 +330,16 @@ This replaces the capture bar described under Today (PR 2) below.
 
 ## Mobile overhaul Today and Week (phase 2)
 The spec's Today and Week rows, on the phone. **E2 (Kirby, 2026-12-26; phone
-web PR #916).** The title is one frosted key as wide as the row between the
-Organize key and the avatar (`TodayTitle`, `shellTopChrome(band: .frost,
-titleFills: true)`): "Today  Sat, Dec 26 ⌄" (`PlannerFormat.headTitle` /
-`headSubtitle`: a relative word and the short date, else the weekday and
-"Dec 26"), or in Week the range and "Week". No layout word. A frost band
-(`ShellTopBand.frost`, web's `.m-top-band`) sits behind the keys and fades
-out 28pt under them. A tap opens the title menu (`Today/TitleMenu.swift`) as
+web PR #916).** G4's dress (Kirby, 2026-12-27, mock round 7): the title is bare words
+centred between the Organize key and the avatar (`TodayTitle`, a soft plate
+only while pressed, `TitlePressStyle`): "Today  Sat, Dec 26 ⌄"
+(`PlannerFormat.headTitle` / `headSubtitle`: a relative word and the short
+date, else the weekday and "Dec 26"), or in Week the range and "Week". No
+layout word. The keys are clear glass (`keysGlass`, `GlassKeyFace`, web's
+`.m-head .m-frost-key`), and behind them the page colour fades to clear with
+no blur (`ShellTopBand.clear`, web's `.m-head-fade`). A tap opens the title menu (`Today/TitleMenu.swift`) as
 a raised card OVER the layout (nothing under it moves): a frosted tray with a
-key-face card whose top row is the shell's own keys and title (they drop
+key-face card, padded 8pt off its edges (Kirby 2026-12-27), whose top row is the shell's own keys and title (they drop
 their frost while it is out, `keysOnCard`), then the week strip (today's
 number lime, a deeper lime on Paper; the chosen day on the well; a swipe
 moves a week), one line of Day | Week, the layouts as icons alone

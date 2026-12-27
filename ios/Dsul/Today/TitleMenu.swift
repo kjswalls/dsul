@@ -46,7 +46,6 @@ struct TitleMenu: View {
                 Spacer(minLength: 0)
                 CalendarKey()
             }
-            .padding(.horizontal, 6)
             if showsToday {
                 Button("Back to today") {
                     withAnimation(.snappy) { planner.goToToday() }
@@ -57,13 +56,15 @@ struct TitleMenu: View {
                 .frame(minHeight: 32)
             }
         }
-        .padding(.bottom, 8)
+        // Room between the card's edge and its keys (Kirby, 2026-12-27):
+        // 8pt all round, the card's corners concentric with the keys'.
+        .padding(8)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(HeaderCard())
-        .padding(6)
+        .padding(4)
         .background(HeaderTray())
-        .padding(.horizontal, ShellMetrics.bottomRowInset - 6)
-        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop) - 6)
+        .padding(.horizontal, ShellMetrics.bottomRowInset - 12)
+        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop) - 12)
         .ignoresSafeArea(edges: .top)
     }
 }
@@ -72,7 +73,7 @@ struct TitleMenu: View {
 /// `.m-head-card` while open).
 private struct HeaderCard: View {
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         ZStack {
             shape.offset(y: 1.5).subtracting(shape)
                 .fill(ShellColors.skirt.opacity(0.85))
@@ -88,7 +89,7 @@ private struct HeaderCard: View {
 /// lifts it off the rows.
 private struct HeaderTray: View {
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         ZStack {
             shape.fill(.ultraThinMaterial)
             shape.fill(ShellColors.well.opacity(0.82))

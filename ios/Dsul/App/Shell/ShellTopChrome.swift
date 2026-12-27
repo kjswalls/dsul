@@ -7,9 +7,9 @@ extension View {
     /// shows), and content starting 118pt from the screen's top. Rows scroll
     /// under the keys and blur through them.
     ///
-    /// Today passes `.frost` (E2, Kirby 2026-12-26): a frost band right
-    /// across, the bottom tray's twin upside down, and a title that fills
-    /// the row between the keys (`titleFills`).
+    /// Today passes `.clear` (G4, Kirby 2026-12-27): the page colour fading
+    /// to clear past the keys, and a title that may take the row between
+    /// the keys (`titleFills`).
     func shellTopChrome<Leading: View, Title: View, Trailing: View>(
         band: ShellTopBand = .fade,
         titleFills: Bool = false,
@@ -30,6 +30,9 @@ enum ShellTopBand: Equatable {
     /// keys' foot plus a little and gone 28pt under that (phone web's
     /// `.m-top-band`).
     case frost
+    /// G4's fade to clear (Kirby, 2026-12-27; phone web's `.m-head-fade`):
+    /// the page colour thinning to nothing past the keys, no blur.
+    case clear
     /// Nothing: something else draws behind the keys (the open title menu's
     /// card).
     case none
@@ -72,6 +75,9 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
                         TopFade(height: ShellMetrics.topFadeHeight + keysTop - ShellMetrics.keysTop)
                     case .frost:
                         FrostBand(height: keysTop + ShellMetrics.keySize + 12 + FrostBand.fade)
+                            .transition(.opacity)
+                    case .clear:
+                        ClearFade(height: keysTop + ShellMetrics.keySize + 12 + FrostBand.fade)
                             .transition(.opacity)
                     case .none:
                         EmptyView()
@@ -119,6 +125,23 @@ private struct FrostBand: View {
                 .init(color: .clear, location: 1),
             ], startPoint: .top, endPoint: .bottom)
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// G4's fade to clear: the page colour, solid at the top, 85% by 40% of the
+/// way down, gone at the foot. No blur, so rows come into view sharp.
+private struct ClearFade: View {
+    var height: CGFloat
+
+    var body: some View {
+        LinearGradient(stops: [
+            .init(color: ShellColors.paper, location: 0),
+            .init(color: ShellColors.paper.opacity(0.85), location: 0.4),
+            .init(color: ShellColors.paper.opacity(0), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
