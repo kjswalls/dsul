@@ -750,6 +750,8 @@ describe('the payload fixture shared with DsulCore', () => {
       'lastCallEnabled',
       'lastCallTime',
       'leftoversOnToday',
+      'weekStartDay',
+      'timeFormat',
       'onboardingCompleted',
       'dismissNudges',
     ]);

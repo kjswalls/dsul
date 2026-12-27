@@ -19,6 +19,10 @@ public enum SettingChange: Sendable, Hashable {
     case lastCallTime(String)
     /// Leftovers on Today (morning_check_enabled).
     case leftovers(Bool)
+    /// Week starts on (week_start_day).
+    case weekStartDay(WeekStartDay)
+    /// 12- or 24-hour clock (time_format).
+    case timeFormat(TimeFormat)
     /// The first-run tour ended, by its last card or Skip
     /// (onboarding_completed = true; never put back from the phone).
     case onboardingCompleted
@@ -32,6 +36,8 @@ public enum SettingChange: Sendable, Hashable {
         case .lastCall: "lastCallEnabled"
         case .lastCallTime: "lastCallTime"
         case .leftovers: "leftoversOnToday"
+        case .weekStartDay: "weekStartDay"
+        case .timeFormat: "timeFormat"
         case .onboardingCompleted: "onboardingCompleted"
         case .dismissNudge: "dismissNudges"
         }
@@ -44,6 +50,8 @@ public enum SettingChange: Sendable, Hashable {
         case .lastCall(let on): settings.lastCallEnabled = on
         case .lastCallTime(let time): settings.lastCallTime = time
         case .leftovers(let on): settings.leftoversOnToday = on
+        case .weekStartDay(let day): settings.weekStartDay = day
+        case .timeFormat(let format): settings.timeFormat = format
         case .onboardingCompleted: settings.onboardingCompleted = true
         case .dismissNudge(let id):
             // An unread set stays unread: made [id], every other hint would
@@ -71,6 +79,10 @@ public enum SettingChange: Sendable, Hashable {
             if settings.lastCallTime == time { settings.lastCallTime = before.lastCallTime }
         case .leftovers(let on):
             if settings.leftoversOnToday == on { settings.leftoversOnToday = before.leftoversOnToday }
+        case .weekStartDay(let day):
+            if settings.weekStartDay == day { settings.weekStartDay = before.weekStartDay }
+        case .timeFormat(let format):
+            if settings.timeFormat == format { settings.timeFormat = before.timeFormat }
         case .onboardingCompleted, .dismissNudge:
             break
         }
@@ -84,6 +96,8 @@ public enum SettingChange: Sendable, Hashable {
         case .lastCall(let on): body.lastCallEnabled = on
         case .lastCallTime(let time): body.lastCallTime = time
         case .leftovers(let on): body.leftoversOnToday = on
+        case .weekStartDay(let day): body.weekStartDay = day.rawValue
+        case .timeFormat(let format): body.timeFormat = format.rawValue
         case .onboardingCompleted: body.onboardingCompleted = true
         case .dismissNudge(let id): body.dismissNudges = [id]
         }
@@ -103,6 +117,8 @@ public struct SettingsWriteBody: Encodable, Sendable, Hashable {
     public var lastCallEnabled: Bool?
     public var lastCallTime: String?
     public var leftoversOnToday: Bool?
+    public var weekStartDay: String?
+    public var timeFormat: String?
     public var onboardingCompleted: Bool?
     public var dismissNudges: [String]?
 

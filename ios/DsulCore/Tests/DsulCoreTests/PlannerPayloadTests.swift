@@ -72,7 +72,7 @@ private struct RawItems: Decodable, Sendable {
         // The Trash's two routes (lib/app-containers.ts TRASH_WRITES, O14).
         #expect(p.trashWrites == ["list", "restore"])
         #expect(p.settingsWrites == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday",
-                                     "onboardingCompleted", "dismissNudges"])
+                                     "weekStartDay", "timeFormat", "onboardingCompleted", "dismissNudges"])
         #expect(p.aiChat == true)
         #expect(p.aiTarget == .model)
         #expect(p.aiModel == "Claude Sonnet 4.5")

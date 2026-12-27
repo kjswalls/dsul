@@ -99,6 +99,9 @@ enum ShellColors {
     static let frostRim = dynamic(light: (30, 31, 36, 0.15), dark: (255, 255, 255, 0.14))
     /// What the fades and the frost fade to.
     static let paper = Color(.systemBackground)
+    /// A grouped sheet's ground, a step back so its cards read as cards (web
+    /// `.m-sheet-grouped`).
+    static let sheetGround = dynamic(light: (242, 242, 239, 1), dark: (24, 24, 27, 1))
 
     private static func dynamic(light: (Int, Int, Int, Double), dark: (Int, Int, Int, Double)) -> Color {
         Color(uiColor: UIColor { traits in

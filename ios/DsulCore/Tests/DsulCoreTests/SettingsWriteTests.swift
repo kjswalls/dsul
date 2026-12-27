@@ -17,6 +17,8 @@ import Testing
         #expect(try json(SettingChange.lastCall(false).body) == #"{"lastCallEnabled":false}"#)
         #expect(try json(SettingChange.lastCallTime("21:05").body) == #"{"lastCallTime":"21:05"}"#)
         #expect(try json(SettingChange.leftovers(false).body) == #"{"leftoversOnToday":false}"#)
+        #expect(try json(SettingChange.weekStartDay(.monday).body) == #"{"weekStartDay":"monday"}"#)
+        #expect(try json(SettingChange.timeFormat(.twentyFourHour).body) == #"{"timeFormat":"24h"}"#)
         #expect(try json(SettingChange.onboardingCompleted.body) == #"{"onboardingCompleted":true}"#)
         #expect(try json(SettingChange.dismissNudge("phone.hint.tick").body) == #"{"dismissNudges":["phone.hint.tick"]}"#)
     }
@@ -43,9 +45,9 @@ import Testing
 
     @Test func theKeysAreTheRoutesList() {
         let keys = [SettingChange.reminders(true), .lastCall(true), .lastCallTime("09:00"), .leftovers(true),
-                    .onboardingCompleted, .dismissNudge("phone.hint.tick")].map(\.key)
+                    .weekStartDay(.monday), .timeFormat(.twelveHour), .onboardingCompleted, .dismissNudge("phone.hint.tick")].map(\.key)
         #expect(keys == ["remindersEnabled", "lastCallEnabled", "lastCallTime", "leftoversOnToday",
-                         "onboardingCompleted", "dismissNudges"])
+                         "weekStartDay", "timeFormat", "onboardingCompleted", "dismissNudges"])
     }
 
     @Test func theOptimisticStepSetsThePayloadsField() {
@@ -54,6 +56,12 @@ import Testing
         SettingChange.lastCall(true).apply(to: &settings)
         SettingChange.lastCallTime("20:30").apply(to: &settings)
         SettingChange.leftovers(false).apply(to: &settings)
+        SettingChange.weekStartDay(.saturday).apply(to: &settings)
+        SettingChange.timeFormat(.twentyFourHour).apply(to: &settings)
+        #expect(settings.weekStartDay == .saturday)
+        #expect(settings.timeFormat == .twentyFourHour)
+        SettingChange.timeFormat(.twentyFourHour).revert(&settings, to: PlannerSettings())
+        #expect(settings.timeFormat == .twelveHour)
         #expect(settings.remindersEnabled == true)
         #expect(settings.lastCallEnabled == true)
         #expect(settings.lastCallTime == "20:30")
