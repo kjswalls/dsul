@@ -3178,6 +3178,21 @@ body {
   cursor: not-allowed;
   color: color-mix(in oklab, var(--muted-foreground), transparent 40%);
 }
+/* The phone's: across the row, tall enough to tap. */
+.tray[data-wide] {
+  display: flex;
+  padding: 3px;
+  border-radius: 13px;
+}
+.tray[data-wide] .tray-option {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 14px;
+}
 .tray-tick {
   width: 12px;
   height: 12px;

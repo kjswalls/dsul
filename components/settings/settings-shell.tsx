@@ -153,6 +153,7 @@ export function SettingsShell({
   focusId,
   isMobile,
   inSheet = false,
+  alone = false,
   onOpenDestination,
 }: {
   pane: PaneId;
@@ -161,6 +162,8 @@ export function SettingsShell({
   isMobile: boolean;
   /** In the phone's sheet, whose bar has the way back and the pane's name. */
   inSheet?: boolean;
+  /** Without the search field and the section strip: one page of the phone's list. */
+  alone?: boolean;
   onOpenDestination: (record: DestinationRecord) => void;
 }) {
   const { canChat } = useAICapabilities();
@@ -575,7 +578,8 @@ export function SettingsShell({
           it sticks below its top band instead (env() is undefined elsewhere). */}
       <aside
         className={cn(
-          'flex min-w-0 shrink-0 flex-col gap-3',
+          // Only the live regions are left in it, which take no room.
+          alone ? 'contents' : 'flex min-w-0 shrink-0 flex-col gap-3',
           'md:-mx-1 md:-my-1 md:w-[220px] md:self-start md:p-1',
           'md:sticky md:top-[max(1.75rem,calc(env(titlebar-area-height,0px)_-_4px))] md:max-h-[calc(100dvh-3.5rem)] md:overflow-x-hidden md:overflow-y-auto'
         )}
@@ -590,62 +594,64 @@ export function SettingsShell({
           </Link>
         )}
 
-        <div>
-          <div className="relative">
-            <Search
-              className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-3.5"
-              aria-hidden
-            />
-            <input
-              ref={inputRef}
-              type="search"
-              value={rawQuery}
-              onChange={(e) => setRawQuery(e.target.value)}
-              onKeyDown={(e) => {
-                // Two-stage: clear the query first, leave the field second.
-                // Never discard a query invisibly — and never leave Escape
-                // inert, because AppShell (which owned every app-wide Escape
-                // handler) is not mounted on this route, so nothing else would
-                // answer it and `/` would have no counterpart.
-                if (e.key !== 'Escape') return;
-                e.preventDefault();
-                e.stopPropagation();
-                if (rawQuery) {
-                  setRawQuery('');
-                  setQuery('');
-                  return;
-                }
-                inputRef.current?.blur();
-              }}
-              placeholder="Search settings"
-              aria-label="Search settings"
-              autoComplete="off"
-              spellCheck={false}
-              data-testid="settings-search"
-              className={cn(
-                'field bg-secondary text-foreground placeholder:text-muted-foreground h-9 w-full',
-                'border pr-14 pl-9 text-sm outline-none'
-              )}
-            />
-            <button
-              type="button"
-              aria-pressed={includeAdvanced}
-              onClick={() => setIncludeAdvanced((v) => !v)}
-              title="Include advanced settings in results"
-              aria-label="Include advanced settings in results"
-              className={cn(
-                'absolute top-1.5 right-1.5 flex h-6 items-center gap-1 rounded-sm px-1.5 text-(length:--text-2xs)',
-                'font-medium tracking-wide uppercase transition-colors',
-                'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-                includeAdvanced
-                  ? 'bg-background text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <SlidersHorizontal className="size-3" aria-hidden />
-              Adv
-            </button>
-          </div>
+        <div className={cn(alone && 'sr-only')}>
+          {!alone && (
+            <div className="relative">
+              <Search
+                className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-3.5"
+                aria-hidden
+              />
+              <input
+                ref={inputRef}
+                type="search"
+                value={rawQuery}
+                onChange={(e) => setRawQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Two-stage: clear the query first, leave the field second.
+                  // Never discard a query invisibly — and never leave Escape
+                  // inert, because AppShell (which owned every app-wide Escape
+                  // handler) is not mounted on this route, so nothing else would
+                  // answer it and `/` would have no counterpart.
+                  if (e.key !== 'Escape') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (rawQuery) {
+                    setRawQuery('');
+                    setQuery('');
+                    return;
+                  }
+                  inputRef.current?.blur();
+                }}
+                placeholder="Search settings"
+                aria-label="Search settings"
+                autoComplete="off"
+                spellCheck={false}
+                data-testid="settings-search"
+                className={cn(
+                  'field bg-secondary text-foreground placeholder:text-muted-foreground h-9 w-full',
+                  'border pr-14 pl-9 text-sm outline-none'
+                )}
+              />
+              <button
+                type="button"
+                aria-pressed={includeAdvanced}
+                onClick={() => setIncludeAdvanced((v) => !v)}
+                title="Include advanced settings in results"
+                aria-label="Include advanced settings in results"
+                className={cn(
+                  'absolute top-1.5 right-1.5 flex h-6 items-center gap-1 rounded-sm px-1.5 text-(length:--text-2xs)',
+                  'font-medium tracking-wide uppercase transition-colors',
+                  'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+                  includeAdvanced
+                    ? 'bg-background text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <SlidersHorizontal className="size-3" aria-hidden />
+                Adv
+              </button>
+            </div>
+          )}
 
           <p
             role="status"
@@ -671,58 +677,60 @@ export function SettingsShell({
         </div>
 
         {/* Rail. On mobile it becomes a chip strip that bleeds to the edge. */}
-        <nav
-          aria-label="Settings sections"
-          className={cn(
-            'flex shrink-0 gap-1 overflow-x-auto md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0',
-            inSheet ? '-mx-4 px-4' : '-mx-6 px-6'
-          )}
-        >
-          {PANES.map((p) => {
-            // paneMatchCount, not counts[p.id]: a hit inside an extension's own
-            // pane belongs to the Extensions rail row, which has no key of its
-            // own in `counts` and would otherwise dim at zero while holding the
-            // only route to the result.
-            const count = searching ? paneMatchCount(results, p.id) : null;
-            const active = !searching && p.id === railPane;
-            const Icon = iconFor(p);
-            // Inside Extensions the lit row is the sub-list's — Browse or the
-            // extension you're on — so on a desktop the parent reads as open,
-            // not lit. The phone's chip strip has no sub-list and keeps it lit.
-            const open = !searching && p.id === 'extensions' && railPane === 'extensions';
-            return (
-              <Fragment key={p.id}>
-              <button
-                type="button"
-                aria-current={(active && (isMobile || !open)) || undefined}
-                onClick={() => {
-                  setRawQuery('');
-                  setQuery('');
-                  showSettings(paneHref(p.id));
-                }}
-                className={cn(
-                  'flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors md:w-full',
-                  'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
-                  active
-                    ? 'bg-secondary text-foreground font-medium'
-                    : 'text-secondary-foreground hover:bg-accent',
-                  open && 'md:hover:bg-accent md:bg-transparent',
-                  searching && count === 0 && 'text-muted-foreground/50'
+        {!alone && (
+          <nav
+            aria-label="Settings sections"
+            className={cn(
+              'flex shrink-0 gap-1 overflow-x-auto md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0',
+              inSheet ? '-mx-4 px-4' : '-mx-6 px-6'
+            )}
+          >
+            {PANES.map((p) => {
+              // paneMatchCount, not counts[p.id]: a hit inside an extension's own
+              // pane belongs to the Extensions rail row, which has no key of its
+              // own in `counts` and would otherwise dim at zero while holding the
+              // only route to the result.
+              const count = searching ? paneMatchCount(results, p.id) : null;
+              const active = !searching && p.id === railPane;
+              const Icon = iconFor(p);
+              // Inside Extensions the lit row is the sub-list's — Browse or the
+              // extension you're on — so on a desktop the parent reads as open,
+              // not lit. The phone's chip strip has no sub-list and keeps it lit.
+              const open = !searching && p.id === 'extensions' && railPane === 'extensions';
+              return (
+                <Fragment key={p.id}>
+                <button
+                  type="button"
+                  aria-current={(active && (isMobile || !open)) || undefined}
+                  onClick={() => {
+                    setRawQuery('');
+                    setQuery('');
+                    showSettings(paneHref(p.id));
+                  }}
+                  className={cn(
+                    'flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors md:w-full',
+                    'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+                    active
+                      ? 'bg-secondary text-foreground font-medium'
+                      : 'text-secondary-foreground hover:bg-accent',
+                    open && 'md:hover:bg-accent md:bg-transparent',
+                    searching && count === 0 && 'text-muted-foreground/50'
+                  )}
+                >
+                  <Icon className="size-3.5 shrink-0" aria-hidden />
+                  <span className="whitespace-nowrap">{p.name}</span>
+                  {count !== null && <CountChip n={count} />}
+                </button>
+                {open && (
+                  <div className="border-border mt-0.5 mb-1.5 ml-[17px] hidden border-l pl-1.5 md:block">
+                    <ExtensionRailList ctx={ctx} pane={pane} variant="rail" />
+                  </div>
                 )}
-              >
-                <Icon className="size-3.5 shrink-0" aria-hidden />
-                <span className="whitespace-nowrap">{p.name}</span>
-                {count !== null && <CountChip n={count} />}
-              </button>
-              {open && (
-                <div className="border-border mt-0.5 mb-1.5 ml-[17px] hidden border-l pl-1.5 md:block">
-                  <ExtensionRailList ctx={ctx} pane={pane} variant="rail" />
-                </div>
-              )}
-              </Fragment>
-            );
-          })}
-        </nav>
+                </Fragment>
+              );
+            })}
+          </nav>
+        )}
       </aside>
 
       <div

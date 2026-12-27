@@ -409,7 +409,9 @@ rather than taking the flag.
   asks before closing. Settings on the phone is a `full` sheet
   ([settings-sheet.tsx](components/settings/settings-sheet.tsx)) on the same /settings routes, with the kept
   planner left showing, effects and all, under it; links between its panes go through `SettingsLink`,
-  since a router navigation would remount the sheet.
+  since a router navigation would remount the sheet. Its first page is a list, and Look, Reminders, Your day,
+  Account and Help are phone pages at the panes' own addresses
+  ([phone-settings.tsx](components/settings/phone-settings.tsx)); a `?focus=` link gets the full pane there.
 - **The planner is kept alive behind other pages.** `AppShell` is not app/page.tsx's body
   (that page renders nothing); it lives in the root layout's
   [PlannerKeeper](components/shell/planner-keeper.tsx), mounted the first time `/` shows and
