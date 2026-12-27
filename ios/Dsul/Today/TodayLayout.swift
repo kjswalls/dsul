@@ -165,6 +165,30 @@ enum PlannerFormat {
         return selected.localDate().formatted(.dateTime.month(.abbreviated).day().year())
     }
 
+    /// E2's title key, its first word (Kirby, 2026-12-26; phone web's
+    /// mobile-header.tsx): "Today", "Tomorrow" or "Yesterday", else the
+    /// weekday, "Thursday".
+    static func headTitle(selected: DayString, today: DayString,
+                          locale: Locale = .autoupdatingCurrent) -> String {
+        relativeWord(selected: selected, today: today) ?? weekdayName(selected, locale: locale)
+    }
+
+    /// E2's title key, the muted words after it: "Thu, Oct 1" beside a
+    /// relative word, else "Oct 1" (the weekday is already the title).
+    static func headSubtitle(selected: DayString, today: DayString,
+                             locale: Locale = .autoupdatingCurrent) -> String {
+        relativeWord(selected: selected, today: today) == nil
+            ? headingDate(selected, locale: locale)
+            : dayStyle(locale).weekday(.abbreviated).month(.abbreviated).day().format(noon(selected))
+    }
+
+    private static func relativeWord(selected: DayString, today: DayString) -> String? {
+        if selected == today { return "Today" }
+        if selected == today.adding(days: 1) { return "Tomorrow" }
+        if selected == today.adding(days: -1) { return "Yesterday" }
+        return nil
+    }
+
     /// "Tue, Sep 29 · List".
     static func subtitle(selected: DayString, layout: TodayLayout) -> String {
         shortDate(selected) + " \u{00B7} " + layout.title
