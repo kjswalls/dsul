@@ -336,10 +336,6 @@ struct RootView: View {
             }
             .ignoresSafeArea()
         }
-        // (2026-12-27) The + menu's Photo or file, held for the next add.
-        .filePickers($addSource, maxCount: ItemFileLimits.perItem - addFiles.count) { picked in
-            addFiles = Array((addFiles + picked).prefix(ItemFileLimits.perItem))
-        }
         .sheet(item: $planner.activeSheet) { sheet in
             PlannerSheetContent(sheet: sheet)
                 .environment(planner)
@@ -594,6 +590,12 @@ struct RootView: View {
         // by a field on a page covers the bar, as it covered the system tab
         // bar, rather than lifting the field and tabs over that page's field.
         .ignoresSafeArea(fieldFocused ? .container : [.container, .keyboard], edges: .bottom)
+        // (2026-12-27) The + menu's Photo or file, held for the next add. On
+        // the bar rather than the body, whose chain is already at the
+        // type-checker's limit.
+        .filePickers($addSource, maxCount: ItemFileLimits.perItem - addFiles.count) { picked in
+            addFiles = Array((addFiles + picked).prefix(ItemFileLimits.perItem))
+        }
     }
 
     /// The + menu over the field's left end, while it is open.
