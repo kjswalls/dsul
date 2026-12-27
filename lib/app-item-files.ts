@@ -32,8 +32,9 @@ import {
  * browser's order (row, then bytes, then ready) split across the wire:
  *
  *   POST   …/files              { name, mime, size }  → the row, not ready:
- *                                { fileId, bucket, path }
- *   (the phone)                  POST <supabase>/storage/v1/object/<bucket>/<path>
+ *                                { fileId, bucket, path, upload: { url, apikey } }
+ *   (the phone)                  POST upload.url, its Bearer token, `apikey`,
+ *                                and the declared type as Content-Type
  *   POST   …/files/:fileId      { action: 'ready' }   → checks the bytes are
  *                                there at the declared size, then ready
  *   DELETE …/files/:fileId       a delete, and the phone's undo of a failed upload
@@ -119,6 +120,12 @@ export async function startAppItemFile(req: Request, rawId: string): Promise<Res
   if (!UUID.test(rawId)) return notFound();
   const body = await parseBody(req, StartSchema);
   if (body instanceof Response) return body;
+  // Where the phone puts the bytes. Both values are public (GET /api/app/config
+  // serves the same two); asked before the row, so a misconfigured deploy
+  // leaves nothing behind.
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
+  const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !apikey) return unavailable();
 
   const id = crypto.randomUUID();
   const path = `${auth.userId}/${id}`;
@@ -146,7 +153,15 @@ export async function startAppItemFile(req: Request, rawId: string): Promise<Res
   } catch (err) {
     return dbErrorResponse(err, 'app/items/files');
   }
-  return NextResponse.json({ fileId: id, bucket: ITEM_FILES_BUCKET, path }, { headers: NO_STORE });
+  return NextResponse.json(
+    {
+      fileId: id,
+      bucket: ITEM_FILES_BUCKET,
+      path,
+      upload: { url: `${supabaseUrl}/storage/v1/object/${ITEM_FILES_BUCKET}/${path}`, apikey },
+    },
+    { headers: NO_STORE }
+  );
 }
 
 interface Row {

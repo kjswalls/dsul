@@ -86,6 +86,8 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://ref.supabase.co/');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');
   h.calls.length = 0;
   h.results = {};
   h.info = { data: { size: 1234, contentType: 'image/jpeg' }, error: null };
@@ -141,6 +143,10 @@ describe('starting an upload', () => {
     const body = await res.json();
     expect(body.bucket).toBe('item-files');
     expect(body.path).toBe(`${USER}/${body.fileId}`);
+    expect(body.upload).toEqual({
+      url: `https://ref.supabase.co/storage/v1/object/item-files/${USER}/${body.fileId}`,
+      apikey: 'anon',
+    });
     const insert = h.calls.find((c) => c[1] === 'insert')!;
     expect(insert[2]).toEqual({
       id: body.fileId,
@@ -153,6 +159,12 @@ describe('starting an upload', () => {
     // Never the columns only the service role sends.
     expect(insert[2]).not.toHaveProperty('user_id');
     expect(insert[2]).not.toHaveProperty('added_by');
+  });
+
+  it('a deploy with no Supabase address writes no row', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    expect((await lib.startAppItemFile(req({ name: 'a', size: 1 }), ITEM)).status).toBe(503);
+    expect(h.calls).toEqual([]);
   });
 
   it('refuses a size the bucket would, before writing', async () => {
