@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
 import { BraindumpGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
 import { AddDetailsStrip, PlusKey, PlusMenu } from '@/components/mobile/plus-menu';
 import { NO_DETAILS, type AddDetails } from '@/lib/add-details';
-import { format } from 'date-fns';
+import { toDateStr } from '@/lib/recurrence';
 import { fieldDayWord } from '@/lib/field-day';
 import { usePlannerStore } from '@/lib/planner-store';
 
@@ -166,9 +166,12 @@ export function MobileBottomDock() {
   const dest: 'today' | 'braindump' = destFlip ? (home === 'today' ? 'braindump' : 'today') : home;
   // The day an add to the planner lands on: the one it is showing (Kirby,
   // 2026-12-27), named as the header names it (lib/field-day.ts).
+  // Resolved in the account's zone, as the grid resolves it (planner-store
+  // `resolveDateStr`), so the add lands on the day the grid shows.
   const selectedDate = usePlannerStore((s) => s.selectedDate);
-  const addDay = format(selectedDate, 'yyyy-MM-dd');
-  const dayWord = fieldDayWord(addDay, format(new Date(), 'yyyy-MM-dd'));
+  const zone = usePlannerStore((s) => s.userTimezone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const addDay = toDateStr(selectedDate, zone);
+  const dayWord = fieldDayWord(addDay, toDateStr(new Date(), zone));
 
   // What the + menu has set for the next add (P2, Kirby 2026-12-26). Kept
   // through the caret leaving (a picker takes it) until ↵ files the item.
