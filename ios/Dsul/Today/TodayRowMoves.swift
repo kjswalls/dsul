@@ -241,7 +241,7 @@ private struct PeekCard: View {
         title = item.title
         done = planner.isDone(item, on: day)
         habit = item.isHabit
-        let repeats = isRecurring(item.rule)
+        let repeats = item.recurs
         var line: [String] = []
         if repeats {
             let words = cadenceLabel(item)
