@@ -8008,3 +8008,78 @@ body {
     animation: none;
   }
 }
+
+/* Round 9 (Kirby's L3 + D4s, 2026-12-28): the header as one line, like a
+   phone's own top bar. The title on the left, small bare icons gathered on
+   the right, no glass behind any of them. Each icon still takes the full
+   42pt key as its tap; only the glyph is small. A soft plate shows while
+   pressed. */
+.m-bar-key {
+  height: var(--m-key);
+  min-width: 40px;
+  border-radius: var(--m-key-radius);
+  -webkit-touch-callout: none;
+}
+.m-bar-key:active {
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.m-bar-key:disabled:active {
+  background-color: transparent;
+}
+/* The date icon (components/mobile/calendar-tile.tsx). */
+.m-cal-tile {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4.5px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.m-cal-tile-band {
+  width: 100%;
+  height: 4.5px;
+  flex: none;
+  border-radius: 4.5px 4.5px 0 0;
+  background-color: currentColor;
+}
+.m-cal-tile-day {
+  margin-top: 1.5px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.m-cal-tile-today {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1.5px;
+  background-color: var(--primary);
+  box-shadow: 0 0 0 1.5px var(--background);
+}
+/* The title's chevron on a small frosted square: what says the date opens
+   the menu, now the words are short. */
+.m-head-chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: linear-gradient(
+    color-mix(in oklab, var(--m-key-face) 40%, transparent),
+    color-mix(in oklab, var(--m-key-face) 18%, transparent)
+  );
+  backdrop-filter: blur(8px) saturate(1.6);
+  -webkit-backdrop-filter: blur(8px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 var(--m-glass-rim),
+    inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 14%, transparent),
+    0 2px 6px rgb(0 0 0 / 10%);
+}

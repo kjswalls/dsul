@@ -152,17 +152,23 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     }, 0);
   }, [viewKey, top]);
 
-  // The phone's top row, as Today draws it (Kirby, 2026-12-15): a K5 key
-  // on each side and the title between them. Left, History at home or "‹"
-  // anywhere deeper; right, your avatar at home, else what the view adds.
+  // The phone's top row, as Today draws it (round 9, Kirby 2026-12-28): one
+  // line like a phone's own top bar. A bare "‹" first anywhere deeper than
+  // home, then the title on the left, and small bare icons on the right:
+  // History and your avatar at home, else what the view adds.
   let left: ReactNode;
   let title: ReactNode;
   let right: ReactNode;
   let body: ReactNode;
   if (!top) {
-    left = <PhoneHistoryButton />;
+    left = null;
     title = <Heading>Ask</Heading>;
-    right = headerAccessory;
+    right = (
+      <>
+        <PhoneHistoryButton />
+        {headerAccessory}
+      </>
+    );
     body = <AskHome variant="mobile" />;
   } else if (top.kind === 'history') {
     left = <BackButton label={backTo} />;
@@ -192,13 +198,13 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
   const header = (
     <div
       data-testid="ask-top"
-      className="flex flex-none items-center gap-2 px-[var(--m-key-gutter)] pt-[calc(var(--m-keys-top)-env(safe-area-inset-top,0px))]"
+      className="flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[calc(var(--m-keys-top)-env(safe-area-inset-top,0px))]"
     >
-      <div className="flex w-[var(--m-key)] flex-none">{left}</div>
-      <div className="flex min-w-0 flex-1 justify-center text-[17px] leading-[21px] font-semibold tracking-[-0.01em] text-foreground">
+      {left && <div className="-mr-1.5 -ml-2.5 flex flex-none">{left}</div>}
+      <div className="flex min-h-[var(--m-key)] min-w-0 flex-1 items-center text-[17px] leading-[21px] font-semibold tracking-[-0.01em] text-foreground">
         {title}
       </div>
-      <div className="flex min-w-[var(--m-key)] flex-none justify-end">{right}</div>
+      <div className="flex flex-none items-center justify-end">{right}</div>
     </div>
   );
 
@@ -239,8 +245,8 @@ function Heading({ children, className }: { children: ReactNode; className?: str
 }
 
 /**
- * "‹" back to the view beneath, as a K5 key (Today's keys); the view's name is
- * said, not shown.
+ * "‹" back to the view beneath, a bare icon before the title (round 9); the
+ * view's name is said, not shown.
  */
 function BackButton({ label }: { label: string }) {
   return (
@@ -250,26 +256,26 @@ function BackButton({ label }: { label: string }) {
       data-testid="ask-back"
       data-rail-back=""
       aria-label={`Back to ${label}`}
-      className="m-frost-key flex flex-none items-center justify-center text-foreground"
+      className="m-bar-key flex flex-none items-center justify-center text-foreground"
     >
-      <ChevronLeft className="size-[21px]" strokeWidth={1.9} aria-hidden />
+      <ChevronLeft className="size-5" strokeWidth={1.9} aria-hidden />
     </button>
   );
 }
 
-/** "+" for a new chat, as a K5 key. */
+/** "+" for a new chat, a bare icon on the line. */
 function NewChatKey() {
   return (
     <NewChatButton
       surface="phone"
-      className="m-frost-key flex flex-none items-center justify-center text-foreground"
-      iconClassName="size-[19px]"
+      className="m-bar-key flex flex-none items-center justify-center text-foreground"
+      iconClassName="size-[18px]"
     />
   );
 }
 
 /**
- * History, as a K5 key: the clock, named "History". Gone
+ * History, a bare icon on the line: the clock, named "History". Gone
  * while saving is off (the migration is missing): there would be nothing to
  * list. Back from History hands focus back here (`data-ask-focus`).
  */
@@ -284,9 +290,9 @@ function PhoneHistoryButton() {
       aria-label="History"
       title="History"
       onClick={() => openHistory(true, { returnFocus: 'history' })}
-      className="m-frost-key flex flex-none items-center justify-center text-foreground"
+      className="m-bar-key flex flex-none items-center justify-center text-foreground"
     >
-      <History className="size-[19px]" strokeWidth={1.75} aria-hidden />
+      <History className="size-[18px]" strokeWidth={1.6} aria-hidden />
     </button>
   );
 }

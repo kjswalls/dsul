@@ -78,19 +78,21 @@ export function BraindumpSheet() {
     >
       <div
         className={cn(
-          'relative flex flex-none items-center gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1',
+          'relative flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1',
           dragging && 'hidden'
         )}
       >
+        {/* Today's line (round 9): the title on the left, small bare icons
+            on the right, Display then your avatar. */}
+        <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
+          Braindump
+        </h2>
         <span
           ref={setDisplaySlot}
           data-testid="braindump-display-key"
-          className="m-frost-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit]"
+          className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground"
         />
-        <h2 className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
-          Braindump
-        </h2>
-        <AvatarKey href="/settings" />
+        <AvatarKey href="/settings" bare />
       </div>
       <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <SectionBoundary label="braindump">

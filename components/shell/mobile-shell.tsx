@@ -302,7 +302,7 @@ export const MobileShell = memo(function MobileShell() {
           <SectionBoundary label={activeTab === 'chat' ? 'chat' : 'day'}>
           {/* One element for waiting and answered, so the answer lands without
               a remount: only the mark lights and the field's words change. */}
-          {activeTab === 'chat' && (canChat || pending) && <AskTab headerAccessory={<AvatarKey href="/settings" />} />}
+          {activeTab === 'chat' && (canChat || pending) && <AskTab headerAccessory={<AvatarKey href="/settings" bare />} />}
           {activeTab === 'chat' && setupShown && <SetupTab headerAccessory={userMenu} />}
 
           {/* Straight onto the paper. `canvas-container` already narrows its

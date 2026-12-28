@@ -40,6 +40,7 @@ import { useOpenConsole } from '@/lib/console-door';
 import { useDisplaySummary } from '@/lib/display-summary';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
 import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
+import { CalendarTile } from '@/components/mobile/calendar-tile';
 
 /** Copy shown when Organize is switched off; the key stays, inert, and says so. */
 const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
@@ -61,12 +62,13 @@ const LAYOUT_META: Record<ViewLayout, { label: string; icon: typeof Rows3 }> = {
  * the same as the iPhone app's. It floats over the view, which scrolls under
  * it:
  *
- *   - Left, a 42pt key in clear glass (.m-head .m-frost-key): Organize.
- *   - Middle, the title as bare words, one line, no key behind them: "Today
- *     Fri, Dec 25 ⌄", a weekday and its date on another day, or on Week the
- *     range and "Week". The layout is not in it (Kirby, 2026-12-26): the
- *     menu shows it.
- *   - Right, the same key with your avatar: Settings.
+ *   - One line, like a phone's own top bar (round 9, Kirby's L3 + D4s,
+ *     2026-12-28). Left, the title: a small calendar tile (today's carries
+ *     a lime square), the short weekday ("Mon", or "Week" on Week) and a
+ *     frosted chevron. Its accessible name still says the whole day.
+ *   - Right, small bare icons, no glass: Display (a lime square while
+ *     anything is set), Organize, and your avatar for Settings. Each takes
+ *     a full 42pt tap.
  *   - Under them, while Display has anything set, one glass chip per
  *     setting (components/mobile/display-chips.tsx), each with its ✕.
  *
@@ -74,8 +76,8 @@ const LAYOUT_META: Record<ViewLayout, { label: string; icon: typeof Rows3 }> = {
  * to nothing past the keys, no blur, so nothing reads as a bar.
  *
  * A tap on the title opens the title menu as a card over the list: the title
- * row and the menu (the week strip, then one line of Day | Week, the layouts
- * as icons, Display and the month) become one raised card, and the chips move
+ * row and the menu (the month line, the week strip, then one line of
+ * Day | Week and the layouts as icons) become one raised card, and the chips move
  * into the tray under it, as desktop's shelf sits under its card header. The
  * list does not move: `--m-head-h` holds its resting value while the card is
  * out. Another tap on the title, a tap outside the card or Escape folds it.
@@ -129,6 +131,11 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
     scope === 'week' ? 'Week' : format(selectedDate, relativeDay ? 'EEE, MMM d' : 'MMM d');
   const savedHere = useSavedHere();
   const fold = () => setMenuOpen(false);
+  const displayKeyRef = useRef<HTMLButtonElement>(null);
+  const displayLit = useDisplaySummary('canvas').activeCount > 0;
+  // The tile's day: the day on screen, or on Week the week's first.
+  const tileDay = scope === 'week' ? week[0] : selectedDate;
+  const tileToday = scope === 'week' ? week.some((d) => isToday(d)) : isToday(selectedDate);
 
   // Braindump is a page of its own over Today, with its own top row.
   if (activeTab !== 'today' || braindumpOpen) return null;
@@ -167,55 +174,54 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
             title row and the menu) with the chips under it. */}
         <div className={cn('m-head-tray', menuOpen && 'pointer-events-auto')} data-open={menuOpen ? '' : undefined}>
           <div className="m-head-card">
-            <div className="flex items-center gap-2">
-              <OrganizeKey />
-
+            <div className="flex items-center gap-1">
               <button
                 ref={titleRef}
                 type="button"
                 data-testid="header-date"
                 // Same machine-readable date as the desktop capsule, so one
-                // navigation helper works across both shells. The visible copy
-                // is a relative word as often as not, which no format-string
-                // assertion could match.
+                // navigation helper works across both shells.
                 data-date={mounted ? format(selectedDate, 'yyyy-MM-dd') : ''}
                 aria-expanded={menuOpen}
                 aria-controls={menuOpen ? 'mobile-title-menu' : undefined}
-                // Composed FROM the visible words, not instead of them (WCAG
-                // 2.5.3): the readout is the whole of what this button says.
+                // The whole day, since the visible words are only its weekday:
+                // they come first in it (WCAG 2.5.3).
                 aria-label={
                   mounted
                     ? `${title}, ${savedHere ? savedHereText(savedHere, 'phone') : subtitle}. Layout and date.`
                     : 'Layout and date'
                 }
                 onClick={() => setMenuOpen((o) => !o)}
-                className="m-head-title pointer-events-auto flex min-w-0 flex-1 select-none items-center justify-center gap-1.5 px-3 text-[15px] leading-5 [-webkit-touch-callout:none]"
+                className="m-head-title pointer-events-auto -ml-1.5 flex min-w-0 flex-none select-none items-center gap-1.5 px-1.5 text-[15px] leading-5 [-webkit-touch-callout:none]"
               >
                 {mounted ? (
                   <>
-                    <span className="flex-none truncate font-semibold tracking-[-0.01em] text-foreground">{title}</span>
+                    <CalendarTile day={tileDay.getDate()} today={tileToday} className="text-foreground" />
                     {savedHere ? (
-                      // Changes waiting to reach the server take the date's
+                      // Changes waiting to reach the server take the word's
                       // place (Kirby's A); the date is in the title menu.
                       <span data-testid="saved-here" className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
                         <SavedHereWords state={savedHere} where="phone" />
                       </span>
                     ) : (
-                      <span className="min-w-0 truncate text-muted-foreground">{subtitle}</span>
+                      <span data-testid="header-word" className="flex-none font-semibold tracking-[-0.01em] text-foreground">
+                        {scope === 'week' ? 'Week' : format(selectedDate, 'EEE')}
+                      </span>
                     )}
-                    <ChevronDown
-                      aria-hidden
-                      className={cn(
-                        'size-3 flex-none text-muted-foreground transition-transform duration-300 motion-reduce:transition-none',
-                        menuOpen && 'rotate-180'
-                      )}
-                      strokeWidth={2.25}
-                    />
+                    <span aria-hidden className="m-head-chev text-muted-foreground">
+                      <ChevronDown
+                        className={cn(
+                          'size-2.5 transition-transform duration-300 motion-reduce:transition-none',
+                          menuOpen && 'rotate-180'
+                        )}
+                        strokeWidth={2.5}
+                      />
+                    </span>
                   </>
                 ) : (
                   // Pre-mount the date is whatever the server rendered; hold the
                   // space rather than paint a value the client may replace.
-                  <span className="h-5 w-36" />
+                  <span className="h-5 w-20" />
                 )}
               </button>
               {/* The day's notes (season, trip) as glyphs beside the title, the
@@ -223,14 +229,35 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
               <span className="pointer-events-auto flex empty:hidden">
                 <DayMessages scope={scope} />
               </span>
-              {/* The Display menu, opened from the title menu and the chips. Its
-                  own trigger is invisible and inert, so it is never a second
-                  tab stop; `open(titleRef)` hands focus back to the title. */}
+              {/* The Display menu, opened from its icon and the chips. Its own
+                  trigger is invisible and inert, so it is never a second tab
+                  stop; `open(ref)` hands focus back to whoever opened it. */}
               <span inert className="pointer-events-none absolute size-0 overflow-hidden opacity-0">
                 <DisplayMenu ref={displayRef} surface="canvas" trigger="icon" scope={scope} rows />
               </span>
 
-              <AvatarKey href={settingsHref} />
+              <span className="flex-1" />
+              <button
+                ref={displayKeyRef}
+                type="button"
+                data-testid="mobile-display-open"
+                aria-label={displayLit ? 'Display, some settings on' : 'Display'}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  fold();
+                  // After the card has folded, so the Display menu's own focus
+                  // handling is not fighting the title's.
+                  setTimeout(() => displayRef.current?.open(displayKeyRef), 0);
+                }}
+                className="m-bar-key pointer-events-auto relative flex flex-none items-center justify-center text-foreground"
+              >
+                <SlidersHorizontal className="size-[18px]" strokeWidth={1.6} aria-hidden />
+                {displayLit && (
+                  <span aria-hidden data-testid="display-lit" className="absolute right-[9px] top-[10px] size-[6px] rounded-[2px] bg-primary" />
+                )}
+              </button>
+              <OrganizeKey />
+              <AvatarKey href={settingsHref} bare />
             </div>
 
             {menuOpen && mounted && (
@@ -239,12 +266,6 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
                 layout={layout}
                 week={week}
                 onFold={fold}
-                onDisplay={() => {
-                  fold();
-                  // After the menu has folded, so the Display menu's own focus
-                  // handling is not fighting the title's.
-                  setTimeout(() => displayRef.current?.open(titleRef), 0);
-                }}
               />
             )}
           </div>
@@ -269,29 +290,27 @@ function HeaderPartTrack() {
 }
 
 /**
- * The title menu, inside the card under the title row: the week strip, then
- * one line (M1, Kirby 2026-12-26): Day | Week, the layouts as icons alone, and
- * two keys, Display and the month. Rows (Snug or Compact) lives in Display.
+ * The title menu, inside the card under the title row: the month line, the
+ * week strip, then one line: Day | Week and the layouts as icons alone.
+ * Display moved up to the header's line (round 9); Rows (Snug or Compact)
+ * lives in Display.
  */
 function TitleMenu({
   scope,
   layout,
   week,
   onFold,
-  onDisplay,
 }: {
   scope: 'day' | 'week';
   layout: ViewLayout;
   week: Date[];
   /** A day picked from the month folds the whole card, as it always has. */
   onFold: () => void;
-  onDisplay: () => void;
 }) {
   const { selectedDate, setSelectedDate, weekStartDay } = usePlannerStore(
     useShallow((s) => ({ selectedDate: s.selectedDate, setSelectedDate: s.setSelectedDate, weekStartDay: s.weekStartDay }))
   );
   const { setScope, setLayout } = useViewStore(useShallow((s) => ({ setScope: s.setScope, setLayout: s.setLayout })));
-  const displayLit = useDisplaySummary('canvas').activeCount > 0;
   // The month opens in place, from the strip (round 8): the month line's
   // name or the grabber under the strip.
   const [monthOpen, setMonthOpen] = useState(false);
@@ -407,8 +426,8 @@ function TitleMenu({
 
       <MonthGrabber open={monthOpen} onOpen={openMonth} />
 
-      {/* R1 Fill (round 8): the two tracks share the width, Display at the
-          end; the month key is gone, since the strip opens the month. */}
+      {/* R1 Fill (round 8): the two tracks share the width. Display went up
+          to the header's line in round 9. */}
       <div className="flex items-center gap-2">
         <IconTrack
           label="Day or week"
@@ -431,26 +450,14 @@ function TitleMenu({
           onChange={setLayout}
           options={phoneLayouts(scope).map((l) => ({ value: l, ...LAYOUT_META[l] }))}
         />
-        <button
-          type="button"
-          data-testid="mobile-display-open"
-          aria-label={displayLit ? 'Display, some settings on' : 'Display'}
-          aria-haspopup="dialog"
-          onClick={onDisplay}
-          className="pointer-events-auto relative grid size-[38px] flex-none place-items-center rounded-[11px] bg-[var(--m-plate)] text-muted-foreground transition-colors active:text-foreground"
-        >
-          <SlidersHorizontal className="size-[17px]" strokeWidth={1.75} />
-          {displayLit && (
-            <span aria-hidden className="absolute right-[7px] top-[7px] size-[6px] rounded-full bg-primary" />
-          )}
-        </button>
       </div>
     </div>
   );
 }
 
 /**
- * The top-left K5 key: Organize (Kirby, 2026-12-21, mock round 3 R2), where
+ * Organize, a bare icon on the header's line (round 9; it was the top-left K5
+ * key from Kirby's 2026-12-21 R2) (Kirby, 2026-12-21, mock round 3 R2), where
  * the Braindump key was before Braindump became a tab. It opens the Organize
  * page; while the extension is off it stays, inert, and says why.
  */
@@ -466,15 +473,18 @@ function OrganizeKey() {
       title={on ? undefined : ORGANIZE_OFF}
       disabled={!on}
       onClick={() => openConsole({ section: 'projects' })}
-      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center text-foreground disabled:opacity-50"
+      className="m-bar-key pointer-events-auto flex flex-none items-center justify-center text-foreground disabled:opacity-50"
     >
-      <OrganizeGlyph className="size-[19px]" />
+      <OrganizeGlyph className="size-[18px]" />
     </button>
   );
 }
 
-/** The top-right K5 key: your avatar (or initials), which opens Settings. */
-export function AvatarKey({ href }: { href: string }) {
+/**
+ * Your avatar (or initials), which opens Settings: a K5 key in glass, or with
+ * `bare`, a small avatar on Today's line (round 9) with the key's full tap.
+ */
+export function AvatarKey({ href, bare = false }: { href: string; bare?: boolean }) {
   const user = useSessionUserStore((s) => s.user);
   const email = user?.email ?? null;
   const initials = email ? getInitials(email, user?.displayName ?? null) : null;
@@ -486,17 +496,28 @@ export function AvatarKey({ href }: { href: string }) {
       // what tests/e2e/helpers/app.ts waitForAppReady checks the session by.
       data-signed-in={user ? '' : undefined}
       aria-label="Settings"
-      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center overflow-hidden text-[14px] font-semibold text-foreground"
+      className={cn(
+        'pointer-events-auto flex flex-none items-center justify-center overflow-hidden font-semibold text-foreground',
+        bare ? 'm-bar-key text-[11px]' : 'm-frost-key text-[14px]'
+      )}
     >
       {user?.avatarUrl ? (
-        <Avatar className="m-avatar size-[30px]">
+        <Avatar className={cn('m-avatar', bare ? 'size-[22px]' : 'size-[30px]')}>
           <AvatarImage src={user.avatarUrl} alt="" />
-          <AvatarFallback className="bg-transparent text-[13px] font-semibold text-foreground">
+          <AvatarFallback className={cn('bg-transparent font-semibold text-foreground', bare ? 'text-[10px]' : 'text-[13px]')}>
             {initials ?? <User className="size-[18px]" strokeWidth={1.75} />}
           </AvatarFallback>
         </Avatar>
       ) : initials ? (
-        <span className="m-avatar grid size-[30px] place-items-center rounded-full">{initials}</span>
+        <span
+          className={cn(
+            'm-avatar grid place-items-center rounded-full',
+            // Bare, the initials need an edge of their own to read as a face.
+            bare ? 'size-[22px] shadow-[inset_0_0_0_1.25px_currentColor]' : 'size-[30px]'
+          )}
+        >
+          {initials}
+        </span>
       ) : (
         <User className="size-[18px]" strokeWidth={1.75} />
       )}
