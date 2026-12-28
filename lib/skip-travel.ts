@@ -502,7 +502,7 @@ function animate(first: Captured, last: { boxes: Map<string, Box>; lines: Set<st
   // The folded phone line: the skipped count fades up and the line takes the wash.
   if (last.summary !== null && last.summary !== first.summary && first.changes.some((c) => c.skipped)) {
     const count = first.root.querySelector<HTMLElement>('[data-shelf-count="skipped"]');
-    const line = first.root.querySelector<HTMLElement>('[data-testid="shelf-fold"]');
+    const line = first.root.querySelector<HTMLElement>('[data-shelf-plate]');
     if (count) live.push(fadeUp(count));
     if (line) wash(line);
   }
