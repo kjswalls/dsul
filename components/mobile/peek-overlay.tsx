@@ -1,52 +1,120 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowRight, Ban, CalendarDays, Check, Clock, Inbox, MoreHorizontal, Pause, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
-import { ItemTick } from '@/components/primitives/item-check';
+import {
+  ArrowRight,
+  Ban,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Inbox,
+  MoreHorizontal,
+  Pause,
+  SkipForward,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
+import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { ProgressBox } from '@/components/planner/routine-fold';
+import { NotesProse } from '@/components/planner/notes-markdown';
 import { formatDuration } from '@/components/primitives/pills';
 import { usePeekStore, usePickDayStore, type PeekTarget } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
-import { ITEM_VERBS, isDoneOn } from '@/lib/item-verbs';
+import { ITEM_VERBS, isDoneOn, isSkippedOn, occurrenceOn } from '@/lib/item-verbs';
 import { canBraindump, canPickDay, canTomorrow, moveWords, phoneVerbContext, runPhoneMove } from '@/lib/phone-moves';
-import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { openEditFor } from '@/lib/ui-store';
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
 import { routineStandingOn } from '@/lib/active';
 import { accentColorForName } from '@/lib/accent-colors';
+import { cadenceLabel } from '@/lib/cadence';
 import { formatClock } from '@/lib/time-text';
 import { formatTargetDay } from '@/lib/row-moves';
-import { addDaysStr } from '@/lib/container-schedule';
+import { addDaysStr, weekStartOf, weekdayOf } from '@/lib/container-schedule';
+import { createdDayOf } from '@/lib/item-created';
 import { foldProgress } from '@/lib/routine-fold';
-import { toDateStr } from '@/lib/recurrence';
+import { isRecurring, toDateStr } from '@/lib/recurrence';
+import { prefersReducedMotion } from '@/lib/zen-transition';
 import type { HabitItem, Item, Routine, Task } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
 
 /**
- * The peek (mobile overhaul phase 3, mock #d-r19): a still long-hold on a row
- * blurs the day and raises a preview card with a short menu under it. Tap the
- * card to open what it shows (the phone's item drawer or container sheet for
- * now; phase 4 makes them pages); tap anywhere else, or Escape, to close.
+ * The peek (mobile overhaul phase 3, mock #d-r19; the lift and the keys are
+ * Kirby's pick of 2026-12-28, mock peek-r1 "Keys"): a still long-hold on a row
+ * softens the day and the row itself grows into a preview card where it sits,
+ * with a row of keys under it. Tap the card to open what it shows; tap
+ * anywhere else, or Escape, and it drops back into its row.
  *
- * Item: Open, Tomorrow, Back to Braindump, Pick a day, More (a day row's old
- * action sheet), Delete (a habit, which can't be carried, gets Skip today in
- * Tomorrow's place). Routine fold: Open,
- * Tick <next habit>, Skip today, Pause routine. Each row is offered only where
- * its item verb is (lib/item-verbs.ts, through lib/phone-moves.ts), and each
- * write re-reads the item from the store.
+ * Item keys: Tomorrow, Braindump, Pick a day, More (a day row's action sheet,
+ * which holds Delete). A habit, which can't be carried, gets Skip today in
+ * Tomorrow's place, and a row with no such sheet (the Braindump's, a Schedule
+ * block) keeps Delete as its last key. Routine fold: Tick next, Skip today,
+ * Pause. Each key is offered only where its item verb is (lib/item-verbs.ts,
+ * through lib/phone-moves.ts), and each write re-reads the item from the store.
  *
- * Rows carry `data-peek-action`, so the finger that opened the peek can be
+ * The card grows to fit its subtasks and notes. Once it and the keys fill the
+ * screen its own body scrolls, so the title and the keys always stay in view.
+ *
+ * Keys carry `data-peek-action`, so the finger that opened the peek can be
  * lifted straight onto one (hooks/use-peek-hold.ts).
  *
- * The blur is a backdrop filter on this layer, never an opacity on the day, so
- * the lime under it is never faded through a parent (it is blurred while the
- * peek is up, which is transient, like the hold that opened it).
+ * The blur is a backdrop filter on its own layer, never an opacity on the day,
+ * and the card moves and grows but never fades: the lime ticks in both would
+ * be faded through a parent. Only the keys, which hold no lime, fade.
  */
 export function PeekOverlay() {
   const target = usePeekStore((s) => s.target);
   const close = usePeekStore((s) => s.close);
+  // What is drawn. It outlives the target by the drop back into the row.
+  const [shown, setShown] = useState<PeekTarget | null>(target);
+  if (target && target !== shown) setShown(target);
+  const leaving = shown !== null && target === null;
+
+  const layerRef = useRef<HTMLDivElement>(null);
+  const boundsRef = useRef<HTMLDivElement>(null);
+  /** The held row's top in the layer, taken as the peek opened. */
+  const rowTop = useRef<number | null>(null);
+
+  // Sit where the row is, pushed up only as far as the keys need. Every commit
+  // may change the card's height (a tick, a catch-up), so it is asked each time.
+  useLayoutEffect(() => {
+    if (!shown || leaving) return;
+    const layer = layerRef.current;
+    if (rowTop.current === null && layer && shown.from?.isConnected) {
+      rowTop.current = shown.from.getBoundingClientRect().top - layer.getBoundingClientRect().top;
+    }
+    sit(boundsRef.current, rowTop.current);
+  });
+
+  // The lift. The row is hidden while the card stands in for it.
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const row = shown.from;
+    const stopLift = lift(layerRef.current, row);
+    row?.setAttribute('data-peeked', '');
+    const onResize = () => sit(boundsRef.current, rowTop.current);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      stopLift();
+      row?.removeAttribute('data-peeked');
+      rowTop.current = null;
+    };
+  }, [shown]);
+
+  // The drop, then gone. In place of it, nothing: `at once`, reduced motion.
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const gone = () => setShown(null);
+    const ms = usePeekStore.getState().atOnce ? 0 : drop(layerRef.current, shown?.from);
+    if (ms === 0) {
+      gone();
+      return;
+    }
+    const t = setTimeout(gone, ms);
+    return () => clearTimeout(t);
+  }, [leaving, shown]);
 
   useEffect(() => {
     if (!target) return;
@@ -60,136 +128,409 @@ export function PeekOverlay() {
     return () => window.removeEventListener('keydown', onKey);
   }, [target, close]);
 
-  if (!target) return null;
+  if (!shown) return null;
 
   return (
     <div
+      ref={layerRef}
       data-testid="peek-overlay"
-      data-peek-kind={target.kind}
-      className="absolute inset-0 z-[45]"
+      data-peek-kind={shown.kind}
+      data-leaving={leaving ? '' : undefined}
+      className={cn('absolute inset-0 z-[45]', leaving && 'pointer-events-none')}
     >
-      {/* The blurred day: tapping it closes the peek. */}
+      {/* The softened day: tapping it closes the peek. */}
       <button
         type="button"
         aria-label="Close preview"
         data-testid="peek-backdrop"
-        onClick={close}
-        // The fade is the backdrop's own, never the layer's: the card's ticked
-        // boxes are lime, and lime is never faded through a parent.
-        className="absolute inset-0 bg-[color-mix(in_oklab,var(--background)_30%,transparent)] backdrop-blur-[14px] animate-in fade-in-0 duration-150 motion-reduce:animate-none"
+        data-peek-back=""
+        onClick={() => close()}
+        className="absolute inset-0 touch-none bg-[color-mix(in_oklab,var(--background)_46%,transparent)] backdrop-blur-[5px]"
       />
-      <div className="pointer-events-none absolute inset-x-[22px] top-[calc(var(--m-keys-top,54px)+12px)] flex flex-col gap-3">
-        {target.kind === 'item' ? <ItemPeek target={target} /> : <RoutinePeek target={target} />}
+      {/* The room the peek may use: under the status bar, over the home bar. */}
+      <div
+        ref={boundsRef}
+        className="pointer-events-none absolute inset-x-3.5 top-[calc(var(--m-keys-top,10px)+4px)] bottom-[var(--m-bar-bottom,16px)]"
+      >
+        <div data-peek-stack="" className="absolute inset-x-0 top-0 flex max-h-full flex-col gap-2.5">
+          {shown.kind === 'item' ? <ItemPeek target={shown} /> : <RoutinePeek target={shown} />}
+        </div>
       </div>
     </div>
   );
 }
 
-/* ── shared parts ─────────────────────────────────────────────────────── */
+/* ── the lift and the drop ────────────────────────────────────────────── */
 
-function closePeek() {
-  usePeekStore.getState().close();
+const LIFT_MS = 380;
+const DROP_MS = 230;
+/** The row's title is about this much of the card's (14px against 21px). */
+const TITLE_SCALE = 0.68;
+/** How far above the row's top the card's is, so the title stays by the finger. */
+const RISE_PX = 9;
+
+const parts = (layer: HTMLElement | null) => ({
+  back: layer?.querySelector<HTMLElement>('[data-peek-back]') ?? null,
+  card: layer?.querySelector<HTMLElement>('[data-peek-card]') ?? null,
+  inside: layer?.querySelector<HTMLElement>('[data-peek-inside]') ?? null,
+  keys: layer?.querySelector<HTMLElement>('[data-peek-keys]') ?? null,
+});
+
+const canMove = (el: HTMLElement | null): el is HTMLElement =>
+  !!el && typeof el.animate === 'function' && !prefersReducedMotion();
+
+/** Put the stack at its row, or as low as still leaves the keys on screen. */
+function sit(bounds: HTMLElement | null, rowTop: number | null): void {
+  const stack = bounds?.querySelector<HTMLElement>('[data-peek-stack]');
+  if (!bounds || !stack) return;
+  const want = rowTop === null ? 0 : rowTop - bounds.offsetTop - RISE_PX;
+  const room = bounds.clientHeight - stack.offsetHeight;
+  stack.style.top = `${Math.max(0, Math.min(want, room))}px`;
 }
 
-/** The card: tapping it opens what it shows. */
-function Card({ onOpen, label, children }: { onOpen: () => void; label: string; children: ReactNode }) {
+/** The card as the row's box: how far off it is, and how big. */
+function rowFrame(card: HTMLElement, row: HTMLElement): Keyframe {
+  const c = card.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  return {
+    transform: `translateY(${r.top - c.top}px)`,
+    height: `${r.height}px`,
+    marginLeft: `${Math.max(0, r.left - c.left)}px`,
+    marginRight: `${Math.max(0, c.right - r.right)}px`,
+    borderRadius: '8px',
+  };
+}
+
+const cardFrame = (card: HTMLElement): Keyframe => ({
+  transform: 'none',
+  height: `${card.offsetHeight}px`,
+  marginLeft: '0px',
+  marginRight: '0px',
+  borderRadius: '20px',
+});
+
+/** Hold the card's contents at full size while the card's box moves, so they are uncovered, not re-wrapped. */
+function pinInside(inside: HTMLElement | null, card: HTMLElement): () => void {
+  if (!inside) return () => {};
+  const { width, height } = card.getBoundingClientRect();
+  inside.style.width = `${width}px`;
+  // Rounded up: a part of a px short, and the body flashes a scroll bar.
+  inside.style.height = `${Math.ceil(height)}px`;
+  return () => {
+    inside.style.width = '';
+    inside.style.height = '';
+  };
+}
+
+/** Grow the card out of its row. Returns what stops it short. */
+function lift(layer: HTMLElement | null, row: HTMLElement | null | undefined): () => void {
+  const { back, card, inside, keys } = parts(layer);
+  if (!canMove(card)) return () => {};
+  const running: Animation[] = [];
+  const run = (el: HTMLElement | null, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
+    if (el) running.push(el.animate(frames, opts));
+  };
+  const ease = 'cubic-bezier(.22,1,.36,1)';
+  run(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+  let unpin = () => {};
+  if (row?.isConnected) {
+    const from = rowFrame(card, row);
+    const to = cardFrame(card);
+    unpin = pinInside(inside, card);
+    run(card, [from, to], { duration: LIFT_MS, easing: 'cubic-bezier(.3,1.2,.45,1)' });
+    run(inside, [{ transform: `translate(-6px,-6px) scale(${TITLE_SCALE})` }, { transform: 'none' }], { duration: LIFT_MS, easing: ease });
+    running[1].onfinish = unpin;
+  } else {
+    run(card, [{ transform: 'scale(.95)' }, { transform: 'none' }], { duration: 200, easing: ease });
+  }
+  [...(keys?.children ?? [])].forEach((k, i) =>
+    run(k as HTMLElement, [{ opacity: 0, transform: 'translateY(-12px) scale(.92)' }, { opacity: 1, transform: 'none' }], {
+      duration: 280,
+      delay: 70 + i * 30,
+      fill: 'backwards',
+      easing: ease,
+    })
+  );
+  return () => {
+    running.forEach((a) => a.cancel());
+    unpin();
+  };
+}
+
+/** Put the card back in its row. Answers how long that takes, 0 for not at all. */
+function drop(layer: HTMLElement | null, row: HTMLElement | null | undefined): number {
+  const { back, card, inside, keys } = parts(layer);
+  if (!canMove(card)) return 0;
+  const opts: KeyframeAnimationOptions = { duration: DROP_MS, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' };
+  back?.animate([{ opacity: 1 }, { opacity: 0 }], opts);
+  // The verb behind a key may already have changed which keys apply, so they
+  // go at once rather than reshuffle on their way out.
+  if (keys) keys.style.visibility = 'hidden';
+  // Hidden row or not there (moved to another day): no place to drop into.
+  if (row?.isConnected && row.offsetHeight > 0) {
+    pinInside(inside, card);
+    card.animate([cardFrame(card), rowFrame(card, row)], opts);
+    inside?.animate([{ transform: 'none' }, { transform: `translate(-6px,-6px) scale(${TITLE_SCALE})` }], opts);
+    return DROP_MS;
+  }
+  card.animate([{ transform: 'none' }, { transform: 'scale(.94)' }], { ...opts, duration: 110 });
+  return 110;
+}
+
+/* ── shared parts ─────────────────────────────────────────────────────── */
+
+const closePeek = (how?: 'at once') => usePeekStore.getState().close(how);
+
+/**
+ * The card: its head stays put, its body scrolls when it has to. Tapping it
+ * anywhere but a box or a link opens what it shows; the title is the button
+ * the keyboard and a screen reader get.
+ */
+function Card({
+  onOpen,
+  label,
+  box,
+  title,
+  done,
+  meta,
+  children,
+}: {
+  onOpen: () => void;
+  label: string;
+  box: ReactNode;
+  title: string;
+  done?: boolean;
+  meta: ReactNode[];
+  children?: ReactNode;
+}) {
+  const open = () => {
+    closePeek('at once');
+    onOpen();
+  };
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={label}
       data-testid="peek-card"
-      onClick={() => {
-        closePeek();
-        onOpen();
+      data-peek-card=""
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('a, button')) open();
       }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          closePeek();
-          onOpen();
-        }
-      }}
-      className="pointer-events-auto rounded-[18px] bg-[var(--paper-3,var(--card))] px-5 pt-3.5 pb-2.5 text-left shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/18%)] animate-in zoom-in-95 duration-150 motion-reduce:animate-none dark:shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/50%)]"
+      className="pointer-events-auto flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-[20px] bg-[var(--paper-3,var(--card))] text-left shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/18%)] dark:shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/50%)]"
+    >
+      <div data-peek-inside="" className="flex min-h-0 origin-top-left flex-col">
+        <div className="flex flex-none items-start gap-3 pt-[15px] pr-4 pl-5">
+          <span className="mt-[5px] flex h-[18px] items-center">{box}</span>
+          <div className="min-w-0 flex-1 pb-[15px]">
+            <button type="button" aria-label={label} data-testid="peek-open" onClick={open} className="block w-full text-left">
+              <b
+                className={cn(
+                  'line-clamp-4 font-serif text-[21px] font-medium leading-[27px] break-words',
+                  done && 'text-muted-foreground line-through'
+                )}
+              >
+                {title}
+              </b>
+            </button>
+            {meta.length > 0 && (
+              <div data-testid="peek-meta" className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[14px] leading-5 text-muted-foreground">
+                {meta.map((m, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && <span aria-hidden>·</span>}
+                    {m}
+                  </Fragment>
+                ))}
+              </div>
+            )}
+          </div>
+          <ChevronRight aria-hidden className="mt-1.5 size-4 flex-none text-muted-foreground" />
+        </div>
+        {children && <Body>{children}</Body>}
+      </div>
+    </div>
+  );
+}
+
+/** The part that scrolls. A hairline shows at an edge with more past it (app/globals.css). */
+function Body({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mark = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.toggleAttribute('data-above', el.scrollTop > 2);
+    el.toggleAttribute('data-more', el.scrollHeight - el.clientHeight - el.scrollTop > 2);
+  };
+  useLayoutEffect(mark);
+  return (
+    <div
+      ref={ref}
+      onScroll={mark}
+      data-testid="peek-body"
+      className="peek-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-2"
     >
       {children}
     </div>
   );
 }
 
-function Chip({ color, children }: { color?: string; children: ReactNode }) {
-  return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-[7px] bg-muted px-2 text-[12.5px] font-medium text-muted-foreground">
-      {color && <i aria-hidden className="size-[9px] rounded-[3px]" style={{ background: color }} />}
-      {children}
-    </span>
-  );
-}
+const Project = ({ name, color }: { name: string; color: string }) => (
+  <span className="inline-flex min-w-0 items-center gap-1.5">
+    <i aria-hidden className="size-[9px] flex-none rounded-[3px]" style={{ background: color }} />
+    <span className="truncate">{name}</span>
+  </span>
+);
 
-/** A read-only box, drawn as the row's checkbox (item-check.tsx). */
-function Box({ done }: { done: boolean }) {
+/** An item's own checkbox (item-check.tsx), ticked in place through the tick verb. */
+function TickBox({ item, dateStr }: { item: Item; dateStr: string | null }) {
+  const ctx = phoneVerbContext(item, dateStr);
+  const done = isDoneOn(item, ctx.dateStr);
+  const skipped = isSkippedOn(item, ctx.dateStr);
   return (
-    <span
-      aria-hidden
-      className={cn(
-        'relative flex size-[18px] flex-shrink-0 overflow-hidden rounded-[5px] inset-ring',
-        done ? 'inset-ring-check-fill bg-check-fill shadow-[var(--check-shadow)]' : 'inset-ring-muted-foreground/45 bg-surface-3'
-      )}
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={item.title}
+      disabled={!ITEM_VERBS.tick.eligible(item, ctx)}
+      data-testid="peek-tick"
+      onClick={(e) => {
+        const it = usePlannerStore.getState().items.find((i) => i.id === item.id);
+        if (!it) return;
+        const c = phoneVerbContext(it, dateStr);
+        if (!ITEM_VERBS.tick.eligible(it, c)) return;
+        animateItemCheck(e.currentTarget.querySelector<HTMLElement>('[data-box]'), isDoneOn(it, c.dateStr));
+        ITEM_VERBS.tick.run(it, c);
+      }}
+      // A finger-sized target round an 18px box, given back to the layout.
+      className="-m-[11px] flex size-10 flex-none items-center justify-center"
     >
-      {done && <ItemTick />}
-    </span>
+      <span
+        data-box=""
+        className={cn(
+          'relative flex size-[18px] items-center justify-center overflow-hidden rounded-[5px] inset-ring',
+          done ? 'inset-ring-check-fill bg-check-fill shadow-[var(--check-shadow)]' : 'inset-ring-muted-foreground/45 bg-surface-3'
+        )}
+      >
+        {done && <ItemTick />}
+        {skipped && <SkipForward className="size-2.5 text-muted-foreground" />}
+      </span>
+    </button>
   );
 }
 
-interface MenuRow {
+/** A subtask, or a routine's member. */
+function Row({ item, dateStr, hint }: { item: Item; dateStr: string | null; hint?: string }) {
+  const day = phoneVerbContext(item, dateStr).dateStr;
+  const off = isDoneOn(item, day);
+  return (
+    <div data-testid="peek-row" className="flex min-h-9 items-center gap-3 text-[14.5px]">
+      <TickBox item={item} dateStr={dateStr} />
+      <span className={cn('min-w-0 flex-1 truncate', off && 'text-muted-foreground line-through')}>{item.title}</span>
+      {hint && <em className="text-[12.5px] not-italic text-muted-foreground">{hint}</em>}
+    </div>
+  );
+}
+
+const Section = ({ children }: { children: ReactNode }) => (
+  <div className="border-t-[0.5px] border-border py-1.5 last:pb-0">{children}</div>
+);
+
+interface PeekKey {
   id: string;
+  /** Short enough for a quarter of the screen. */
   label: string;
-  icon: ReactNode;
+  /** The whole of it, where the short one leaves something out. */
+  name?: string;
+  icon: LucideIcon;
   run: () => void;
   destructive?: boolean;
+  /** It opens something else over the day, so the card doesn't drop first. */
+  opens?: boolean;
 }
 
-function Menu({ rows }: { rows: MenuRow[] }) {
+function Keys({ keys }: { keys: PeekKey[] }) {
+  if (keys.length === 0) return null;
   return (
     <div
       role="menu"
       data-testid="peek-menu"
-      className="pointer-events-auto w-[250px] overflow-hidden rounded-[14px] bg-[color-mix(in_oklab,var(--paper-3,var(--card))_88%,transparent)] shadow-[0_0_0_0.5px_var(--border),0_12px_30px_rgb(0_0_0/14%)] backdrop-blur-[16px] animate-in fade-in-0 slide-in-from-top-1 duration-150 motion-reduce:animate-none"
+      data-peek-keys=""
+      className="pointer-events-auto grid flex-none auto-cols-fr grid-flow-col gap-2"
     >
-      {rows.map((r, i) => (
+      {keys.map(({ id, label, name, icon: Icon, run, destructive, opens }) => (
         <button
-          key={r.id}
+          key={id}
           type="button"
           role="menuitem"
-          data-peek-action={r.id}
-          data-testid={`peek-${r.id}`}
+          aria-label={name}
+          data-peek-action={id}
+          data-testid={`peek-${id}`}
           onClick={() => {
-            closePeek();
-            r.run();
+            closePeek(opens ? 'at once' : undefined);
+            run();
           }}
           className={cn(
-            'flex h-11 w-full items-center justify-between px-4 text-[15.5px]',
-            i > 0 && 'border-t-[0.5px] border-border',
-            r.destructive ? 'text-destructive' : 'text-foreground'
+            'peek-key flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[14px] px-1 text-[13px] font-medium whitespace-nowrap first:rounded-bl-[20px] last:rounded-br-[20px]',
+            'shadow-[0_0_0_0.5px_var(--border),0_8px_22px_rgb(0_0_0/14%)] dark:shadow-[0_0_0_0.5px_var(--border),0_8px_22px_rgb(0_0_0/45%)]',
+            destructive ? 'text-destructive-text' : 'text-foreground'
           )}
         >
-          {r.label}
-          <span className={cn('flex size-[18px] items-center justify-center', r.destructive ? 'text-destructive' : 'text-muted-foreground')}>
-            {r.icon}
-          </span>
+          <Icon aria-hidden className={cn('size-[18px]', !destructive && 'text-muted-foreground')} strokeWidth={1.8} />
+          {label}
         </button>
       ))}
     </div>
   );
 }
 
-const ICON = 'size-[17px]';
+/* ── a repeating item's week ──────────────────────────────────────────── */
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/**
+ * The week round the held day, one mark a day it falls on. A day before the
+ * item was made, or one it doesn't repeat on, has no mark at all: an empty box
+ * there would read as missed.
+ */
+function Week({ item, dateStr, todayStr, tz }: { item: Item; dateStr: string; todayStr: string; tz: string }) {
+  const weekStartDay = usePlannerStore((s) => s.weekStartDay);
+  const first = weekStartOf(dateStr, weekStartDay);
+  const created = createdDayOf(item, tz, todayStr);
+  return (
+    <div data-testid="peek-week" className="-mx-2 grid grid-cols-7 pt-0.5 pb-2 text-center text-[12px] leading-4 text-muted-foreground">
+      {Array.from({ length: 7 }, (_, i) => {
+        const day = addDaysStr(first, i);
+        const state = created && day < created && !isDoneOn(item, day) ? 'absent' : occurrenceOn(item, day, todayStr, tz);
+        const name = DAY_NAMES[weekdayOf(day)];
+        const here = day === dateStr;
+        const on = state && state !== 'absent';
+        return (
+          <div key={day} className={cn('grid justify-items-center gap-1.5', here && 'font-semibold text-foreground')}>
+            <span
+              data-day={day}
+              data-state={state}
+              className={cn(
+                'flex size-[18px] items-center justify-center rounded-[5px]',
+                on && (here ? 'inset-ring inset-ring-muted-foreground' : 'bg-muted')
+              )}
+            >
+              {state === 'done' && <Check aria-hidden strokeWidth={3} className="size-3 text-foreground" />}
+              {state === 'skipped' && <SkipForward aria-hidden className="size-2.5 text-muted-foreground" />}
+            </span>
+            <span aria-hidden>{name[0]}</span>
+            <span className="sr-only">
+              {name}: {state === 'done' ? 'done' : state === 'skipped' ? 'skipped' : on ? 'not done' : 'not on this day'}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /* ── item ─────────────────────────────────────────────────────────────── */
 
 function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> }) {
-  const { items, projects, timeFormat, userTimezone } = usePlannerStore(
-    useShallow((s) => ({ items: s.items, projects: s.projects, timeFormat: s.timeFormat, userTimezone: s.userTimezone }))
+  const { items, projects, timeFormat } = usePlannerStore(
+    useShallow((s) => ({ items: s.items, projects: s.projects, timeFormat: s.timeFormat }))
   );
   const item = items.find((i) => i.id === target.id);
   // Gone under the peek (deleted elsewhere, a catch-up): nothing to show.
@@ -199,133 +540,112 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
   if (!item) return null;
 
   const ctx = phoneVerbContext(item, target.dateStr);
-  const typeName = itemTypeName(item);
-  const config = getItemTypeConfig(typeName);
   const itemType = item.type === 'habit' ? 'habit' : 'task';
-  const done = isDoneOn(item, ctx.dateStr);
-  const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const today = toDateStr(new Date(), tz);
-
-  const task = item.type !== 'habit' ? (item as Task) : null;
-  const startDate = task?.startDate;
-  const dayChip = startDate
-    ? startDate === today
-      ? 'Today'
-      : startDate === addDaysStr(today, 1)
-        ? 'Tomorrow'
-        : formatTargetDay(startDate)
-    : null;
-  const time = item.startTime ? formatClock(item.startTime, timeFormat) : null;
-  const duration = item.duration ? formatDuration(item.duration) : null;
-  const projectName = (item as { project?: string }).project;
-  const project = projectName ? projects.find((p) => p.name.toLowerCase() === projectName.toLowerCase()) : undefined;
+  const repeats = isRecurring(item as { repeatFrequency?: string });
+  const project = item.project ? projects.find((p) => p.name.toLowerCase() === item.project!.toLowerCase()) : undefined;
   const subtasks = items.filter((i) => (i as { parentItemId?: string }).parentItemId === item.id);
-  const subDone = subtasks.filter((s) => isDoneOn(s, ctx.dateStr)).length;
+  const notes = item.notes?.trim();
+  const perDay = item.type === 'habit' ? ((item as HabitItem).timesPerDay ?? 1) : 1;
 
-  const open = () => openEditFor(item as Task | HabitItem, itemType);
+  const meta: ReactNode[] = [];
+  const when = whenWords(item, ctx.todayStr);
+  if (when) meta.push(<span>{when}</span>);
+  if (item.startTime) meta.push(<span className="font-num">{formatClock(item.startTime, timeFormat)}</span>);
+  if (item.duration) meta.push(<span>{formatDuration(item.duration)}</span>);
+  if (perDay > 1) {
+    const count = isDoneOn(item, ctx.dateStr) ? perDay : ((item as HabitItem).dailyCounts?.[ctx.dateStr] ?? 0);
+    meta.push(<span>{count} of {perDay}</span>);
+  }
+  if (item.project) meta.push(<Project name={project?.name ?? item.project} color={project?.color ?? accentColorForName(item.project)} />);
 
-  // Re-read at click time: the peek may have been open a while.
-  const fresh = (): Item | undefined => usePlannerStore.getState().items.find((i) => i.id === target.id);
   const words = moveWords(item, ctx);
-  const rows: MenuRow[] = [{ id: 'open', label: 'Open', icon: <SquareArrowOutUpRight className={ICON} />, run: open }];
+  const keys: PeekKey[] = [];
   if (canTomorrow(item, ctx)) {
-    rows.push({
-      id: 'tomorrow',
-      label: words.tomorrow,
-      icon: <ArrowRight className={ICON} />,
-      // Re-gated in the write, which leaves the Undo line above bar D.
-      run: () => runPhoneMove('tomorrow', target.id, target.dateStr),
-    });
+    // Re-gated in the write, which leaves the Undo line above bar D.
+    keys.push({ id: 'tomorrow', label: words.tomorrow, icon: ArrowRight, run: () => runPhoneMove('tomorrow', target.id, target.dateStr) });
   } else if (ITEM_VERBS.skip.eligible(item, ctx)) {
-    rows.push({
-      id: 'skip',
-      label: words.skip,
-      icon: <Ban className={ICON} />,
-      run: () => runPhoneMove('skip', target.id, target.dateStr),
-    });
+    keys.push({ id: 'skip', label: words.skip, icon: Ban, run: () => runPhoneMove('skip', target.id, target.dateStr) });
   }
   if (canBraindump(item, ctx)) {
-    rows.push({
+    keys.push({
       id: 'braindump',
-      label: 'Back to Braindump',
-      icon: <Inbox className={ICON} />,
+      label: words.braindump,
+      name: 'Back to Braindump',
+      icon: Inbox,
       run: () => runPhoneMove('braindump', target.id, target.dateStr),
     });
   }
   if (canPickDay(item, ctx)) {
-    rows.push({
+    keys.push({
       id: 'pick',
-      label: 'Pick a day',
-      icon: <CalendarDays className={ICON} />,
+      label: words.pick,
+      icon: CalendarDays,
+      opens: true,
       run: () => usePickDayStore.getState().open(item.id, target.dateStr),
     });
   }
   // The rest of what the row's old ⋯ sheet held (its part of the day, Select,
-  // Pause, Move up and down): the phone's day rows carry no ⋯ key (C1 Quiet
-  // rows, 2026-12-15), so the peek is their way to it.
-  const more = target.more;
-  if (more) {
-    rows.push({ id: 'more', label: 'More', icon: <MoreHorizontal className={ICON} />, run: more });
+  // Pause, Move up and down, Delete): the phone's day rows carry no ⋯ key (C1
+  // Quiet rows, 2026-12-15), so the peek is their way to it.
+  if (target.more) {
+    keys.push({ id: 'more', label: 'More', icon: MoreHorizontal, opens: true, run: target.more });
+  } else {
+    keys.push({
+      id: 'delete',
+      label: 'Delete',
+      icon: Trash2,
+      destructive: true,
+      run: () => {
+        // Re-read at click time: the peek may have been open a while.
+        const it = usePlannerStore.getState().items.find((i) => i.id === target.id);
+        if (it) ITEM_VERBS.delete.run(it, phoneVerbContext(it, target.dateStr));
+      },
+    });
   }
-  rows.push({
-    id: 'delete',
-    label: 'Delete',
-    icon: <Trash2 className={ICON} />,
-    destructive: true,
-    run: () => {
-      const it = fresh();
-      if (it) ITEM_VERBS.delete.run(it, phoneVerbContext(it, target.dateStr));
-    },
-  });
 
   return (
     <>
-      <Card onOpen={open} label={`Open ${item.title}`}>
-        <Chip color={project?.color ?? undefined}>{config.label}</Chip>
-        <div className="mt-2.5 flex items-start gap-3">
-          <span className="mt-[5px]">
-            <Box done={done} />
-          </span>
-          <b className={cn('font-serif text-[21px] font-medium leading-snug', done && 'text-muted-foreground line-through')}>
-            {item.title}
-          </b>
-        </div>
-        {(dayChip || time || projectName) && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {dayChip && (
-              <Chip>
-                <CalendarDays className="size-3" /> {dayChip}
-              </Chip>
+      <Card
+        onOpen={() => openEditFor(item as Task | HabitItem, itemType)}
+        label={`Open ${item.title}`}
+        box={<TickBox item={item} dateStr={target.dateStr} />}
+        title={item.title}
+        done={isDoneOn(item, ctx.dateStr)}
+        meta={meta}
+      >
+        {(repeats || subtasks.length > 0 || notes) && (
+          <>
+            {repeats && <Week item={item} dateStr={ctx.dateStr} todayStr={ctx.todayStr} tz={ctx.tz} />}
+            {subtasks.length > 0 && (
+              <Section>
+                {subtasks.map((s) => (
+                  <Row key={s.id} item={s} dateStr={target.dateStr} />
+                ))}
+              </Section>
             )}
-            {time && (
-              <Chip>
-                <Clock className="size-3" /> <span className="font-num">{time}</span>
-                {duration && <span> · {duration}</span>}
-              </Chip>
+            {notes && (
+              <Section>
+                <NotesProse source={notes} className="py-1.5 text-[14.5px]" />
+              </Section>
             )}
-            {projectName && <Chip color={project?.color ?? accentColorForName(projectName)}>{project?.name ?? projectName}</Chip>}
-          </div>
-        )}
-        {subtasks.length > 0 && (
-          <div className="mt-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-              Subtasks <small className="ml-1 font-normal normal-case tracking-normal">{subDone} of {subtasks.length}</small>
-            </div>
-            {subtasks.slice(0, 4).map((s) => {
-              const sDone = isDoneOn(s, ctx.dateStr);
-              return (
-                <div key={s.id} className="flex h-10 items-center gap-3 text-(length:--text-sm)">
-                  <Box done={sDone} />
-                  <span className={cn('truncate', sDone && 'text-muted-foreground line-through')}>{s.title}</span>
-                </div>
-              );
-            })}
-          </div>
+          </>
         )}
       </Card>
-      <Menu rows={rows} />
+      <Keys keys={keys} />
     </>
   );
+}
+
+/** "Every day", "Mon, Wed", "Today", "Fri, Jan 9"; nothing for an item with no day. */
+function whenWords(item: Item, todayStr: string): string | null {
+  if (isRecurring(item as { repeatFrequency?: string })) {
+    const words = cadenceLabel(item as Parameters<typeof cadenceLabel>[0]);
+    return words === 'Daily' ? 'Every day' : words;
+  }
+  const day = (item as { startDate?: string }).startDate;
+  if (!day) return null;
+  if (day === todayStr) return 'Today';
+  return day === addDaysStr(todayStr, 1) ? 'Tomorrow' : formatTargetDay(day);
 }
 
 /* ── routine fold ─────────────────────────────────────────────────────── */
@@ -349,19 +669,18 @@ function RoutinePeek({ target }: { target: Extract<PeekTarget, { kind: 'routine'
   });
   const progress = foldProgress(rows, target.dateStr);
   const next = progress.next?.item as Item | undefined;
-  const color = routine.color ?? accentColorForName(routine.name);
   const usual = routine.usualTime ? formatClock(routine.usualTime, timeFormat) : null;
   const on = routineStandingOn(routine, seasons, today, tz).localOn;
 
-  const open = () => openContainer({ kind: 'routine', id: routine.id });
   const freshItem = (id: string) => usePlannerStore.getState().items.find((i) => i.id === id);
 
-  const menu: MenuRow[] = [{ id: 'open', label: 'Open', icon: <SquareArrowOutUpRight className={ICON} />, run: open }];
+  const keys: PeekKey[] = [];
   if (next && ITEM_VERBS.tick.eligible(next, phoneVerbContext(next, target.dateStr))) {
-    menu.push({
+    keys.push({
       id: 'tick',
-      label: `Tick ${next.title}`,
-      icon: <Check className={ICON} />,
+      label: 'Tick next',
+      name: `Tick ${next.title}`,
+      icon: Check,
       run: () => {
         const it = freshItem(next.id);
         if (!it) return;
@@ -373,10 +692,10 @@ function RoutinePeek({ target }: { target: Extract<PeekTarget, { kind: 'routine'
   // Skip today: every member still open today that can take a skip.
   const skippable = rows.filter((r) => ITEM_VERBS.skip.eligible(r.item as Item, phoneVerbContext(r.item as Item, target.dateStr)));
   if (skippable.length > 0) {
-    menu.push({
+    keys.push({
       id: 'skip',
       label: 'Skip today',
-      icon: <Ban className={ICON} />,
+      icon: Ban,
       run: () => {
         for (const r of skippable) {
           const it = freshItem(r.item.id);
@@ -388,43 +707,33 @@ function RoutinePeek({ target }: { target: Extract<PeekTarget, { kind: 'routine'
     });
   }
   if (on) {
-    menu.push({
+    keys.push({
       id: 'pause',
-      label: 'Pause routine',
-      icon: <Pause className={ICON} />,
+      label: 'Pause',
+      name: 'Pause routine',
+      icon: Pause,
       run: () => setGateOn('routine', routine.id, false),
     });
   }
 
   return (
     <>
-      <Card onOpen={open} label={`Open ${routine.name}`}>
-        <Chip color={color}>Routine</Chip>
-        <div className="mt-2.5 flex items-center gap-3">
-          <ProgressBox done={progress.done + progress.skipped} total={progress.total} finished={progress.finished} />
-          <b className="font-serif text-[21px] font-medium leading-snug">{routine.name}</b>
-        </div>
-        {usual && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            <Chip>
-              Usually at <span className="font-num">{usual}</span>
-            </Chip>
-          </div>
+      <Card
+        onOpen={() => openContainer({ kind: 'routine', id: routine.id })}
+        label={`Open ${routine.name}`}
+        box={<ProgressBox done={progress.done + progress.skipped} total={progress.total} finished={progress.finished} />}
+        title={routine.name}
+        meta={usual ? [<span key="usual">Usually at <span className="font-num">{usual}</span></span>] : []}
+      >
+        {rows.length > 0 && (
+          <Section>
+            {rows.map((r) => (
+              <Row key={r.item.id} item={r.item as Item} dateStr={target.dateStr} hint={next?.id === r.item.id ? 'next' : undefined} />
+            ))}
+          </Section>
         )}
-        <div className="mt-2.5">
-          {rows.slice(0, 6).map((r) => {
-            const d = isDoneOn(r.item as Item, target.dateStr);
-            return (
-              <div key={r.item.id} className="flex h-10 items-center gap-3 text-(length:--text-sm)">
-                <Box done={d} />
-                <span className={cn('min-w-0 flex-1 truncate', d && 'text-muted-foreground line-through')}>{r.item.title}</span>
-                {next?.id === r.item.id && <em className="text-[12.5px] not-italic text-muted-foreground">next</em>}
-              </div>
-            );
-          })}
-        </div>
       </Card>
-      <Menu rows={menu} />
+      <Keys keys={keys} />
     </>
   );
 }

@@ -96,7 +96,7 @@ export function RoutineFold({
   // The phone's peek: a still long-hold on the fold's head (mobile overhaul
   // phase 3). Not in a week column, whose compact fold has no room to hold.
   const isMobile = useIsMobile();
-  const peek = usePeekHold(() => usePeekStore.getState().open({ kind: 'routine', id: routine.id, dateStr, memberIds: rows.map((r) => r.item.id) }), isMobile && !compact);
+  const peek = usePeekHold((from) => usePeekStore.getState().open({ kind: 'routine', id: routine.id, dateStr, memberIds: rows.map((r) => r.item.id), from }), isMobile && !compact);
   const countText = `${through} of ${total}`;
   // The phone's quiet fold (C1, 2026-12-15): the name, Next with its length
   // while folded, and the count on the right in the numbers' face. No dot, no
