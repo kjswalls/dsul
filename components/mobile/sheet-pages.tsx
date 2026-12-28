@@ -57,6 +57,7 @@ export function SheetPage({
 } & ComponentProps<'div'>) {
   const goneRef = useRef<Gone | null>(null);
   const popRef = useRef<Pop | null>(null);
+  const frameRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       popRef.current = { at: performance.now(), drawn: !!e.hasUAVisualTransition };
@@ -65,7 +66,7 @@ export function SheetPage({
     window.addEventListener('popstate', onPop, true);
     return () => window.removeEventListener('popstate', onPop, true);
   }, []);
-  return <Leaf key={page} depth={depth} kind={kind} goneRef={goneRef} popRef={popRef} {...props} />;
+  return <Leaf key={page} depth={depth} kind={kind} goneRef={goneRef} popRef={popRef} frameRef={frameRef} {...props} />;
 }
 
 function Leaf({
@@ -73,8 +74,9 @@ function Leaf({
   kind,
   goneRef,
   popRef,
+  frameRef,
   ...props
-}: { depth: number; kind: Kind; goneRef: RefObject<Gone | null>; popRef: RefObject<Pop | null> } & ComponentProps<'div'>) {
+}: { depth: number; kind: Kind; goneRef: RefObject<Gone | null>; popRef: RefObject<Pop | null>; frameRef: RefObject<HTMLElement | null> } & ComponentProps<'div'>) {
   const ref = useRef<HTMLDivElement>(null);
   const at = useRef(depth);
   useLayoutEffect(() => {
@@ -88,7 +90,10 @@ function Leaf({
     goneRef.current = null;
     if (was && !was.el.isConnected && 'animate' in el && !still()) {
       const popped = popRef.current && performance.now() - popRef.current.at < POP_MS ? popRef.current : null;
-      if (!popped?.drawn) slide(was, el, kind, at.current === was.depth ? !popped : at.current > was.depth);
+      // One that was already on its way out has been overtaken. Its own only: the
+      // glow behind Settings and the list on it leave the same sheet together.
+      frameRef.current?.remove();
+      if (!popped?.drawn) frameRef.current = slide(was, el, kind, at.current === was.depth ? !popped : at.current > was.depth);
     }
     // Runs while the old page is still in the document, just before React takes it out.
     return () => {
@@ -103,16 +108,13 @@ function Leaf({
         box: { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight },
       };
     };
-  }, [goneRef, kind, popRef]);
+  }, [frameRef, goneRef, kind, popRef]);
 
   return <div ref={ref} {...props} />;
 }
 
-function slide(was: Gone, el: HTMLElement, kind: Kind, forward: boolean) {
+function slide(was: Gone, el: HTMLElement, kind: Kind, forward: boolean): HTMLElement {
   const { parent, box } = was;
-  // One that was already on its way out has been overtaken.
-  parent.querySelectorAll(`:scope > [data-sheet-leaving="${kind}"]`).forEach((n) => n.remove());
-
   const old = was.el;
   for (const n of [old, ...old.querySelectorAll('*')]) {
     for (const attr of ['id', 'data-testid', 'role']) n.removeAttribute(attr);
@@ -152,4 +154,5 @@ function slide(was: Gone, el: HTMLElement, kind: Kind, forward: boolean) {
     leaving = old.animate([{ opacity: 1 }, { transform: at(-px), opacity: 0 }], { ...SLIDE, duration: 220, fill: 'forwards' });
   }
   leaving.onfinish = leaving.oncancel = () => frame.remove();
+  return frame;
 }

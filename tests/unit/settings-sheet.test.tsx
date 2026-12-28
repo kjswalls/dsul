@@ -152,6 +152,16 @@ describe('pages in a sheet', () => {
     expect(document.querySelector('[data-sheet-leaving]')).toBeNull();
   });
 
+  it('takes the glow behind the list away with the list, not before it', () => {
+    const { rerender } = render(<SettingsSheet pane={null} backdrop={<i data-glow="" />}>rows</SettingsSheet>);
+    rerender(<SettingsSheet pane="look">look</SettingsSheet>);
+    expect(document.querySelectorAll('[data-sheet-leaving=page]')).toHaveLength(2);
+    expect(document.querySelector('[data-sheet-leaving=page] [data-glow]')).not.toBeNull();
+    // Back before it has gone: the ones overtaken go, one each is left.
+    rerender(<SettingsSheet pane={null} backdrop={<i data-glow="" />}>rows</SettingsSheet>);
+    expect(document.querySelectorAll('[data-sheet-leaving=page]')).toHaveLength(2);
+  });
+
   it('leaves the slide to a browser that drew its own, as an edge swipe does', () => {
     const { rerender } = render(show('look'));
     act(() => void window.dispatchEvent(Object.assign(new PopStateEvent('popstate'), { hasUAVisualTransition: true })));
