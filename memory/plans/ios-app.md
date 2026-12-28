@@ -412,6 +412,8 @@ The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
   The word is grey until `SwipeMoves.commit`, then ink, with a light impact.
 - **Peek** is `contextMenu(menuItems:preview:)` on the same rows: Open, then
   `peekMoves` (Tomorrow or Skip today, Back to Braindump, Pick a day, Delete);
+  its card matches the web's (2026-12-28): one quiet line, a repeating item's
+  week, subtasks and notes; the lift and the menu stay the system's.
   Delete asks through `planner.deleteAsk`, RootView's confirmation dialog, in
   the item sheet's words. A routine's fold header peeks its rows (`routinePeek`):
   Open (`organizeRequest`, which switches to Organize and pushes the routine's

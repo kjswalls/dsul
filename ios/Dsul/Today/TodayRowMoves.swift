@@ -219,98 +219,179 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
     }
 }
 
-/// A peek's card (mock #d-r19, "Peek an item"): the item without its notes:
-/// the box and the serif title, the day, time and project, and its subtasks.
+/// A peek's card, matched to the web's (components/mobile/peek-overlay.tsx,
+/// Kirby's pick of 2026-12-28): the box and the serif title, one quiet line
+/// for when and the project, a repeating item's week, then its subtasks and
+/// notes. The lift and the menu are the system's, and so is the size: a
+/// preview can't scroll, so a long list says how many more there are.
 /// Built from values, since a context menu's preview has no environment.
 private struct PeekCard: View {
     let title: String
     let done: Bool
     let habit: Bool
-    let dayLabel: String
-    let time: String?
+    let when: [String]
     let project: (name: String, color: Color)?
+    let week: [PeekWeek.Mark]
     let subtasks: [(title: String, done: Bool)]
-    let typeLabel: String
+    let notes: String?
+
+    private static let shown = 8
 
     init(planner: SamplePlanner, item: SampleItem, day: DayString) {
         title = item.title
         done = planner.isDone(item, on: day)
         habit = item.isHabit
-        dayLabel = day == planner.today ? "Today" : PlannerFormat.shortDate(day)
-        time = PlannerFormat.rowTime(startMin: item.startMin, durationMin: item.durationMin)
+        let repeats = isRecurring(item.rule)
+        var line: [String] = []
+        if repeats {
+            let words = cadenceLabel(item)
+            line.append(words == "Daily" ? "Every day" : words)
+        } else {
+            line.append(day == planner.today ? "Today" : PlannerFormat.shortDate(day))
+        }
+        if let time = PlannerFormat.rowTime(startMin: item.startMin, durationMin: item.durationMin) {
+            line.append(time)
+        }
+        when = line
         if let name = item.project, !name.isEmpty {
             project = (name, planner.projectAccent(for: name).color)
         } else {
             project = nil
         }
-        subtasks = planner.subtasks(of: item.id).prefix(5).map { ($0.title, planner.isDone($0, on: day)) }
-        typeLabel = planner.typeLabel(for: item)
+        week = repeats ? PeekWeek.marks(planner: planner, item: item, day: day) : []
+        subtasks = planner.subtasks(of: item.id).map { ($0.title, planner.isDone($0, on: day)) }
+        let words = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        notes = words.isEmpty ? nil : words
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(typeLabel)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color(.secondarySystemFill)))
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 TickBox(done: done, habit: habit)
-                Text(title)
-                    .font(.system(.title3, design: .serif).weight(.semibold))
-                    .strikethrough(done)
-                    .foregroundStyle(done ? Color.secondary : Color.primary)
-                    .lineLimit(3)
-            }
-            HStack(spacing: 6) {
-                chip(Text(dayLabel), symbol: "calendar")
-                if let time { chip(Text(time), symbol: "clock") }
-                if let project {
-                    HStack(spacing: 5) {
-                        Circle().fill(project.color).frame(width: 7, height: 7)
-                        Text(project.name).lineLimit(1)
-                    }
-                    .modifier(PeekChipStyle())
-                }
-            }
-            if !subtasks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(subtasks.enumerated()), id: \.offset) { _, subtask in
-                        HStack(spacing: 10) {
-                            TickBox(done: subtask.done, habit: false, diameter: 18)
-                            Text(subtask.title)
-                                .font(.subheadline)
-                                .strikethrough(subtask.done)
-                                .foregroundStyle(subtask.done ? Color.secondary : Color.primary)
-                                .lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(.title3, design: .serif).weight(.semibold))
+                        .strikethrough(done)
+                        .foregroundStyle(done ? Color.secondary : Color.primary)
+                        .lineLimit(3)
+                    HStack(spacing: 6) {
+                        Text(when.joined(separator: " \u{00B7} "))
+                            .lineLimit(1)
+                        if let project {
+                            Text(verbatim: "\u{00B7}")
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(project.color)
+                                .frame(width: 9, height: 9)
+                            Text(project.name).lineLimit(1)
                         }
                     }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
+            }
+            if !week.isEmpty { PeekWeek(marks: week) }
+            if !subtasks.isEmpty {
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(subtasks.prefix(Self.shown).enumerated()), id: \.offset) { _, subtask in
+                        PeekRow(title: subtask.title, done: subtask.done, habit: false)
+                    }
+                    if subtasks.count > Self.shown {
+                        Text("\(subtasks.count - Self.shown) more")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 28)
+                    }
+                }
+            }
+            if let notes {
+                Divider()
+                Text(notes)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(6)
             }
         }
         .padding(18)
-        .frame(width: 320, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
         .background(Color(.systemBackground))
-    }
-
-    private func chip(_ text: Text, symbol: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol)
-            text.lineLimit(1)
-        }
-        .modifier(PeekChipStyle())
     }
 }
 
-private struct PeekChipStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .font(.caption)
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(.secondarySystemFill)))
+/// One line of a peek's list: a subtask, or a routine's member.
+private struct PeekRow: View {
+    let title: String
+    let done: Bool
+    let habit: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TickBox(done: done, habit: habit, diameter: 18)
+            Text(title)
+                .font(.subheadline)
+                .strikethrough(done)
+                .foregroundStyle(done ? Color.secondary : Color.primary)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// The week round the held day, one mark a day the item falls on (the web's
+/// `Week`). A day it doesn't repeat on, or one before it was made, has none:
+/// an empty box there would read as missed.
+private struct PeekWeek: View {
+    struct Mark {
+        let letter: String
+        let state: Occurrence
+        let here: Bool
+    }
+
+    let marks: [Mark]
+
+    @MainActor
+    static func marks(planner: SamplePlanner, item: SampleItem, day: DayString) -> [Mark] {
+        let zone = planner.timeZoneID
+        let made = createdDay(item, timeZone: zone)
+        let letters = ["S", "M", "T", "W", "T", "F", "S"]
+        return weekDays(of: day, planner.settings.weekStartDay).map { date in
+            var state = occurrenceOn(item, on: date.description, today: planner.today.description,
+                                     timeZone: zone) ?? .absent
+            if let made, date < made, state != .done { state = .absent }
+            return Mark(letter: letters[date.weekday], state: state, here: date == day)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+                VStack(spacing: 5) {
+                    box(mark)
+                    Text(mark.letter)
+                        .font(.caption.weight(mark.here ? .semibold : .regular))
+                        .foregroundStyle(mark.here ? Color.primary : Color.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func box(_ mark: Mark) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return ZStack {
+            if mark.state != .absent {
+                if mark.here {
+                    shape.strokeBorder(Color.secondary, lineWidth: 1)
+                } else {
+                    shape.fill(Color(.secondarySystemFill))
+                }
+            }
+            if mark.state == .done {
+                Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+            } else if mark.state == .skipped {
+                Image(systemName: "forward.end").font(.system(size: 8)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 18, height: 18)
     }
 }
 
@@ -372,12 +453,6 @@ private struct RoutinePeekCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Routine")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color(.secondarySystemFill)))
             HStack(alignment: .firstTextBaseline) {
                 Text(name)
                     .font(.system(.title3, design: .serif).weight(.semibold))
@@ -389,19 +464,12 @@ private struct RoutinePeekCard: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 10) {
-                        TickBox(done: row.done, habit: row.habit, diameter: 18)
-                        Text(row.title)
-                            .font(.subheadline)
-                            .strikethrough(row.done)
-                            .foregroundStyle(row.done ? Color.secondary : Color.primary)
-                            .lineLimit(1)
-                    }
+                    PeekRow(title: row.title, done: row.done, habit: row.habit)
                 }
             }
         }
         .padding(18)
-        .frame(width: 320, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
         .background(Color(.systemBackground))
     }
 }
