@@ -190,39 +190,43 @@ export function ScheduleSheet() {
     close();
   };
 
-  const word = (id: MenuId, label: string, phrase: string, was: string, after = '') => {
-    const set = phrase !== was;
-    return (
-      // The full stop is held to its word, so no line starts with one.
-      <span className="inline-flex max-w-full whitespace-nowrap align-bottom">
-        <button
-          type="button"
-          aria-haspopup="true"
-          aria-expanded={menu === id}
-          aria-label={`${label}: ${phrase}`}
-          data-opens={id}
-          data-testid={`sheet-word-${id}`}
-          data-set={set || undefined}
-          onClick={() => openMenu(id)}
-          className={cn(
-            // 44px to press on a 40px line: the 2px each side falls between lines.
-            '-my-0.5 min-h-11 truncate rounded-md font-semibold text-foreground underline underline-offset-[6px] active:bg-accent',
-            set ? 'decoration-primary decoration-[3px]' : 'decoration-foreground/25 decoration-[1.5px]'
-          )}
-        >
-          {phrase}
-        </button>
-        {after}
-      </span>
-    );
-  };
+  const word = (id: MenuId, label: string, phrase: string, set: boolean, after = '') => (
+    // The full stop is held to its word, so no line starts with one.
+    <span className="inline-flex max-w-full whitespace-nowrap align-bottom">
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={menu === id}
+        aria-label={`${label}: ${phrase}`}
+        data-opens={id}
+        data-testid={`sheet-word-${id}`}
+        data-set={set || undefined}
+        onClick={() => openMenu(id)}
+        className={cn(
+          // 44px to press on a 40px line: the 2px each side falls between lines.
+          '-my-0.5 min-h-11 truncate rounded-md font-semibold text-foreground underline underline-offset-[6px] active:bg-accent',
+          set ? 'decoration-primary decoration-[3px]' : 'decoration-foreground/25 decoration-[1.5px]'
+        )}
+      >
+        {phrase}
+      </button>
+      {after}
+    </span>
+  );
 
   const wasDate = isHabit ? undefined : (before as { startDate?: string }).startDate;
-  const timeWord = word('time', 'Time of day', timePhrase(item, timeFormat), timePhrase(before, timeFormat), '.');
+  const timeWord = word(
+    'time',
+    'Time of day',
+    timePhrase(item, timeFormat, repeats ? undefined : day, todayStr),
+    // Asked without the day, which changes how a time is said but not the time.
+    timePhrase(item, timeFormat) !== timePhrase(before, timeFormat),
+    '.'
+  );
   const when = repeats
-    ? word('repeat', 'Repeat', repeatPhrase(item, order), repeatPhrase(before, order))
+    ? word('repeat', 'Repeat', repeatPhrase(item, order), repeatPhrase(item, order) !== repeatPhrase(before, order))
     : canDay
-      ? word('day', 'Day', dayPhrase(day, todayStr), dayPhrase(wasDate, todayStr), startDate ? '' : '.')
+      ? word('day', 'Day', dayPhrase(day, todayStr), day !== wasDate, startDate ? '' : '.')
       : dayPhrase(startDate, todayStr);
 
   const project = item.project && item.project !== 'none' ? item.project : null;
@@ -289,22 +293,20 @@ export function ScheduleSheet() {
         <div inert={!!menu} className="flex min-h-0 flex-1 flex-col">
           <SheetBar title={item.title} note={note} />
           <SheetBody ref={bodyRef} className="gap-0">
-            <p className="shrink-0 text-pretty px-1.5 text-[23px] font-medium leading-10 tracking-[-0.015em] text-muted-foreground">
+            <p className="shrink-0 text-pretty px-1.5 text-[clamp(20px,5.9vw,23px)] font-medium leading-10 tracking-[-0.015em] text-muted-foreground">
               Do it {when}
-              {/* The time keeps its own line, so the sheet stands still as the day's words change length. */}
-              {(repeats || startDate) && (
-                <>
-                  {' '}
-                  <br />
-                  {timeWord}
-                </>
-              )}
+              {(repeats || startDate) && <> {timeWord}</>}
               {!repeats && !startDate && !canDay && '.'}
             </p>
 
             {canDay && (
-              <div className="mt-4 shrink-0 rounded-[20px] bg-[var(--paper-3)] px-1.5 pt-1" data-testid="sheet-days">
-                <div className="flex h-10 items-center">
+              // The one part that gives: as the sheet grows or shrinks to the month
+              // it unrolls and folds, and what is under it stays where it was.
+              <div
+                className="mt-4 flex min-h-[122px] flex-auto flex-col overflow-hidden rounded-[20px] bg-[var(--paper-3)] px-1.5 pt-1"
+                data-testid="sheet-days"
+              >
+                <div className="flex h-10 shrink-0 items-center">
                   <button
                     type="button"
                     aria-expanded={!!month}
@@ -330,7 +332,7 @@ export function ScheduleSheet() {
                   )}
                 </div>
                 {month ? (
-                  <div data-testid="sheet-calendar">
+                  <div data-testid="sheet-calendar" className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
                     <MonthSheetCalendar
                       header={false}
                       selected={startDate ? noonOf(startDate) : undefined}
@@ -354,6 +356,8 @@ export function ScheduleSheet() {
                     onScrubEnd={() => scrub && setDay(scrub)}
                   />
                 )}
+                {/* The grabber keeps to the card's foot, under the finger that pulls it. */}
+                <span className="flex-auto" />
                 <MonthGrabber open={!!month} onOpen={toggleMonth} />
               </div>
             )}

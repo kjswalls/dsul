@@ -18,6 +18,9 @@ export const TIME_WORDS: Record<TimeBucket, { name: string; phrase: string }> = 
   evening: { name: 'In the evening', phrase: 'in the evening' },
 };
 
+/** "Friday morning": after a day's name, a part of the day needs no more. */
+const AFTER_A_NAME: Partial<Record<TimeBucket, string>> = { morning: 'morning', afternoon: 'afternoon', evening: 'evening' };
+
 /** A YYYY-MM-DD as a local date, at noon so no clock change can move it. */
 export function noonOf(day: string): Date {
   const [y, m, d] = day.split('-').map(Number);
@@ -29,12 +32,23 @@ export function dayPhrase(day: string | undefined, todayStr: string): string {
   if (day === todayStr) return 'today';
   if (day === addDaysStr(todayStr, 1)) return 'tomorrow';
   // The next seven days go by name; a date past them could be any Friday.
-  if (day > todayStr && day < addDaysStr(todayStr, 7)) return `on ${DAY_LONG[noonOf(day).getDay()]}`;
-  return `on ${formatTargetDay(day)}`;
+  if (named(day, todayStr)) return DAY_LONG[noonOf(day).getDay()];
+  // Without its weekday, which the sheet's bar says: the sentence keeps to one line.
+  return formatTargetDay(day).replace(/^\w+, /, '');
 }
 
-export function timePhrase(item: { timeBucket?: TimeBucket; startTime?: string }, format: '12h' | '24h'): string {
-  return item.startTime ? `at ${formatClock(item.startTime, format)}` : TIME_WORDS[item.timeBucket ?? 'anytime'].phrase;
+const named = (day: string, todayStr: string) => day > todayStr && day < addDaysStr(todayStr, 7);
+
+/** `day` and `todayStr` when a day comes first: "tomorrow morning", but "today in the morning". */
+export function timePhrase(
+  item: { timeBucket?: TimeBucket; startTime?: string },
+  format: '12h' | '24h',
+  day?: string,
+  todayStr = ''
+): string {
+  if (item.startTime) return `at ${formatClock(item.startTime, format)}`;
+  const bucket = item.timeBucket ?? 'anytime';
+  return (day && named(day, todayStr) && AFTER_A_NAME[bucket]) || TIME_WORDS[bucket].phrase;
 }
 
 interface Repeat {
