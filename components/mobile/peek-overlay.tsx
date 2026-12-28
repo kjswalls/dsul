@@ -61,7 +61,12 @@ import { cn } from '@/lib/utils';
  *
  * The blur is a backdrop filter on its own layer, never an opacity on the day,
  * and the card moves and grows but never fades: the lime ticks in both would
- * be faded through a parent. Only the keys, which hold no lime, fade.
+ * be faded through a parent. Only what holds no lime fades: the keys, the
+ * card's words, and its paper as it lands.
+ *
+ * The card and each key keep a layer of their own the whole time
+ * (will-change). A key that gave its layer up as its rise ended, a beat before
+ * the card did, sat under the card's shadow for two frames (Kirby, 2026-12-28).
  */
 export function PeekOverlay() {
   const target = usePeekStore((s) => s.target);
@@ -107,13 +112,21 @@ export function PeekOverlay() {
   useLayoutEffect(() => {
     if (!leaving) return;
     const gone = () => setShown(null);
-    const ms = usePeekStore.getState().atOnce ? 0 : drop(layerRef.current, shown?.from);
+    const row = shown?.from;
+    const ms = usePeekStore.getState().atOnce ? 0 : drop(layerRef.current, row);
     if (ms === 0) {
       gone();
       return;
     }
-    const t = setTimeout(gone, ms);
-    return () => clearTimeout(t);
+    const timers = [setTimeout(gone, ms)];
+    // The row is back under the card before the card clears off it: at once
+    // where the card hides it the whole way down, else as it lands.
+    if (ms > SETTLE_AT && row) {
+      const back = () => row.removeAttribute('data-peeked');
+      if (covers(layerRef.current, row)) back();
+      else timers.push(setTimeout(back, SETTLE_AT));
+    }
+    return () => timers.forEach(clearTimeout);
   }, [leaving, shown]);
 
   useEffect(() => {
@@ -163,18 +176,30 @@ export function PeekOverlay() {
 /* ── the lift and the drop ────────────────────────────────────────────── */
 
 const LIFT_MS = 380;
+/** The way back to the row, then the card clearing off it, which starts just before it lands. */
 const DROP_MS = 230;
-/** The row's title is about this much of the card's (14px against 21px). */
+const SETTLE_AT = 185;
+const SETTLE_MS = 115;
+/** Where a row marks neither its box nor its title: about the row's text against the card's. */
 const TITLE_SCALE = 0.68;
 /** How far above the row's top the card's is, so the title stays by the finger. */
 const RISE_PX = 9;
 
-const parts = (layer: HTMLElement | null) => ({
-  back: layer?.querySelector<HTMLElement>('[data-peek-back]') ?? null,
-  card: layer?.querySelector<HTMLElement>('[data-peek-card]') ?? null,
-  inside: layer?.querySelector<HTMLElement>('[data-peek-inside]') ?? null,
-  keys: layer?.querySelector<HTMLElement>('[data-peek-keys]') ?? null,
-});
+const parts = (layer: HTMLElement | null) => {
+  const one = (name: string) => layer?.querySelector<HTMLElement>(`[data-peek-${name}]`) ?? null;
+  return {
+    back: one('back'),
+    card: one('card'),
+    paper: one('paper'),
+    inside: one('inside'),
+    box: one('box'),
+    title: one('title'),
+    body: one('body'),
+    keys: one('keys'),
+    /** What the row has none of: the quiet line and the chevron. */
+    extras: [...(layer?.querySelectorAll<HTMLElement>('[data-peek-extra]') ?? [])],
+  };
+};
 
 const canMove = (el: HTMLElement | null): el is HTMLElement =>
   !!el && typeof el.animate === 'function' && !prefersReducedMotion();
@@ -185,7 +210,8 @@ function sit(bounds: HTMLElement | null, rowTop: number | null): void {
   if (!bounds || !stack) return;
   const want = rowTop === null ? 0 : rowTop - bounds.offsetTop - RISE_PX;
   const room = bounds.clientHeight - stack.offsetHeight;
-  stack.style.top = `${Math.max(0, Math.min(want, room))}px`;
+  // Whole pixels: text drawn between two shifts a hair as the lift ends.
+  stack.style.top = `${Math.round(Math.max(0, Math.min(want, room)))}px`;
 }
 
 /** The card as the row's box: how far off it is, and how big. */
@@ -198,16 +224,66 @@ function rowFrame(card: HTMLElement, row: HTMLElement): Keyframe {
     marginLeft: `${Math.max(0, r.left - c.left)}px`,
     marginRight: `${Math.max(0, c.right - r.right)}px`,
     borderRadius: '8px',
+    boxShadow: 'none',
   };
 }
 
-const cardFrame = (card: HTMLElement): Keyframe => ({
-  transform: 'none',
-  height: `${card.offsetHeight}px`,
-  marginLeft: '0px',
-  marginRight: '0px',
-  borderRadius: '20px',
-});
+/** The card, before it moves, lies over all of the row; so it does at every step down to it. */
+function covers(layer: HTMLElement | null, row: HTMLElement): boolean {
+  const c = parts(layer).card?.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  return !!c && c.top <= r.top && c.bottom >= r.bottom;
+}
+
+/** Its own, as it is drawn this moment: at rest, or part way up. */
+function cardFrame(card: HTMLElement): Keyframe {
+  const s = getComputedStyle(card);
+  return {
+    transform: s.transform,
+    height: s.height,
+    marginLeft: s.marginLeft,
+    marginRight: s.marginRight,
+    borderRadius: s.borderRadius,
+    boxShadow: s.boxShadow,
+  };
+}
+
+/** The first line of an element's text. */
+function firstLine(el: HTMLElement): DOMRect {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range.getClientRects()[0] ?? el.getBoundingClientRect();
+}
+
+/**
+ * The transforms that put the card's title and its box exactly on the row's
+ * own, measured with the card at rest. The box is inside what the first one
+ * moves, so its own answers for the difference.
+ */
+function rowPlaces(card: HTMLElement, row: HTMLElement, title: HTMLElement | null, box: HTMLElement | null) {
+  const plain = { inside: `translate(-6px,-6px) scale(${TITLE_SCALE})`, box: 'none' };
+  const rowTitle = row.querySelector<HTMLElement>('[data-row-title], [data-testid="routine-fold-open"]');
+  if (!title || !rowTitle) return plain;
+  const c = card.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  const from = firstLine(title);
+  const to = firstLine(rowTitle);
+  // A held row has given a little (hooks/use-peek-hold.ts), its text with it.
+  const give = row.offsetWidth ? r.width / row.offsetWidth : 1;
+  const k = (give * parseFloat(getComputedStyle(rowTitle).fontSize)) / parseFloat(getComputedStyle(title).fontSize);
+  if (!(k > 0)) return plain;
+  const x = to.left - r.left - (from.left - c.left) * k;
+  const y = to.top + to.height / 2 - r.top - (from.top + from.height / 2 - c.top) * k;
+  const inside = `translate(${x}px,${y}px) scale(${k})`;
+  const rowBox = row.querySelector<HTMLElement>('[data-testid="item-complete-button"], [data-testid="routine-fold-mark"], [data-row-box]');
+  if (!box || !rowBox) return { inside, box: 'none' };
+  const b = box.getBoundingClientRect();
+  const q = rowBox.getBoundingClientRect();
+  if (!b.width || !q.width) return { inside, box: 'none' };
+  const bx = (q.left - r.left - x) / k - (b.left - c.left);
+  const by = (q.top - r.top - y) / k - (b.top - c.top);
+  return { inside, box: `translate(${bx}px,${by}px) scale(${q.width / (b.width * k)})` };
+}
 
 /** Hold the card's contents at full size while the card's box moves, so they are uncovered, not re-wrapped. */
 function pinInside(inside: HTMLElement | null, card: HTMLElement): () => void {
@@ -216,7 +292,10 @@ function pinInside(inside: HTMLElement | null, card: HTMLElement): () => void {
   inside.style.width = `${width}px`;
   // Rounded up: a part of a px short, and the body flashes a scroll bar.
   inside.style.height = `${Math.ceil(height)}px`;
+  // The card is a flex column, which would squeeze it all the same.
+  inside.style.flex = 'none';
   return () => {
+    inside.style.flex = '';
     inside.style.width = '';
     inside.style.height = '';
   };
@@ -224,7 +303,7 @@ function pinInside(inside: HTMLElement | null, card: HTMLElement): () => void {
 
 /** Grow the card out of its row. Returns what stops it short. */
 function lift(layer: HTMLElement | null, row: HTMLElement | null | undefined): () => void {
-  const { back, card, inside, keys } = parts(layer);
+  const { back, card, inside, box, title, extras, keys } = parts(layer);
   if (!canMove(card)) return () => {};
   const running: Animation[] = [];
   const run = (el: HTMLElement | null, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
@@ -235,11 +314,14 @@ function lift(layer: HTMLElement | null, row: HTMLElement | null | undefined): (
   let unpin = () => {};
   if (row?.isConnected) {
     const from = rowFrame(card, row);
-    const to = cardFrame(card);
+    const places = rowPlaces(card, row, title, box);
     unpin = pinInside(inside, card);
-    run(card, [from, to], { duration: LIFT_MS, easing: 'cubic-bezier(.3,1.2,.45,1)' });
-    run(inside, [{ transform: `translate(-6px,-6px) scale(${TITLE_SCALE})` }, { transform: 'none' }], { duration: LIFT_MS, easing: ease });
-    running[1].onfinish = unpin;
+    const up = card.animate([from, cardFrame(card)], { duration: LIFT_MS, easing: 'cubic-bezier(.3,1.2,.45,1)' });
+    up.onfinish = unpin;
+    running.push(up);
+    run(inside, [{ transform: places.inside }, { transform: 'none' }], { duration: LIFT_MS, easing: ease });
+    run(box, [{ transform: places.box }, { transform: 'none' }], { duration: LIFT_MS, easing: ease });
+    for (const el of extras) run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
   } else {
     run(card, [{ transform: 'scale(.95)' }, { transform: 'none' }], { duration: 200, easing: ease });
   }
@@ -257,21 +339,47 @@ function lift(layer: HTMLElement | null, row: HTMLElement | null | undefined): (
   };
 }
 
-/** Put the card back in its row. Answers how long that takes, 0 for not at all. */
+/**
+ * Put the card back in its row. Answers how long that takes, 0 for not at all.
+ *
+ * It lands with its title and box on the row's own and no shadow left, then
+ * its paper and words clear to the row showing under them, so nothing is
+ * swapped in one frame. The box holds a lime tick, so it never fades: by then
+ * it lies exactly over the row's.
+ */
 function drop(layer: HTMLElement | null, row: HTMLElement | null | undefined): number {
-  const { back, card, inside, keys } = parts(layer);
+  const { back, card, paper, inside, box, title, body, extras, keys } = parts(layer);
   if (!canMove(card)) return 0;
+  // Let go part way up, everything carries on from where it is.
+  const now = {
+    back: back && getComputedStyle(back).opacity,
+    card: cardFrame(card),
+    inside: inside && getComputedStyle(inside).transform,
+    box: box && getComputedStyle(box).transform,
+    extras: extras.map((el) => getComputedStyle(el).opacity),
+  };
+  for (const el of [back, card, inside, box, ...extras]) el?.getAnimations().forEach((a) => a.cancel());
+
   const opts: KeyframeAnimationOptions = { duration: DROP_MS, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' };
-  back?.animate([{ opacity: 1 }, { opacity: 0 }], opts);
+  back?.animate([{ opacity: now.back ?? 1 }, { opacity: 0 }], opts);
   // The verb behind a key may already have changed which keys apply, so they
   // go at once rather than reshuffle on their way out.
   if (keys) keys.style.visibility = 'hidden';
   // Hidden row or not there (moved to another day): no place to drop into.
   if (row?.isConnected && row.offsetHeight > 0) {
+    const to = rowFrame(card, row);
+    const places = rowPlaces(card, row, title, box);
     pinInside(inside, card);
-    card.animate([cardFrame(card), rowFrame(card, row)], opts);
-    inside?.animate([{ transform: 'none' }, { transform: `translate(-6px,-6px) scale(${TITLE_SCALE})` }], opts);
-    return DROP_MS;
+    card.animate([now.card, to], opts);
+    inside?.animate([{ transform: now.inside ?? 'none' }, { transform: places.inside }], opts);
+    box?.animate([{ transform: now.box ?? 'none' }, { transform: places.box }], opts);
+    // Rolled up, not faded: a subtask's tick is lime. A tall block would show it.
+    body?.animate([{ clipPath: 'inset(0 0 0% 0)' }, { clipPath: 'inset(0 0 100% 0)' }], opts);
+    extras.forEach((el, i) => el.animate([{ opacity: now.extras[i] }, { opacity: 0 }], { ...opts, duration: 150 }));
+    const clear: KeyframeAnimationOptions = { duration: SETTLE_MS, delay: SETTLE_AT, easing: 'ease-in-out', fill: 'forwards' };
+    paper?.animate([{ opacity: 1 }, { opacity: 0 }], clear);
+    title?.animate([{ opacity: 1 }, { opacity: 0 }], clear);
+    return SETTLE_AT + SETTLE_MS;
   }
   card.animate([{ transform: 'none' }, { transform: 'scale(.94)' }], { ...opts, duration: 110 });
   return 110;
@@ -314,14 +422,17 @@ function Card({
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest('a, button')) open();
       }}
-      className="pointer-events-auto flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-[20px] bg-[var(--paper-3,var(--card))] text-left shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/18%)] dark:shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/50%)]"
+      className="pointer-events-auto relative flex min-h-0 cursor-pointer will-change-transform flex-col overflow-hidden rounded-[20px] text-left shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/18%)] dark:shadow-[0_0_0_0.5px_var(--border),0_18px_44px_rgb(0_0_0/50%)]"
     >
-      <div data-peek-inside="" className="flex min-h-0 origin-top-left flex-col">
+      {/* Its own layer, so it can clear without the ticks on it (`drop`). */}
+      <span aria-hidden data-peek-paper="" className="absolute inset-0 bg-[var(--paper-3,var(--card))]" />
+      <div data-peek-inside="" className="relative flex min-h-0 origin-top-left flex-col will-change-transform">
         <div className="flex flex-none items-start gap-3 pt-[15px] pr-4 pl-5">
-          <span className="mt-[5px] flex h-[18px] items-center">{box}</span>
+          <span data-peek-box="" className="mt-[5px] flex h-[18px] origin-top-left items-center">{box}</span>
           <div className="min-w-0 flex-1 pb-[15px]">
             <button type="button" aria-label={label} data-testid="peek-open" onClick={open} className="block w-full text-left">
               <b
+                data-peek-title=""
                 className={cn(
                   'line-clamp-4 font-serif text-[21px] font-medium leading-[27px] break-words',
                   done && 'text-muted-foreground line-through'
@@ -331,7 +442,7 @@ function Card({
               </b>
             </button>
             {meta.length > 0 && (
-              <div data-testid="peek-meta" className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[14px] leading-5 text-muted-foreground">
+              <div data-testid="peek-meta" data-peek-extra="" className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[14px] leading-5 text-muted-foreground">
                 {meta.map((m, i) => (
                   <Fragment key={i}>
                     {i > 0 && <span aria-hidden>·</span>}
@@ -341,7 +452,7 @@ function Card({
               </div>
             )}
           </div>
-          <ChevronRight aria-hidden className="mt-1.5 size-4 flex-none text-muted-foreground" />
+          <ChevronRight aria-hidden data-peek-extra="" className="mt-1.5 size-4 flex-none text-muted-foreground" />
         </div>
         {children && <Body>{children}</Body>}
       </div>
@@ -364,6 +475,7 @@ function Body({ children }: { children: ReactNode }) {
       ref={ref}
       onScroll={mark}
       data-testid="peek-body"
+      data-peek-body=""
       className="peek-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-2"
     >
       {children}
@@ -468,7 +580,7 @@ function Keys({ keys }: { keys: PeekKey[] }) {
             run();
           }}
           className={cn(
-            'peek-key flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[14px] px-1 text-[13px] font-medium whitespace-nowrap first:rounded-bl-[20px] last:rounded-br-[20px]',
+            'peek-key flex h-[62px] will-change-transform min-w-0 flex-col items-center justify-center gap-1.5 rounded-[14px] px-1 text-[13px] font-medium whitespace-nowrap first:rounded-bl-[20px] last:rounded-br-[20px]',
             'shadow-[0_0_0_0.5px_var(--border),0_8px_22px_rgb(0_0_0/14%)] dark:shadow-[0_0_0_0.5px_var(--border),0_8px_22px_rgb(0_0_0/45%)]',
             destructive ? 'text-destructive-text' : 'text-foreground'
           )}

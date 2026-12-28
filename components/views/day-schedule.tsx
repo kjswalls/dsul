@@ -979,6 +979,8 @@ export function ScheduleBlock({
 
   const checkbox = isTask ? (
     <button
+      // Where the phone's peek lands its own box (components/mobile/peek-overlay.tsx).
+      data-row-box=""
       // Ticks while the cached planner shows (lib/preview-edit-gate.ts).
       data-preview-ok="tap"
       onClick={(e) => {
