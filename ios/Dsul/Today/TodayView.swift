@@ -70,31 +70,40 @@ struct TodayView: View {
             .plannerBanner()
             // The open card is the keys' face, so the band steps aside for it
             // (and, below, the keys drop their frost).
-            .shellTopChrome(band: menuOpen ? .none : .clear, titleFills: true) {
-                OrganizeKey(action: openOrganize)
+            // Round 9 (Kirby's L3 + D4s, 2026-12-28): one line like a
+            // phone's own top bar. The date on the left as a small calendar
+            // tile and the weekday, Organize and the avatar as bare icons on
+            // the right. (The web's Display icon has no iPhone match: the app
+            // has no Display menu yet.)
+            .shellTopChrome(band: menuOpen ? .none : .clear, line: true) {
+                EmptyView()
             } title: {
                 TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope,
                            menuOpen: $menuOpen)
             } trailing: {
-                AvatarMenu(asKey: true) {
-                    // The drag spike's switches. "Load 40 blocks" is
-                    // sample only: its blocks exist nowhere on the server.
-                    Section("Drag spike") {
-                        Toggle(isOn: $showProbe) {
-                            Label("Drag probe", systemImage: "waveform.path.ecg")
-                        }
-                        if !planner.isLive {
-                            Button("Load 40 blocks", systemImage: "square.stack") {
-                                layout = .schedule
-                                planner.stress()
+                HStack(spacing: 0) {
+                    OrganizeKey(action: openOrganize)
+                    AvatarMenu(asKey: true) {
+                        // The drag spike's switches. "Load 40 blocks" is
+                        // sample only: its blocks exist nowhere on the server.
+                        Section("Drag spike") {
+                            Toggle(isOn: $showProbe) {
+                                Label("Drag probe", systemImage: "waveform.path.ecg")
+                            }
+                            if !planner.isLive {
+                                Button("Load 40 blocks", systemImage: "square.stack") {
+                                    layout = .schedule
+                                    planner.stress()
+                                }
                             }
                         }
                     }
                 }
+                // Round 9: bare icons. Set here, on the line alone, so a
+                // page pushed over Today keeps its own keys.
+                .environment(\.keysBare, true)
             }
             .environment(\.keysOnCard, menuOpen)
-            // G4: Today's keys are clear glass.
-            .environment(\.keysGlass, true)
         }
     }
 
@@ -198,25 +207,31 @@ private struct TodayTitle: View {
         Button {
             withAnimation(.snappy) { menuOpen.toggle() }
         } label: {
+            // D4s (round 9): a small calendar tile (today's carries the
+            // lime square), the short weekday or "Week", and the chevron on
+            // a small frosted square.
             HStack(spacing: 6) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary)
-                    .layoutPriority(1)
-                // Changes that wait take the date's place: the words,
-                // then the sign.
-                Text(planner.savedHere?.text ?? dateLine)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
-                    .contentTransition(.opacity)
-                Image(systemName: planner.savedHere?.symbol ?? "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.secondary)
-                    .rotationEffect(.degrees(menuOpen && planner.savedHere == nil ? 180 : 0))
+                CalendarTile(day: tileDay.day, isToday: tileIsToday)
+                if let saved = planner.savedHere {
+                    // Changes that wait take the word's place: the words,
+                    // then the sign.
+                    Text(saved.text)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                        .contentTransition(.opacity)
+                    Image(systemName: saved.symbol)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.secondary)
+                } else {
+                    Text(word)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+                    FrostChevron(up: menuOpen)
+                }
             }
             .lineLimit(1)
             .animation(.default, value: planner.savedHere)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 6)
             .frame(minHeight: ShellMetrics.keySize, maxHeight: ShellMetrics.keySize)
             .contentShape(RoundedRectangle(cornerRadius: ShellMetrics.keyCorner, style: .continuous))
         }
@@ -275,6 +290,19 @@ private struct TodayTitle: View {
         }
     }
 
+    /// The tile's day: the day on screen, or in Week the week's first.
+    private var tileDay: DayString { effectiveScope == .week ? weekStart : planner.selectedDay }
+
+    /// The lime square: today on screen, or in Week a week that holds it.
+    private var tileIsToday: Bool {
+        effectiveScope == .week ? planner.isOnTodaysWeek : planner.isOnToday
+    }
+
+    /// The word beside the tile: "Mon", or "Week".
+    private var word: String {
+        effectiveScope == .week ? TodayScope.week.title : PlannerFormat.weekdayShort(planner.selectedDay)
+    }
+
     /// The selected day's week's first day, by the user's Week starts on.
     private var weekStart: DayString {
         return weekStartOf(planner.selectedDay, planner.settings.weekStartDay)
@@ -331,8 +359,8 @@ private struct TitlePressStyle: ButtonStyle {
     }
 }
 
-/// The Organize key (K5, top left; Kirby's pick R2, 2026-12-21): Organize's
-/// four tiles on a frosted key, opening Organize as a page.
+/// The Organize key (Kirby's pick R2, 2026-12-21): Organize's four tiles,
+/// opening Organize as a page. A bare icon on the line since round 9.
 private struct OrganizeKey: View {
     var action: () -> Void
 
@@ -350,5 +378,72 @@ private struct OrganizeKey: View {
         }
         .accessibilityLabel("Organize")
         .accessibilityHint("Opens your projects, routines and goals")
+    }
+}
+
+/// D4s's date icon (round 9, Kirby's pick 2026-12-28; web's CalendarTile):
+/// a tiny calendar page at the bar icons' size, a solid band across the top
+/// and the day's number under it, as the system's own calendar symbol draws
+/// it at this size. On today a lime square sits on its corner, as in the
+/// dsul wordmark, at full strength.
+private struct CalendarTile: View {
+    var day: Int
+    var isToday: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+        VStack(spacing: 1.5) {
+            UnevenRoundedRectangle(topLeadingRadius: 4.5, topTrailingRadius: 4.5, style: .continuous)
+                .fill(Color.primary)
+                .frame(height: 4.5)
+            Text("\(day)")
+                .font(.system(size: 8.5, weight: .bold))
+                .monospacedDigit()
+                .tracking(-0.3)
+                .foregroundStyle(Color.primary)
+                .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .frame(width: 18, height: 18)
+        .overlay { shape.strokeBorder(Color.primary, lineWidth: 1.5) }
+        .overlay(alignment: .bottomTrailing) {
+            if isToday {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(Color.accentColor)
+                    .frame(width: 5, height: 5)
+                    .padding(1.5)
+                    .background(RoundedRectangle(cornerRadius: 2.5).fill(ShellColors.paper))
+                    .offset(x: 3.5, y: 3.5)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The title's chevron on a small frosted square (round 9): what says the
+/// short date opens the menu.
+private struct FrostChevron: View {
+    var up: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        Image(systemName: "chevron.down")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(Color.secondary)
+            .rotationEffect(.degrees(up ? 180 : 0))
+            .frame(width: 16, height: 16)
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(ShellColors.key.opacity(0.3))
+                    shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.28 : 0.95), .clear],
+                                                      startPoint: .top, endPoint: .center),
+                                       lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
+            }
+            .accessibilityHidden(true)
     }
 }

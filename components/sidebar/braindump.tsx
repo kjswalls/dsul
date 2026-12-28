@@ -882,7 +882,7 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
         // to that row's key slot), what it has set, and a drag's hint.
         <div className="flex flex-col px-5 empty:hidden" data-testid="braindump-drawer-head">
           {displaySlot &&
-            createPortal(<DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="start" />, displaySlot)}
+            createPortal(<DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="end" />, displaySlot)}
           {drawerDragging && (
             // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
             <span className="flex h-8 items-center text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>

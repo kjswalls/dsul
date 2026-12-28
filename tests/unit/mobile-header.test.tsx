@@ -95,30 +95,35 @@ afterEach(() => {
 });
 
 describe('the title', () => {
-  it('names the day on one line, leaves the layout to the menu, and carries the date for the e2e helpers', () => {
+  it('shows a calendar tile and the short weekday, says the whole day, and carries the date for the e2e helpers', () => {
     renderHeader();
     const title = screen.getByTestId('header-date');
     expect(title).toHaveAttribute('data-date', '2026-08-24');
-    // A weekday, then its date alone (Kirby, 2026-12-26: no layout word).
-    expect(title).toHaveTextContent(/^MondayAug 24$/);
+    // D4s (round 9): the tile's day number, then the short weekday.
+    expect(title).toHaveTextContent(/^24Mon$/);
+    expect(title).toHaveAccessibleName('Monday, Aug 24. Layout and date.');
+    expect(screen.queryByTestId('calendar-tile-today')).toBeNull();
     expect(title).not.toHaveTextContent('Buckets');
     // The week strip lives in the title menu, folded at rest.
     expect(screen.queryAllByTestId('week-day')).toHaveLength(0);
     expect(title).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('names the week as a range on Week, and says Week beside it', () => {
+  it('says Week on Week, with the week\'s first day on the tile and its range in the name', () => {
     useViewStore.setState({ scope: 'week', layout: 'schedule' });
     renderHeader();
     const title = screen.getByTestId('header-date');
-    expect(title).toHaveTextContent(/^Aug 23 to 29Week$/);
+    expect(title).toHaveTextContent(/^23Week$/);
+    expect(title).toHaveAccessibleName('Aug 23 to 29, Week. Layout and date.');
   });
 
-  it('says Today with the short date on today', () => {
+  it('marks today with the lime square, and says Today in the name', () => {
     usePlannerStore.setState({ selectedDate: new Date() });
     renderHeader();
     const title = screen.getByTestId('header-date');
-    expect(title.textContent).toMatch(/^Today[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
+    expect(title.textContent).toMatch(/^\d{1,2}[A-Z][a-z]{2}$/);
+    expect(screen.getByTestId('calendar-tile-today')).toBeInTheDocument();
+    expect(title.getAttribute('aria-label')).toMatch(/^Today, [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}\. Layout and date\.$/);
   });
 
   it('draws a stored Week Buckets as Week List, which the phone offers', () => {
@@ -301,11 +306,11 @@ describe('the title menu (E2)', () => {
     expect(useViewStore.getState().layout).toBe('schedule');
   });
 
-  it('puts Display on the line, the month on its own line over the strip, and no ⋯', () => {
+  it('keeps Display off the card (it is on the header\'s line), the month on its own line over the strip, and no ⋯', () => {
     renderHeader();
     openMenu();
     expect(screen.queryByTestId('mobile-view-more')).toBeNull();
-    expect(screen.getByTestId('mobile-display-open')).toHaveAccessibleName('Display');
+    expect(screen.getByTestId('mobile-view-menu').querySelector('[data-testid="mobile-display-open"]')).toBeNull();
     // Round 8: the month's name opens the month in place; no month key.
     expect(screen.getByTestId('mobile-calendar-open')).toHaveAccessibleName('August 2026. Open the month');
     expect(screen.getByTestId('mobile-calendar-open')).toHaveTextContent('August 2026');
@@ -407,10 +412,23 @@ describe('the top keys', () => {
     expect(avatar).toHaveAccessibleName('Settings');
   });
 
-  it('wears the frosted K5 face on both keys', () => {
+  it('draws Display, Organize and the avatar as bare icons on one line, in that order (round 9)', () => {
     renderHeader();
-    expect(screen.getByTestId('mobile-organize-key').className).toContain('m-frost-key');
-    expect(screen.getByTestId('mobile-avatar-key').className).toContain('m-frost-key');
+    const keys = ['mobile-display-open', 'mobile-organize-key', 'mobile-avatar-key'].map((id) => screen.getByTestId(id));
+    for (const k of keys) {
+      expect(k.className).toContain('m-bar-key');
+      expect(k.className).not.toContain('m-frost-key');
+    }
+    expect(keys[0].compareDocumentPosition(keys[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(keys[1].compareDocumentPosition(keys[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The title comes first, on the left.
+    expect(screen.getByTestId('header-date').compareDocumentPosition(keys[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('marks Display with a lime square only while something is set', () => {
+    renderHeader();
+    expect(screen.getByTestId('mobile-display-open')).toHaveAccessibleName('Display');
+    expect(screen.queryByTestId('display-lit')).toBeNull();
   });
 });
 

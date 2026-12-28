@@ -18,6 +18,9 @@ struct AvatarMenu<Extra: View>: View {
     /// On the open title menu's card the key has no frost, so the initials
     /// keep a ring (Kirby, 2026-12-27; web's `.m-avatar`).
     @Environment(\.keysOnCard) private var onCard
+    /// On a tab's top line (round 9) the avatar is small and bare, with a
+    /// ring of its own so the initials read as a face.
+    @Environment(\.keysBare) private var bare
 
     init(asKey: Bool = false, @ViewBuilder extra: () -> Extra) {
         self.asKey = asKey
@@ -28,7 +31,20 @@ struct AvatarMenu<Extra: View>: View {
     var body: some View {
         Button(action: openSettings) {
             let initials = Text(planner.isLive ? AccountFormat.initials(auth.email) : "KI")
-            if asKey {
+            if asKey && bare {
+                initials
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 22, height: 22)
+                    .overlay { Circle().strokeBorder(Color.primary, lineWidth: 1.25) }
+                    .overlay {
+                        if onCard {
+                            Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+                                .padding(-3)
+                        }
+                    }
+                    .frame(width: ShellMetrics.keySize, height: ShellMetrics.keySize)
+                    .contentShape(Rectangle())
+            } else if asKey {
                 initials
                     .font(.subheadline.weight(.semibold))
                     .frame(width: 30, height: 30)

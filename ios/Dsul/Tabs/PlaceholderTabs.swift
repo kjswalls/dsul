@@ -74,8 +74,14 @@ struct AskView: View {
                     HistoryPage(thread: thread, preview: historyPreview) { path = [] }
                 }
             }
-            .shellTopChrome {
-                HStack(spacing: 8) {
+            // Today's line (round 9): "Ask" on the left, History, New chat
+            // and the avatar as bare icons on the right.
+            .shellTopChrome(line: true) {
+                EmptyView()
+            } title: {
+                Text("Ask").font(.headline).padding(.leading, 6)
+            } trailing: {
+                HStack(spacing: 0) {
                     // (R3) History, the quiet key: the saved chats.
                     Button {
                         path = [.history]
@@ -100,11 +106,10 @@ struct AskView: View {
                         .buttonStyle(PressScaleStyle(scale: 0.94))
                         .accessibilityLabel("New chat")
                     }
+                    AvatarMenu(asKey: true)
                 }
-            } title: {
-                Text("Ask").font(.headline)
-            } trailing: {
-                AvatarMenu(asKey: true)
+                // On the line alone, so History's page keeps its own keys.
+                .environment(\.keysBare, true)
             }
         }
     }
