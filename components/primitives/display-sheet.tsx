@@ -337,6 +337,8 @@ function SheetEntries({ entries, onPicked }: { entries: Entry[]; onPicked: () =>
 function SheetRow({ spec, onPicked }: { spec: RowSpec; onPicked: () => void }) {
   const Icon = spec.icon;
   const role = roleOf(spec);
+  // A note on the right ("Untimed rows only") needs the line more than examples do.
+  const hint = spec.rail ? undefined : spec.hint;
   return (
     <button
       type="button"
@@ -358,10 +360,14 @@ function SheetRow({ spec, onPicked }: { spec: RowSpec; onPicked: () => void }) {
     >
       {spec.leading}
       {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{spec.label}</span>
-        {spec.hint && (
-          <span className="block truncate text-xs font-normal leading-tight text-muted-foreground">{spec.hint}</span>
+      {/* One line, a dot between the name and its examples (Kirby's pick, 2026-12-28). */}
+      <span className="flex min-w-0 flex-1 items-center">
+        <span className={cn('truncate', hint && 'max-w-full shrink-0')}>{spec.label}</span>
+        {hint && (
+          <>
+            <span aria-hidden data-hint-dot="" className="mx-[9px] size-[3px] shrink-0 rounded-[1px] bg-muted-foreground/75" />
+            <span className="min-w-0 truncate text-[13px] font-normal text-muted-foreground">{hint}</span>
+          </>
         )}
       </span>
       {spec.rail && <span className="shrink-0 text-xs text-muted-foreground">{spec.rail}</span>}
