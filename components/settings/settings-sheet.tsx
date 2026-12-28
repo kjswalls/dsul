@@ -39,8 +39,12 @@ export function SettingsSheet({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
-  // Opened from inside dsul it rises; a fresh load is just there.
-  const [instant] = useState(() => !hasPageBehind());
+  // Opened from inside dsul it rises; a fresh load is just there. On the way in
+  // Next moves the address only once this has rendered, so an address that isn't
+  // Settings yet is a step from inside, and the page count doesn't know it yet.
+  const [instant] = useState(
+    () => typeof window === 'undefined' || (/^\/settings(\/|$)/.test(window.location.pathname) && !hasPageBehind())
+  );
   // Where it was opened: how far back leaving has to go.
   const start = useRef<{ index: number | null; href: string } | null>(null);
   useEffect(() => {
