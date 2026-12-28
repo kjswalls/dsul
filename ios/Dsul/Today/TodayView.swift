@@ -25,6 +25,8 @@ struct TodayView: View {
     @State private var showProbe = false
     /// The title menu is open (E2).
     @State private var menuOpen = false
+    /// Display's sheet is up.
+    @State private var showsDisplay = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openOrganize) private var openOrganizePage
 
@@ -36,6 +38,12 @@ struct TodayView: View {
         NavigationStack(path: $path) {
             TimelineView(.everyMinute) { context in
                 content(nowMin: planner.minuteOfDay(context.date))
+                    // What Display has set, as chips under the top line
+                    // (phone web's C1), on every layout; nothing while
+                    // nothing is set.
+                    .safeAreaBar(edge: .top) {
+                        DisplayChips(open: openDisplay)
+                    }
                     .modifier(DayGlide(place: DayGlide.Place(
                         scope: effectiveScope,
                         day: effectiveScope == .week
@@ -65,6 +73,10 @@ struct TodayView: View {
                                 : .opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
                 }
             }
+            .sheet(isPresented: $showsDisplay) {
+                DisplaySheet(layout: layout)
+            }
+            .onAppear { planner.restoreDisplay() }
             // The banner over the top ("Signed in as …", a write that didn't
             // save), as on Organize.
             .plannerBanner()
@@ -72,9 +84,8 @@ struct TodayView: View {
             // (and, below, the keys drop their frost).
             // Round 9 (Kirby's L3 + D4s, 2026-12-28): one line like a
             // phone's own top bar. The date on the left as a small calendar
-            // tile and the weekday, Organize and the avatar as bare icons on
-            // the right. (The web's Display icon has no iPhone match: the app
-            // has no Display menu yet.)
+            // tile and the weekday, Display, Organize and the avatar as bare
+            // icons on the right (Display came over 2026-12-28).
             .shellTopChrome(band: menuOpen ? .none : .clear, line: true) {
                 EmptyView()
             } title: {
@@ -82,6 +93,7 @@ struct TodayView: View {
                            menuOpen: $menuOpen)
             } trailing: {
                 HStack(spacing: 0) {
+                    DisplayKey(isLit: planner.display.activeCount > 0, action: openDisplay)
                     OrganizeKey(action: openOrganize)
                     AvatarMenu(asKey: true) {
                         // The drag spike's switches. "Load 40 blocks" is
@@ -125,6 +137,12 @@ struct TodayView: View {
     private func openOrganize() {
         withAnimation(.snappy(duration: 0.3)) { menuOpen = false }
         openOrganizePage()
+    }
+
+    /// The Display key or a chip: the title menu folds, then the sheet.
+    private func openDisplay() {
+        withAnimation(.snappy(duration: 0.3)) { menuOpen = false }
+        showsDisplay = true
     }
 
     /// A week day's heading: that day in Day, on the same layout (W7).

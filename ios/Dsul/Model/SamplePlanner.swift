@@ -133,6 +133,17 @@ final class SamplePlanner {
     /// than the field.
     private(set) var awayPeriods: [AwayPeriod] = []
     private(set) var settings: PlannerSettings
+    /// Today's Display (phone web's sentence sheet): how the List groups and
+    /// orders its rows and which rows show, kept on this device only, as the
+    /// web keeps it in the browser. The defaults until `restoreDisplay` reads
+    /// the stored copy, so a hosted test sees the plain day.
+    var display = DisplayPrefs() {
+        didSet {
+            if displayRestored && display != oldValue { display.save() }
+        }
+    }
+    /// The stored Display has been read, and a change is saved.
+    private(set) var displayRestored = false
     /// The user's day now. Moves at midnight and on returning to the app
     /// (`refreshToday`), and when the stored timezone changes, never from a
     /// view's body.
@@ -487,8 +498,25 @@ final class SamplePlanner {
         #endif
         let inactive = inactiveItemIdsOn(items: items, date: date, timeZone: zone, routines: routines, seasons: seasons,
                                          away: awayPeriods)
-        return deriveDayItems(tasks: split.tasks, habits: split.habits, projects: projectRecords, date: date,
-                              timeZone: zone, showCompletedTasks: settings.showCompletedTasks, inactive: inactive)
+        let day = deriveDayItems(tasks: split.tasks, habits: split.habits, projects: projectRecords, date: date,
+                                 timeZone: zone, showCompletedTasks: settings.showCompletedTasks, inactive: inactive)
+        // Display's filters, where the web applies them (lib/day-items.ts
+        // `deriveDayItems`' filters): every layout draws what is left.
+        guard display.narrows else { return day }
+        let prefs = display
+        let keep: (Item) -> Bool = { item in
+            prefs.passes(item, done: isRowDone(item, on: date), skipped: isRowSkipped(item, on: date))
+        }
+        return DayItems(tasksByBucket: day.tasksByBucket.mapValues { $0.filter(keep) },
+                        habitsByBucket: day.habitsByBucket.mapValues { $0.filter(keep) },
+                        recurringProjects: day.recurringProjects)
+    }
+
+    /// Reads the stored Display once; from then on each change is saved.
+    func restoreDisplay(from defaults: UserDefaults = .standard) {
+        guard !displayRestored else { return }
+        display = DisplayPrefs.load(from: defaults)
+        displayRestored = true
     }
 
     /// The seven days of `day`'s week (`weekDays`, from the user's Week starts
@@ -1819,24 +1847,23 @@ final class SamplePlanner {
 
     /// `listSections(_:on:)` over `day`'s rows already derived (`weekRows`).
     func listSections(_ filter: ListFilter, rows dayRows: [SampleItem], on day: DayString) -> [ListSection] {
-        let rows = sortedForList(dayRows.filter { passes($0, filter) })
-        let grouped = routineGroups(rows, routines: routines)
+        let rows = display.sorted(sortedForList(dayRows.filter { passes($0, filter) }))
         var sections: [ListSection] = []
-        for (routine, members) in grouped.groups {
-            sections.append(section(id: "routine:\(routine.id)", title: routine.name, kind: .routine,
-                                    items: members, on: day))
+        var rest = rows
+        // Display's "Fold into one row: Routines" (on by default).
+        if display.foldRoutines {
+            let grouped = routineGroups(rows, routines: routines)
+            for (routine, members) in grouped.groups {
+                sections.append(section(id: "routine:\(routine.id)", title: routine.name, kind: .routine,
+                                        items: members, on: day))
+            }
+            rest = grouped.loose
         }
-        let rest = grouped.loose
-        for name in projects {
-            let members = rest.filter { Self.sameProject($0.project, name) }
-            guard !members.isEmpty else { continue }
-            sections.append(section(id: "project:\(name)", title: name, kind: .project, items: members, on: day))
-        }
-        let known = Set(projects.map { $0.lowercased() })
-        let loose = rest.filter { item in item.project.map { !known.contains($0.lowercased()) } ?? true }
-        if !loose.isEmpty {
-            sections.append(section(id: "loose", title: ContainerWords.noProject, kind: .loose, items: loose,
-                                    on: day))
+        let groups = display.sections(rest, projects: projects, noProjectTitle: ContainerWords.noProject,
+                                      bucket: { $0.bucket ?? $0.startMin.map(DayBucket.owning(minute:)) ?? .anytime })
+        for group in groups {
+            sections.append(section(id: group.id, title: group.title, kind: group.loose ? .loose : .project,
+                                    items: group.items, on: day))
         }
         return sections
     }

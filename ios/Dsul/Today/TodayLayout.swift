@@ -302,7 +302,7 @@ extension PlannerFormat {
 
     /// A week day with nothing on it (week-list.tsx's words).
     static let nothingPlanned = "Nothing planned."
-    /// A week day whose rows the filter chip hides: Day's own words.
+    /// A day whose rows Display hides.
     static let nothingMatches = "Nothing matches this filter"
     /// A week day's heading, to VoiceOver: a tap opens the day in Day.
     static let opensThisDay = "Opens this day"

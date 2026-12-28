@@ -1,8 +1,9 @@
 import DsulCore
 import SwiftUI
 
-/// The List layout (G board): filter chips, then one section per routine
-/// and per project (its count), each collapsible. Since calm Today
+/// The List layout (G board): one section per routine and then per
+/// Display's grouping (a project each by default, its count), each
+/// collapsible. Display (DisplaySheet.swift) narrows, groups and orders it. Since calm Today
 /// (2026-12-15, mock C1) the rows are quiet (`ItemRow`: box and title, the
 /// next row's length alone), a routine folds to one row with "0 of 4" until
 /// opened, nothing wears a dot, and the day ends in its Skipped and Paused
@@ -20,7 +21,6 @@ import SwiftUI
 /// count, and the done rows fold under "Done · N".
 struct ListLayout: View {
     @Environment(SamplePlanner.self) private var planner
-    @State private var filter: ListFilter = .all
     @State private var collapsed: Set<String> = []
     /// (Calm Today) A routine folds to one row with its count until opened:
     /// the routines opened here, by section id.
@@ -33,16 +33,16 @@ struct ListLayout: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var nowMin: Int
 
-    /// Today's day done, on today under the All chip only.
+    /// Today's day done, on today while Display hides nothing.
     private var dayDone: (done: Int, tomorrow: Int)? {
-        guard planner.isOnToday, filter == .all else { return nil }
+        guard planner.isOnToday, !planner.display.narrows else { return nil }
         return planner.dayDone
     }
 
     var body: some View {
         // (Calm Today) A skipped loose row leaves its section for the day's
         // Skipped line at the foot; a routine's step keeps its fold.
-        let lifted = Self.liftSkipped(planner.listSections(filter), skipped: { planner.isSkipped($0) })
+        let lifted = Self.liftSkipped(planner.listSections(.all), skipped: { planner.isSkipped($0) })
         let sections = lifted.sections
         let dayDone = self.dayDone
         let next = planner.nextUp(in: sections.filter { $0.kind != .routine }.flatMap(\.items),
@@ -60,25 +60,18 @@ struct ListLayout: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                 }
             }
-            // An empty day shows no chips (Q1: the one line is all of it).
-            if !planner.hasLoaded || filter != .all || planner.count(.all) > 0 {
-                Section {
-                    FilterChips(filter: $filter)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-            }
             if sections.isEmpty && shelf.isEmpty {
                 Section {
                     if !planner.hasLoaded {
                         PlannerLoadingRow()
-                    } else if filter != .all && planner.count(.all) > 0 {
-                        // The day has items; only the chip hides them.
-                        Text("Nothing matches this filter")
+                    } else if planner.display.narrows {
+                        // Display may be what hides the day's rows.
+                        Text(PlannerFormat.nothingMatches)
                             .foregroundStyle(.secondary)
-                        Button("Show all") {
-                            withAnimation(.snappy) { filter = .all }
+                        if planner.display.activeCount > 0 {
+                            Button("Reset Display") {
+                                withAnimation(.snappy) { planner.display.reset() }
+                            }
                         }
                     } else {
                         EmptyLine()
@@ -115,10 +108,13 @@ struct ListLayout: View {
                         }
                     }
                 } header: {
-                    SectionHeader(section: section, collapsed: isFolded(section)) {
-                        withAnimation(reduceMotion ? nil : .snappy) { toggleFold(section) }
+                    // Display's None is one list with no heading.
+                    if !section.title.isEmpty {
+                        SectionHeader(section: section, collapsed: isFolded(section)) {
+                            withAnimation(reduceMotion ? nil : .snappy) { toggleFold(section) }
+                        }
+                        .routinePeek(section, day: planner.selectedDay)
                     }
-                    .routinePeek(section, day: planner.selectedDay)
                 }
             }
             // (Calm Today) The foot of the day: Skipped, then Paused.
@@ -166,12 +162,6 @@ struct ListLayout: View {
             }
         }
         .sensoryFeedback(.selection, trigger: dropY == nil)
-        .onChange(of: planner.dayProjects) { _, projects in
-            // A project chip can vanish when the day changes; fall back to All.
-            if case .project(let name) = filter, !projects.contains(name) {
-                filter = .all
-            }
-        }
     }
 
     private func toggle(_ id: UUID) {
@@ -271,62 +261,6 @@ private struct SectionHeader: View {
         .textCase(nil)
         .accessibilityLabel(Text("\(section.title), \(countText)"))
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
-    }
-}
-
-/// All, Tasks, Habits, then one chip per project on the day. Given `rows`
-/// (Week's seven days of rows), it counts and lists those instead: every
-/// occurrence counts, so a daily habit counts seven (design W16).
-struct FilterChips: View {
-    @Binding var filter: ListFilter
-    /// The rows the chips count; nil counts the selected day's.
-    var rows: [SampleItem]? = nil
-    @Environment(SamplePlanner.self) private var planner
-
-    var body: some View {
-        let counted = rows ?? planner.dayItems
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                chip("All", .all, color: nil, in: counted)
-                chip("Tasks", .tasks, color: nil, in: counted)
-                chip("Habits", .habits, color: nil, in: counted)
-                ForEach(planner.chipProjects(in: counted), id: \.self) { project in
-                    // (Calm Today) No dot: the project shows on the item's page.
-                    chip(project, .project(project), color: nil, in: counted, showCount: false)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    private func chip(_ title: String, _ value: ListFilter, color: Color?, in counted: [SampleItem],
-                      showCount: Bool = true) -> some View {
-        let selected = filter == value
-        return Button {
-            withAnimation(.snappy) { filter = value }
-        } label: {
-            HStack(spacing: 6) {
-                if let color {
-                    Circle().fill(color).frame(width: 7, height: 7)
-                }
-                Text(title)
-                if showCount {
-                    Text("\(planner.count(value, in: counted))")
-                        .monospacedDigit()
-                }
-            }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
-            .background(Capsule().fill(selected ? Color.primary : Color(.secondarySystemFill)))
-        }
-        // Scales, never fades, as the item sheet's chips do: a project's dot
-        // may be lime (O15).
-        .buttonStyle(PressScaleStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

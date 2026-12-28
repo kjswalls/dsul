@@ -355,9 +355,8 @@ top is one line like a phone's own bar (`shellTopChrome(line: true)`): the title
 `CalendarTile` (band and day number, a lime square on today) with the short weekday
 (`PlannerFormat.weekdayShort`, or "Week") and a `FrostChevron`; Organize and the avatar as bare icons on the
 right (`keysBare`, set on the line only so pushed pages keep their keys). Ask and Braindump follow the same rule.
-Web's Display icon on that line has no iPhone twin. A tap on the title or outside the card folds it; a swipe across
-the title moves a day (a week in Week). Web's Display key and chips have no
-iPhone twin (the iPhone has no Display setting). `LayoutSwitcher` is gone;
+Display's icon sits before Organize since 2026-12-28 (see Display below). A tap on the title or outside the card
+folds it; a swipe across the title moves a day (a week in Week). `LayoutSwitcher` is gone;
 its VoiceOver adjustable action and Show week / Show day live on the title.
 Week offers List and Schedule (`TodayLayout.shown(in:)`); Week Buckets is
 computer only, so `buckets.hasWeek` is false and `WeekBuckets` is unreachable,
@@ -2661,6 +2660,25 @@ Kept native on purpose: the system's sheets, menus, date wheels, confirms and
 swipe back. Not brought over: the web's six looks (the phone has Paper and
 Night), and the rows parting under a drag.
 
+## Display (2026-12-28)
+Kirby picked it as the first iPhone gap to close: phone web's sentence sheet
+(components/primitives/display-sheet.tsx) as `DisplaySheet` (Today/DisplaySheet.swift), from a bare
+`DisplayKey` before Organize on Today's top line, lit with a lime square while anything is set. Its words open
+the system's menus (single choices fold, Priority and Project stay up while ticked). Under it: Also show
+(Finished, Skipped, Paused) and Fold into one row (Routines). What is set shows as `DisplayChips` under the top
+line, on every layout, each with its X; they replaced the List's All / Tasks / Habits / project chips.
+- The rules are DsulCore `DisplayPrefs` (Display.swift, Linux tested): `passes`, `sorted`, `sections`, the
+  sentence's words and `activeCount`, all from lib/display-summary.ts, lib/sort-rows.ts and display-menu.tsx.
+- Kept on the device (`dsul.display` in UserDefaults), as the web keeps its own in the browser; nothing is sent.
+  `SamplePlanner.display` starts at the defaults and `restoreDisplay()` (Today's onAppear) reads the stored copy,
+  so hosted tests see the plain day.
+- Filters apply in `derive(on:)`, where the web applies them (`deriveDayItems`), so List, Buckets, Schedule and
+  Week all draw what is left. Grouping and order shape the List (Day and Week) only. Show paused gates
+  `dayShelf`'s Paused line. The day done waits while Display hides anything.
+- Where it differs: the iPhone's default grouping is Project (what its List always drew), where the web's Day ×
+  List default is Type; its groupings are Project, Type, Priority, Time bucket and None. Routine, season and goal
+  groupings, the goal filter, the Seasons and Goals rows and Rows density are not on the phone yet.
+
 ## Not yet
 Week × Schedule (Schedule draws Day in Week; the design's PR 10), density
 (`DensityMetrics`), the rest of Organize (a project's
@@ -2676,8 +2694,9 @@ uses the custom scheme), resize and moving existing blocks from the phone
 (the rule a drop will follow is built, see Dropping a block, though nothing
 on the phone asks it yet; and a block's own Move to Braindump, from its
 menu or a drop; the sheet's ⋯
-has it), the overdue tray, sinking completed rows, filters and
-`showPausedOnGrid` (the phone uses the defaults), Focus as a Live Activity,
+has it), the overdue tray, sinking completed rows, Display's goal filter,
+seasons and goals on the day, its routine and season groupings and Rows
+density (Display, above), Focus as a Live Activity,
 and a local-stack password grant for development. App Store review will also
 want consent before sending data to a model. Notifications shipped
 (#446 to #524: the phone plans and arms its own, stores its time zone,
