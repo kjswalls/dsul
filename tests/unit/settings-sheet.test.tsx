@@ -102,3 +102,68 @@ describe('SettingsSheet', () => {
     expect(nav.push).toHaveBeenCalledWith('/');
   });
 });
+
+describe('pages in a sheet', () => {
+  // jsdom has no Web Animations, so each move is written down instead.
+  let moves: { el: Element; from: string; to: string; end: () => void }[];
+  const real = Element.prototype.animate;
+  beforeEach(() => {
+    moves = [];
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('DOMMatrix', class { m41 = 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390);
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      const a = { onfinish: null as null | (() => void) };
+      moves.push({ el: this, from: String(frames[0].transform), to: String(frames[1].transform), end: () => a.onfinish?.() });
+      return a as unknown as Animation;
+    } as typeof real;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (real) Element.prototype.animate = real;
+    else delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  const list = () => screen.getByTestId('settings-sheet-scroll');
+  const listMoves = () => {
+    const come = moves.find((m) => m.el === list());
+    const go = moves[moves.indexOf(come!) + 1];
+    return [come, go].map((m) => m && [m.from, m.to].map((t) => /-?\d+/.exec(t.replace('translate3d', ''))?.[0]));
+  };
+  const show = (pane: 'look' | null) => <SettingsSheet pane={pane}>{pane ?? 'rows'}</SettingsSheet>;
+
+  it('comes in from the right going deeper, and out the same way going back', () => {
+    const { rerender } = render(show(null));
+    expect(moves).toHaveLength(0);
+    rerender(show('look'));
+    expect(listMoves()).toEqual([['390', '0'], ['0', '-390']]);
+    moves.length = 0;
+    rerender(show(null));
+    expect(listMoves()).toEqual([['-390', '0'], ['0', '390']]);
+  });
+
+  it('keeps the old page out of reach, and drops it once it has gone', () => {
+    const { rerender } = render(show(null));
+    rerender(show('look'));
+    const left = document.querySelector<HTMLElement>('[data-sheet-leaving=page]');
+    expect(left?.getAttribute('aria-hidden')).toBe('true');
+    expect(document.querySelectorAll('[data-testid=settings-sheet-scroll]')).toHaveLength(1);
+    moves.forEach((m) => m.end());
+    expect(document.querySelector('[data-sheet-leaving]')).toBeNull();
+  });
+
+  it('leaves the slide to a browser that drew its own, as an edge swipe does', () => {
+    const { rerender } = render(show('look'));
+    act(() => void window.dispatchEvent(Object.assign(new PopStateEvent('popstate'), { hasUAVisualTransition: true })));
+    rerender(show(null));
+    expect(moves).toHaveLength(0);
+  });
+
+  it('is still with animations off', () => {
+    document.documentElement.setAttribute('data-reduce-motion', 'true');
+    const { rerender } = render(show(null));
+    rerender(show('look'));
+    expect(moves).toHaveLength(0);
+    document.documentElement.removeAttribute('data-reduce-motion');
+  });
+});

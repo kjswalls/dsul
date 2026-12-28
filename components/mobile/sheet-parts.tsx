@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode, Ref, SVGProps } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 
+import { SheetPage } from '@/components/mobile/sheet-pages';
 import { DrawerClose, DrawerTitle } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +28,8 @@ export function SheetBar({
   backTestId,
   backRef,
   action,
+  page = '',
+  depth = 0,
 }: {
   title: ReactNode;
   /** A quiet line under the title: what the sheet is about to act on. */
@@ -37,6 +40,10 @@ export function SheetBar({
   backRef?: Ref<HTMLButtonElement>;
   /** One quiet word on the left, like Reset. Back takes its place. */
   action?: ReactNode;
+  /** Which page of the sheet this heads, where it has several: a new one fades its title in. */
+  page?: string;
+  /** How far in that page is. */
+  depth?: number;
 }) {
   return (
     <div
@@ -47,17 +54,19 @@ export function SheetBar({
         action ? 'grid-cols-[60px_minmax(0,1fr)_60px]' : 'grid-cols-[44px_minmax(0,1fr)_44px]'
       )}
     >
-      {onBack ? (
-        <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} data-side="left" className="m-sheet-key size-11">
-          <ChevronLeft className="size-[18px] -translate-x-px" strokeWidth={2.3} aria-hidden />
-        </button>
-      ) : (
-        <div className="-ml-2 justify-self-start">{action}</div>
-      )}
-      <div className="min-w-0 text-center">
+      <SheetPage kind="key" page={onBack ? 'back' : 'none'} depth={depth} className={cn(!onBack && '-ml-2 justify-self-start')}>
+        {onBack ? (
+          <button type="button" ref={backRef} data-testid={backTestId} aria-label={backLabel} onClick={onBack} data-side="left" className="m-sheet-key size-11">
+            <ChevronLeft className="size-[18px] -translate-x-px" strokeWidth={2.3} aria-hidden />
+          </button>
+        ) : (
+          action
+        )}
+      </SheetPage>
+      <SheetPage kind="title" page={page} depth={depth} className="min-w-0 text-center">
         <DrawerTitle className="truncate text-[17px] leading-snug">{title}</DrawerTitle>
         {note && <p className="truncate text-xs text-muted-foreground">{note}</p>}
-      </div>
+      </SheetPage>
       <DrawerClose aria-label="Close" className="m-sheet-key size-11 justify-self-end">
         <X className="size-3.5" strokeWidth={2.3} aria-hidden />
       </DrawerClose>
