@@ -1380,6 +1380,20 @@
 .mobile-ground [data-slot='scroll-area-viewport'] {
   overscroll-behavior: contain;
 }
+/* No drawn scroll bar on the phone (Kirby, 2026-12-28). Radix's bar shows on a
+   touch whenever the content overflows, and the bounce rule above holds every
+   list one pixel taller than its view, so a day that fits drew a thumb the
+   whole height of the screen. The iPhone app hides its indicators on the same
+   lists. The sideways bar of the week views goes only under a finger: a mouse
+   in a narrow window still needs something to drag. */
+.mobile-ground [data-slot='scroll-area-scrollbar'][data-orientation='vertical'] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .mobile-ground [data-slot='scroll-area-scrollbar'] {
+    display: none;
+  }
+}
 /* No grey flash where a finger lands, and no wait for a double tap that the
    frame never zooms on (the viewport is fixed at scale 1): a press reads at
    once, as a native control's does. The press states themselves are drawn by
