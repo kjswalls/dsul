@@ -1964,6 +1964,14 @@
     0 0 0 2px var(--m-key-face),
     0 0 0 3px color-mix(in oklab, var(--foreground) 22%, transparent);
 }
+/* At rest it keeps the same ring, to try (Kirby, 2026-12-28): an outline,
+   since there is no key face behind it for the gap, 2px off the photo. It
+   stands in for the bare initials' own inset edge, so there is one ring. */
+.m-head-tray:not([data-open]) .m-avatar {
+  box-shadow: none;
+  outline: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  outline-offset: 2px;
+}
 .m-head-tray[data-open] .m-chips {
   padding-block: 7px;
 }
