@@ -290,6 +290,49 @@ describe("the peek's card and keys", () => {
     expect(from.hasAttribute('data-peeked')).toBe(false);
     expect(screen.queryByTestId('peek-overlay')).toBeNull();
   });
+
+  it('lands on the row before it clears, and fades nothing that holds a tick', () => {
+    vi.useFakeTimers();
+    const faded: Element[] = [];
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    proto.animate = function (this: Element, frames: Keyframe[]) {
+      if (frames.some((f) => 'opacity' in f)) faded.push(this);
+      return { cancel() {}, onfinish: null };
+    };
+    proto.getAnimations = () => [];
+    try {
+      const call = { ...task({ id: 't1', title: 'Call the bank' }), type: 'task' };
+      seedStore({ tasks: [call], items: [call] });
+      render(<><div data-testid="row" /><PeekOverlay /></>);
+      const from = screen.getByTestId('row');
+      Object.defineProperty(from, 'offsetHeight', { value: 38 });
+      open({ id: 't1', from });
+      const box = document.querySelector('[data-peek-box]')!;
+      act(() => usePeekStore.getState().close());
+      // The row is back under the card while the card is still there.
+      act(() => void vi.advanceTimersByTime(200));
+      expect(from.hasAttribute('data-peeked')).toBe(false);
+      expect(screen.getByTestId('peek-overlay')).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(200));
+      expect(screen.queryByTestId('peek-overlay')).toBeNull();
+      expect(faded.length).toBeGreaterThan(0);
+      expect(faded.filter((el) => el.contains(box))).toEqual([]);
+    } finally {
+      delete proto.animate;
+      delete proto.getAnimations;
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the card and every key on a layer of its own, so no shadow lands on a key as the rise ends', () => {
+    const call = { ...task({ id: 't1', title: 'Call the bank' }), type: 'task' };
+    seedStore({ tasks: [call], items: [call] });
+    render(<PeekOverlay />);
+    open({ id: 't1' });
+    for (const el of [screen.getByTestId('peek-card'), ...screen.getByTestId('peek-menu').children]) {
+      expect(el.className).toContain('will-change-transform');
+    }
+  });
 });
 
 describe('the foot of the day on the phone', () => {
