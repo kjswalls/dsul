@@ -33,6 +33,7 @@ import { useScheduleSheet } from '@/lib/schedule-sheet-store';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
 import { SwipeRow } from '@/components/mobile/swipe-row';
+import { SelectMark } from '@/components/mobile/select-mark';
 import { RowReplayNote, useRowReplayNote } from '@/components/primitives/row-replay-note';
 import { isRecurring, isCompletedOnDate, isSkippedOnDate, toDateStr } from '@/lib/recurrence';
 import { suppressionLabel, suppressionReason } from '@/lib/active';
@@ -195,6 +196,9 @@ const TaskRowBody = memo(function TaskRowBody({
   // (The pulse dot is deliberately gone for now; it will return as the signal
   // that OpenClaw/Beacon is working an item.)
   const isMultiSelected = useSelectionStore((s) => s.selectedIds.has(item.id));
+  // The phone's selecting mode: the checkbox becomes a round select mark and a
+  // tap anywhere adds or removes the row (SwipeRow takes the taps).
+  const selecting = useSelectionStore((s) => s.selecting) && isMobile;
   // The list this row can be put in order within, if any (drag to reorder).
   const reorder = useReorder();
 
@@ -508,7 +512,7 @@ const TaskRowBody = memo(function TaskRowBody({
   const handleRowClick = (e: ReactMouseEvent) => {
     if (wasDraggedRef.current) return;
     const selection = useSelectionStore.getState();
-    if (e.metaKey || e.ctrlKey) {
+    if (e.metaKey || e.ctrlKey || selecting) {
       selection.toggle(item.id);
       return;
     }
@@ -753,6 +757,9 @@ const TaskRowBody = memo(function TaskRowBody({
             than by swapping in a wider stepper; the stepper itself lives in the
             trailing rail, where revealing it costs no width. Clicking still
             increments — handleHabitToggle counts up and lands on done at target. */}
+        {selecting ? (
+          <SelectMark on={isMultiSelected} />
+        ) : (
         <button
           data-testid="item-complete-button"
           // Ticks while the cached planner shows (lib/preview-edit-gate.ts).
@@ -796,6 +803,7 @@ const TaskRowBody = memo(function TaskRowBody({
           )}
           {completed && <ItemTick />}
         </button>
+        )}
 
         {/* Title. The suppression reason used to ride a native `title` here;
             it now shares the rail tooltip with the full title (pills.tsx: no

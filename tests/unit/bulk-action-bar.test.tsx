@@ -51,6 +51,7 @@ const touch = vi.hoisted(() => ({ current: true }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => touch.current }));
 
 import { BulkActionBar } from '@/components/shell/bulk-action-bar';
+import { PhoneSelectionBar } from '@/components/mobile/phone-selection-bar';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useSelectionStore } from '@/lib/selection-store';
 import { useExtensionsStore } from '@/lib/extensions-store';
@@ -137,14 +138,14 @@ afterEach(() => {
   useSelectionStore.setState({ selectedIds: new Set() });
 });
 
-describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
+describe('PhoneSelectionBar — Edit menu (touch: drilled in place)', () => {
   beforeEach(() => {
     touch.current = true;
   });
 
   it('replaces Collect with one Edit button', () => {
     seed({ items: [task('a'), task('b')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     expect(screen.queryByTestId('bulk-collect')).toBeNull();
     expect(screen.getByTestId('bulk-edit')).toBeInTheDocument();
   });
@@ -154,7 +155,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
       items: [task('a'), task('b')],
       routines: [{ id: 'r1', name: 'Mornings', itemIds: [] }],
     });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     expect(rowKeys()).toEqual(['priority', 'remind', 'project', 'routine']);
   });
@@ -168,7 +169,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
       goals: [{ id: 'g1', name: 'Marathon', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] } as Goal],
       collectionsAvailable: false,
     });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     expect(rowKeys()).toEqual(['priority', 'remind', 'project']);
   });
@@ -179,14 +180,14 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
       items: [task('a'), task('b')],
       goals: [{ id: 'g1', name: 'Marathon', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] } as Goal],
     });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     expect(rowKeys()).toContain('goal');
   });
 
   it('suffixes the eligible count when only part of the selection qualifies', () => {
     seed({ items: [task('a'), habit('h')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     // A habit carries no priority, so only one of two is eligible.
     expect(screen.getByTestId('bulk-edit-row-priority')).toHaveTextContent('· 1');
@@ -195,7 +196,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('drills into Priority, and High calls the verb with the eligible ids', () => {
     seed({ items: [task('a'), habit('h'), task('b', { priority: 'low' })] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-priority'));
     expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
@@ -211,7 +212,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('Back returns to the root list', () => {
     seed({ items: [task('a'), task('b')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-remind'));
     // Focus lands on the time field, not on Back (which precedes it).
@@ -224,7 +225,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('applies a reminder time on Enter, and warns about undated items', () => {
     seed({ items: [task('a'), task('b', { startDate: '2026-09-25' })] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-remind'));
     expect(screen.getByText('1 have no date. Give them one and they will fire.')).toBeInTheDocument();
@@ -238,7 +239,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('files under a project by name', () => {
     seed({ items: [task('a'), task('b')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-project'));
     const work = screen
@@ -253,7 +254,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
       items: [task('a'), task('b')],
       routines: [{ id: 'r1', name: 'Mornings', itemIds: ['a'] }],
     });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     expect(screen.getByTestId('bulk-edit-row-routine')).toHaveTextContent('Mixed');
     fireEvent.click(screen.getByTestId('bulk-edit-row-routine'));
@@ -269,7 +270,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
       items: [task('a'), task('b'), task('sub', { parentItemId: 'a' })],
       goals: [{ id: 'g1', name: 'Marathon', state: 'active', memberIds: [], milestoneIds: [], checkinIds: [] } as Goal],
     });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-goal'));
     fireEvent.click(screen.getByTestId('bulk-goal-option'));
@@ -279,7 +280,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('No reminder clears, and a picked time sets, over the remindable ids', () => {
     seed({ items: [task('a', { reminderTime: '07:00' }), task('b')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-remind'));
     fireEvent.click(screen.getByTestId('bulk-remind-clear'));
@@ -293,7 +294,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('Remove from project clears every filed type, habits included', () => {
     seed({ items: [task('a', { project: 'Work' }), habit('h')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-project'));
     const none = screen
@@ -307,7 +308,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
 
   it('closing the popover resets it to the root list', () => {
     seed({ items: [task('a'), task('b')] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     openEdit();
     fireEvent.click(screen.getByTestId('bulk-edit-row-remind'));
     expect(screen.getByTestId('bulk-remind-time')).toBeInTheDocument();
@@ -328,7 +329,7 @@ describe('BulkActionBar — Edit menu (touch: drilled in place)', () => {
       ],
     });
     usePlannerStore.setState({ projects: [] });
-    render(<BulkActionBar />);
+    render(<PhoneSelectionBar />);
     expect(screen.getByTestId('bulk-action-bar')).toBeInTheDocument();
     expect(screen.queryByTestId('bulk-edit')).toBeNull();
   });

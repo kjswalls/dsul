@@ -34,6 +34,7 @@ import {
 import { useUIStore } from '@/lib/ui-store';
 import { useViewStore } from '@/lib/view-store';
 import { useRailStore } from '@/lib/rail-store';
+import { useSelectionStore } from '@/lib/selection-store';
 import { rowSwipeActive, closeAllRowSwipes } from '@/lib/row-swipe';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { cn } from '@/lib/utils';
@@ -153,6 +154,16 @@ export const MobileShell = memo(function MobileShell() {
 
   // A row dragged over a Buckets part tab opens that part (hooks/use-drag-jump.ts).
   useDragJump(activeTab === 'today');
+
+  // Selecting is a mode of this shell: it ends when the shell goes (another
+  // page, a window grown to the desktop), so a tap opens rows again.
+  useEffect(
+    () => () => {
+      const s = useSelectionStore.getState();
+      if (s.selecting) s.clear();
+    },
+    []
+  );
 
   // A mod's panel opens in this shell's sheet while it is mounted, never in
   // the desktop rail (lib/mods/ui/open-panel.ts).

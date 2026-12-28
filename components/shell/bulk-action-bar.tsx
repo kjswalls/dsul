@@ -6,13 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { usePlannerStore } from '@/lib/planner-store';
-import { milestoneItemIds } from '@/lib/goals';
 import { useUIStore } from '@/lib/ui-store';
 import { useSelectionStore } from '@/lib/selection-store';
 import { useRailStore } from '@/lib/rail-store';
-import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
-import { isRecurring, isCompletedOnDate, toDateStr } from '@/lib/recurrence';
-import type { Item } from '@/lib/planner-types';
+import { toDateStr } from '@/lib/recurrence';
+import { useBulkSelection } from '@/hooks/use-bulk-selection';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { BulkEditMenu } from './bulk-edit-menu';
 
@@ -26,16 +25,10 @@ import { BulkEditMenu } from './bulk-edit-menu';
  * behind Edit (./bulk-edit-menu.tsx).
  */
 
-function isItemDone(item: Item, dateStr: string): boolean {
-  if (item.type === 'habit') return item.completedDates.includes(dateStr);
-  if (isRecurring(item)) return isCompletedOnDate(item, dateStr);
-  return item.status === getItemTypeConfig(itemTypeName(item)).doneStatus;
-}
-
 /**
  * The bar's place while the right rail is docked: centred on the space left of
  * the column (the window less its reserve), and no wider than that space less
- * the same 16px a side the phone's cap keeps. Never the canvas's own width:
+ * the same 16px a side the bar's own cap keeps. Never the canvas's own width:
  * beside a docked rail the day can be 380px, and a bar capped to it hid its
  * last actions behind its sideways scroll (at 1280 the full row is ~590px).
  */
@@ -44,19 +37,15 @@ function besideRail(reservePx: number): { left: string; maxWidth: string } {
 }
 
 export function BulkActionBar() {
-  const selectedIds = useSelectionStore((s) => s.selectedIds);
-  const clear = useSelectionStore((s) => s.clear);
+  const { selected, ids, count, movable, braindumpable, allDone, selectedDate, tz, clear, confirmDelete } =
+    useBulkSelection();
   const prune = useSelectionStore((s) => s.prune);
+  const isMobile = useIsMobile();
 
   const items = usePlannerStore((s) => s.items);
-  const goals = usePlannerStore((s) => s.goals);
-  const selectedDate = usePlannerStore((s) => s.selectedDate);
-  const userTimezone = usePlannerStore((s) => s.userTimezone);
-  const deleteItems = usePlannerStore((s) => s.deleteItems);
   const setItemsCompleted = usePlannerStore((s) => s.setItemsCompleted);
   const moveTasksToDate = usePlannerStore((s) => s.moveTasksToDate);
   const unscheduleTasks = usePlannerStore((s) => s.unscheduleTasks);
-  const confirm = useUIStore((s) => s.confirm);
   // What the docked right column holds back from the canvas (0 while it is
   // hidden or overlaid, and always on the phone). While it holds anything the
   // bar moves left by half of it (besideRail), so it never sits on the rail's
@@ -72,9 +61,6 @@ export function BulkActionBar() {
   const covered = useRailStore((s) => s.covers);
 
   const [dateOpen, setDateOpen] = useState(false);
-
-  const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const dateStr = toDateStr(selectedDate, tz);
 
   // Drop ids whose item was deleted elsewhere (row control, agent, undo), so a
   // bulk action never fans out over ghosts and the count stays honest.
@@ -109,61 +95,14 @@ export function BulkActionBar() {
     return () => window.removeEventListener('keydown', onKey);
   }, [clear]);
 
-  const selected = useMemo(
-    () => items.filter((i) => selectedIds.has(i.id)),
-    [items, selectedIds]
-  );
-  const count = selected.length;
-
-  // Movable = one-off (a recurring startDate is the recurrence anchor, not a
-  // due date) task-likes whose type is date-addressable. Braindumpable = types
-  // that can return to the sidebar. Both computed off the registry.
-  //
-  // Milestones are excluded from BOTH, because the store's bulk verbs now
-  // refuse them — a milestone's startDate is a goal's target date, not a
-  // scheduling intention. Counted here they would inflate the bar's own
-  // honesty affordance ("Move to date · 2") with items it is about to fail to
-  // move, and the sidebar drop would animate a success that wrote nothing.
-  const milestones = useMemo(() => milestoneItemIds(goals), [goals]);
-  const movable = useMemo(
-    () =>
-      selected.filter(
-        (i) =>
-          getItemTypeConfig(itemTypeName(i)).dateAddressable &&
-          !isRecurring(i) &&
-          !milestones.has(i.id)
-      ),
-    [selected, milestones]
-  );
-  const braindumpable = useMemo(
-    () =>
-      selected.filter(
-        (i) => getItemTypeConfig(itemTypeName(i)).braindumpEligible && !milestones.has(i.id)
-      ),
-    [selected, milestones]
-  );
-  const allDone = count > 0 && selected.every((i) => isItemDone(i, dateStr));
-
   // Only a genuine MULTI-selection (>=2) raises the bar. A plain click selects
   // exactly one row (and opens it in the edit pane, which is the single-item
   // action surface), so a >=1 threshold would pop the bar on every normal click.
-  if (count < 2 || covered) return null;
-
-  const ids = selected.map((i) => i.id);
-
-  const handleDelete = () => {
-    confirm({
-      title: `Delete ${count} ${count === 1 ? 'item' : 'items'}?`,
-      description:
-        'Moves the selected items (and any subtasks) to Trash for 30 days, then deletes them for good.',
-      confirmLabel: 'Delete',
-      destructive: true,
-      onConfirm: () => {
-        deleteItems(ids);
-        clear();
-      },
-    });
-  };
+  //
+  // The phone draws its own, in the add field's place
+  // (components/mobile/phone-selection-bar.tsx); the pruning and Escape above
+  // are for both.
+  if (count < 2 || covered || isMobile) return null;
 
   return (
     <div
@@ -172,9 +111,9 @@ export function BulkActionBar() {
       data-testid="bulk-action-bar"
       style={reservePx ? besideRail(reservePx) : undefined}
       className={cn(
-        'fixed bottom-20 left-1/2 z-40 -translate-x-1/2 md:bottom-6',
+        'fixed bottom-6 left-1/2 z-40 -translate-x-1/2',
         'flex items-center gap-1 rounded-full border border-border bg-card p-1 pl-3 shadow-soft-lg',
-        // A phone is narrower than the full row of actions: cap the pill to the
+        // A narrow window can be less than the full row: cap the pill to the
         // viewport's 16px gutters and let it scroll sideways instead of being
         // clipped at both ends by the centring translate.
         'max-w-[calc(100vw-32px)] overflow-x-auto scrollbar-hide [&>*]:shrink-0'
@@ -256,7 +195,7 @@ export function BulkActionBar() {
         size="sm"
         className="h-8 gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground hover:text-destructive"
         data-testid="bulk-delete"
-        onClick={handleDelete}
+        onClick={confirmDelete}
       >
         <Trash2 className="h-3.5 w-3.5" />
         Delete

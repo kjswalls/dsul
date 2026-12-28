@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   Bell,
   CalendarRange,
@@ -121,6 +121,15 @@ const optionClass = cn(
   'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs',
   'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none'
 );
+
+/** The touch shell's row: a full thumb's height, across the phone. */
+const phoneOptionClass = cn(
+  'flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm',
+  'active:bg-accent focus-visible:bg-accent focus-visible:outline-none'
+);
+
+/** What opens above the phone's selection bar: the bar's own width, 16px a side. */
+export const PHONE_POP = 'w-[calc(100vw-32px)] max-w-[420px] rounded-[20px] p-1.5';
 
 export const sectionClass = 'px-2 pb-1 pt-1.5 text-2xs uppercase tracking-wide text-muted-foreground';
 
@@ -553,7 +562,14 @@ export function useEditModel(selected: Item[]) {
   };
 }
 
-export function BulkEditMenu({ selected }: { selected: Item[] }) {
+export function BulkEditMenu({
+  selected,
+  trigger: ownTrigger,
+}: {
+  selected: Item[];
+  /** The key that opens it, for a bar that draws its own (the phone's). */
+  trigger?: ReactElement;
+}) {
   const { count, rows, visibleRows, optionsFor, remindable, undatedReminders, setItemsReminder } =
     useEditModel(selected);
   // Which shell — the same live breakpoint the sidebar's Display menu uses.
@@ -618,7 +634,7 @@ export function BulkEditMenu({ selected }: { selected: Item[] }) {
     />
   );
 
-  const trigger = (
+  const trigger = ownTrigger ?? (
     <Button
       variant="ghost"
       size="sm"
@@ -723,7 +739,13 @@ export function BulkEditMenu({ selected }: { selected: Item[] }) {
   return (
     <Popover open={open} onOpenChange={reset}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="center" className="w-60 p-1" data-bulk-edit-variant="sheet">
+      <PopoverContent
+        align="center"
+        sideOffset={10}
+        collisionPadding={16}
+        className={PHONE_POP}
+        data-bulk-edit-variant="sheet"
+      >
         {/* Remind holds a text field and a plain Apply button, neither of which
             a menu may contain, so that pane is a group; the others are menus of
             menuitem rows. */}
@@ -738,14 +760,14 @@ export function BulkEditMenu({ selected }: { selected: Item[] }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7"
+                  className="size-10 rounded-xl"
                   aria-label="Back"
                   data-testid="bulk-edit-back"
                   onClick={() => setPane(null)}
                 >
                   <ChevronLeft className="size-4" />
                 </Button>
-                <span className="text-xs font-medium">{current.label}</span>
+                <span className="text-sm font-medium">{current.label}</span>
                 <span className="ml-auto pr-2 text-xs">
                   <EligibleCount n={current.eligible} of={count} />
                 </span>
@@ -753,7 +775,7 @@ export function BulkEditMenu({ selected }: { selected: Item[] }) {
               {pane === 'remind' ? (
                 remindBody(() => setPane(null))
               ) : (
-                <div className="max-h-64 overflow-y-auto">
+                <div className="max-h-[min(20rem,45dvh)] overflow-y-auto overscroll-contain">
                   {optionsFor(pane!).map((o) => (
                     <Fragment key={o.key}>
                       {o.divider && <div role="separator" className="bg-border my-1 h-px" />}
@@ -763,7 +785,7 @@ export function BulkEditMenu({ selected }: { selected: Item[] }) {
                         aria-checked={optionChecked(o)}
                         data-testid={o.testId}
                         {...o.data}
-                        className={cn(optionClass, o.muted && 'text-muted-foreground')}
+                        className={cn(phoneOptionClass, o.muted && 'text-muted-foreground')}
                         onClick={() => {
                           o.onSelect();
                           // A single value completes the choice: back to the list,
@@ -787,7 +809,7 @@ export function BulkEditMenu({ selected }: { selected: Item[] }) {
                 type="button"
                 role="menuitem"
                 data-testid={`bulk-edit-row-${r.key}`}
-                className={optionClass}
+                className={phoneOptionClass}
                 onClick={() => drill(r.key)}
               >
                 <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">

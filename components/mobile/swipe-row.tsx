@@ -9,6 +9,7 @@ import { usePeekHold } from '@/hooks/use-peek-hold';
 import { usePeekStore, usePickDayStore } from '@/lib/peek-store';
 import { moveWords, runPhoneMove, phoneVerbContext, swipeSidesFor } from '@/lib/phone-moves';
 import { firstMoveIntent, swipeState, type FirstMove, type SwipeAction } from '@/lib/mobile-gestures';
+import { useSelectionStore } from '@/lib/selection-store';
 import type { Item } from '@/lib/planner-types';
 
 const ICONS: Record<SwipeAction, typeof Inbox> = {
@@ -50,6 +51,10 @@ interface SwipeRowProps {
  * that then moves is a drag (lib/dnd/hold-touch-sensor.ts). The thresholds
  * that tell the four apart are in lib/mobile-gestures.ts.
  *
+ * While rows are being selected (lib/selection-store.ts `selecting`) the row is
+ * one big switch instead: a tap anywhere on it, the box and the ⋯ included,
+ * adds or removes it, and the swipes and the peek are off.
+ *
  * Gesture arbitration: the row only claims a sideways move made before the
  * hold, and stops it propagating (with `rowSwipeActive` as a backup for the
  * shell's own swipe). `touch-pan-y` leaves vertical moves to the page.
@@ -65,6 +70,8 @@ export function SwipeRow({ item, dateStr, onMore, children }: SwipeRowProps) {
   const start = useRef<{ x: number; y: number; t: number; intent: FirstMove } | null>(null);
   const settling = useRef(false);
 
+  const selecting = useSelectionStore((s) => s.selecting);
+
   // Asked at render for the words and the resistance; re-gated at the write.
   const { sides, words } = useMemo(() => {
     const ctx = phoneVerbContext(item, dateStr);
@@ -75,14 +82,15 @@ export function SwipeRow({ item, dateStr, onMore, children }: SwipeRowProps) {
     useCallback(
       (from: HTMLElement) => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, more: onMore, from }),
       [item.id, dateStr, onMore]
-    )
+    ),
+    !selecting
   );
 
   const width = () => boxRef.current?.offsetWidth ?? 360;
 
   const onTouchStart = (e: ReactTouchEvent) => {
     peek.onTouchStart?.(e);
-    if (settling.current || e.touches.length !== 1) return;
+    if (selecting || settling.current || e.touches.length !== 1) return;
     const t = e.touches[0];
     start.current = { x: t.clientX, y: t.clientY, t: performance.now(), intent: 'pending' };
   };
@@ -175,6 +183,15 @@ export function SwipeRow({ item, dateStr, onMore, children }: SwipeRowProps) {
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchCancel}
+      onClickCapture={
+        selecting
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              useSelectionStore.getState().toggle(item.id);
+            }
+          : undefined
+      }
     >
       {/* The word, in the strip the row has left. Clipped to that strip, so
           it never shows through the row (whose face has no fill, to read
