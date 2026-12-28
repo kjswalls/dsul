@@ -10,6 +10,8 @@ import { useEdgeSwipeBack } from '@/hooks/use-edge-swipe-back';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { PhoneTabs } from '@/components/mobile/mobile-bottom-dock';
+import { FootSlot } from '@/components/notices/tucked-notice';
+import { useUndoToast } from '@/hooks/use-undo-toast';
 import { cn } from '@/lib/utils';
 
 /**
@@ -58,6 +60,9 @@ export function PhonePage({
   tabs?: boolean;
   testId?: string;
 }) {
+  // The planner is kept hidden behind this page, its effects torn down, so what
+  // is done here (the foot keys' moves) is said here.
+  useUndoToast();
   // In a Safari tab the foot keys sit above Safari's floating bar (phase 7).
   const groundRef = useRef<HTMLDivElement>(null);
   useSafariBarLift(groundRef);
@@ -125,7 +130,10 @@ export function PhonePage({
           className="pointer-events-none absolute inset-x-0 bottom-0 z-20 isolate px-[var(--m-inset)] pb-[var(--m-foot-bottom)]"
         >
           <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
-          <div className="pointer-events-auto relative z-10">{foot}</div>
+          <div className="pointer-events-auto relative z-10">
+            <FootSlot />
+            {foot}
+          </div>
         </div>
       )}
     </div>

@@ -2,24 +2,16 @@ import { create } from 'zustand';
 
 /**
  * The one transient row: what the app just did on your say-so, and the offer to
- * take it back.
+ * take it back. Drawn as the tucked notice, with a line that runs out as its
+ * time does (components/notices/app-notices.tsx).
  *
- * It used to be a sonner toast — a card floating 8px above the dock capsule, on
- * its own ground, with its own shadow and its own idea of what a message looks
- * like. Two things were wrong with that and only one of them was geometry. The
- * card was a second visual language for the same sentence the notice rows were
- * already speaking, and it moved with the capsule it was measured from, so every
- * notice arriving or leaving shifted it too.
- *
- * It is a strip row now: same 26px, same ink, same shape as a notice, above the
- * dock rather than over it, plus the one thing a notice never has — an expiry,
- * drawn as a hairline that drains over the row's life. A toast and a notice are
- * the same sentence; the hairline is the only part that says "this one will
- * leave on its own".
+ * That drawing owns the clock, so nothing here or in what raises a row sets a
+ * timer: the time stops while the row is held, hovered or covered by a newer
+ * notice, and only the drawing knows when that is.
  *
  * A store rather than component state because the raiser and the renderer are
  * far apart: hooks/use-undo-toast.ts watches the action log from AppShell, and
- * the row is drawn inside whichever dock is mounted.
+ * the row is drawn on whichever foot is on screen.
  */
 export type UndoStripEntry = {
   /** The action-log id. Identity of the row, and what a stale timer checks. */
@@ -28,7 +20,7 @@ export type UndoStripEntry = {
   label: string;
   /** Decision 11's receipt, when the store attached one. */
   receipt?: string;
-  /** How long this row lives, in ms. Drives the hairline and the timer alike. */
+  /** How long this row lives, in ms. */
   durationMs: number;
   /**
    * What Undo takes back, for a row that is not the planner's (the default
@@ -36,12 +28,6 @@ export type UndoStripEntry = {
    * with its own Undo never touches the planner's history.
    */
   onUndo?: () => void;
-  /**
-   * The row's typeface. The default is the numeric face the action log's
-   * receipts are set in; 'ui' is for a sentence of prose ("AI is off. dsul
-   * won't bring it up again."), which the numeric face is never used for.
-   */
-  face?: 'ui';
   /**
    * Put focus on Undo as the row appears: the control the user just pressed
    * went away with what it did ("No AI, thanks" closes the column it sat in),
@@ -54,7 +40,7 @@ type UndoStripState = {
   entry: UndoStripEntry | null;
   show: (entry: UndoStripEntry) => void;
   /**
-   * Take the row down. Pass an id to make it conditional — a timer that fires
+   * Take the row down. Pass an id to make it conditional: a clock that runs out
    * after a newer row has replaced this one must not clear the newer one.
    */
   dismiss: (id?: string) => void;

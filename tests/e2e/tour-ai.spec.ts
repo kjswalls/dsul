@@ -60,9 +60,9 @@ async function expectInside(inner: Locator, outer: Locator): Promise<void> {
   }).toPass({ timeout: 5_000 });
 }
 
-/** A sonner toast by its title. */
+/** A toast by its title. */
 function toast(page: Page, title: string): Locator {
-  return page.locator('[data-sonner-toast]').filter({ hasText: title });
+  return page.locator('[data-toast]').filter({ hasText: title });
 }
 
 /**

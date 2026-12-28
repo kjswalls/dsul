@@ -412,6 +412,11 @@ rather than taking the flag.
   since a router navigation would remount the sheet. Its first page is a list, and Look, Reminders, Your day,
   Account and Help are phone pages at the panes' own addresses
   ([phone-settings.tsx](components/settings/phone-settings.tsx)); a `?focus=` link gets the full pane there.
+- **Everything the app says for a moment is one tucked notice**
+  ([app-notices.tsx](components/notices/app-notices.tsx), Kirby 2026-12-27): the undo row and every
+  `toast()`, one at a time, on the last mounted `<FootSlot>` (the phone's field or foot, the dock, the
+  planner's edge with the sidebar shut), or a small card when there is none or a dialog is open. It owns
+  the clocks; there is no sonner `<Toaster>`. A new foot renders a `<FootSlot>`.
 - **The planner is kept alive behind other pages.** `AppShell` is not app/page.tsx's body
   (that page renders nothing); it lives in the root layout's
   [PlannerKeeper](components/shell/planner-keeper.tsx), mounted the first time `/` shows and

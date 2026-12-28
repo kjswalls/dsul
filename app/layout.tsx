@@ -16,7 +16,7 @@ import { PhoneDensityStamp } from '@/components/mobile/phone-density-stamp'
 import { PhonePageNavigator } from '@/components/shell/phone-page-navigator'
 import { USER_THEME_PREPAINT } from '@/lib/user-themes/prepaint'
 import { PHONE_DENSITY_PREPAINT, SIDEBAR_PREPAINT } from '@/lib/shell-prepaint'
-import { Toaster } from '@/components/ui/sonner'
+import { AppNotices } from '@/components/notices/app-notices'
 import { ICON_REV } from '@/lib/app-icons'
 import './globals.css'
 
@@ -207,10 +207,8 @@ export default function RootLayout({
             <PhoneDensityStamp />
             {children}
           </SupabaseProvider>
-          {/* Bottom-left, above the sidebar history controls. Exact placement
-              (clear of the dock on either shell) is a
-              globals.css override — sonner 1.x only takes a single offset. */}
-          <Toaster position="bottom-left" closeButton />
+          {/* Every toast and undo row, on whichever foot is on screen. See the component. */}
+          <AppNotices />
         </ThemeProvider>
         <Analytics />
       </body>

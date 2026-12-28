@@ -18,6 +18,7 @@ vi.mock('@/lib/open-chat', async (importOriginal) => ({
 
 import { PhoneTour } from '@/components/onboarding/phone-tour';
 import { PhoneHints } from '@/components/mobile/phone-hints';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { PhoneEmptyDay } from '@/components/mobile/phone-empty';
 import {
   PHONE_TOUR_ASK,
@@ -172,7 +173,12 @@ describe('one-time hints', () => {
 
   it('shows the drawer hint for the first thing with no day, and records it', async () => {
     seedHints(true);
-    render(<PhoneHints />);
+    render(
+      <>
+        <FootSlot />
+        <PhoneHints />
+      </>
+    );
     await addUndated();
     const hint = await screen.findByTestId('phone-hint');
     expect(hint.textContent).toContain(PHONE_HINT_COPY[PHONE_HINT_DRAWER]);
@@ -193,6 +199,7 @@ describe('one-time hints', () => {
           <div data-testid="view-root">
             <div data-phone-row="" data-sink-row="" />
           </div>
+          <FootSlot />
           <PhoneHints />
         </>
       );
@@ -214,7 +221,12 @@ describe('one-time hints', () => {
 
   it('never shows before the tour is done', async () => {
     seedHints(false);
-    render(<PhoneHints />);
+    render(
+      <>
+        <FootSlot />
+        <PhoneHints />
+      </>
+    );
     await addUndated();
     expect(screen.queryByTestId('phone-hint')).toBeNull();
   });

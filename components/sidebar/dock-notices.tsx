@@ -13,7 +13,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/compon
 import { useSweepNotice, useSyncErrorNotice } from '@/components/notices/notice-sources';
 import { useAINotice } from '@/components/notices/ai-notice';
 import { useAIWorkNotice } from '@/components/notices/ai-work-notice';
-import { useSidebarStore } from '@/lib/sidebar-store';
+import { sidebarColumnVisible, useSidebarStore } from '@/lib/sidebar-store';
 import { capNotices, placeNotices, type DockNotice } from '@/lib/dock-notices';
 import { useLiveNoticeAnchors } from '@/lib/notice-anchors';
 import { cn } from '@/lib/utils';
@@ -100,6 +100,12 @@ function useDockNotices(): DockNotice[] {
   ).dock;
 }
 
+/** The two shells' rows: bare lines above the desktop's dock, a frosted tab on the phone's. */
+const ROW_FACE = 'font-num text-xs tracking-[0.04em]';
+const TUCKED_FACE = 'text-[12.5px]';
+const BARE_ROW = 'h-[26px] rounded-[6px] px-2';
+const TUCKED_ROW = 'h-[31px] px-3';
+
 /* ── the row ─────────────────────────────────────────────────────────── */
 
 /**
@@ -118,6 +124,7 @@ function NoticeRow({
   onOpenChange,
   asTrigger,
   dismissible = true,
+  tucked = false,
 }: {
   notice: DockNotice;
   open?: boolean;
@@ -132,19 +139,22 @@ function NoticeRow({
    * there instead.
    */
   dismissible?: boolean;
+  /** On the phone's tab: the UI face at the tucked notice's size. */
+  tucked?: boolean;
 }) {
   const Icon = notice.icon;
   const hasTray = !!notice.tray;
   const Chevron = open ? ChevronUp : ChevronDown;
+  const face = tucked ? TUCKED_FACE : ROW_FACE;
 
   const content = (
     <>
       <Icon className={cn('h-3.5 w-3.5 flex-shrink-0', notice.iconClassName)} />
-      <span className="min-w-0 flex-1 truncate text-left font-num text-xs tracking-[0.04em] text-foreground">
+      <span className={cn('min-w-0 flex-1 truncate text-left text-foreground', face)}>
         {notice.label}
       </span>
       {notice.actionLabel && (
-        <span className="flex flex-shrink-0 items-center gap-1 font-num text-xs tracking-[0.04em] text-muted-foreground">
+        <span className={cn('flex flex-shrink-0 items-center gap-1 text-muted-foreground', face)}>
           {/* Underlined so the verb reads as the thing to press (Kirby,
               2026-10-17), though the whole row takes the click. */}
           <span className="underline decoration-muted-foreground/50 underline-offset-[3px]">
@@ -160,7 +170,7 @@ function NoticeRow({
     <button
       type="button"
       onClick={hasTray ? () => onOpenChange?.(!open) : notice.onSelect}
-      className="hover-wash flex h-[26px] min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 text-left"
+      className={cn('hover-wash flex min-w-0 flex-1 items-center gap-2 text-left', tucked ? TUCKED_ROW : BARE_ROW)}
     >
       {content}
     </button>
@@ -266,12 +276,14 @@ function OverflowRow({
   count,
   expanded,
   standalone,
+  tucked = false,
   onToggle,
 }: {
   count: number;
   expanded: boolean;
   /** True when no notice rows are drawn above this one. */
   standalone?: boolean;
+  tucked?: boolean;
   onToggle: () => void;
 }) {
   return (
@@ -280,10 +292,10 @@ function OverflowRow({
       onClick={onToggle}
       data-testid="dock-notice-overflow"
       data-overflow-count={count}
-      className="hover-wash flex h-[26px] items-center gap-2 rounded-[6px] px-2 text-left"
+      className={cn('hover-wash flex items-center gap-2 text-left', tucked ? TUCKED_ROW : BARE_ROW)}
     >
       <MoreHorizontal className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate font-num text-xs tracking-[0.04em] text-muted-foreground">
+      <span className={cn('min-w-0 flex-1 truncate text-muted-foreground', tucked ? TUCKED_FACE : ROW_FACE)}>
         {expanded ? 'Show less' : standalone ? `${count} to answer` : `${count} more`}
       </span>
     </button>
@@ -307,17 +319,14 @@ function OverflowRow({
 export function DockNotices({ alwaysVisible = false }: { alwaysVisible?: boolean } = {}) {
   const notices = useDockNotices();
   const { visible, overflow, isExpanded, setExpanded } = useCappedStack(notices, MAX_ROWS);
-  const leftSidebarOpen = useSidebarStore((s) => s.leftSidebarOpen);
-  const leftSidebarHovered = useSidebarStore((s) => s.leftSidebarHovered);
-  const leftSidebarHoverEnabled = useSidebarStore((s) => s.leftSidebarHoverEnabled);
+  const open = useSidebarStore(sidebarColumnVisible);
 
   // The column is clipped to w-0 when collapsed, not unmounted — so without
   // this a tray left open would keep floating over the canvas, anchored to a
   // zero-width box. Unmounting the rows closes every Popover with them.
   // A dock laid across the foot of the shell (SidebarDock placement="bottom")
   // is never in that column, so it never goes away with it.
-  const columnVisible =
-    alwaysVisible || leftSidebarOpen || (leftSidebarHoverEnabled && leftSidebarHovered);
+  const columnVisible = alwaysVisible || open;
   if (!columnVisible || notices.length === 0) return null;
 
   return (
@@ -372,7 +381,7 @@ export function DockNoticesMobile() {
       <div
         data-testid="dock-notices"
         className={cn(
-          'mb-1.5 flex flex-col gap-1',
+          'tuck-standing flex flex-col',
           isExpanded && 'max-h-[110px] overflow-y-auto'
         )}
       >
@@ -383,6 +392,7 @@ export function DockNoticesMobile() {
             open={!!notice.open}
             onOpenChange={notice.onOpenChange}
             dismissible={false}
+            tucked
           />
         ))}
         {overflow > 0 && (
@@ -390,10 +400,11 @@ export function DockNoticesMobile() {
             count={overflow}
             expanded={false}
             standalone={visible.length === 0}
+            tucked
             onToggle={() => setExpanded(true)}
           />
         )}
-        {isExpanded && <OverflowRow count={0} expanded onToggle={() => setExpanded(false)} />}
+        {isExpanded && <OverflowRow count={0} expanded tucked onToggle={() => setExpanded(false)} />}
       </div>
 
       {/* Drawers live outside the scroller so an expanded stack can't clip one,

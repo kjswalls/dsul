@@ -68,13 +68,11 @@ function showOffRow(label: string, focusUndo: boolean, kept: KeptQuestion | null
     id,
     label,
     durationMs: AI_OFF_STRIP_MS,
-    face: 'ui',
     focusUndo,
     onUndo: () => void undoNoAI(kept),
   });
   let mark = usePlannerStore.getState().historyIndex;
   const leave = () => useUndoStripStore.getState().dismiss(id);
-  const timer = setTimeout(leave, AI_OFF_STRIP_MS);
   const stopWatching = usePlannerStore.subscribe((s, prev) => {
     // Another account (or none): the row was the last one's, and its Undo would write to this one.
     if (s.userId !== prev.userId) leave();
@@ -86,7 +84,6 @@ function showOffRow(label: string, focusUndo: boolean, kept: KeptQuestion | null
     if (s.entry?.id === id) return;
     stopOnLeave();
     stopWatching();
-    clearTimeout(timer);
   });
   return id;
 }
@@ -110,7 +107,7 @@ export async function serverSaysHidden(): Promise<boolean> {
  * what was asked, it resolves true with no toast; otherwise, while the intent is still current, it toasts
  * AI_OFF_FAILED (asked off) or AI_BACK_ON_FAILED (asked on) and resolves false.
  * First, it dismisses a live `ai-off-*` undo-strip row left by chooseNoAI (the strip's store is a module
- * singleton and its 5 s clock runs across the trip to /settings): a row that says "AI is off" must not greet
+ * singleton and outlives the trip to /settings): a row that says "AI is off" must not greet
  * someone back home who just turned it on here.
  */
 export async function setUseAI(on: boolean): Promise<boolean> {
