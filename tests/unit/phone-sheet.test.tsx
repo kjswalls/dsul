@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react';
 
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
-import { posAt, releaseSpeed, rubber, settleAt, sheetFrame, sheetRests, sheetTrack, topAt } from '@/lib/phone-sheet';
+import { posAt, releaseSpeed, rubber, settleAt, sheetFrame, sheetRests, sheetTrack, stepBackAt, topAt } from '@/lib/phone-sheet';
 
 const H = 800;
 const box = (natural: number, under = 0) => ({ height: H, safeTop: 50, under, natural });
@@ -51,6 +51,16 @@ describe('what is drawn at a position', () => {
   it('a top reads back as the position it came from', () => {
     const { t } = trackOf(900);
     for (const q of [0, 0.4, 1, 1.5, 2]) expect(posAt(topAt(q, t), t)).toBeCloseTo(q);
+  });
+});
+
+describe('the page behind', () => {
+  it('steps back only for a full sheet, and past the lower rest where there is one', () => {
+    expect(stepBackAt(1, false, false)).toBe(0);
+    expect(stepBackAt(1, true, false)).toBe(0);
+    expect(stepBackAt(1.5, true, false)).toBe(0.5);
+    expect(stepBackAt(1, true, true)).toBe(0.5);
+    expect(stepBackAt(2.1, true, true)).toBe(1);
   });
 });
 
@@ -250,6 +260,64 @@ describe('the sheet', () => {
       await rest();
       await contents(900);
       expect(top()).toBe(FULL);
+    });
+  });
+
+  describe('the page behind it', () => {
+    const Page = ({ open }: { open: boolean }) => (
+      <>
+        <div className="mobile-ground" data-testid="page" />
+        <Drawer open={open} onOpenChange={() => {}}>
+          <DrawerContent full aria-describedby={undefined} data-testid="sheet">
+            <DrawerTitle>Settings</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      </>
+    );
+    const frames = (n: number) =>
+      new Promise<void>((done) => {
+        const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
+        next();
+      });
+    const page = () => screen.getByTestId('page');
+
+    it('steps back as a full sheet rises', async () => {
+      render(<Page open />);
+      await frames(20);
+      expect(page()).toHaveAttribute('data-stepped-back');
+      expect(page().style.transform).toMatch(/scale\(0\.9/);
+    });
+
+    it('is put back when the sheet is taken away mid-way', async () => {
+      const el = document.body.appendChild(document.createElement('div'));
+      el.className = 'mobile-ground';
+      const { unmount } = render(<Page open />);
+      await frames(6);
+      expect(el).toHaveAttribute('data-stepped-back');
+      unmount();
+      expect(el).not.toHaveAttribute('data-stepped-back');
+      expect(el.style.transform).toBe('');
+      expect(el.style.borderRadius).toBe('');
+      el.remove();
+    });
+
+    it('stays put with motion off', async () => {
+      document.documentElement.setAttribute('data-reduce-motion', 'true');
+      render(<Page open />);
+      await frames(4);
+      expect(page()).not.toHaveAttribute('data-stepped-back');
+      document.documentElement.removeAttribute('data-reduce-motion');
+    });
+
+    it('stays put under a small sheet', async () => {
+      render(
+        <>
+          <div className="mobile-ground" data-testid="page" />
+          <Host />
+        </>
+      );
+      await frames(20);
+      expect(page()).not.toHaveAttribute('data-stepped-back');
     });
   });
 

@@ -273,8 +273,11 @@ interaction, and `expo-vs-swiftui.md` ends with the fact-check.
   runner only) test them.
   `ios/Dsul/App` gains
   `AvatarMenu` (moved out of `TodayView`, with the tab's own sections passed
-  in) and `PlannerBannerOverlay` (`.plannerBanner()`, Today's banner, also on
-  Organize, with `BannerView`).
+  in) and `PlannerBannerOverlay` (`.plannerBanner()`, with `BannerView`). Since
+  2026-12-28 the banner, the Undos, the "another device" line and the hints are
+  one frosted tab behind the field's top edge (`TuckedNotice`, RootView's
+  `notices`, one at a time), as phone web's; the overlay draws the banner only
+  while a page's own field has the keyboard over the bar.
   `SamplePlanner` keeps its name for the views, but holds `[Item]` and asks
   DsulCore what shows; `SampleData` builds the sample.
 
@@ -517,7 +520,7 @@ Builds on R2-4 (Ask sends, streams, saves turns, applies the C2 card; handoffs/i
   writes, last row first: a created item or container deleted, fields put back, a day/time put back
   ungated (as the swipe's Undo), ticks, skips, pauses, routine/season and goal memberships flipped
   back only when they changed. A delete, a streak reset or a Let go means no Undo at all. The pill is
-  the R2-1 one (`MoveUndoToastView(id:line:)`, "Made 3 changes · Undo") on Ask; the tally is never
+  the R2-1 one (`TuckedNotice`, "Made 3 changes · Undo") on Ask; the tally is never
   re-sent. No TS twin: the web undoes through its store's history.
 - **History.** Ask's top-left quiet key pushes `HistoryPage` (GET /api/ai/conversations, newest
   first, DsulCore Conversations.swift). A tap opens the thread (GET …/<id>, newest 100) and the next
@@ -561,7 +564,7 @@ The spec's "first run, empty screens" rows, mock #d-r16.
   glass, Next and Skip; card 3 is "Ask about your day." with `ai.chat`, else
   "Bring your own AI." with Start and Set up AI (the web's /settings/ai).
   Every ending lands on today's Today with nothing over it.
-- **Hints** (`FirstRun/HintPill.swift`, DsulCore `PhoneHint`): one at a time
+- **Hints** (a `TuckedNotice`, `App/Shell/TuckedNotice.swift`, DsulCore `PhoneHint`): one at a time
   above the field on Today (on today, nothing over it, keyboard down), 1.2s
   after it applies. As the web's (lib/phone-hints.ts): tick and drawer answer
   an add (`PhoneHint.forCreated` = `hintForCreated`; the planner's

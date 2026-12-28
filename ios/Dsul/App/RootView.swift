@@ -36,7 +36,7 @@ import SwiftUI
 /// (Mobile overhaul phase 6) A new account first meets the F2 tour over all
 /// of it (`FirstRunTour`, while `SamplePlanner.tourDue`), which ends on the
 /// empty Today. After it, the one-time hints show one at a time above the
-/// field on Today, each the first time it applies (`HintPill`).
+/// field on Today, each the first time it applies (`TuckedNotice`).
 struct RootView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(\.scenePhase) private var scenePhase
@@ -238,6 +238,7 @@ struct RootView: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: itemPageOnTop)
         .onChange(of: fieldFocused) { _, focused in
             if focused { barKeyboard = true }
+            planner.barHasKeyboard = focused
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             if !fieldFocused { barKeyboard = false }
@@ -453,7 +454,7 @@ struct RootView: View {
     private var showsHint: Bool {
         tab == .today && todayPath.isEmpty && planner.drawer == .closed && !fieldFocused
             && planner.activeSheet == nil && !planner.tourDue && planner.moveUndo == nil
-            && planner.notKept == nil
+            && planner.notKept == nil && planner.banner == nil
     }
 
     /// (R2-1) May the Undo toast show above the field? On Today's own
@@ -496,61 +497,12 @@ struct RootView: View {
     /// shows above the field (P1).
     private var bar: some View {
         VStack(spacing: ShellMetrics.fieldToTabs) {
-            // What waited offline and gave way to another device, on any tab.
-            if let toast = planner.notKept, !planner.tourDue {
-                MoveUndoToastView(id: toast.id, line: toast.line, action: toast.canUseMine ? NotKeptCopy.useMine : nil,
-                                  showFor: .seconds(30),
-                                  isSeen: scenePhase == .active && planner.activeSheet == nil, onUndo: {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        planner.useMine(toast)
-                    }
-                }, onDismiss: {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        planner.dismissNotKept(toast.id)
-                    }
-                })
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            }
-            // (R2-1) The Undo after a sorting swipe, one at a time.
-            if let toast = planner.moveUndo, showsMoveUndo {
-                MoveUndoToastView(toast: toast, onUndo: {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        planner.undoMove(toast)
-                    }
-                }, onDismiss: {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        planner.dismissMoveUndo(toast.id)
-                    }
-                })
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            }
-            // (R3) The Undo after a card's Do it, on Ask: the same pill.
-            if let toast = ask.cardUndo, tab == .ask {
-                MoveUndoToastView(id: toast.id, line: toast.line, onUndo: {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        ask.undoCard(toast, planner: planner)
-                    }
-                }, onDismiss: {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        ask.dismissCardUndo(toast.id)
-                    }
-                })
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            }
             // (R3) Pictures waiting for the next question.
             if fieldMode == .ask, !ask.attachments.isEmpty {
                 AskAttachmentStrip(pictures: ask.attachments) { id in
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { ask.removeAttachment(id) }
                 }
                 .transition(.opacity)
-            }
-            if let shownHint, showsHint {
-                HintPill(hint: shownHint) {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)) {
-                        self.shownHint = nil
-                    }
-                }
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             plusMenu
             if fieldMode == .capture, !addDetails.isEmpty || !addFiles.isEmpty {
@@ -570,20 +522,24 @@ struct RootView: View {
             }
             askWaitLine
             if let fieldMode {
-                ShellField(mode: fieldMode, text: fieldText(fieldMode),
-                           focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
-                           onSubmit: { submit(fieldMode) },
-                           streaming: fieldMode == .ask && ask.isStreaming,
-                           onStop: { ask.stop() },
-                           attachEnabled: fieldMode == .ask && !ask.isStreaming && askWait == nil,
-                           toToday: capturesToToday,
-                           dayWord: captureDayWord,
-                           onFlipDest: { destFlipped.toggle() },
-                           answerer: planner.answererName,
-                           plusOpen: plusOpen,
-                           finding: fieldMode == .ask ? askWait?.hint : nil,
-                           held: fieldMode == .ask && askHeld)
-                    .task(id: fieldFocused) { await settleDest() }
+                // No gap: the notice is tucked behind the field's top edge.
+                VStack(spacing: 0) {
+                    notices
+                    ShellField(mode: fieldMode, text: fieldText(fieldMode),
+                               focused: $fieldFocused, onLeftKey: { leftKey(fieldMode) },
+                               onSubmit: { submit(fieldMode) },
+                               streaming: fieldMode == .ask && ask.isStreaming,
+                               onStop: { ask.stop() },
+                               attachEnabled: fieldMode == .ask && !ask.isStreaming && askWait == nil,
+                               toToday: capturesToToday,
+                               dayWord: captureDayWord,
+                               onFlipDest: { destFlipped.toggle() },
+                               answerer: planner.answererName,
+                               plusOpen: plusOpen,
+                               finding: fieldMode == .ask ? askWait?.hint : nil,
+                               held: fieldMode == .ask && askHeld)
+                        .task(id: fieldFocused) { await settleDest() }
+                }
             }
             if !fieldFocused {
                 ShellTabs(tabs: tabs, selection: barSelection, onSelect: selectTab,
@@ -603,6 +559,72 @@ struct RootView: View {
         .filePickers($addSource, maxCount: ItemFileLimits.perItem - addFiles.count) { picked in
             addFiles = Array((addFiles + picked).prefix(ItemFileLimits.perItem))
         }
+    }
+
+    /// What the app has to say for a moment, tucked behind the field's top
+    /// edge, one at a time (`TuckedNotice`): the banner first (a write that
+    /// didn't save), then an Undo, then a change that gave way to another
+    /// device, then a hint. One that is covered waits, its time not running.
+    private var notices: some View {
+        ZStack(alignment: .bottom) {
+            notice
+        }
+        .frame(maxWidth: .infinity)
+        .clippedBehindTheField()
+        .padding(.horizontal, 16)
+        .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.42),
+                   value: [planner.banner?.id, planner.moveUndo?.id, ask.cardUndo?.id, planner.notKept?.id])
+    }
+
+    /// A move alone: a fade would fade the lime line with it.
+    private var slide: AnyTransition { reduceMotion ? .identity : .move(edge: .bottom) }
+
+    @ViewBuilder private var notice: some View {
+        if let banner = planner.banner, !planner.tourDue, !planner.isShowingItemSheet {
+            // Its five seconds are the planner's (`SamplePlanner.show`), which
+            // also has VoiceOver say it.
+            TuckedNotice(symbol: banner.isError ? "exclamationmark.circle" : "checkmark", text: banner.text,
+                         tone: banner.isError ? .bad : .done, wraps: true, showForVoiceOver: nil, speaks: false,
+                         onHold: { planner.heldBanner = $0 ? banner.id : nil },
+                         onDismiss: { leave { planner.dismissBanner(banner.id) } })
+                .id(banner.id)
+                .transition(slide)
+        } else if let toast = planner.moveUndo, showsMoveUndo {
+            // (R2-1) The Undo after a sorting swipe.
+            TuckedNotice(symbol: toast.line.hasPrefix("Skipped") ? "forward.end" : "arrow.right", text: toast.line,
+                         action: MoveUndoCopy.undo,
+                         onAction: { leave { planner.undoMove(toast) } },
+                         onDismiss: { leave { planner.dismissMoveUndo(toast.id) } })
+                .id(toast.id)
+                .transition(slide)
+        } else if let toast = ask.cardUndo, tab == .ask {
+            // (R3) The Undo after a card's Do it, on Ask.
+            TuckedNotice(symbol: "checkmark", text: toast.line, tone: .done, action: MoveUndoCopy.undo,
+                         onAction: { leave { ask.undoCard(toast, planner: planner) } },
+                         onDismiss: { leave { ask.dismissCardUndo(toast.id) } })
+                .id(toast.id)
+                .transition(slide)
+        } else if let toast = planner.notKept, !planner.tourDue {
+            // What waited offline and gave way to another device, on any tab.
+            TuckedNotice(symbol: "exclamationmark.circle", text: toast.line, tone: .bad, wraps: true,
+                         action: toast.canUseMine ? NotKeptCopy.useMine : nil, showFor: .seconds(30),
+                         isSeen: scenePhase == .active && planner.activeSheet == nil,
+                         onAction: { leave { planner.useMine(toast) } },
+                         onDismiss: { leave { planner.dismissNotKept(toast.id) } })
+                .id(toast.id)
+                .transition(slide)
+        } else if let shownHint, showsHint {
+            TuckedNotice(symbol: "lightbulb", text: shownHint.text, wraps: true, action: PhoneHint.dismissWord,
+                         showFor: .seconds(6), showForVoiceOver: nil,
+                         onAction: { leave { self.shownHint = nil } },
+                         onDismiss: { leave { self.shownHint = nil } })
+                .id(shownHint)
+                .transition(slide)
+        }
+    }
+
+    private func leave(_ change: () -> Void) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3), change)
     }
 
     /// The + menu over the field's left end, while it is open.

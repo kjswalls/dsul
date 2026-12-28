@@ -1,18 +1,22 @@
 import SwiftUI
+import UIKit
 
-/// The planner's banner ("Signed in as …", a write that didn't save) over the
-/// top of a tab for a few seconds: Today's, and Organize's, so a refused write
-/// shows its sentence on either stack. Applied as `.plannerBanner()` to the
-/// stack's root view. Not while an item's sheet is up: the sheet draws the
-/// banner itself (ItemDetail), and at its medium detent this copy would show
-/// too.
+/// The planner's banner ("Signed in as …", a write that didn't save) at the top
+/// of a page while a field on that page has the keyboard up, which covers bar D.
+/// Otherwise the banner is tucked behind the bar's field (RootView's `notices`),
+/// so a refused write shows its sentence either way. Applied as
+/// `.plannerBanner()` to a stack's root view. Not while an item's sheet is up:
+/// the sheet draws the banner itself (ItemDetail), and at its medium detent
+/// this copy would show too.
 struct PlannerBannerOverlay: ViewModifier {
     @Environment(SamplePlanner.self) private var planner
+    @State private var keyboardUp = false
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
-                if let banner = planner.banner, !planner.isShowingItemSheet {
+                if let banner = planner.banner, !planner.isShowingItemSheet,
+                   keyboardUp, !planner.barHasKeyboard {
                     // As tall as the screen, so the move (which travels the
                     // view's own height) carries the banner off the top,
                     // never parking it in the bar's band, which draws no
@@ -31,6 +35,12 @@ struct PlannerBannerOverlay: ViewModifier {
                 }
             }
             .animation(.snappy, value: planner.banner)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardUp = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                keyboardUp = false
+            }
     }
 }
 
@@ -43,9 +53,9 @@ extension View {
 
 /// The planner's banner: it goes by itself after a few seconds
 /// (`SamplePlanner.show`, which also has VoiceOver say it), and a tap
-/// dismisses it sooner. Over Today and Organize (`PlannerBannerOverlay`), or
-/// over an item's sheet while one is up, which would otherwise hide a write
-/// the server refused.
+/// dismisses it sooner. For where there is no field to tuck it behind
+/// (`TuckedNotice`): a page with its own keyboard up (`PlannerBannerOverlay`),
+/// or an item's page or sheet. In the tucked notice's words and colours.
 struct BannerView: View {
     var banner: PlannerBanner
     var onDismiss: () -> Void
@@ -53,8 +63,8 @@ struct BannerView: View {
     var body: some View {
         Button(action: onDismiss) {
             HStack(spacing: 8) {
-                Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(banner.isError ? Color.orange : Color.accentColor)
+                Image(systemName: banner.isError ? "exclamationmark.circle" : "checkmark")
+                    .foregroundStyle(banner.isError ? Color.red : Color.secondary)
                 Text(banner.text)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Color.primary)
