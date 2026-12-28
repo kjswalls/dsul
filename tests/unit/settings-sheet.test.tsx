@@ -41,6 +41,21 @@ const leave = () => {
 };
 
 describe('SettingsSheet', () => {
+  // How far down it is pushed, before a frame has run.
+  const pushed = () => screen.getByTestId('settings-sheet').style.transform;
+
+  it('rises when opened from the planner, whose address is still the one showing', () => {
+    // As on a real tap: Next moves the address and the page count after this renders.
+    render(<SettingsSheet pane={null}>rows</SettingsSheet>);
+    expect(pushed()).not.toBe('');
+  });
+
+  it('is just there on a fresh load', () => {
+    window.history.replaceState(null, '', '/settings');
+    render(<SettingsSheet pane={null}>rows</SettingsSheet>);
+    expect(pushed()).toBe('');
+  });
+
   it('steps back to the page it was opened from', () => {
     at(4);
     render(<SettingsSheet pane={null}>rows</SettingsSheet>);

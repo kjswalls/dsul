@@ -181,7 +181,9 @@ export function usePhoneSheet({
     };
 
     const tick = (now: number) => {
-      const dt = Math.min(0.032, (now - last) / 1000 || 0.016);
+      // A frame is stamped when it began, so one that was busy before the move
+      // started reads as time gone backwards, and would throw the sheet about.
+      const dt = Math.min(0.032, Math.max(0, now - last) / 1000 || 0.016);
       last = now;
       const dragging = drag?.mode === 'sheet';
       if (reducedMotion()) {
