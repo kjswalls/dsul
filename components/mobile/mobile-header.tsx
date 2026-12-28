@@ -204,7 +204,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
                         <SavedHereWords state={savedHere} where="phone" />
                       </span>
                     ) : (
-                      <span data-testid="header-word" className="flex-none font-semibold tracking-[-0.01em] text-foreground">
+                      <span data-testid="header-word" className="flex-none font-normal text-foreground">
                         {scope === 'week' ? 'Week' : format(selectedDate, 'EEE')}
                       </span>
                     )}
