@@ -32,6 +32,7 @@ import { useUIStore } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
 import { BraindumpGlyph, TodayGlyph } from '@/components/mobile/tab-glyphs';
 import { AddDetailsStrip, PlusKey, PlusMenu } from '@/components/mobile/plus-menu';
+import { PhoneSelectionBar, usePhoneSelectionShown } from '@/components/mobile/phone-selection-bar';
 import { NO_DETAILS, type AddDetails } from '@/lib/add-details';
 import { toDateStr } from '@/lib/recurrence';
 import { fieldDayWord } from '@/lib/field-day';
@@ -61,6 +62,9 @@ import { usePlannerStore } from '@/lib/planner-store';
  * the tab it is on: a task on today, or a braindump capture. Behind it, the
  * frosted tray from the bottom edge up (rows blur behind the field and the
  * tabs with no gap).
+ *
+ * While rows are selected the field gives its place to what can be done with
+ * them (components/mobile/phone-selection-bar.tsx); the tabs stay.
  *
  * The app's notices are tucked behind the field's top edge on every tab, and
  * the catch-up card stays above it.
@@ -180,6 +184,10 @@ export function MobileBottomDock() {
   const closePlus = useCallback(() => setPlusOpen(false), []);
   const clearDetails = useCallback(() => setDetails(NO_DETAILS), []);
 
+  // Rows are selected: what to do with them takes the add field's place. Not
+  // on Ask, whose box is a conversation; the selection waits for Today.
+  const selectionUp = usePhoneSelectionShown() && !chatBar;
+
   return (
     <div
       ref={dockRef}
@@ -202,7 +210,7 @@ export function MobileBottomDock() {
           </div>
         )}
 
-        {!chatBar && <AddDetailsStrip details={details} dated={dest === 'today'} onChange={setDetails} />}
+        {!chatBar && !selectionUp && <AddDetailsStrip details={details} dated={dest === 'today'} onChange={setDetails} />}
         {/* Tucked behind the field's top edge, on every tab, chat included: one
             voice with one address, so going quiet on the tab where the user is
             talking to the AI would put the two halves of the same conversation
@@ -215,9 +223,10 @@ export function MobileBottomDock() {
           // keyboard (lib/undo-strip-store.ts has the pattern).
           data-dock-surface
           data-testid="mobile-field-fold"
-          className="relative min-w-0"
+          data-m-selecting={selectionUp ? '' : undefined}
+          className="m-field-slot relative min-w-0"
         >
-          {!chatBar && plusOpen && (
+          {!chatBar && plusOpen && !selectionUp && (
             <PlusMenu dated={dest === 'today'} details={details} onChange={setDetails} onClose={closePlus} />
           )}
           {chatBar ? (
@@ -228,26 +237,31 @@ export function MobileBottomDock() {
             // select a shell by data-omnibar-variant. captureRelay: the relay
             // lives inside the field and is struck once, when an item files
             // itself (components/primitives/relay-field.tsx).
-            <Omnibar
-              variant="dock"
-              captureRelay
-              onAskBeacon={() => revealChat(true)}
-              // ↵ adds to the tab the field is on (Kirby, 2026-12-21), and the
-              // panel waits for the first letter (P1).
-              addTo={dest}
-              addDay={addDay}
-              addDayWord={dayWord}
-              panelOnType
-              addDetails={details}
-              onDetailsUsed={clearDetails}
-              placeholder={dest === 'braindump' ? 'Add to Braindump' : `Add to ${dayWord}`}
-              capsule={{
-                leading: <PlusKey open={plusOpen} onToggle={() => setPlusOpen((o) => !o)} />,
-                mid: <DestChip dest={dest} dayWord={dayWord} onFlip={() => setDestFlip((f) => !f)} />,
-                enterKey: true,
-              }}
-            />
+            // Kept mounted under the selection bar, so a half-typed line is
+            // there when it comes back.
+            <div className="m-field-under" inert={selectionUp}>
+              <Omnibar
+                variant="dock"
+                captureRelay
+                onAskBeacon={() => revealChat(true)}
+                // ↵ adds to the tab the field is on (Kirby, 2026-12-21), and the
+                // panel waits for the first letter (P1).
+                addTo={dest}
+                addDay={addDay}
+                addDayWord={dayWord}
+                panelOnType
+                addDetails={details}
+                onDetailsUsed={clearDetails}
+                placeholder={dest === 'braindump' ? 'Add to Braindump' : `Add to ${dayWord}`}
+                capsule={{
+                  leading: <PlusKey open={plusOpen} onToggle={() => setPlusOpen((o) => !o)} />,
+                  mid: <DestChip dest={dest} dayWord={dayWord} onFlip={() => setDestFlip((f) => !f)} />,
+                  enterKey: true,
+                }}
+              />
+            </div>
           )}
+          {selectionUp && <PhoneSelectionBar inBraindump={braindumpOpen} />}
         </div>
 
         <IconTabs

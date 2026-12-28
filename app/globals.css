@@ -1262,6 +1262,8 @@
   --m-row-leading: var(--text-sm--line-height);
   /* 46 on every tab, Ask too (Kirby, 2026-12-22, after trying 48). */
   --m-field-h: 46px;
+  /* The selection bar in its place: icons over words. */
+  --m-select-h: 56px;
   /* The field while it has the caret: a text line over a line of keys. */
   --m-field-open-h: 88px;
   /* The open field is frosted glass, rounder than at rest (Kirby's "Frost,
@@ -2027,6 +2029,58 @@
     height var(--m-kb-dur) var(--m-kb-ease),
     opacity 0.18s,
     transform var(--m-kb-dur) var(--m-kb-ease);
+}
+/* Rows selected on the phone (Kirby's "Corners", 2026-12-28): the add field's
+   place, face and corners, 10px taller so every key has its word. The slot
+   grows upward to hold it and the field waits underneath, faded out. */
+.m-field-slot {
+  transition: padding-top var(--m-kb-dur) var(--m-kb-ease);
+}
+.m-field-slot[data-m-selecting] {
+  padding-top: calc(var(--m-select-h) - var(--m-field-h));
+}
+.m-field-under {
+  transition: opacity 0.18s;
+}
+[data-m-selecting] > .m-field-under {
+  opacity: 0;
+}
+.m-select-bar {
+  height: var(--m-select-h);
+  border-radius: var(--m-field-radius);
+  background: var(--paper-3);
+  animation: m-select-in 0.2s ease-out;
+}
+.m-select-key {
+  height: 48px;
+  /* One even step in from the bar's edge, so the corners nest: 16 - 4. */
+  border-radius: calc(var(--m-field-radius) - 4px);
+  -webkit-touch-callout: none;
+}
+.m-select-key:active,
+.m-select-key[data-state='open'] {
+  background-color: var(--m-plate);
+}
+@keyframes m-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-field-slot,
+  .m-field-under {
+    transition: none;
+  }
+  .m-select-bar {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] :is(.m-field-slot, .m-field-under) {
+  transition: none;
+}
+[data-reduce-motion='true'] .m-select-bar {
+  animation: none;
 }
 /* The phone field grows as it takes the caret, as the Claude app's does
    (Kirby, 2026-12-21): the text gets the whole top line and the keys drop to

@@ -100,8 +100,9 @@ export function ScheduleSheet() {
   );
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
-  // Selecting starts here on touch: holding a row lifts it.
-  const isSelected = useSelectionStore((s) => (shown.row ? s.selectedIds.has(shown.row.item.id) : false));
+  // Selecting starts here on touch: holding a row lifts it. From then on a tap
+  // on a row adds or removes it (lib/selection-store.ts `selecting`).
+  const isSelected = useSelectionStore((s) => s.selecting && !!shown.row && s.selectedIds.has(shown.row.item.id));
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<GrowMenuHandle>(null);
@@ -414,7 +415,11 @@ export function ScheduleSheet() {
                   icon={ListChecks}
                   label={isSelected ? 'Deselect' : 'Select'}
                   testId="sheet-select-button"
-                  onClick={act(() => useSelectionStore.getState().toggle(item.id))}
+                  onClick={act(() => {
+                    const s = useSelectionStore.getState();
+                    if (s.selecting) s.toggle(item.id);
+                    else s.startSelecting(item.id);
+                  })}
                 />
                 {!repeats && pausable && <Key {...pause} />}
               </div>

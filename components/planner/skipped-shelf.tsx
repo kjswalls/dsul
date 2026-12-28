@@ -257,11 +257,11 @@ function PausedItemChip({ row, date }: { row: PausedOnDay['items'][number]; date
   );
 }
 
-/** The row's own click contract: Ctrl/⌘ toggles, Shift extends, a plain click selects it and opens it in the sidebar. */
+/** The row's own click contract: Ctrl/⌘ toggles (so does any tap while the phone is selecting), Shift extends, a plain click selects it and opens it in the sidebar. */
 function openRow(e: ReactMouseEvent, row: RowItem) {
   const { item, itemType } = row;
   const selection = useSelectionStore.getState();
-  if (e.metaKey || e.ctrlKey) return selection.toggle(item.id);
+  if (e.metaKey || e.ctrlKey || selection.selecting) return selection.toggle(item.id);
   if (e.shiftKey) return selection.selectRange(rangeIds(selection.anchorId, item.id));
   selection.replace([item.id]);
   openEditFor(item, itemType);
