@@ -1262,6 +1262,8 @@
   --m-row-leading: var(--text-sm--line-height);
   /* 46 on every tab, Ask too (Kirby, 2026-12-22, after trying 48). */
   --m-field-h: 46px;
+  /* The selection bar in its place: icons over words. */
+  --m-select-h: 56px;
   /* The field while it has the caret: a text line over a line of keys. */
   --m-field-open-h: 88px;
   /* The open field is frosted glass, rounder than at rest (Kirby's "Frost,
@@ -1379,6 +1381,20 @@
 }
 .mobile-ground [data-slot='scroll-area-viewport'] {
   overscroll-behavior: contain;
+}
+/* No drawn scroll bar on the phone (Kirby, 2026-12-28). Radix's bar shows on a
+   touch whenever the content overflows, and the bounce rule above holds every
+   list one pixel taller than its view, so a day that fits drew a thumb the
+   whole height of the screen. The iPhone app hides its indicators on the same
+   lists. The sideways bar of the week views goes only under a finger: a mouse
+   in a narrow window still needs something to drag. */
+.mobile-ground [data-slot='scroll-area-scrollbar'][data-orientation='vertical'] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .mobile-ground [data-slot='scroll-area-scrollbar'] {
+    display: none;
+  }
 }
 /* No grey flash where a finger lands, and no wait for a double tap that the
    frame never zooms on (the viewport is fixed at scale 1): a press reads at
@@ -1964,6 +1980,14 @@
     0 0 0 2px var(--m-key-face),
     0 0 0 3px color-mix(in oklab, var(--foreground) 22%, transparent);
 }
+/* At rest it keeps the same ring, to try (Kirby, 2026-12-28): an outline,
+   since there is no key face behind it for the gap, 2px off the photo. It
+   stands in for the bare initials' own inset edge, so there is one ring. */
+.m-head-tray:not([data-open]) .m-avatar {
+  box-shadow: none;
+  outline: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  outline-offset: 2px;
+}
 .m-head-tray[data-open] .m-chips {
   padding-block: 7px;
 }
@@ -2019,6 +2043,58 @@
     height var(--m-kb-dur) var(--m-kb-ease),
     opacity 0.18s,
     transform var(--m-kb-dur) var(--m-kb-ease);
+}
+/* Rows selected on the phone (Kirby's "Corners", 2026-12-28): the add field's
+   place, face and corners, 10px taller so every key has its word. The slot
+   grows upward to hold it and the field waits underneath, faded out. */
+.m-field-slot {
+  transition: padding-top var(--m-kb-dur) var(--m-kb-ease);
+}
+.m-field-slot[data-m-selecting] {
+  padding-top: calc(var(--m-select-h) - var(--m-field-h));
+}
+.m-field-under {
+  transition: opacity 0.18s;
+}
+[data-m-selecting] > .m-field-under {
+  opacity: 0;
+}
+.m-select-bar {
+  height: var(--m-select-h);
+  border-radius: var(--m-field-radius);
+  background: var(--paper-3);
+  animation: m-select-in 0.2s ease-out;
+}
+.m-select-key {
+  height: 48px;
+  /* One even step in from the bar's edge, so the corners nest: 16 - 4. */
+  border-radius: calc(var(--m-field-radius) - 4px);
+  -webkit-touch-callout: none;
+}
+.m-select-key:active,
+.m-select-key[data-state='open'] {
+  background-color: var(--m-plate);
+}
+@keyframes m-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-field-slot,
+  .m-field-under {
+    transition: none;
+  }
+  .m-select-bar {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] :is(.m-field-slot, .m-field-under) {
+  transition: none;
+}
+[data-reduce-motion='true'] .m-select-bar {
+  animation: none;
 }
 /* The phone field grows as it takes the caret, as the Claude app's does
    (Kirby, 2026-12-21): the text gets the whole top line and the keys drop to

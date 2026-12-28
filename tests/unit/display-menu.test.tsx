@@ -998,6 +998,23 @@ describe('the touch shell', () => {
     expect(word('priority')).toHaveAccessibleName('Priority: any priority');
   });
 
+  it('gives a row its examples after a dot, or its note, never both on the one line', async () => {
+    seed({ layout: 'list' });
+    const { unmount } = render(<DisplayMenu surface="canvas" trigger="icon" scope="day" />);
+    const row = (menu: HTMLElement) => within(menu).getByRole('menuitemradio', { name: /^Priority/ });
+    const plain = row(await tapWord('grouping'));
+    expect(plain).toHaveTextContent('High, Medium…');
+    expect(plain.querySelector('[data-hint-dot]')).not.toBeNull();
+    unmount();
+
+    seed({ layout: 'buckets' });
+    render(<DisplayMenu surface="canvas" trigger="icon" scope="day" />);
+    const noted = row(await tapWord('grouping'));
+    expect(noted).toHaveTextContent('Untimed rows only');
+    expect(noted).not.toHaveTextContent('High');
+    expect(noted.querySelector('[data-hint-dot]')).toBeNull();
+  });
+
   it('says what is set, and counts past two', async () => {
     seed({
       canvasGroupBy: 'priority',

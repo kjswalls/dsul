@@ -12,7 +12,8 @@ import { useDragStore } from '@/lib/drag-store';
 import { usePlannerPreviewEditable, usePlannerPreviewing, usePlannerSettled } from '@/lib/planner-ready';
 import { installPreviewEditGate } from '@/lib/preview-edit-gate';
 import { useDisplayDip } from '@/hooks/use-display-dip';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { prefersReducedMotion } from '@/lib/zen-transition';
 
 /**
  * The Today tab's view. Mobile ships a clamped subset of the desktop matrix
@@ -38,6 +39,7 @@ export function MobileViewRouter() {
   // A Display change redraws the view from faint (hooks/use-display-dip.ts).
   const rootRef = useRef<HTMLDivElement>(null);
   useDisplayDip('canvas', rootRef, { children: true });
+  useLayoutRise(rootRef, `${scope}:${layout}`, visible);
   // Ticks on the cached rows, as the desktop ViewRouter (lib/preview-edit-gate.ts).
   const editable = usePlannerPreviewEditable();
   useLayoutEffect(() => {
@@ -79,4 +81,32 @@ export function MobileViewRouter() {
       {visible ? view : <PlannerSkeleton variant={layout} scope={scope} />}
     </div>
   );
+}
+
+/** The new layout's rise: a short travel, no fade (today's lime stays whole). */
+export const LAYOUT_RISE = { durationMs: 260, risePx: 14, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' } as const;
+
+/**
+ * Picking Day or Week, or a layout, in the title menu (Kirby, 2026-12-28):
+ * the new view rises into place instead of appearing at once. Transform only,
+ * so nothing is faded through (the accent rule), and nothing outlives the
+ * animation. Not on the first draw, not while the skeleton shows, and off
+ * under reduced motion. A Display change has its own dip
+ * (hooks/use-display-dip.ts); a day step its own slide.
+ */
+function useLayoutRise(rootRef: RefObject<HTMLDivElement | null>, key: string, visible: boolean) {
+  const last = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const previous = last.current;
+    last.current = visible ? key : null;
+    const root = rootRef.current;
+    if (!visible || previous === null || previous === key || !root || prefersReducedMotion()) return;
+    for (const el of Array.from(root.children) as HTMLElement[]) {
+      if (typeof el.animate !== 'function') continue;
+      el.animate([{ transform: `translateY(${LAYOUT_RISE.risePx}px)` }, { transform: 'none' }], {
+        duration: LAYOUT_RISE.durationMs,
+        easing: LAYOUT_RISE.easing,
+      });
+    }
+  }, [rootRef, key, visible]);
 }

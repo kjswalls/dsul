@@ -19,7 +19,16 @@ interface SelectionStore {
   selectedIds: Set<string>;
   /** The last row toggled — the fixed end of a shift-click range. */
   anchorId: string | null;
+  /**
+   * The phone's selecting mode, begun by Select in a row's actions sheet: a tap
+   * on a row adds or removes it instead of opening it. Its own flag, not "one
+   * or more selected", because a plain tap also selects the row it opens. It
+   * ends with the last row let go.
+   */
+  selecting: boolean;
 
+  /** Begin selecting with this row alone; what an opened row left goes. */
+  startSelecting: (id: string) => void;
   /** Cmd/Ctrl-click: flip one row in or out; it becomes the range anchor. */
   toggle: (id: string) => void;
   /**
@@ -38,13 +47,16 @@ interface SelectionStore {
 export const useSelectionStore = create<SelectionStore>((set) => ({
   selectedIds: new Set(),
   anchorId: null,
+  selecting: false,
+
+  startSelecting: (id) => set({ selectedIds: new Set([id]), anchorId: id, selecting: true }),
 
   toggle: (id) =>
     set((s) => {
       const next = new Set(s.selectedIds);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return { selectedIds: next, anchorId: id };
+      return { selectedIds: next, anchorId: id, selecting: s.selecting && next.size > 0 };
     }),
 
   // Replaces the set (so re-ranging can shrink); anchorId is intentionally NOT
@@ -55,6 +67,7 @@ export const useSelectionStore = create<SelectionStore>((set) => ({
     set({
       selectedIds: new Set(ids),
       anchorId: ids.length ? ids[ids.length - 1] : null,
+      ...(ids.length ? null : { selecting: false }),
     }),
 
   prune: (existing) =>
@@ -68,12 +81,15 @@ export const useSelectionStore = create<SelectionStore>((set) => ({
       if (!dropped) return s;
       return {
         selectedIds: next,
+        selecting: s.selecting && next.size > 0,
         anchorId: s.anchorId && existing(s.anchorId) ? s.anchorId : null,
       };
     }),
 
   clear: () =>
-    set((s) => (s.selectedIds.size === 0 ? s : { selectedIds: new Set(), anchorId: null })),
+    set((s) =>
+      s.selectedIds.size === 0 && !s.selecting ? s : { selectedIds: new Set(), anchorId: null, selecting: false }
+    ),
 }));
 
 /**

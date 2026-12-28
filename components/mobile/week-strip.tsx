@@ -236,10 +236,26 @@ export function WeekStrip({
  * The grabber under the strip: pull down to open the month in place, up to
  * fold it; a tap toggles. A pointer-only twin of the month line's name, which
  * is the control a screen reader or keyboard uses, so it is hidden from both.
+ *
+ * Given `onPull` and `onLetGo`, the month follows the finger (the title
+ * menu's, Kirby 2026-12-28): `onPull` hears how far it has moved, and
+ * `onLetGo` where it ended, to settle. Without them a pull of 20px flips it.
  */
-export function MonthGrabber({ open, onOpen }: { open: boolean; onOpen: (open: boolean) => void }) {
+export function MonthGrabber({
+  open,
+  onOpen,
+  onPull,
+  onLetGo,
+}: {
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onPull?: (dy: number) => void;
+  onLetGo?: (dy: number) => void;
+}) {
   const start = useRef<number | null>(null);
   const done = useRef(false);
+  const pulling = useRef(false);
+  const live = !!onPull && !!onLetGo;
   return (
     // A button, or Chrome on Android gives a touch on it to the day above.
     <button
@@ -252,22 +268,33 @@ export function MonthGrabber({ open, onOpen }: { open: boolean; onOpen: (open: b
       onPointerDown={(e) => {
         start.current = e.clientY;
         done.current = false;
+        pulling.current = false;
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }}
       onPointerMove={(e) => {
         if (start.current == null || done.current) return;
         const dy = e.clientY - start.current;
+        if (live) {
+          if (!pulling.current && Math.abs(dy) < 4) return;
+          pulling.current = true;
+          onPull(dy);
+          return;
+        }
         if ((dy > 20 && !open) || (dy < -20 && open)) {
           done.current = true;
           onOpen(!open);
         }
       }}
-      onPointerUp={() => {
-        if (start.current != null && !done.current) onOpen(!open);
+      onPointerUp={(e) => {
+        if (start.current != null && live && pulling.current) onLetGo(e.clientY - start.current);
+        else if (start.current != null && !done.current) onOpen(!open);
         start.current = null;
+        pulling.current = false;
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
+        if (start.current != null && live && pulling.current) onLetGo(e.clientY - start.current);
         start.current = null;
+        pulling.current = false;
       }}
       className="grid h-4 w-full cursor-ns-resize touch-none place-items-center"
     >

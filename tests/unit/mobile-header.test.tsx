@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { useUIStore } from '@/lib/ui-store';
 
 /**
@@ -213,7 +213,7 @@ describe('the week strip and the month (round 8)', () => {
     expect(screen.queryByTestId('mobile-view-menu')).not.toBeInTheDocument();
   });
 
-  it('opens and folds the month with a pull on the grabber', () => {
+  it('opens and folds the month with a pull on the grabber', async () => {
     renderHeader();
     openMenu();
     const grab = screen.getByTestId('mobile-month-grabber');
@@ -221,10 +221,30 @@ describe('the week strip and the month (round 8)', () => {
     fireEvent.pointerMove(grab, { clientY: 130, pointerId: 1 });
     fireEvent.pointerUp(grab, { clientY: 130, pointerId: 1 });
     expect(screen.getByTestId('mobile-calendar')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveAttribute('aria-expanded', 'true');
     fireEvent.pointerDown(grab, { clientY: 130, pointerId: 1 });
     fireEvent.pointerMove(grab, { clientY: 100, pointerId: 1 });
     fireEvent.pointerUp(grab, { clientY: 100, pointerId: 1 });
-    expect(screen.queryByTestId('mobile-calendar')).toBeNull();
+    // Folded at once; the month leaves once its fold has run.
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(screen.queryByTestId('mobile-calendar')).toBeNull());
+  });
+
+  it('follows a pull on the grabber, and a short one settles back', () => {
+    renderHeader();
+    openMenu();
+    const grab = screen.getByTestId('mobile-month-grabber');
+    fireEvent.pointerDown(grab, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(grab, { clientY: 160, pointerId: 1 });
+    // Mid-pull the month is there, clipped to a box between the two heights.
+    const box = screen.getByTestId('mobile-calendar').parentElement!;
+    const mid = parseFloat(box.style.height);
+    expect(mid).toBeGreaterThan(58);
+    expect(mid).toBeLessThan(6 * 44 + 24);
+    fireEvent.pointerMove(grab, { clientY: 110, pointerId: 1 });
+    fireEvent.pointerUp(grab, { clientY: 110, pointerId: 1 });
+    // Only 10px down at the end: it settles folded.
+    expect(screen.getByTestId('mobile-calendar-open')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('puts Back to today on the month line as a chip', async () => {
@@ -319,10 +339,21 @@ describe('the title menu (E2)', () => {
     expect(screen.getByTestId('mobile-layout-buckets')).toHaveAccessibleName('Buckets');
   });
 
-  it('folds on a tap off the card, and on Escape', () => {
+  it('folds on a tap off the card (not a drag), and on Escape', () => {
     renderHeader();
     openMenu();
-    fireEvent.click(screen.getByTestId('mobile-menu-scrim'));
+    // A drag off the card only scrolls: the card stays.
+    fireEvent.pointerDown(document.body, { clientX: 10, clientY: 400, isPrimary: true });
+    fireEvent.pointerUp(document.body, { clientX: 10, clientY: 300, isPrimary: true });
+    expect(screen.getByTestId('mobile-view-menu')).toBeInTheDocument();
+    // A tap folds it, and its click reaches nothing under it.
+    const under = vi.fn();
+    document.body.addEventListener('click', under);
+    fireEvent.pointerDown(document.body, { clientX: 10, clientY: 400, isPrimary: true });
+    fireEvent.pointerUp(document.body, { clientX: 10, clientY: 400, isPrimary: true });
+    fireEvent.click(document.body);
+    document.body.removeEventListener('click', under);
+    expect(under).not.toHaveBeenCalled();
     expect(screen.queryByTestId('mobile-view-menu')).toBeNull();
     openMenu();
     fireEvent.keyDown(screen.getByTestId('mobile-view-menu'), { key: 'Escape' });

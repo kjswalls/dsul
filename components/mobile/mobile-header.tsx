@@ -2,7 +2,7 @@
 
 import { useAskTab } from '@/lib/use-ask-tab';
 import { useShallow } from 'zustand/react/shallow';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import Link from 'next/link';
 import { addDays, addMonths, format, isSameDay, isToday, isTomorrow, isYesterday, startOfMonth } from 'date-fns';
 import {
@@ -34,6 +34,7 @@ import { useViewStore, type ViewLayout } from '@/lib/view-store';
 import { goToDate, goToDay } from '@/lib/nav-commands';
 import { phoneLayouts, phoneView, weekOf, weekRangeLabel, weekStartIndex } from '@/lib/phone-today';
 import { cn } from '@/lib/utils';
+import { prefersReducedMotion } from '@/lib/zen-transition';
 import { savedHereText, useSavedHere } from '@/hooks/use-saved-here';
 import { SavedHereWords } from '@/components/shell/saved-here-line';
 import { useOpenConsole } from '@/lib/console-door';
@@ -80,7 +81,10 @@ const LAYOUT_META: Record<ViewLayout, { label: string; icon: typeof Rows3 }> = {
  * Day | Week and the layouts as icons) become one raised card, and the chips move
  * into the tray under it, as desktop's shelf sits under its card header. The
  * list does not move: `--m-head-h` holds its resting value while the card is
- * out. Another tap on the title, a tap outside the card or Escape folds it.
+ * out, and it still scrolls under the card (Kirby, 2026-12-28). Another tap
+ * on the title, a tap outside the card or Escape folds it; a drag outside it
+ * only scrolls, and the tap that folds it never reaches the row under it
+ * (`useTapOffFolds`).
  * Back to today shows under the line while you are away.
  *
  * On Day × Buckets the part track (S1) hangs under the header and stays as the
@@ -108,6 +112,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   const displayRef = useRef<DisplayMenuHandle>(null);
   const titleRef = useRef<HTMLButtonElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setMounted(true), []);
   // Held while the card is out: it lies over the list, which stays put.
@@ -131,6 +136,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
     scope === 'week' ? 'Week' : format(selectedDate, relativeDay ? 'EEE, MMM d' : 'MMM d');
   const savedHere = useSavedHere();
   const fold = () => setMenuOpen(false);
+  useTapOffFolds(menuOpen, trayRef, fold);
   const displayKeyRef = useRef<HTMLButtonElement>(null);
   const displayLit = useDisplaySummary('canvas').activeCount > 0;
   // The tile's day: the day on screen, or on Week the week's first.
@@ -157,22 +163,16 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
     >
       <span aria-hidden className="m-head-fade pointer-events-none absolute inset-x-0 top-0" />
 
-      {/* Open, a tap anywhere off the card folds it. Not a button in the tab
-          order: Escape and the title already fold it from the keyboard. */}
-      {menuOpen && (
-        <div
-          aria-hidden
-          data-testid="mobile-menu-scrim"
-          onClick={fold}
-          className="pointer-events-auto fixed inset-0"
-        />
-      )}
-
       <div className="relative px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
         {/* The tray and the card: nothing at rest, so the keys and the chips
             float on their own frost; open, the tray holds a raised card (the
             title row and the menu) with the chips under it. */}
-        <div className={cn('m-head-tray', menuOpen && 'pointer-events-auto')} data-open={menuOpen ? '' : undefined}>
+        <div
+          ref={trayRef}
+          data-testid="mobile-head-tray"
+          className={cn('m-head-tray', menuOpen && 'pointer-events-auto')}
+          data-open={menuOpen ? '' : undefined}
+        >
           <div className="m-head-card">
             <div className="flex items-center gap-1">
               <button
@@ -281,12 +281,205 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   );
 }
 
+/** How far a press may wander, and how long it may last, and still be a tap. */
+const TAP_SLOP_PX = 10;
+const TAP_MS = 500;
+
+/**
+ * While the card is out the list still scrolls under it (Kirby, 2026-12-28),
+ * so there is no scrim: a TAP outside the tray folds it, and a drag (a scroll,
+ * a held row, a pull that started or ended on the card) never does. The click
+ * that tap would make is swallowed, so folding the card never also opens or
+ * ticks the row under the finger. A pointer the browser takes over for a
+ * scroll ends in pointercancel, which is never a tap.
+ */
+function useTapOffFolds(open: boolean, insideRef: RefObject<HTMLElement | null>, fold: () => void) {
+  const foldRef = useRef(fold);
+  useEffect(() => {
+    foldRef.current = fold;
+  });
+  useEffect(() => {
+    if (!open) return;
+    let start: { x: number; y: number; at: number } | null = null;
+    const inside = (target: EventTarget | null) =>
+      target instanceof Node && !!insideRef.current?.contains(target);
+    const down = (e: PointerEvent) => {
+      if (e.isPrimary === false) return;
+      start = inside(e.target) ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    };
+    const up = (e: PointerEvent) => {
+      const s = start;
+      start = null;
+      if (!s || e.isPrimary === false || inside(e.target)) return;
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > TAP_SLOP_PX || e.timeStamp - s.at > TAP_MS) return;
+      swallowNextClick();
+      foldRef.current();
+    };
+    const cancel = () => {
+      start = null;
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('pointerup', up, true);
+    document.addEventListener('pointercancel', cancel, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('pointerup', up, true);
+      document.removeEventListener('pointercancel', cancel, true);
+    };
+  }, [open, insideRef]);
+}
+
+/** The click a folding tap would make, eaten before it reaches anything. */
+function swallowNextClick() {
+  const eat = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  document.addEventListener('click', eat, { capture: true, once: true });
+  // A tap that makes no click (a moved target, a cancelled press) must not
+  // leave the next real click eaten.
+  window.setTimeout(() => document.removeEventListener('click', eat, true), 400);
+}
+
 /** S1 under the title, on Day × Buckets. */
 function HeaderPartTrack() {
   const { part, nowPart, pick } = usePhonePart();
   // Inside the header, so the frost band reaches under it too and the parts
   // scrolled up beside it blur rather than show through (Kirby, 2026-12-21).
   return <PartTrack part={part} nowPart={nowPart} onPick={pick} className="relative px-[var(--m-key-gutter)] pt-2" />;
+}
+
+/** The month's grow and fold, and where a pull settles. */
+const MONTH_EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const MONTH_MS = 300;
+/** A pull this far toward the other state settles there. */
+const MONTH_COMMIT_PX = 24;
+/** Before anything is measured (and in tests): the strip, and six weeks of 44px days. */
+const STRIP_H = 58;
+const MONTH_H = 6 * 44 + 24;
+
+/**
+ * The month under the title menu's strip, as one box that grows from the
+ * strip's height to the month's and back (Kirby, 2026-12-28): a pull on the
+ * grabber moves it with the finger, and letting go settles it open or folded,
+ * by which way it was pulled. A tap (the grabber, the month's name) runs the
+ * same grow. Growing, the month is drawn from the chosen day's week down, so
+ * the strip seems to open into it, and folding runs that back. Transforms and
+ * a clipped height only: nothing fades, so today's lime stays at full strength.
+ */
+function useMonthFold(selectedDate: Date) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+  /** 0 the strip, 1 the month. */
+  const [progress, setProgress] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  /** Where it is going, or rests: open or folded. */
+  const [target, setTarget] = useState(false);
+  const progressRef = useRef(0);
+  const fromRef = useRef(0);
+  const draggingRef = useRef(false);
+  const [sizes, setSizes] = useState({ strip: STRIP_H, month: MONTH_H, row: 0 });
+  const span = Math.max(1, sizes.month - sizes.strip);
+  const unmountTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(unmountTimer.current), []);
+
+  const go = (p: number) => {
+    progressRef.current = p;
+    setProgress(p);
+  };
+
+  // The strip's height while it is the one drawn; the month's, and the
+  // chosen day's row in it, once it is. Measured before paint, so the first
+  // frame of a grow already has them.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const inner = innerRef.current;
+    if (!mounted && box) {
+      const h = box.getBoundingClientRect().height;
+      if (h > 0) setSizes((s) => (s.strip === h ? s : { ...s, strip: h }));
+      return;
+    }
+    if (!mounted || !inner) return;
+    const h = inner.scrollHeight;
+    const cell = inner.querySelector(`[data-day="${format(selectedDate, 'yyyy-MM-dd')}"]`);
+    // Both are moved by the same transform, so their gap is the row's place.
+    const row = cell ? Math.max(0, cell.getBoundingClientRect().top - inner.getBoundingClientRect().top) : 0;
+    setSizes((s) => (s.row === row && (h <= 0 || s.month === h) ? s : { ...s, month: h > 0 ? h : s.month, row }));
+  }, [mounted, selectedDate]);
+
+  const set = (open: boolean, { now = false }: { now?: boolean } = {}) => {
+    window.clearTimeout(unmountTimer.current);
+    draggingRef.current = false;
+    setDragging(false);
+    setTarget(open);
+    if (open) {
+      setMounted(true);
+      if (now || prefersReducedMotion()) return go(1);
+      // Mounted at the strip's height first, then grown, so it animates.
+      go(0);
+      requestAnimationFrame(() => requestAnimationFrame(() => go(1)));
+      return;
+    }
+    if (now || prefersReducedMotion() || !mounted) {
+      go(0);
+      setMounted(false);
+      return;
+    }
+    go(0);
+    unmountTimer.current = window.setTimeout(() => setMounted(false), MONTH_MS + 40);
+  };
+
+  const pull = (dy: number) => {
+    window.clearTimeout(unmountTimer.current);
+    if (!draggingRef.current) {
+      draggingRef.current = true;
+      fromRef.current = mounted ? progressRef.current : 0;
+      setDragging(true);
+      setMounted(true);
+    }
+    go(Math.min(1, Math.max(0, fromRef.current + dy / span)));
+  };
+
+  const letGo = (dy: number) => {
+    const wasOpen = fromRef.current > 0.5;
+    const open = wasOpen ? dy > -MONTH_COMMIT_PX : dy > MONTH_COMMIT_PX;
+    draggingRef.current = false;
+    setDragging(false);
+    if (open) {
+      setTarget(true);
+      go(1);
+    } else {
+      set(false);
+    }
+  };
+
+  const { strip, month: monthH, row } = sizes;
+  const ease = dragging ? 'none' : `${MONTH_MS}ms ${MONTH_EASE}`;
+  const boxStyle: CSSProperties | undefined = mounted
+    ? {
+        height: strip + (monthH - strip) * progress,
+        overflow: 'hidden',
+        transition: dragging ? 'none' : `height ${ease}`,
+      }
+    : undefined;
+  const innerStyle: CSSProperties = {
+    transform: `translateY(${-row * (1 - progress)}px)`,
+    transition: dragging ? 'none' : `transform ${ease}`,
+  };
+
+  return {
+    boxRef,
+    innerRef,
+    mounted,
+    /** Open (or opening), or pulled past halfway; folding counts as folded at once. */
+    open: mounted && (dragging ? progress > 0.5 : target),
+    set,
+    pull,
+    letGo,
+    boxStyle,
+    innerStyle,
+  };
 }
 
 /**
@@ -312,8 +505,19 @@ function TitleMenu({
   );
   const { setScope, setLayout } = useViewStore(useShallow((s) => ({ setScope: s.setScope, setLayout: s.setLayout })));
   // The month opens in place, from the strip (round 8): the month line's
-  // name or the grabber under the strip.
-  const [monthOpen, setMonthOpen] = useState(false);
+  // name or the grabber under the strip, which the month follows as it is
+  // pulled (Kirby, 2026-12-28; `useMonthFold`).
+  const {
+    boxRef: monthBoxRef,
+    innerRef: monthInnerRef,
+    mounted: monthMounted,
+    open: monthOpen,
+    set: setMonthOpen,
+    pull: pullMonth,
+    letGo: letGoMonth,
+    boxStyle: monthBoxStyle,
+    innerStyle: monthInnerStyle,
+  } = useMonthFold(selectedDate);
   const [month, setMonth] = useState(() => startOfMonth(selectedDate));
   const today = new Date();
   // "Back to today" while the day (or, on Week, the week) on screen is not it.
@@ -397,8 +601,9 @@ function TitleMenu({
         )}
       </div>
 
-      {monthOpen ? (
-        <div id="mobile-month" data-testid="mobile-calendar" className="px-0.5">
+      <div ref={monthBoxRef} style={monthBoxStyle} className="relative">
+      {monthMounted ? (
+        <div ref={monthInnerRef} style={monthInnerStyle} id="mobile-month" data-testid="mobile-calendar" className="px-0.5">
           <MonthSheetCalendar
             header={false}
             selected={selectedDate}
@@ -407,7 +612,7 @@ function TitleMenu({
             weekStartsOn={weekStartIndex(weekStartDay)}
             onPick={(date) => {
               goToDay(date);
-              setMonthOpen(false);
+              setMonthOpen(false, { now: true });
               onFold();
             }}
           />
@@ -423,8 +628,17 @@ function TitleMenu({
           onScrub={(d) => setSelectedDate(d)}
         />
       )}
+      </div>
 
-      <MonthGrabber open={monthOpen} onOpen={openMonth} />
+      <MonthGrabber
+        open={monthOpen}
+        onOpen={openMonth}
+        onPull={(dy) => {
+          if (!monthMounted) setMonth(startOfMonth(selectedDate));
+          pullMonth(dy);
+        }}
+        onLetGo={letGoMonth}
+      />
 
       {/* R1 Fill (round 8): the two tracks share the width. Display went up
           to the header's line in round 9. */}

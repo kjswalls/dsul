@@ -50,7 +50,8 @@ import { cn } from '@/lib/utils';
  * A skip fades the row out and its chip up here, with one gentle wash
  * (lib/skip-travel.ts), which finds the shelf by `data-skip-shelf`, a new line
  * by `data-shelf-line` (whose `data-shelf-label` fades up with the chip), and
- * the folded phone line's count by `data-shelf-count`.
+ * the folded phone line's count by `data-shelf-count` and its ground by
+ * `data-shelf-plate`.
  *
  * On the phone (Kirby's Folded line, 2026-12-15) both lines start folded into
  * one quiet line, "2 skipped · 1 paused ›"; a tap unfolds them, and the
@@ -90,15 +91,21 @@ export function SkippedShelf({
           data-testid="shelf-fold"
           aria-expanded={!folded}
           onClick={() => setPhoneOpen(folded)}
-          className="text-muted-foreground/80 -my-1 flex h-8 items-center gap-1 self-start text-(length:--text-xs)"
+          className="text-muted-foreground/80 -my-1 -ml-2 flex h-8 items-center self-start text-(length:--text-xs)"
         >
-          {/* Two spans, so a skip can fade up its own count (lib/skip-travel.ts). */}
-          <span data-shelf-summary>
-            {rows.length > 0 && <span data-shelf-count="skipped">{rows.length} skipped</span>}
-            {rows.length > 0 && pausedCount > 0 && ' · '}
-            {pausedCount > 0 && <span data-shelf-count="paused">{pausedCount} paused</span>}
+          {/* What the wash paints: about 8px clear of the words on every side,
+              inside a taller tap target. The left pad hangs into the shelf's own,
+              so the words stay in line with the chips; the right one is short
+              because the chevron's glyph sits well inside its box. */}
+          <span data-shelf-plate className="flex h-[26px] items-center gap-1 pr-1 pl-2">
+            {/* Two spans, so a skip can fade up its own count (lib/skip-travel.ts). */}
+            <span data-shelf-summary>
+              {rows.length > 0 && <span data-shelf-count="skipped">{rows.length} skipped</span>}
+              {rows.length > 0 && pausedCount > 0 && ' · '}
+              {pausedCount > 0 && <span data-shelf-count="paused">{pausedCount} paused</span>}
+            </span>
+            <Chevron aria-hidden className="size-3.5" strokeWidth={1.75} />
           </span>
-          <Chevron aria-hidden className="size-3.5" strokeWidth={1.75} />
         </button>
       )}
       {!folded && rows.length > 0 && (
@@ -250,11 +257,11 @@ function PausedItemChip({ row, date }: { row: PausedOnDay['items'][number]; date
   );
 }
 
-/** The row's own click contract: Ctrl/⌘ toggles, Shift extends, a plain click selects it and opens it in the sidebar. */
+/** The row's own click contract: Ctrl/⌘ toggles (so does any tap while the phone is selecting), Shift extends, a plain click selects it and opens it in the sidebar. */
 function openRow(e: ReactMouseEvent, row: RowItem) {
   const { item, itemType } = row;
   const selection = useSelectionStore.getState();
-  if (e.metaKey || e.ctrlKey) return selection.toggle(item.id);
+  if (e.metaKey || e.ctrlKey || selection.selecting) return selection.toggle(item.id);
   if (e.shiftKey) return selection.selectRange(rangeIds(selection.anchorId, item.id));
   selection.replace([item.id]);
   openEditFor(item, itemType);

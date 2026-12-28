@@ -528,6 +528,8 @@ export function ScheduleBlock({
   // surfaces do) — its dense pane leaves no safe slot — so selection here is a
   // ring + modifier-click, discoverable once a selection exists elsewhere.
   const isMultiSelected = useSelectionStore((s) => s.selectedIds.has(entry.item.id));
+  // The phone's selecting mode: a tap adds or removes the block.
+  const selecting = useSelectionStore((s) => s.selecting) && isMobile;
   const isWeek = variant === 'week';
   const { item, itemType } = entry;
   const isTask = itemType === 'task';
@@ -872,7 +874,7 @@ export function ScheduleBlock({
   // swipe: on the grid a sideways finger is a scroll or a drag. A hold that
   // moves is still the drag (lib/dnd/hold-touch-sensor.ts). Off the phone the
   // hook hands back no handlers, so the desktop's block is unchanged.
-  const peek = usePeekHold((from) => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, from }), isMobile);
+  const peek = usePeekHold((from) => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, from }), isMobile && !selecting);
   const wasDraggedRef = useRef(false);
   useEffect(() => {
     if (isDragging) {
@@ -979,6 +981,8 @@ export function ScheduleBlock({
 
   const checkbox = isTask ? (
     <button
+      // Where the phone's peek lands its own box (components/mobile/peek-overlay.tsx).
+      data-row-box=""
       // Ticks while the cached planner shows (lib/preview-edit-gate.ts).
       data-preview-ok="tap"
       onClick={(e) => {
@@ -1223,6 +1227,15 @@ export function ScheduleBlock({
           // element the recession is spent on.
           data-block-id={item.id}
           data-receded={receded ? 'true' : 'false'}
+          // Capture, so its checkbox is part of the switch too.
+          onClickCapture={
+            selecting
+              ? (e) => {
+                  e.stopPropagation();
+                  if (!wasDraggedRef.current) useSelectionStore.getState().toggle(item.id);
+                }
+              : undefined
+          }
           onClick={(e) => {
             if (wasDraggedRef.current) return;
             const selection = useSelectionStore.getState();
