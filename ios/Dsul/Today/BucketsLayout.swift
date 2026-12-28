@@ -126,8 +126,8 @@ struct BucketsLayout: View {
         let next = planner.nextUp(in: bucketOrder.flatMap { buckets[$0] ?? [] }, on: planner.selectedDay,
                                   nowMin: nowMin)
         // (R2-1) Today's day done (lib/day-done.ts), on All and every part's
-        // page, as Day List shows it.
-        let dayDone = planner.isOnToday ? planner.dayDone : nil
+        // page, as Day List shows it, while Display hides nothing.
+        let dayDone = planner.isOnToday && !planner.display.narrows ? planner.dayDone : nil
         let nowPart: DayBucket? = planner.isOnToday ? DayBucket(currentBucket(minute: nowMin)) : nil
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets

@@ -1,7 +1,7 @@
 import DsulCore
 import SwiftUI
 
-/// Week × List (design §4.3, W2): the filter chips, then the selected day's
+/// Week × List (design §4.3, W2): the selected day's
 /// week as seven day sections in one list, the week starting on the user's
 /// Week starts on. Each day keeps its Day list's own grouping, worked out for
 /// that day alone as lib/grouping.ts `routineGroups` does (DsulCore's port;
@@ -15,19 +15,17 @@ import SwiftUI
 /// (`SheetDay.on`). "Now" shows on today's rows alone. A day's heading opens
 /// that day in Day. A row swipes to sort it and a still hold peeks it, at
 /// its own day (mobile overhaul R2-1, `rowMoves`). The list opens on the selected day's section, and goes
-/// back to it when the selected day moves (Go to date, Today); the chips stay
-/// above it as a bar. Signed in, a pull refreshes it.
+/// back to it when the selected day moves (Go to date, Today); Display's chips
+/// stay above it as a bar. Signed in, a pull refreshes it.
 struct WeekList: View {
     var nowMin: Int
     /// A heading's tap: that day, in Day.
     var openDay: (DayString) -> Void
 
     @Environment(SamplePlanner.self) private var planner
-    @State private var filter: ListFilter = .all
 
     var body: some View {
         let week = planner.weekRows(of: planner.selectedDay)
-        let weekRows = week.flatMap(\.rows)
         ScrollViewReader { proxy in
             List {
                 if !planner.hasLoaded {
@@ -43,12 +41,6 @@ struct WeekList: View {
             .listStyle(.plain)
             // Snug rows (mobile overhaul, mock #d-r2): 40pt, 15pt text.
             .environment(\.defaultMinListRowHeight, ShellMetrics.snugRowHeight)
-            // The chips are a bar over the list, not its first row: the list
-            // opens on the selected day's heading, which would scroll a first
-            // row out of sight every time Week opens (§4.3 keeps the chips).
-            .safeAreaBar(edge: .top) {
-                FilterChips(filter: $filter, rows: weekRows)
-            }
             .modifier(LiveRefresh(planner: planner))
             .onAppear {
                 proxy.scrollTo(planner.selectedDay, anchor: .top)
@@ -61,13 +53,6 @@ struct WeekList: View {
                 // selected one then.
                 if loaded { proxy.scrollTo(planner.selectedDay, anchor: .top) }
             }
-            .onChange(of: planner.chipProjects(in: weekRows)) { _, projects in
-                // A project chip can vanish when the week changes; fall back
-                // to All.
-                if case .project(let name) = filter, !projects.contains(name) {
-                    filter = .all
-                }
-            }
         }
     }
 
@@ -76,7 +61,7 @@ struct WeekList: View {
     @ViewBuilder
     private func daySection(_ week: WeekDayRows) -> some View {
         let day = week.day
-        let sections = planner.listSections(filter, rows: week.rows, on: day)
+        let sections = planner.listSections(.all, rows: week.rows, on: day)
         // (Calm Today) Today's next row wears its length; no other day has one.
         let next = planner.nextUp(in: sections.flatMap(\.items), on: day, nowMin: nowMin)
         Section {
@@ -88,18 +73,20 @@ struct WeekList: View {
             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 2, trailing: 16))
 
             if sections.isEmpty {
-                // Nothing on the day at all, or only what the chip hides.
+                // Nothing on the day at all, or only what Display hides.
                 // (Phase 6, Q1) A plain line, no link, as the web's phone
                 // week (components/views/week-list.tsx): no italics.
-                Text(week.rows.isEmpty ? PlannerFormat.nothingPlanned : PlannerFormat.nothingMatches)
+                Text(planner.display.narrows ? PlannerFormat.nothingMatches : PlannerFormat.nothingPlanned)
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
                     .listRowSeparator(.hidden)
             }
             ForEach(sections) { section in
-                WeekGroupLabel(section: section)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
+                if !section.title.isEmpty {
+                    WeekGroupLabel(section: section)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
+                }
                 ForEach(section.items) { item in
                     row(item, on: day, meta: planner.quietMeta(item, next: next))
                 }

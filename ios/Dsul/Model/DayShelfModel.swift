@@ -60,7 +60,8 @@ extension SamplePlanner {
             ShelfChip(kind: .skipped(item.id), title: item.title, keyWord: DayShelf.unskipWord,
                       canAct: offers(.unskip, item, verbContext(for: item, on: day)))
         }
-        if let paused = pausedLine(on: day) {
+        // Display's Show paused: off, the line is hidden everywhere.
+        if display.showPaused, let paused = pausedLine(on: day) {
             shelf.paused = paused.items.map { item in
                 ShelfChip(kind: .pausedItem(item.id), title: item.title, keyWord: DayShelf.resumeWord,
                           canAct: offers(.resume, item, verbContext(for: item, on: day)))

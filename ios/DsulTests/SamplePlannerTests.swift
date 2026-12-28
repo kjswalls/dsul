@@ -712,6 +712,37 @@ import Testing
         #expect(sections.reduce(0) { $0 + $1.items.count } == planner.count(.all))
     }
 
+    /// Display (DisplaySheet.swift): its filters reach every layout through
+    /// the day's rows; its grouping, order and fold shape the List.
+    @Test func displayNarrowsGroupsAndFoldsTheList() {
+        let planner = makePlanner()
+        let all = planner.count(.all)
+        planner.display.type = .habits
+        #expect(planner.count(.all) == planner.count(.habits))
+        #expect(planner.listSections(.all).allSatisfy { $0.items.allSatisfy(\.isHabit) })
+        planner.display.type = .all
+        #expect(planner.count(.all) == all)
+
+        planner.display.foldRoutines = false
+        #expect(!planner.listSections(.all).contains { $0.kind == .routine })
+        planner.display.group = .ungrouped
+        let one = planner.listSections(.all)
+        #expect(one.count == 1 && one[0].title.isEmpty && one[0].items.count == all)
+
+        planner.display.group = .type
+        #expect(planner.listSections(.all).map(\.title) == ["Habits", "Tasks"])
+        planner.display.sort = .title
+        let tasks = planner.listSections(.all)[1].items.map(\.title)
+        #expect(tasks == tasks.sorted { $0.compare($1, options: [.caseInsensitive, .numeric, .diacriticInsensitive]) == .orderedAscending })
+    }
+
+    /// Show paused off hides the day's Paused line.
+    @Test func displayShowPausedHidesThePausedLine() {
+        let planner = makePlanner()
+        planner.display.showPaused = false
+        #expect(planner.dayShelf(skipped: [], on: planner.selectedDay).paused.isEmpty)
+    }
+
     @Test func filteringNarrowsTheSections() {
         let planner = makePlanner()
         #expect(planner.listSections(.habits).allSatisfy { $0.items.allSatisfy(\.isHabit) })
