@@ -123,11 +123,16 @@ struct FrostKeyBackground: View {
     @Environment(\.keysOnCard) private var onCard
     /// Today's header keys are clear glass (G4, Kirby 2026-12-27).
     @Environment(\.keysGlass) private var glass
+    /// The tabs' top lines draw bare icons, no face at all (round 9).
+    @Environment(\.keysBare) private var bare
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         ZStack {
-            if glass && !onCard {
+            if bare {
+                // Round 9: a bare icon; the press scale is its feedback.
+                Color.clear
+            } else if glass && !onCard {
                 GlassKeyFace(shape: shape)
             } else if !onCard {
                 shape.offset(y: 1.5).subtracting(shape)
@@ -201,6 +206,10 @@ extension EnvironmentValues {
     @Entry var keysOnCard: Bool = false
     /// The keys are clear glass rather than frost (G4, Today's header).
     @Entry var keysGlass: Bool = false
+    /// The keys are bare icons on a tab's top line, like a phone's own top
+    /// bar (round 9, Kirby's L3 + D4s, 2026-12-28; web `.m-bar-key`). Each
+    /// keeps its full 42pt tap.
+    @Entry var keysBare: Bool = false
 }
 
 /// G4's clear glass (phone web's `.m-head .m-frost-key`): barely tinted, the

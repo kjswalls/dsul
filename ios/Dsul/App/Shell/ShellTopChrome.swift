@@ -10,14 +10,19 @@ extension View {
     /// Today passes `.clear` (G4, Kirby 2026-12-27): the page colour fading
     /// to clear past the keys, and a title that may take the row between
     /// the keys (`titleFills`).
+    ///
+    /// `line` (round 9, Kirby 2026-12-28; web's header): one line like a
+    /// phone's own top bar. `leading` (a back key, or nothing) then the title
+    /// on the left, and `trailing` on the right; with it, set `keysBare`.
     func shellTopChrome<Leading: View, Title: View, Trailing: View>(
         band: ShellTopBand = .fade,
         titleFills: Bool = false,
+        line: Bool = false,
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder title: () -> Title,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        modifier(ShellTopChrome(band: band, titleFills: titleFills,
+        modifier(ShellTopChrome(band: band, titleFills: titleFills, line: line,
                                 leading: leading(), title: title(), trailing: trailing()))
     }
 }
@@ -52,6 +57,7 @@ extension EnvironmentValues {
 private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewModifier {
     var band: ShellTopBand
     var titleFills: Bool
+    var line: Bool
     var leading: Leading
     var title: Title
     var trailing: Trailing
@@ -82,14 +88,25 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
                     case .none:
                         EmptyView()
                     }
-                    ZStack {
-                        title
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal, ShellMetrics.keySize + (titleFills ? 8 : 24))
-                        HStack(alignment: .center) {
-                            leading
-                            Spacer(minLength: 8)
-                            trailing
+                    Group {
+                        if line {
+                            HStack(alignment: .center, spacing: 2) {
+                                leading
+                                title
+                                Spacer(minLength: 8)
+                                trailing
+                            }
+                        } else {
+                            ZStack {
+                                title
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, ShellMetrics.keySize + (titleFills ? 8 : 24))
+                                HStack(alignment: .center) {
+                                    leading
+                                    Spacer(minLength: 8)
+                                    trailing
+                                }
+                            }
                         }
                     }
                     .frame(height: ShellMetrics.keySize)

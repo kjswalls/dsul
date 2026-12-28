@@ -88,18 +88,18 @@ struct BraindumpDrawerView: View {
         }
     }
 
-    /// The page's top: "Braindump" between the shell's key slots, the
-    /// avatar key on the right, on the page colour.
+    /// The page's top, Today's line (round 9): "Braindump" on the left, the
+    /// avatar a bare icon on the right, on the page colour.
     private var titleRow: some View {
-        ZStack {
+        HStack {
             Text("Braindump")
                 .font(.headline)
                 .foregroundStyle(Color.primary)
                 .accessibilityAddTraits(.isHeader)
-            HStack {
-                Spacer(minLength: 8)
-                AvatarMenu(asKey: true)
-            }
+                .padding(.leading, 6)
+            Spacer(minLength: 8)
+            AvatarMenu(asKey: true)
+                .environment(\.keysBare, true)
         }
         .frame(height: ShellMetrics.keySize)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

@@ -350,7 +350,12 @@ moves a week), one line of Day | Week, the layouts as icons alone
 off today. Round 8 (Kirby 2026-12-27): a month line over the strip (`MonthMath.title`, the name opens a
 six-week `MonthGrid` in place; a Today chip at its end while away), the strip pages with the finger
 and scrubs from the chosen day, a grabber pulls the month open, and the line's two tracks share the
-width (no calendar key); the avatar keeps a ring on the card. A tap on the title or outside the card folds it; a swipe across
+width (no calendar key); the avatar keeps a ring on the card. Round 9 (Kirby's L3 + D4s, 2026-12-28): the
+top is one line like a phone's own bar (`shellTopChrome(line: true)`): the title on the left as a small
+`CalendarTile` (band and day number, a lime square on today) with the short weekday
+(`PlannerFormat.weekdayShort`, or "Week") and a `FrostChevron`; Organize and the avatar as bare icons on the
+right (`keysBare`, set on the line only so pushed pages keep their keys). Ask and Braindump follow the same rule.
+Web's Display icon on that line has no iPhone twin. A tap on the title or outside the card folds it; a swipe across
 the title moves a day (a week in Week). Web's Display key and chips have no
 iPhone twin (the iPhone has no Display setting). `LayoutSwitcher` is gone;
 its VoiceOver adjustable action and Show week / Show day live on the title.

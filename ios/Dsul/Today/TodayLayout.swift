@@ -283,6 +283,11 @@ extension PlannerFormat {
         return dayStyle(locale).weekday(.wide).format(noon(day))
     }
 
+    /// The header's word beside its calendar tile (round 9, D4s): "Mon".
+    static func weekdayShort(_ day: DayString, locale: Locale = .autoupdatingCurrent) -> String {
+        return dayStyle(locale).weekday(.abbreviated).format(noon(day))
+    }
+
     /// A week day's heading, beside the weekday: "Oct 1".
     static func headingDate(_ day: DayString, locale: Locale = .autoupdatingCurrent) -> String {
         return dayStyle(locale).month(.abbreviated).day().format(noon(day))
