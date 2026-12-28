@@ -73,7 +73,7 @@ export function SwipeRow({ item, dateStr, onMore, children }: SwipeRowProps) {
 
   const peek = usePeekHold(
     useCallback(
-      () => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, more: onMore }),
+      (from: HTMLElement) => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, more: onMore, from }),
       [item.id, dateStr, onMore]
     )
   );

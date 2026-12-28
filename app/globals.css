@@ -1610,6 +1610,31 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* The peek's card stands in for its row, which waits unseen under it
+   (components/mobile/peek-overlay.tsx). */
+.mobile-ground [data-peeked] {
+  visibility: hidden;
+}
+/* Its body scrolls once the card fills the screen. A hairline marks each edge
+   with more past it: a mask would fade the lime ticks under it. */
+.peek-body {
+  border-block: 0.5px solid transparent;
+}
+.peek-body[data-above] {
+  border-top-color: var(--border);
+}
+.peek-body[data-more] {
+  border-bottom-color: var(--border);
+}
+/* A key lights under a pressed finger, and under the one that opened the
+   peek as it slides over (hooks/use-peek-hold.ts). */
+.peek-key {
+  background: var(--paper-3, var(--card));
+  transition: background-color 120ms;
+}
+.peek-key:is(:active, [data-peek-hot]) {
+  background: color-mix(in oklab, var(--foreground) 14%, var(--paper-3, var(--card)));
+}
 /* The peek is our own long-hold menu (phase 3), so Safari's link preview
    never opens over it from a link anywhere in the phone shell (phase 7). */
 .mobile-ground :is(a, img) {

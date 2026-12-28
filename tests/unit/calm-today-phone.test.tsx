@@ -239,6 +239,59 @@ describe("the peek's More", () => {
   });
 });
 
+describe("the peek's card and keys", () => {
+  const open = (over: object) => act(() => usePeekStore.getState().open({ kind: 'item', dateStr: THURSDAY, ...over } as never));
+  afterEach(() => act(() => usePeekStore.getState().close()));
+
+  it('keeps every subtask and the notes, and ticks in place without closing', () => {
+    const trip = { ...task({ id: 't1', title: 'Pack', notes: 'Cabin **code**' }), type: 'task' };
+    const subs = Array.from({ length: 9 }, (_, i) => ({ ...task({ id: `s${i}`, title: `Thing ${i}` }), type: 'task', parentItemId: 't1' }));
+    seedStore({ tasks: [trip], items: [trip, ...subs] });
+    render(<PeekOverlay />);
+    open({ id: 't1' });
+    expect(screen.getAllByTestId('peek-row')).toHaveLength(9);
+    expect(screen.getByText('code').tagName).toBe('STRONG');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Thing 3' }));
+    expect(screen.getByRole('checkbox', { name: 'Thing 3' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('peek-overlay')).toBeTruthy();
+  });
+
+  it('Delete is a key only where there is no More sheet to hold it', () => {
+    const call = { ...task({ id: 't1', title: 'Call the bank' }), type: 'task' };
+    seedStore({ tasks: [call], items: [call] });
+    render(<PeekOverlay />);
+    open({ id: 't1' });
+    expect(screen.getByTestId('peek-delete')).toBeTruthy();
+    open({ id: 't1', more: vi.fn() });
+    expect(screen.queryByTestId('peek-delete')).toBeNull();
+  });
+
+  it("marks a habit's week only on days it falls on, from the day it was made", () => {
+    // Mon, Wed, Thu; made on the Wednesday, so Monday carries no mark.
+    const gym = { ...habit({ id: 'g', title: 'Gym', repeatFrequency: 'custom', repeatDays: [1, 3, 4], completedDates: ['2026-08-12'] }), type: 'habit', createdAt: '2026-08-12T09:00:00Z' };
+    seedStore({ habits: [gym], items: [gym] });
+    render(<PeekOverlay />);
+    open({ id: 'g' });
+    const state = (d: string) => screen.getByTestId('peek-week').querySelector(`[data-day="${d}"]`)?.getAttribute('data-state');
+    expect(state('2026-08-10')).toBe('absent');
+    expect(state('2026-08-11')).toBe('absent');
+    expect(state('2026-08-12')).toBe('done');
+    expect(['open', 'due']).toContain(state(THURSDAY));
+  });
+
+  it('hides the held row while the card stands in for it, and gives it back', () => {
+    const call = { ...task({ id: 't1', title: 'Call the bank' }), type: 'task' };
+    seedStore({ tasks: [call], items: [call] });
+    render(<><div data-testid="row" /><PeekOverlay /></>);
+    const from = screen.getByTestId('row');
+    open({ id: 't1', from });
+    expect(from.hasAttribute('data-peeked')).toBe(true);
+    act(() => usePeekStore.getState().close());
+    expect(from.hasAttribute('data-peeked')).toBe(false);
+    expect(screen.queryByTestId('peek-overlay')).toBeNull();
+  });
+});
+
 describe('the foot of the day on the phone', () => {
   const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
 

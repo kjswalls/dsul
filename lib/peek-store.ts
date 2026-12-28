@@ -11,25 +11,36 @@ import { setPeekProbe } from './dnd/hold-touch-sensor';
  * `dateStr` is the day the row was drawn for, which every verb in the menu
  * acts on (lib/item-verbs.ts takes the day as an argument, never a lookup).
  */
-export type PeekTarget =
+export type PeekTarget = (
   /**
    * `more`: the row's own action sheet (bucket, Select, Pause, Move up and
    * down), which the phone's day rows no longer carry a ⋯ key for.
    */
   | { kind: 'item'; id: string; dateStr: string | null; more?: () => void }
   /** `memberIds`: the routine's members drawn on that day, in its order (the fold's rows). */
-  | { kind: 'routine'; id: string; dateStr: string; memberIds: string[] };
+  | { kind: 'routine'; id: string; dateStr: string; memberIds: string[] }
+) & {
+  /** The held row's own box: the card grows out of it and drops back into it. */
+  from?: HTMLElement | null;
+};
 
 interface PeekStore {
   target: PeekTarget | null;
   open: (target: PeekTarget) => void;
-  close: () => void;
+  /**
+   * `at once`: no drop back into the row, for a close that opens something
+   * else over the day (a page, a sheet).
+   */
+  close: (how?: 'at once') => void;
+  /** How the last peek closed, read as it leaves. */
+  atOnce: boolean;
 }
 
 export const usePeekStore = create<PeekStore>((set) => ({
   target: null,
+  atOnce: false,
   open: (target) => set({ target }),
-  close: () => set({ target: null }),
+  close: (how) => set({ target: null, atOnce: how === 'at once' }),
 }));
 
 // A held finger that moves after the peek opened must not start a drag under it.

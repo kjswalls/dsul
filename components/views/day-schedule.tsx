@@ -872,7 +872,7 @@ export function ScheduleBlock({
   // swipe: on the grid a sideways finger is a scroll or a drag. A hold that
   // moves is still the drag (lib/dnd/hold-touch-sensor.ts). Off the phone the
   // hook hands back no handlers, so the desktop's block is unchanged.
-  const peek = usePeekHold(() => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr }), isMobile);
+  const peek = usePeekHold((from) => usePeekStore.getState().open({ kind: 'item', id: item.id, dateStr, from }), isMobile);
   const wasDraggedRef = useRef(false);
   useEffect(() => {
     if (isDragging) {
