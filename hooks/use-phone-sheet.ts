@@ -150,8 +150,12 @@ export function usePhoneSheet({
         return scrolled.reduce((h, el) => h + el.scrollHeight - el.clientHeight, sheet.offsetHeight - pad);
       }
       const { height: h, paddingBottom } = sheet.style;
-      sheet.style.height = 'auto';
       sheet.style.paddingBottom = '0px';
+      // Laid out at nothing first. WebKit remembers how tall the parts were the
+      // last time the height was auto, and answers with that after they change.
+      sheet.style.height = '0px';
+      void sheet.offsetHeight;
+      sheet.style.height = 'auto';
       const n = sheet.offsetHeight;
       sheet.style.height = h;
       sheet.style.paddingBottom = paddingBottom;

@@ -72,15 +72,21 @@ describe('the sentence', () => {
     expect(dayPhrase(undefined, '2026-12-27')).toBe('someday');
     expect(dayPhrase('2026-12-27', '2026-12-27')).toBe('today');
     expect(dayPhrase('2026-12-28', '2026-12-27')).toBe('tomorrow');
-    expect(dayPhrase('2027-01-02', '2026-12-27')).toBe('on Saturday');
-    expect(dayPhrase('2027-01-03', '2026-12-27')).toBe('on Sun, Jan 3');
-    expect(dayPhrase('2026-12-22', '2026-12-27')).toBe('on Tue, Dec 22');
+    expect(dayPhrase('2027-01-02', '2026-12-27')).toBe('Saturday');
+    expect(dayPhrase('2027-01-03', '2026-12-27')).toBe('Jan 3');
+    expect(dayPhrase('2026-12-22', '2026-12-27')).toBe('Dec 22');
   });
 
   it('says a set time over the part of day', () => {
     expect(timePhrase({ timeBucket: 'morning', startTime: '09:30' }, '12h')).toMatch(/^at 9:30/);
     expect(timePhrase({ timeBucket: 'evening' }, '12h')).toBe('in the evening');
     expect(timePhrase({}, '12h')).toBe('at any time');
+    // After a day's name the part of day is enough: "tomorrow morning".
+    const on = (day: string, timeBucket?: 'morning') => timePhrase({ timeBucket }, '12h', day, '2026-12-27');
+    expect(on('2026-12-28', 'morning')).toBe('morning');
+    expect(on('2026-12-27', 'morning')).toBe('in the morning');
+    expect(on('2027-01-03', 'morning')).toBe('in the morning');
+    expect(on('2026-12-28')).toBe('at any time');
   });
 
   it('says a repeat in words', () => {
@@ -108,6 +114,9 @@ describe('a one-off task', () => {
     expect(isOpen()).toBe(true);
     expect(screen.getByTestId('sheet-word-day')).toHaveTextContent('tomorrow');
     expect(screen.getByTestId('sheet-word-day')).toHaveAttribute('data-set', 'true');
+    // Said differently, but not changed.
+    expect(sheet).toHaveTextContent('Do it tomorrow morning.');
+    expect(screen.getByTestId('sheet-word-time')).not.toHaveAttribute('data-set');
   });
 
   it('changes the time of day from its word, on the day it has', async () => {
