@@ -411,7 +411,8 @@ rather than taking the flag.
   code that measures the frame's rect waits out `data-stepped-back`. Settings on the phone is a `full` sheet
   ([settings-sheet.tsx](components/settings/settings-sheet.tsx)) on the same /settings routes, with the kept
   planner left showing, effects and all, under it; links between its panes go through `SettingsLink`,
-  since a router navigation would remount the sheet. Its first page is a list, and Look, Reminders, Your day,
+  since a router navigation would remount the sheet. Pages inside a sheet slide
+  ([sheet-pages.tsx](components/mobile/sheet-pages.tsx)): a sheet with a second page renders each through `SheetPage`. Its first page is a list, and Look, Reminders, Your day,
   Account and Help are phone pages at the panes' own addresses
   ([phone-settings.tsx](components/settings/phone-settings.tsx)); a `?focus=` link gets the full pane there.
 - **Everything the app says for a moment is one tucked notice**

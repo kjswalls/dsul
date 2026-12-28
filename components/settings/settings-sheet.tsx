@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { SheetPage } from '@/components/mobile/sheet-pages';
 import { SheetBar } from '@/components/mobile/sheet-parts';
 import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import { hasPageBehind, pageIndex, pagesSince } from '@/lib/phone-pages';
@@ -73,6 +74,8 @@ export function SettingsSheet({
     else showSettings(parent ? paneHref(parent) : '/settings', { replace: true });
   };
 
+  const page = `${pane ?? ''}:${title ?? ''}`;
+  const depth = !pane ? 0 : parent ? 2 : 1;
   return (
     <Drawer open={open} onOpenChange={(next) => !next && close()}>
       <DrawerContent
@@ -83,16 +86,21 @@ export function SettingsSheet({
         grouped
         className="isolate"
       >
-        {backdrop}
+        {/* It belongs to the page it is behind, and leaves with it. */}
+        <SheetPage page={backdrop ? 'drawn' : 'bare'} depth={depth} className="pointer-events-none absolute inset-0 -z-10">
+          {backdrop}
+        </SheetPage>
         <SheetBar
           title={title ?? (pane ? (paneById(pane)?.name ?? 'Settings') : 'Settings')}
           onBack={pane ? goBack : undefined}
           backTestId="settings-sheet-back"
+          page={page}
+          depth={depth}
         />
         {/* Per page, so each one starts at its top. */}
-        <div key={`${pane ?? ''}:${title ?? ''}`} data-testid="settings-sheet-scroll" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <SheetPage page={page} depth={depth} data-testid="settings-sheet-scroll" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {children}
-        </div>
+        </SheetPage>
       </DrawerContent>
     </Drawer>
   );
