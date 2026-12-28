@@ -83,7 +83,7 @@ test.describe('Mods', () => {
 
     await gotoApp(page);
     await runCommand(page, `mod.${slug}.add-glass`, { query: 'Add a glass' });
-    const toast = page.locator('[data-sonner-toast]').filter({ hasText: '1 of 8 glasses today' });
+    const toast = page.locator('[data-toast]').filter({ hasText: '1 of 8 glasses today' });
     await expect(toast).toBeVisible({ timeout: 15_000 });
     await expect(toast).toContainText(`Your mod: ${name}`);
   });

@@ -4,8 +4,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 // The store's one UI import, and it earns it: a swallowed write failure is the
 // exact bug undoFailedCreate exists to fix, so the net has to be able to speak.
-// planner-store is 'use client' and no server route imports it, and <Toaster>
-// is mounted in the root layout.
+// planner-store is 'use client' and no server route imports it, and
+// components/notices/app-notices.tsx draws toasts from the root layout.
 import { toast } from 'sonner';
 import type {
   Task,

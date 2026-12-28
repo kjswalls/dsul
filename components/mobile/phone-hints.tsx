@@ -1,7 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Lightbulb } from 'lucide-react';
 
+import { TuckedNotice, useLeaving } from '@/components/notices/tucked-notice';
 import { useToday } from '@/lib/collections';
 import { subscribeModEvents } from '@/lib/mod-events';
 import { useMobileNavStore } from '@/lib/mobile-nav-store';
@@ -19,6 +22,7 @@ import {
   usePhoneHintSlot,
   type RowHintKey,
 } from '@/lib/phone-hints';
+import { useFootSlotStore } from '@/lib/foot-slot';
 import { usePlannerStore } from '@/lib/planner-store';
 import { isRecurring } from '@/lib/recurrence';
 import { useViewStore } from '@/lib/view-store';
@@ -27,8 +31,8 @@ import { useViewStore } from '@/lib/view-store';
 const SWIPE_ROWS = '[data-testid="view-root"] [data-phone-row][data-sink-row]';
 
 /**
- * The phone's three one-time hints (lib/phone-hints.ts), one at a time, as a
- * dark line just above the bar (mock #d-r16 F1). Each is recorded as seen the
+ * The phone's three one-time hints (lib/phone-hints.ts), one at a time, as the
+ * tucked notice on the field (components/notices/tucked-notice.tsx). Each is recorded as seen the
  * moment it shows, so a reload in its few seconds never shows it again; it
  * leaves after PHONE_HINT_MS or a tap. Mounted by the phone shell only.
  */
@@ -37,6 +41,8 @@ export function PhoneHints() {
   const swipe = usePhoneHint(PHONE_HINT_SWIPE);
   const drawer = usePhoneHint(PHONE_HINT_DRAWER);
   const [showing, setShowing] = useState<RowHintKey | null>(null);
+  // How much of its time has gone, for one that a newer notice covered.
+  const [spent, setSpent] = useState(0);
   const { todayStr } = useToday();
 
   // The latest answers, for the event listener below, which subscribes once.
@@ -47,6 +53,7 @@ export function PhoneHints() {
 
   const show = (key: RowHintKey, markSeen: () => void) => {
     markSeen();
+    setSpent(0);
     setShowing(key);
   };
 
@@ -81,17 +88,12 @@ export function PhoneHints() {
       const rows = document.querySelectorAll(SWIPE_ROWS).length;
       if (swipeHintApplies({ todayTab: true, scope: 'day', layout, rows })) {
         markSwipeSeen();
+        setSpent(0);
         setShowing(PHONE_HINT_SWIPE);
       }
     }, 1000);
     return () => window.clearInterval(t);
   }, [watchSwipe, layout, markSwipeSeen]);
-
-  useEffect(() => {
-    if (!showing) return;
-    const t = window.setTimeout(() => setShowing(null), PHONE_HINT_MS);
-    return () => window.clearTimeout(t);
-  }, [showing]);
 
   // Published for the home-screen hint, which steps aside meanwhile.
   useEffect(() => {
@@ -99,19 +101,29 @@ export function PhoneHints() {
     return () => usePhoneHintSlot.getState().setShowing(null);
   }, [showing]);
 
-  if (!showing) return null;
-  return (
-    <div
-      data-testid="phone-hint"
-      data-hint={showing}
-      role="status"
-      onClick={() => setShowing(null)}
-      className="absolute inset-x-[22px] bottom-[calc(var(--m-dock-h,132px)+12px)] z-40 flex items-center gap-2.5 rounded-[14px] bg-foreground px-3.5 py-[11px] text-left text-[14px] text-background shadow-[0_8px_22px_rgb(0_0_0/18%)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
-    >
-      <span className="min-w-0 flex-1">{PHONE_HINT_COPY[showing]}</span>
-      <button type="button" className="flex-none text-[13px] text-background/60">
-        {PHONE_HINT_DISMISS}
-      </button>
-    </div>
+  const { shown, leaving } = useLeaving(useMemo(() => (showing ? { key: showing } : null), [showing]));
+  // It waits while something is being said on the slot (an undo, a toast).
+  const saying = useFootSlotStore((s) => s.up);
+  const slot = useFootSlotStore((s) => s.slots.at(-1) ?? null);
+  if (!shown || !slot || saying) return null;
+  const done = () => setShowing(null);
+  return createPortal(
+    <TuckedNotice
+      key={shown.key}
+      icon={<Lightbulb />}
+      word={PHONE_HINT_COPY[shown.key]}
+      tone="quiet"
+      wraps
+      tapCloses
+      actions={[{ label: PHONE_HINT_DISMISS, onPress: done }]}
+      durationMs={PHONE_HINT_MS}
+      spentMs={spent}
+      onPause={setSpent}
+      onExpire={done}
+      onDismiss={done}
+      leaving={leaving}
+      attrs={{ 'data-testid': 'phone-hint', 'data-hint': shown.key }}
+    />,
+    slot
   );
 }

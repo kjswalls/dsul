@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
@@ -29,6 +30,7 @@ vi.mock('@/lib/db', () => ({
 }));
 vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }));
 vi.mock('sonner', () => ({
+  useSonner: ((none) => () => none)({ toasts: [] }),
   toast: Object.assign(() => 'id', { error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock('@/lib/supabase', () => ({
@@ -64,7 +66,8 @@ import { SidebarDock } from '@/components/sidebar/sidebar-dock';
 import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
 import { useViewStore } from '@/lib/view-store';
 import { NoticeSlot } from '@/components/notices/notice-slot';
-import { UndoStrip } from '@/components/notices/undo-strip';
+import { AppNotices } from '@/components/notices/app-notices';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { TypewriterText } from '@/components/primitives/typewriter-text';
 
 // The dock measures itself for the toast anchor, and jsdom ships no observer.
@@ -361,6 +364,14 @@ describe('the typewriter reveal', () => {
   });
 });
 
+/** The undo row as the app draws it: on a foot's slot. */
+const UndoOnFoot = () => (
+  <>
+    <FootSlot />
+    <AppNotices />
+  </>
+);
+
 /* ── the undo strip ──────────────────────────────────────────────────── */
 
 describe('the undo strip', () => {
@@ -382,33 +393,36 @@ describe('the undo strip', () => {
 
   it('is a row with an expiry, not a card', () => {
     useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-    render(<UndoStrip />);
+    render(<UndoOnFoot />);
 
     expect(screen.getByTestId('undo-strip')).toBeInTheDocument();
-    expect(screen.getByText('Delete task: Swim')).toBeInTheDocument();
+    expect(screen.getByTestId('undo-strip')).toHaveTextContent('Deleted Swim');
 
-    // The hairline is the only thing on the strip that says "this one leaves on
-    // its own", and it drains by WIDTH: lime never takes alpha in this palette,
-    // and it is its own element so no parent can fade it.
-    const expiry = screen.getByTestId('undo-expiry');
-    expect(expiry.className).toContain('notice-expiry');
-    expect(expiry.style.animationDuration).toBe('5000ms');
+    // The line is the only thing on it that says "this one leaves on its own".
+    // Its colour is what happened, and it is its own element.
+    const line = screen.getByTestId('notice-line');
+    expect(line.style.animationDuration).toBe('5000ms');
+    expect(line).toHaveAttribute('data-tone', 'bad');
 
-    // The token, at FULL strength. A bare `toContain('bg-success-text')` also
-    // matches `bg-success-text/40`, which is the accent taking alpha — the exact
-    // thing the palette rule forbids — so the boundary is spelled out.
-    expect(expiry.className).toMatch(/bg-success-text(?![/-])/);
-    expect(expiry.className).not.toMatch(/opacity-/);
+    // Lime never takes alpha in this palette, so the whole notice moves by
+    // sliding and scale: no opacity anywhere in what draws it, bar the ✕.
+    const css = readFileSync('app/globals.css', 'utf8');
+    const start = css.indexOf('/* ─── The tucked notice');
+    const block = css.slice(start, css.indexOf(':is(.tuck,', start)).replace(/\/\*[\s\S]*?\*\//g, '');
+    const fades = block.split('}').filter((rule) => /opacity\s*:/.test(rule));
+    expect(fades.length).toBeGreaterThan(0);
+    for (const rule of fades) expect(rule).toContain('.tuck-close');
+    expect(block).toMatch(/\.tuck-line\[data-tone='done'\] \{\s*background-color: var\(--primary\);/);
   });
 
   it('has no ancestor that could fade the lime through it', () => {
     useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-    const { container } = render(<UndoStrip />);
+    const { container } = render(<UndoOnFoot />);
 
     // CLAUDE.md: the lime accent must never be faded through a parent's opacity
     // — which is why the hairline is its own element. An `opacity-*` anywhere on
     // the chain from the hairline up to the strip's root re-creates exactly that.
-    let node = screen.getByTestId('undo-expiry').parentElement;
+    let node = screen.getByTestId('notice-line').parentElement;
     let checked = 0;
     while (node && node !== container) {
       expect(node.className).not.toMatch(/(^|\s)opacity-/);
@@ -420,7 +434,7 @@ describe('the undo strip', () => {
 
   it('carries no title attribute, so it cannot shadow the history control', () => {
     useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-    render(<UndoStrip />);
+    render(<UndoOnFoot />);
 
     // tests/e2e/undo-redo.spec.ts addresses the history button as
     // getByTitle('Undo'), and Playwright matches a title by SUBSTRING — a
@@ -434,7 +448,7 @@ describe('the undo strip', () => {
     const undo = vi.fn();
     usePlannerStore.setState({ canUndo: true, undo });
     useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-    render(<UndoStrip />);
+    render(<UndoOnFoot />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 
@@ -446,7 +460,7 @@ describe('the undo strip', () => {
     const undo = vi.fn();
     usePlannerStore.setState({ canUndo: true, undo });
     useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-    render(<UndoStrip />);
+    render(<UndoOnFoot />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
@@ -461,7 +475,7 @@ describe('the undo strip', () => {
     const own = vi.fn();
     usePlannerStore.setState({ canUndo: true, undo: plannerUndo });
     useUndoStripStore.getState().show({ id: 'ai-off-1', label: 'AI is off.', durationMs: 5000, onUndo: own });
-    render(<UndoStrip />);
+    render(<UndoOnFoot />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
@@ -470,33 +484,17 @@ describe('the undo strip', () => {
     expect(useUndoStripStore.getState().entry).toBeNull();
   });
 
-  it('sets prose in the UI face, and keeps the numeric face for the action log', () => {
-    useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-    const { rerender } = render(<UndoStrip />);
-    const faces = () =>
-      [
-        screen.getByTestId('undo-strip').querySelector('span.inline-block') as HTMLElement,
-        screen.getByRole('button', { name: 'Undo' }),
-      ].map((el) => el.className.includes('font-num'));
-    expect(faces()).toEqual([true, true]);
-
-    act(() => useUndoStripStore.getState().show({ id: 'b1', label: 'AI is off.', durationMs: 5000, face: 'ui' }));
-    rerender(<UndoStrip />);
-    expect(faces()).toEqual([false, false]);
-    expect(screen.getByRole('button', { name: 'Undo' }).className).not.toMatch(/tracking-/);
-  });
-
   it('takes focus onto Undo only for a row that asks, as it appears', () => {
     const elsewhere = document.createElement('button');
     document.body.appendChild(elsewhere);
     elsewhere.focus();
     try {
       useUndoStripStore.getState().show({ id: 'a1', label: 'Delete task: Swim', durationMs: 5000 });
-      render(<UndoStrip />);
+      render(<UndoOnFoot />);
       // An action-log row never takes focus: the user is mid-edit.
       expect(document.activeElement).toBe(elsewhere);
       act(() =>
-        useUndoStripStore.getState().show({ id: 'b1', label: 'AI is off.', durationMs: 5000, face: 'ui', focusUndo: true })
+        useUndoStripStore.getState().show({ id: 'b1', label: 'AI is off.', durationMs: 5000, focusUndo: true })
       );
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
     } finally {
@@ -561,35 +559,35 @@ describe('the dock', () => {
     expect(strip.compareDocumentPosition(capsule!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('hangs the undo row outside the capsule too', () => {
+  /**
+   * Measured, not reasoned. In flow, the undo row displaced the omnibar by up
+   * to 41px with the chat panel open in a short window: a row that appears and
+   * vanishes the instant after the user acts, which is the original complaint
+   * being caused by the fix for it. On a slot with no height it costs the
+   * column 0px at every viewport height (memory/plans/notices-in-place.md).
+   */
+  it('puts what was just said on the slot at the capsule’s edge, outside it and out of flow', () => {
     useUndoStripStore.getState().show({ id: 'u1', label: 'Delete task: Swim', durationMs: 5000 });
-    render(<SidebarDock />);
-
+    render(
+      <>
+        <SidebarDock />
+        <AppNotices />
+      </>
+    );
     const capsule = document.querySelector('[data-dock-surface]');
-    expect(capsule!.contains(screen.getByTestId('undo-strip'))).toBe(false);
+    const slot = screen.getByTestId('undo-strip').parentElement!;
+    expect(slot).toHaveAttribute('data-foot-slot');
+    expect(capsule!.contains(slot)).toBe(false);
+    expect(slot.nextElementSibling).toBe(capsule);
+    const css = readFileSync('app/globals.css', 'utf8');
+    expect(css).toMatch(/\.tuck-slot \{[^}]*height: 0;/);
     useUndoStripStore.setState({ entry: null });
   });
 
-  it('takes the undo row out of FLOW as well, not just out of the capsule', () => {
-    useUndoStripStore.getState().show({ id: 'u1', label: 'Delete task: Swim', durationMs: 5000 });
+  it('has no slot while the sidebar is shut: the planner’s own edge has it then', () => {
+    useSidebarStore.setState({ leftSidebarOpen: false });
     render(<SidebarDock />);
-    const row = screen.getByTestId('undo-strip');
-
-    /**
-     * Measured, not reasoned. In flow, this row displaced the omnibar by up to
-     * 41px with the chat panel open in a short window — a row that appears and
-     * vanishes on a 5s timer the instant after the user acts, which is the
-     * original complaint being caused by the fix for it. Out of flow it costs
-     * the column 0px at every viewport height. The numbers are in
-     * memory/plans/notices-in-place.md; jsdom lays nothing out, so what is
-     * pinned here is the positioning that produces them.
-     */
-    expect(row.className).toMatch(/(^|\s)absolute(\s|$)/);
-    expect(row.className).toMatch(/(^|\s)bottom-full(\s|$)/);
-    // Out of flow means it overlays the braindump's last row, so it must bring
-    // an opaque ground of its own or it draws on top of text.
-    expect(row.className).toMatch(/(^|\s)bg-\S+/);
-    useUndoStripStore.setState({ entry: null });
+    expect(document.querySelector('[data-foot-slot]')).toBeNull();
   });
 });
 
@@ -613,7 +611,12 @@ describe('the mobile dock', () => {
     // a fixed-height column, so it grows upward and the well does not move. The
     // claim being pinned here is the PLACEMENT one the plan makes: the rows are
     // on the dock, not in it, so the two shells read the same way.
-    render(<MobileBottomDock />);
+    render(
+      <>
+        <MobileBottomDock />
+        <AppNotices />
+      </>
+    );
 
     const well = document.querySelector('[data-dock-surface]');
     expect(well).not.toBeNull();

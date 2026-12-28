@@ -5,6 +5,29 @@ stack's two-row height ladder. Does **not** supersede the dock's membership rule
 which is unchanged and still load-bearing — see the doc comment on `DockNotice`
 in [lib/dock-notices.ts](../../lib/dock-notices.ts).
 
+**Addendum (2026-12-28): the undo row and the toasts are one tucked notice.** Kirby
+picked it over five mock rounds: a slim frosted tab tucked behind the top edge of the
+phone's add field, or of the desktop's dock, with a line along the seam that runs out as
+its time does. The line says what happened: lime for done, red for a delete or an error,
+grey for the rest. Where this plan says "undo strip", "expiry hairline" or "sonner card",
+read that:
+
+- `components/notices/app-notices.tsx`, mounted once in the root layout, draws the undo
+  row and every `toast()`, one at a time. The sonner package still raises toasts, but
+  `<Toaster>` is gone. It owns the clocks, which wait while a notice is held, hovered or
+  covered by a newer one; nothing that raises an undo row sets a timer.
+- It is drawn on the last mounted `<FootSlot>` (`lib/foot-slot.ts`): the phone's field, a
+  phone page's foot keys or tabs, the dock, the planner's bottom edge with the sidebar shut.
+  A slot has no height, so the 0px result below still holds. With no slot, or a dialog
+  over it, the notice is a small card at the window's foot.
+- `lib/notice-words.ts` words the action log's labels ("Done Swim"). The labels themselves
+  are unchanged.
+- It slides and never fades, and its clip is on the tab itself: on a parent it would cut
+  the frost off from what it blurs. It must not wear `data-sonner-toast`: the package's own
+  stylesheet hides that.
+- The phone's standing questions wear the same tab with no line, and the first-time tips
+  are tucked notices too.
+
 **Addendum (2026-10-17): the day's notes moved into the date capsule.** Kirby
 found the planner saying the same thing in two places (the season line beside
 the capsule AND at the top of the Schedule and List day views) and asked for one

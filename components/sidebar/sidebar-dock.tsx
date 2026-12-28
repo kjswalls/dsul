@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProposalCard } from '@/components/ai/proposal-card';
 import { DockNotices } from '@/components/sidebar/dock-notices';
-import { UndoStrip } from '@/components/notices/undo-strip';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { UserCard } from '@/components/sidebar/user-card';
 import { Omnibar } from '@/components/sidebar/omnibar';
 import { DoStuffDockKeys } from '@/components/sidebar/do-stuff-dock';
 import { RelayField } from '@/components/primitives/relay-field';
+import { sidebarColumnVisible, useSidebarStore } from '@/lib/sidebar-store';
 import { useToastAnchor } from '@/hooks/use-toast-anchor';
 import { RELAY } from '@/lib/relay-config';
 import { useLayoutDef } from '@/lib/look-store';
@@ -93,6 +94,7 @@ export function SidebarDock({ placement = 'sidebar' }: { placement?: 'sidebar' |
   const capture = useLayoutDef().slots.capture;
   const pageFoot = capture === 'page-foot' || capture === 'caret';
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const columnVisible = useSidebarStore(sidebarColumnVisible);
   // Relay wakes up while the omnibar input is focused. Driven by the omnibar's
   // own focus (via onFocusChange) rather than the dock's focus-within: the
   // latter sticks lit when a menu returns focus to its trigger or a focused
@@ -127,11 +129,8 @@ export function SidebarDock({ placement = 'sidebar' }: { placement?: 'sidebar' |
     return () => useDoStuffStore.setState({ docked: false });
   }, [keys]);
 
-  // What sonner's remaining toasts (item dialog, bug report, store errors) sit
-  // above. The ref is on the WRAPPER, not the capsule, so it clears the strip
-  // too — a toast that floated through the notice rows would be the old
-  // stacking problem in a new place. The capsule's own height no longer moves
-  // with the notices at all; it moves with the catch-up card, and nothing else.
+  // Where the onboarding tour's cards sit above. The ref is on the WRAPPER, not
+  // the capsule, so it clears the strip too.
   useToastAnchor(wrapperRef);
 
   if (bottom) {
@@ -141,14 +140,16 @@ export function SidebarDock({ placement = 'sidebar' }: { placement?: 'sidebar' |
         data-testid="dock-bottom"
         className="relative flex flex-shrink-0 flex-col border-t border-border"
       >
-        {/* Out of flow, notices and undo alike: everything above this dock
+        {/* Out of flow, the standing questions and the tucked notice alike: everything above this dock
             is the canvas, whose height the schedule grid fits its hours to
             (lib/use-fit-hour-px.ts), so a row arriving here must not take
             height from it. z-[31] clears the item panel, which overlays the
             row at z-30 below 1180px. */}
         <div className="absolute inset-x-4 bottom-full z-[31] mb-1.5 flex flex-col gap-1.5 [&>*]:bg-canvas">
           <DockNotices alwaysVisible />
-          <UndoStrip />
+        </div>
+        <div className="absolute bottom-full left-1 z-[31] w-[344px]">
+          <FootSlot />
         </div>
         <div data-tour="dock" data-dock-surface className="relative flex flex-col">
           {/* The catch-up card's host when Ask home cannot carry it, as in
@@ -185,24 +186,23 @@ export function SidebarDock({ placement = 'sidebar' }: { placement?: 'sidebar' |
       ref={wrapperRef}
       className="relative flex min-h-0 flex-col"
     >
-      {/* THE STRIP: the app's notices, above the capsule instead of inside it.
-          Both children render null when they have nothing to say, so the resting
-          column is unchanged.
+      {/* THE STRIP: the app's standing questions, above the capsule instead of
+          inside it. In FLOW, and at the resting state that costs nothing
+          measurable: the capsule's bottom is pinned by the column and the
+          braindump's flex-1 absorbs the row, at every viewport height down to
+          360px. It renders null when it has nothing to say.
 
-          The notice rows are in FLOW, and at the resting state that costs
-          nothing measurable — the capsule's bottom is pinned by the
-          column and the braindump's flex-1 absorbs the row, at every viewport
-          height down to 360px.
-
-          The undo row is NOT in flow, and that difference is measured rather
-          than reasoned. It appears and vanishes on a 5s timer the instant after
-          the user acts, so it is the one row whose arrival lands under a moving
-          cursor; and with the catch-up card up in a short window the column
-          has no slack left to absorb it. `absolute bottom-full` takes it out of the
-          squeeze budget entirely, at the cost of needing an opaque ground since
-          it now overlays the braindump's last row. */}
+          What was just said (an undo, a toast) is NOT in flow, and that
+          difference is measured rather than reasoned. It appears and vanishes
+          the instant after the user acts, so it is the one thing whose arrival
+          lands under a moving cursor; and with the catch-up card up in a short
+          window the column has no slack left to absorb it. So it is a tab
+          tucked behind the capsule's top edge (Kirby's pick, 2026-12-27), from
+          a slot with no height. A closed sidebar is clipped, not unmounted, so
+          the slot goes with it and the planner's own foot has one instead
+          (components/shell/desktop-shell.tsx, EdgeSlot). */}
       <DockNotices />
-      <UndoStrip className="absolute inset-x-0 bottom-full z-20 mb-1.5 bg-surface-0" />
+      {columnVisible && <FootSlot />}
 
       <div
         data-tour="dock"

@@ -3721,34 +3721,6 @@ body {
   stroke-width: 1.5;
 }
 
-/* Undo toast placement: a cohesive card that floats ABOVE the dock (history
-   controls, and now the app's notice stack) rather than covering them, aligned
-   to the sidebar's left edge. Sonner 1.x only takes a single offset, so pin
-   left+bottom here.
-
-   BOTH breakpoints measure now. --toast-bottom is published by whichever dock
-   is mounted, via hooks/use-toast-anchor.ts, so the toast tracks a capsule that
-   changes height for three reasons: chat expanding, a notice arriving, and a
-   notice being dismissed. Mobile used to hardcode 120px against a capsule
-   standing 130–164px tall — it was already drawing over the tab bar, and a
-   notice row would only have pushed it further under.
-
-   The fallbacks are per-breakpoint because the two docks are different heights,
-   and they only cover the frame before the first measurement lands. */
-[data-sonner-toaster][data-y-position='bottom'][data-x-position='left'] {
-  left: 12px !important;
-  right: 12px !important;
-  bottom: var(--toast-bottom, 140px) !important;
-}
-@media (min-width: 768px) {
-  [data-sonner-toaster][data-y-position='bottom'][data-x-position='left'] {
-    left: 20px !important;
-    right: auto !important;
-    bottom: var(--toast-bottom, 156px) !important;
-    width: 356px !important;
-  }
-}
-
 /* ─── Theme swap ──────────────────────────────────────────────────────────────
    next-themes' `disableTransitionOnChange` is deliberately NOT set (see
    app/layout.tsx). It repainted the whole screen in one frame with nothing
@@ -5103,8 +5075,8 @@ button[data-ai-chip]:focus-visible {
 }
 
 /* ─── Notices in place ────────────────────────────────────────────────────────
-   The typewriter reveal (components/primitives/typewriter-text.tsx) and the
-   undo strip's expiry hairline (components/notices/undo-strip.tsx).
+   The typewriter reveal (components/primitives/typewriter-text.tsx); the tucked
+   notice (components/notices/tucked-notice.tsx) is right after it.
 
    `clip-path`, not width and not opacity: the text keeps its own box, so the row
    never reflows mid-reveal, and the sentence is in the DOM and in the
@@ -5151,25 +5123,6 @@ button[data-ai-chip]:focus-visible {
   );
 }
 
-/* The transient row's own clock, drawn as a hairline that drains left to right.
-   WIDTH, never opacity: this is the one lime mark on the strip, and lime never
-   takes alpha in this palette. It is also its own element, so no parent can fade
-   it either. */
-@keyframes notice-expiry {
-  from {
-    width: 100%;
-  }
-  to {
-    width: 0%;
-  }
-}
-
-.notice-expiry {
-  animation-name: notice-expiry;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-
 /* Both motion vetoes, spelled out rather than left to the blanket
    `[data-reduce-motion] *` rule above. That rule clamps duration to 0.01ms,
    which lands on the FINAL frame here (fill-mode: both) and is therefore already
@@ -5183,10 +5136,6 @@ button[data-ai-chip]:focus-visible {
   .notice-shimmer {
     display: none;
   }
-  .notice-expiry {
-    animation: none;
-    width: 100%;
-  }
 }
 
 [data-reduce-motion='true'] .notice-type {
@@ -5196,9 +5145,298 @@ button[data-ai-chip]:focus-visible {
 [data-reduce-motion='true'] .notice-shimmer {
   display: none;
 }
-[data-reduce-motion='true'] .notice-expiry {
-  animation: none;
-  width: 100%;
+/* ─── The tucked notice ───────────────────────────────────────────────────────
+   One slim frosted tab behind the top edge of whatever is at the foot, with a
+   line along the seam that runs out as its time does (Kirby, 2026-12-27;
+   components/notices/tucked-notice.tsx). `.tuck-slot` is the foot's place for
+   it: no height, so nothing moves when one comes or goes.
+
+   Two rules hold it together. The clip that hides it behind the foot is on the
+   tab itself: on a parent it would cut the frost off from what it blurs. And
+   nothing here fades: the tab slides, and the line, which is lime for "done",
+   shrinks by scale (CLAUDE.md). */
+.tuck-slot {
+  position: relative;
+  height: 0;
+  margin-inline: 16px;
+}
+.tuck {
+  --tuck-r: 12px;
+  --tuck-edge: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --tuck-hi: rgb(255 255 255 / 0.7);
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 31px;
+  padding: 0 8px 0 12px;
+  border-radius: var(--tuck-r) var(--tuck-r) 0 0;
+  background-color: color-mix(in oklab, var(--popover) 56%, transparent);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 var(--tuck-hi),
+    inset 0 0 0 0.5px var(--tuck-edge),
+    0 -4px 16px rgb(0 0 0 / 5%);
+  color: var(--foreground);
+  font-size: 12.5px;
+  line-height: 17px;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  clip-path: inset(-24px -24px var(--tuck-cut, 0px) -24px);
+  animation: tuck-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.dark .tuck {
+  --tuck-hi: rgb(255 255 255 / 0.1);
+}
+.tuck[data-leaving] {
+  pointer-events: none;
+  animation: tuck-out 0.2s ease-in forwards;
+}
+@keyframes tuck-in {
+  from {
+    transform: translateY(100%);
+    clip-path: inset(-24px -24px 100% -24px);
+  }
+}
+@keyframes tuck-out {
+  to {
+    transform: translateY(100%);
+    clip-path: inset(-24px -24px 100% -24px);
+  }
+}
+
+.tuck-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.tuck-icon[data-tone='bad'] {
+  color: var(--destructive-text);
+}
+.tuck-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.tuck-words {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+.tuck-word {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tuck-word:not(:only-child) {
+  flex: none;
+  max-width: 70%;
+}
+.tuck-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+/* A sentence: read whole, with what it adds on a line of its own. */
+.tuck-words[data-wraps] {
+  display: block;
+  padding-block: 7px;
+}
+.tuck-words[data-wraps] > * {
+  display: block;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+}
+.tuck-words[data-wraps] > .tuck-word:only-child {
+  font-weight: 400;
+}
+
+.tuck-action {
+  flex: none;
+  height: 31px;
+  margin-inline: -4px;
+  padding-inline: 6px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.tuck-action[data-main] {
+  color: var(--foreground);
+}
+.tuck-action:active {
+  color: var(--muted-foreground);
+}
+@media (hover: hover) {
+  .tuck-action:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.tuck-chord {
+  display: none;
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+/* On the phone a flick is the ✕; a reader still finds one here. */
+.tuck-close {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tuck[data-stays] .tuck-close {
+  position: static;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 31px;
+  margin-right: -6px;
+  clip-path: none;
+  color: var(--muted-foreground);
+}
+@media (min-width: 768px) {
+  .tuck-slot {
+    margin-inline: 12px;
+  }
+  .tuck {
+    --tuck-r: 10px;
+    min-height: 30px;
+  }
+  .tuck-chord {
+    display: block;
+  }
+  .tuck .tuck-close {
+    position: static;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 24px;
+    margin-inline: -2px -2px;
+    border-radius: 5px;
+    clip-path: none;
+    color: var(--muted-foreground);
+  }
+  .tuck .tuck-close:hover {
+    color: var(--foreground);
+  }
+}
+@media (min-width: 768px) and (hover: hover) {
+  .tuck:not([data-stays]) .tuck-close:not(:focus-visible) {
+    opacity: 0;
+  }
+  .tuck:hover .tuck-close:not(:focus-visible) {
+    opacity: 1;
+  }
+}
+
+.tuck-line {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1.5px;
+  transform-origin: left;
+  background-color: color-mix(in oklab, var(--foreground) 45%, var(--background));
+  animation: tuck-line linear forwards;
+  pointer-events: none;
+}
+.tuck-line[data-tone='done'] {
+  background-color: var(--primary);
+}
+.tuck-line[data-tone='bad'] {
+  background-color: var(--destructive);
+}
+.tuck[data-held] .tuck-line,
+.tuck[data-leaving] .tuck-line {
+  animation-play-state: paused;
+}
+@keyframes tuck-line {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* With no foot to tuck behind (a settings page), or a dialog over it: a small
+   card of its own at the bottom of the window, over whatever is open. */
+.tuck-loose {
+  position: fixed;
+  z-index: 2147483000;
+  inset-inline: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px + var(--tuck-lift, 0px));
+  pointer-events: none;
+}
+@media (min-width: 768px) {
+  .tuck-loose {
+    inset-inline: 20px auto;
+    bottom: 20px;
+    width: 356px;
+  }
+}
+.tuck[data-loose] {
+  position: relative;
+  min-height: 36px;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: color-mix(in oklab, var(--popover) 88%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--tuck-hi),
+    inset 0 0 0 0.5px var(--tuck-edge),
+    var(--shadow-soft-lg);
+  clip-path: none;
+  animation-name: tuck-in-loose;
+}
+.tuck[data-loose][data-leaving] {
+  animation-name: tuck-out-loose;
+}
+@keyframes tuck-in-loose {
+  from {
+    transform: translateY(calc(100% + 60px));
+  }
+}
+@keyframes tuck-out-loose {
+  to {
+    transform: translateY(calc(100% + 60px));
+  }
+}
+
+/* A standing question on the phone's dock wears the same tab, with no line:
+   it stays until it is answered (components/sidebar/dock-notices.tsx). While
+   something is being said on top of it, it steps aside in place. */
+.tuck-standing {
+  margin-inline: 16px;
+  overflow: hidden;
+  border-radius: 12px 12px 0 0;
+  background-color: color-mix(in oklab, var(--popover) 56%, transparent);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+[data-notice-up] [data-testid='dock-notices'] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tuck,
+  .tuck[data-leaving],
+  .tuck-line {
+    animation: none;
+  }
+}
+[data-reduce-motion='true'] :is(.tuck, .tuck[data-leaving], .tuck-line) {
+  animation: none !important;
 }
 
 /* ── Planner skeleton ─────────────────────────────────────────────────────

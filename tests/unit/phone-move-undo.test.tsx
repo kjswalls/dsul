@@ -31,6 +31,7 @@ vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}) }
 // sonner is still mocked: the planner store reaches for toast.error on a failed
 // write, and this file makes one fail on purpose.
 vi.mock('sonner', () => ({
+  useSonner: ((none) => () => none)({ toasts: [] }),
   toast: Object.assign(() => 'toast-id', { error: vi.fn(), dismiss: vi.fn() }),
 }));
 
@@ -38,7 +39,8 @@ vi.mock('sonner', () => ({
 import { usePlannerStore } from '@/lib/planner-store';
 import { useUndoStripStore } from '@/lib/undo-strip-store';
 import { useUndoToast } from '@/hooks/use-undo-toast';
-import { UndoStrip } from '@/components/notices/undo-strip';
+import { AppNotices } from '@/components/notices/app-notices';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { runPhoneMove } from '@/lib/phone-moves';
 import { toDateStr } from '@/lib/recurrence';
 import { addDaysStr } from '@/lib/container-schedule';
@@ -68,12 +70,16 @@ describe('a phone move', () => {
 
     const entry = useUndoStripStore.getState().entry;
     expect(entry?.label).toBe('Moved to Tomorrow');
-    expect(entry?.face).toBe('ui');
     expect(entry?.durationMs).toBe(5000);
     const moved = store().items.find((i) => i.id === id) as { startDate?: string };
     expect(moved.startDate).toBe(addDaysStr(today, 1));
 
-    render(<UndoStrip />);
+    render(
+      <>
+        <FootSlot />
+        <AppNotices />
+      </>
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     const back = store().items.find((i) => i.id === id) as { startDate?: string };
     expect(back.startDate).toBe(today);

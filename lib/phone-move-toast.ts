@@ -6,7 +6,7 @@
  * to Tomorrow · Undo", for about five seconds.
  *
  * It is the undo strip every other planner action already raises
- * (components/notices/undo-strip.tsx, hooks/use-undo-toast.ts), worded for the
+ * (components/notices/app-notices.tsx, hooks/use-undo-toast.ts), worded for the
  * phone. The phone's move writes its history entry as usual, and this file
  * remembers which entry it was and the words to say for it; the strip's hook
  * asks here first. So there is still one strip, one line at a time (a new move

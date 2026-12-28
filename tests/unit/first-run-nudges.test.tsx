@@ -274,7 +274,6 @@ describe('the rituals intro waits out what the tour leaves on screen', () => {
       id: 'ai-off-1',
       label: 'AI is off. dsul won’t bring it up again.',
       durationMs: 5000,
-      face: 'ui',
     });
     mountThenAnswer();
     expect(titles()).not.toContain(RITUALS);

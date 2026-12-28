@@ -24,7 +24,7 @@ import { join } from 'node:path';
  */
 
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), message: vi.fn() }));
-vi.mock('sonner', () => ({ toast: toastMock }));
+vi.mock('sonner', () => ({ toast: toastMock, useSonner: ((none) => () => none)({ toasts: [] }) }));
 vi.mock('@/lib/settings-service', () => ({ saveSettings: vi.fn(async () => {}), flushSettings: vi.fn() }));
 vi.mock('@/components/primitives/relay-field', () => ({ RelayField: () => null }));
 vi.mock('next/navigation', () => ({
@@ -46,7 +46,8 @@ vi.mock('@/hooks/use-opener-context', async (importOriginal) => {
 });
 
 import { AskSetup, SETUP_MODEL_HREF, SETUP_SETTINGS_HREF, fixCopy } from '@/components/ai/rail/ask-setup';
-import { UndoStrip } from '@/components/notices/undo-strip';
+import { AppNotices } from '@/components/notices/app-notices';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { AI_OFF_FAILED, AI_OFF_LABEL, AI_OFF_STRIP_MS, AI_STILL_OFF_LABEL } from '@/lib/no-ai';
 import { useAIConnectionStore, getAICapabilities, useAICapabilities } from '@/lib/ai-connection-store';
 import {
@@ -539,8 +540,9 @@ describe('No AI, thanks', () => {
         <FakeKey />
         <AskSetup visible />
         <div data-dock-surface="">
-          <UndoStrip />
+          <FootSlot />
         </div>
+        <AppNotices />
       </>
     );
   };
@@ -801,7 +803,7 @@ describe('No AI, thanks', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'No AI, thanks' }));
     });
-    act(() => useUndoStripStore.getState().show({ id: 'log-1', label: 'Delete task: Swim', durationMs: 5000 }));
+    act(() => useUndoStripStore.getState().show({ id: 'log-1', label: 'Delete task: Swim', durationMs: 8000 }));
     await act(async () => {
       vi.advanceTimersByTime(AI_OFF_STRIP_MS);
     });

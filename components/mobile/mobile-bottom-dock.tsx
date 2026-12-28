@@ -10,7 +10,7 @@ import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-car
 import { useNeedsYouCount } from '@/components/ai/needs-you/needs-you-badge';
 import { Omnibar } from '@/components/sidebar/omnibar';
 import { DockNoticesMobile } from '@/components/sidebar/dock-notices';
-import { UndoStrip } from '@/components/notices/undo-strip';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { useToastAnchor } from '@/hooks/use-toast-anchor';
 import { useShellVar } from '@/hooks/use-shell-var';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -62,8 +62,8 @@ import { usePlannerStore } from '@/lib/planner-store';
  * frosted tray from the bottom edge up (rows blur behind the field and the
  * tabs with no gap).
  *
- * The app's notice strip, the undo strip and the catch-up card stay above
- * the field on every tab, the one address they had in the old dock.
+ * The app's notices are tucked behind the field's top edge on every tab, and
+ * the catch-up card stays above it.
  * NOT overflow-hidden: the omnibar's results panel opens upward out of it.
  *
  * The dock publishes its own height as `--m-dock-h` on the shell, which the
@@ -135,7 +135,7 @@ export function MobileBottomDock() {
     if (phoneArrivalFocuses(rail.stacks.phone)) rail.focusComposer();
   }, [chatBar, onSetupPage]);
 
-  // Measured, not estimated: app/globals.css pins the mobile toast at
+  // Measured, not estimated: the onboarding tour's card sits at
   // `--toast-bottom`, and this dock's height moves with the notice stack, the
   // safe-area inset and the chat composer's wrapping. The ref sits on the
   // OUTERMOST box so every one of those is inside what the ResizeObserver
@@ -192,13 +192,6 @@ export function MobileBottomDock() {
       <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
 
       <div data-testid="mobile-bar-pull" className="pointer-events-auto relative z-10">
-        {/* The notice and undo strips, above the bar on every tab, chat
-            included: one voice with one address, so going quiet on the tab
-            where the user is talking to the AI would put the two halves of the
-            same conversation on different screens. */}
-        <DockNoticesMobile />
-        <UndoStrip className="mb-1.5" />
-
         {/* A plain overflow box, not ScrollArea: the Radix wrapper drops max-h.
             The margin lives on the box, which exists only while the card shows. */}
         {catchUpHost && (
@@ -210,6 +203,13 @@ export function MobileBottomDock() {
         )}
 
         {!chatBar && <AddDetailsStrip details={details} dated={dest === 'today'} onChange={setDetails} />}
+        {/* Tucked behind the field's top edge, on every tab, chat included: one
+            voice with one address, so going quiet on the tab where the user is
+            talking to the AI would put the two halves of the same conversation
+            on different screens. The standing questions, then what was just
+            said, on top of them. */}
+        <DockNoticesMobile />
+        <FootSlot />
         <div
           // Focus handoff target for a row that dismisses itself under the
           // keyboard (lib/undo-strip-store.ts has the pattern).
@@ -382,7 +382,10 @@ export function PhoneTabs({ floating = false }: { floating?: boolean }) {
       className="pointer-events-none absolute inset-x-0 bottom-0 z-30 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
     >
       <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
-      <div className="pointer-events-auto relative z-10">{tabs}</div>
+      <div className="pointer-events-auto relative z-10">
+        <FootSlot />
+        {tabs}
+      </div>
     </div>
   );
 }

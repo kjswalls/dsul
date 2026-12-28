@@ -196,7 +196,7 @@ test.describe('goals', () => {
     // can outlive the toast's 8s life and fail as "button not found", which
     // says nothing about goals.
     const offer = page
-      .locator('[data-sonner-toast]')
+      .locator('[data-toast]')
       .filter({ hasText: name })
       .getByRole('button', { name: 'Mark achieved' });
     await expect(offer).toBeVisible();
@@ -325,7 +325,7 @@ test.describe('goals', () => {
 
     await row.first().getByTestId('item-complete-button').click();
 
-    const toast = page.locator('[data-sonner-toast]').filter({ hasText: name });
+    const toast = page.locator('[data-toast]').filter({ hasText: name });
     await expect(toast).toBeVisible();
     await expect(toast.getByRole('button', { name: 'Add a note' })).toBeVisible();
     await expect(toast.getByRole('button', { name: 'View goal' })).toBeVisible();

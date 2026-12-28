@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useUndoStripStore } from '@/lib/undo-strip-store';
 import { ATLAS_UNDO_PREFIXES } from '@/lib/atlas-copy';
 import { PHONE_MOVE_TOAST_MS, takePhoneMoveLabel } from '@/lib/phone-move-toast';
 
-// Actions that raise the transient strip row (components/notices/undo-strip.tsx).
+// Actions that raise the transient strip row (components/notices/app-notices.tsx).
 const SIGNIFICANT_ACTIONS = [
   'Delete task:',
   'Delete habit:',
@@ -121,7 +121,7 @@ const SIGNIFICANT_ACTIONS = [
  * the hook itself needs a store and a subscription to say anything.
  *
  * The name outlived the surface. The row is a strip above the dock now, not a
- * toast (components/notices/undo-strip.tsx) — but this is the same audited
+ * toast (components/notices/app-notices.tsx) — but this is the same audited
  * predicate over the same action labels, and renaming a rule in the commit that
  * moves it makes every future failure ambiguous about which change caused it.
  * The `morning-bar` testid was kept across its own move for the same reason.
@@ -136,10 +136,16 @@ export function isToastWorthy(action: { label: string; receipt?: string; batch?:
   return SIGNIFICANT_ACTIONS.some((prefix) => action.label.startsWith(prefix));
 }
 
+/**
+ * The last action looked at. One for the app, not one per caller: AppShell
+ * holds the hook, and so does a phone page (its foot keys move the item while
+ * the shell is kept hidden, effects torn down, behind it), and going back must
+ * not say the same move a second time.
+ */
+let seenActionId: string | null = null;
+
 export function useUndoToast() {
   const actionLog = usePlannerStore((state) => state.actionLog);
-  const lastActionIdRef = useRef<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     // Get the latest action
@@ -148,12 +154,12 @@ export function useUndoToast() {
     const latestAction = actionLog[0]; // Most recent is first
 
     // Only trigger if this is a new action we haven't seen
-    if (latestAction.id === lastActionIdRef.current) {
+    if (latestAction.id === seenActionId) {
       return;
     }
 
     // Update our reference to the latest action
-    lastActionIdRef.current = latestAction.id;
+    seenActionId = latestAction.id;
 
     // A phone move (a swipe, the peek's menu, Pick a day) words its own line,
     // "Moved to Tomorrow", and always gets one, a skip included
@@ -165,40 +171,17 @@ export function useUndoToast() {
       // "oops, undo" window the bare label needs.
       const durationMs = phoneLabel ? PHONE_MOVE_TOAST_MS : latestAction.receipt ? 8000 : 5000;
 
-      // The previous row is replaced rather than stacked — one transient row at
-      // a time, which is what keeps the strip a strip. Its timer goes with it,
-      // or it would take the replacement down early.
-      if (timerRef.current) clearTimeout(timerRef.current);
-
+      // The previous row is replaced rather than stacked: one at a time. Its
+      // clock belongs to whatever draws it (components/notices/app-notices.tsx).
       useUndoStripStore.getState().show({
         id: latestAction.id,
         label: phoneLabel ?? latestAction.label,
-        // A phone move's line is a sentence of prose, set in the UI face.
-        ...(phoneLabel ? { face: 'ui' as const } : null),
         // Decision 11's receipt, when the store attached one: the move was
         // allowed, but what it moved is not visible where it landed. Absent on
         // every other action, so this reads as an exception rather than chrome.
         receipt: latestAction.receipt,
         durationMs,
       });
-
-      // Conditional on the id: a timer that outlives its own row — the user
-      // pressed Undo, or a newer action replaced it — must not clear whatever
-      // is standing there now.
-      timerRef.current = setTimeout(() => {
-        useUndoStripStore.getState().dismiss(latestAction.id);
-        timerRef.current = null;
-      }, durationMs);
     }
   }, [actionLog]);
-
-  // AppShell holds this for the app's whole life, so this only runs on teardown
-  // — but a stranded timer writing into a store after unmount is exactly the
-  // kind of thing that shows up as a test that passes alone and fails in a suite.
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    []
-  );
 }

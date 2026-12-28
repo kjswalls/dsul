@@ -28,6 +28,7 @@ import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
 import { SavedHereLine } from '@/components/shell/saved-here-line';
 import { PreviewReplayLine } from '@/components/shell/preview-replay-line';
 import { HelpMenu } from '@/components/shell/help-menu';
+import { FootSlot } from '@/components/notices/tucked-notice';
 import { RightRail } from '@/components/ai/rail/right-rail';
 import { AskSetup } from '@/components/ai/rail/ask-setup';
 import { AskOpener } from '@/components/ai/rail/ask-opener';
@@ -48,7 +49,7 @@ import {
   useRailCovers,
   useRailStore,
 } from '@/lib/rail-store';
-import { askOpenOf, useSidebarStore } from '@/lib/sidebar-store';
+import { askOpenOf, sidebarColumnVisible, useSidebarStore } from '@/lib/sidebar-store';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { prefersReducedMotion } from '@/lib/zen-transition';
 import { cn } from '@/lib/utils';
@@ -332,6 +333,7 @@ export const DesktopShell = memo(function DesktopShell() {
         {/* The "?" help hub, in the canvas's own corner (help-menu.tsx has why
             it is in here and not fixed to the window, and why 10px). */}
         <HelpMenu className="absolute right-2.5 bottom-2.5 z-30" />
+        {!captureBottom && <EdgeSlot />}
       </main>
     </>
   );
@@ -424,6 +426,21 @@ export const DesktopShell = memo(function DesktopShell() {
     </div>
   );
 });
+
+/**
+ * With the sidebar away there is no dock to tuck a notice behind, so it comes
+ * up from the planner's own bottom edge, centred. Its own component so opening
+ * or peeking the sidebar never re-renders the shell.
+ */
+function EdgeSlot() {
+  const dockShown = useSidebarStore(sidebarColumnVisible);
+  if (dockShown) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[6] mx-auto w-[404px]">
+      <FootSlot />
+    </div>
+  );
+}
 
 /** What the column takes from DesktopShell: the item slot, its close, and the layout. */
 type RailColumnProps = {

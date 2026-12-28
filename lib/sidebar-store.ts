@@ -220,6 +220,17 @@ const USER_SCOPED_DEFAULTS = {
 }
 
 /**
+ * Whether the braindump's column is on screen: docked open, or peeked at. Shut,
+ * it is clipped to no width rather than unmounted, so what hangs off it (a
+ * tray, the dock's notices) has to ask.
+ */
+export function sidebarColumnVisible(
+  s: Pick<SidebarState, 'leftSidebarOpen' | 'leftSidebarHovered' | 'leftSidebarHoverEnabled'>
+): boolean {
+  return s.leftSidebarOpen || (s.leftSidebarHoverEnabled && s.leftSidebarHovered);
+}
+
+/**
  * Whether Ask rests open: the user's choice, else ASK_OPEN_DEFAULT. The one
  * read of `askOpen` (DesktopShell's rail column, rail-store's railMode), so
  * the default is applied when it is read and never written down as a choice.
