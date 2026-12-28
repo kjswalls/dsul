@@ -175,6 +175,11 @@ final class SamplePlanner {
     /// Signed in: why the first fetch failed, for the empty state.
     private(set) var loadError: String? = nil
     var banner: PlannerBanner? = nil
+    /// The banner a finger is holding: its time waits.
+    var heldBanner: UUID? = nil
+    /// Is the keyboard up for bar D's own field? Then the banner is on the
+    /// field, riding the keyboard, rather than at the top of the page.
+    var barHasKeyboard = false
     /// (Ghost rows phase 3) The fold's arrive has played: once for this
     /// planner, whichever layout showed the leftovers first. A layout switch
     /// brings the rows in at rest.
@@ -2197,11 +2202,11 @@ final class SamplePlanner {
         if !hasLoaded { loadError = nil }
     }
 
-    /// Shows `text` over Today (or over an item's sheet, while one is up) for
+    /// Shows `text` on the bar's field (or over an item's page or sheet) for
     /// five seconds, or until a newer one. VoiceOver says it too: the banner
     /// is drawn where focus isn't, and a refused write is otherwise only a
     /// slot's label quietly turning back. Said here, once, rather than by
-    /// `BannerView`, which more than one view draws. An error interrupts
+    /// what draws it, which is more than one view. An error interrupts
     /// whatever is being said, such as that slot's new label. The same words
     /// of the same kind over a banner still up replace it, so its five seconds
     /// start again, but aren't said again (`speaks`).
@@ -2216,6 +2221,9 @@ final class SamplePlanner {
         }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
+            while self?.heldBanner == shown.id {
+                try? await Task.sleep(for: .milliseconds(400))
+            }
             self?.dismissBanner(shown.id)
         }
     }
