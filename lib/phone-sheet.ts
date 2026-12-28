@@ -111,6 +111,25 @@ export function sheetFrame(q: number, height: number, under: number, miniHeight:
   };
 }
 
+/** How small the page behind a full sheet gets, and how much of it shows over the sheet's top. */
+const BACK_SCALE = 0.93;
+const BACK_PEEK = 8;
+const BACK_RADIUS = 30;
+
+/**
+ * How far back the page behind stands, 0 to 1. Only a full sheet pushes it: one
+ * that is only ever full does so all the way up, one with a lower rest only
+ * past that rest, and a floating card leaves the page alone.
+ */
+export function stepBackAt(q: number, canFull: boolean, fullOnly: boolean): number {
+  if (!canFull) return 0;
+  return fullOnly ? clamp(q / 2, 0, 1) : clamp(q - 1, 0, 1);
+}
+
+export function stepBackFrame(amount: number, sheetTop: number): { y: number; scale: number; radius: number } {
+  return { y: Math.max(0, sheetTop - BACK_PEEK) * amount, scale: lerp(1, BACK_SCALE, amount), radius: BACK_RADIUS * amount };
+}
+
 /** A pull past the last rest gives a little, and less the further it goes. */
 export const rubber = (over: number) => (over * 0.55) / (1 + over / 160);
 

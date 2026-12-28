@@ -15,7 +15,8 @@ export function useShellVar(ref: RefObject<HTMLElement | null>, name: string, ho
     const el = ref.current;
     const shell = el?.closest<HTMLElement>('.mobile-ground');
     if (!el || !shell || hold) return;
-    const update = () => shell.style.setProperty(name, `${Math.round(el.getBoundingClientRect().height)}px`);
+    // Its laid-out height, which a page stepped back behind a sheet doesn't shrink.
+    const update = () => shell.style.setProperty(name, `${el.offsetHeight}px`);
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
