@@ -2,6 +2,7 @@
 
 import { useEffect, type RefObject } from 'react';
 
+import { STEPPED_BACK } from '@/lib/phone-step-back';
 import { safariBarUnder } from '@/lib/phone-web';
 import { isStandaloneHere } from '@/lib/reminders/reach';
 
@@ -73,6 +74,9 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
       // once the shell has landed.
       noteMark();
       if (moving || keyboardMark) return;
+      // Shrunk behind a full sheet: its foot is not where it will be. Read again
+      // when it is back (the observer below).
+      if (el.hasAttribute(STEPPED_BACK)) return;
       const under = safariBarUnder({
         surfaceBottom: el.getBoundingClientRect().bottom,
         viewportTop: vv.offsetTop,
@@ -130,7 +134,7 @@ export function useSafariBarLift(ref: RefObject<HTMLElement | null>): void {
       noteMark();
       schedule();
     });
-    marks.observe(el, { attributes: true, attributeFilter: ['data-keyboard'] });
+    marks.observe(el, { attributes: true, attributeFilter: ['data-keyboard', STEPPED_BACK] });
     return () => {
       if (moveTimer) clearTimeout(moveTimer);
       el.removeEventListener('transitionend', onSettle);

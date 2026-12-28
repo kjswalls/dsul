@@ -14,12 +14,14 @@ import {
   sheetFrame,
   sheetRests,
   sheetTrack,
+  stepBackAt,
   stepPx,
   stepSpring,
   topAt,
   type SheetRests,
   type Spring,
 } from '@/lib/phone-sheet';
+import { pushPageBack } from '@/lib/phone-step-back';
 import { safariBarUnder } from '@/lib/phone-web';
 import { isStandaloneHere } from '@/lib/reminders/reach';
 
@@ -136,6 +138,7 @@ export function usePhoneSheet({
       s.borderRadius = f.radius;
       s.paddingBottom = `${f.pad}px`;
       scrim.style.opacity = `${f.scrim}`;
+      pushPageBack(q, reducedMotion() ? 0 : stepBackAt(q.x, rests.canFull, full), rests.full);
     };
 
     /** The contents' own height. A list that is scrolled is read, never reset. */
@@ -481,6 +484,7 @@ export function usePhoneSheet({
 
     return () => {
       engine.current = null;
+      pushPageBack(q, 0, 0);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(glide);
       cancelAnimationFrame(remeasure);

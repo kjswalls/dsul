@@ -1428,6 +1428,15 @@
     transform: translateX(28%);
   }
 }
+/* Stepped back behind a full sheet (lib/phone-step-back.ts writes its size and
+   corners). The shadow is the black it stands on, drawn by the frame itself so
+   the document's own ground, which Safari tints its bars with, never changes. */
+.mobile-ground[data-stepped-back] {
+  overflow: clip;
+  transform-origin: 50% 0;
+  will-change: transform;
+  box-shadow: 0 0 0 100vmax #000;
+}
 /* The phone's sheet (components/ui/drawer.tsx). Its place, size and corners are
    written by hooks/use-phone-sheet.ts. The keyframes draw nothing: they are
    how long Radix keeps a closed sheet mounted while its spring carries it off. */

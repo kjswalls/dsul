@@ -406,7 +406,9 @@ rather than taking the flag.
   ([use-phone-sheet.ts](hooks/use-phone-sheet.ts), numbers in [lib/phone-sheet.ts](lib/phone-sheet.ts)):
   no vaul. Its insides come from [sheet-parts.tsx](components/mobile/sheet-parts.tsx) (bar, cards of rows).
   A form in a `ResponsiveModal` that would lose typed text renders `<ModalUnsaved when>`, and the phone
-  asks before closing. Settings on the phone is a `full` sheet
+  asks before closing. Under a full sheet the page steps back
+  ([phone-step-back.ts](lib/phone-step-back.ts), Kirby 2026-12-28): each `.mobile-ground` is transformed, so
+  code that measures the frame's rect waits out `data-stepped-back`. Settings on the phone is a `full` sheet
   ([settings-sheet.tsx](components/settings/settings-sheet.tsx)) on the same /settings routes, with the kept
   planner left showing, effects and all, under it; links between its panes go through `SettingsLink`,
   since a router navigation would remount the sheet. Its first page is a list, and Look, Reminders, Your day,
