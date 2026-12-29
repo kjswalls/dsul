@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
 
 /**
  * Publishes a dock's top edge as `--toast-bottom`, in px from the viewport
@@ -15,17 +15,42 @@ import { useEffect, type RefObject } from 'react';
  * value is a better guess for one frame than a fallback, and the incoming dock
  * overwrites it on mount anyway. Measured, because the dock's height moves with
  * the notice stack, the safe-area inset and the composer.
+ *
+ * On <html> only while something reads it (`useToastBottom`, the tour): the
+ * whole page inherits it, so each write restyles every element there is, and
+ * the phone's dock moves on every tab change and every step of the keyboard.
  */
+let measured: string | null = null;
+let readers = 0;
+
+function publish() {
+  const root = document.documentElement.style;
+  if (readers > 0 && measured && root.getPropertyValue('--toast-bottom') !== measured) {
+    root.setProperty('--toast-bottom', measured);
+  }
+}
+
+/** Called by whatever reads `--toast-bottom`, `on` for as long as it does. */
+export function useToastBottom(on = true) {
+  useLayoutEffect(() => {
+    if (!on) return;
+    readers += 1;
+    publish();
+    return () => {
+      readers -= 1;
+      if (readers === 0) document.documentElement.style.removeProperty('--toast-bottom');
+    };
+  }, [on]);
+}
+
 export function useToastAnchor(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const update = () => {
       const top = el.getBoundingClientRect().top;
-      document.documentElement.style.setProperty(
-        '--toast-bottom',
-        `${Math.max(16, Math.round(window.innerHeight - top + 8))}px`
-      );
+      measured = `${Math.max(16, Math.round(window.innerHeight - top + 8))}px`;
+      publish();
     };
     update();
     const ro = new ResizeObserver(update);

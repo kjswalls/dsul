@@ -1303,7 +1303,8 @@ export const getHistoryInfo = () => ({
   actionLog: [...actionLog].reverse(),
 });
 
-const saveToHistory = (state: HistoryState) => {
+/** `json` is the whole HistoryState, as the subscriber below just wrote it. */
+const saveToHistory = (json: string) => {
   if (isUndoRedoAction) return;
 
   // If we're not at the end of history, truncate forward history
@@ -1319,13 +1320,8 @@ const saveToHistory = (state: HistoryState) => {
   // syncContainers reads "present in current, absent in restored" as a DELETE —
   // so one Cmd+Z silently soft-deletes every row of that container in Supabase.
   // That is exactly what shipped for `routines` and the review caught it.
-  const snapshot: HistoryState = {
-    items: JSON.parse(JSON.stringify(state.items)),
-    projects: JSON.parse(JSON.stringify(state.projects)),
-    routines: JSON.parse(JSON.stringify(state.routines)),
-    seasons: JSON.parse(JSON.stringify(state.seasons)),
-    goals: JSON.parse(JSON.stringify(state.goals)),
-  };
+  // historySlice (typed) is what keeps the list complete.
+  const snapshot: HistoryState = JSON.parse(json);
 
   historyStack.push(snapshot);
 
@@ -6486,6 +6482,23 @@ function queueTypeSwitch(id: string, write: (onKept: () => void) => Promise<void
 }
 
 /**
+ * A snapshot's rows as the store should hold them: a row the restore does not
+ * change stays the very object the screen already drew, so an undo redraws
+ * what it undid and not the whole planner. The rest are copies, since the
+ * snapshot is history's own.
+ */
+function restoreSlice<T extends { id: string }>(target: readonly T[], live: readonly T[]): T[] {
+  const liveById = new Map(live.map((r) => [r.id, r]));
+  const rows: T[] = target.map((r) => {
+    const json = JSON.stringify(r);
+    const now = liveById.get(r.id);
+    return now && JSON.stringify(now) === json ? now : JSON.parse(json);
+  });
+  // Every row reads the containers' arrays, so an untouched one stays itself.
+  return rows.length === live.length && rows.every((r, i) => r === live[i]) ? (live as T[]) : rows;
+}
+
+/**
  * Restore a history snapshot into the store and sync the delta to the DB.
  * One generic path for both kinds (the old per-kind version synced habit
  * edits only when status changed — undoing a habit title edit never
@@ -6501,15 +6514,15 @@ function applyHistoryState(
   userId: string | null,
   set: (partial: Partial<PlannerStore>) => void,
 ) {
-  const restoredItems: Item[] = JSON.parse(JSON.stringify(target.items));
-  const restoredProjects: Project[] = JSON.parse(JSON.stringify(target.projects));
+  const restoredItems: Item[] = restoreSlice(target.items, currentState.items);
+  const restoredProjects: Project[] = restoreSlice(target.projects, currentState.projects);
   // The `?? []` here is a tolerance for snapshots that predate a field, NOT a
   // licence to omit one from saveToHistory: an absent slice reads downstream as
   // "every row deleted" and syncContainers will faithfully soft-delete them all.
   // Every key of HistoryState must be snapshotted; this only softens the crash.
-  const restoredRoutines: Routine[] = JSON.parse(JSON.stringify(target.routines ?? []));
-  const restoredSeasons: Season[] = JSON.parse(JSON.stringify(target.seasons ?? []));
-  const restoredGoals: Goal[] = JSON.parse(JSON.stringify(target.goals ?? []));
+  const restoredRoutines: Routine[] = restoreSlice(target.routines ?? [], currentState.routines);
+  const restoredSeasons: Season[] = restoreSlice(target.seasons ?? [], currentState.seasons);
+  const restoredGoals: Goal[] = restoreSlice(target.goals ?? [], currentState.goals);
 
   const info = getHistoryInfo();
   set({
@@ -6740,10 +6753,24 @@ const updatePrevStateBaseline = (state: HistoryState) => {
   prevStateJson = JSON.stringify(state);
 };
 
+/** The arrays the subscriber last wrote out, to tell a change to them from any other. */
+let lastRecorded: HistoryState | null = null;
+
 usePlannerStore.subscribe((state) => {
   if (isUndoRedoAction || isUpdatingUndoRedo) return;
 
   const currentState = historySlice(state);
+
+  // The store is set for much more than the planner's data (the day on screen,
+  // a loading flag), and writing all of it out to find nothing changed is not
+  // free. Once there is a history, the same arrays are the same data.
+  if (
+    lastRecorded &&
+    historyStack.length > 0 &&
+    (Object.keys(currentState) as (keyof HistoryState)[]).every((k) => currentState[k] === lastRecorded![k])
+  ) {
+    return;
+  }
 
   const currentStateJson = JSON.stringify(currentState);
 
@@ -6764,7 +6791,7 @@ usePlannerStore.subscribe((state) => {
 
   // Only save if data actually changed (not just view state)
   if (currentStateJson !== prevStateJson) {
-    saveToHistory(currentState);
+    saveToHistory(currentStateJson);
     // Update canUndo/canRedo and actionLog after saving (prevent recursive trigger)
     isUpdatingUndoRedo = true;
     const info = getHistoryInfo();
@@ -6778,6 +6805,7 @@ usePlannerStore.subscribe((state) => {
   }
 
   prevStateJson = currentStateJson;
+  lastRecorded = currentState;
 });
 
 /* ── agent state from the server ──────────────────────────────────────── */

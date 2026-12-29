@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { OPENER_ICONS } from '@/components/ai/ask/it-works-card';
 import { ASK_SECTION_HEADING } from '@/components/ai/ask/section-heading';
 import { useOpenerContext } from '@/hooks/use-opener-context';
+import { useToastBottom } from '@/hooks/use-toast-anchor';
 import { cn } from '@/lib/utils';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -654,6 +655,8 @@ export function OnboardingTour({ userId, onComplete, onExpandChat, onCollapseCha
       setStep(3);
     }
   };
+
+  useToastBottom(isVisible);
 
   if (!isVisible) return null;
 

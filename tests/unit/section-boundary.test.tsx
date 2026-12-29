@@ -102,6 +102,9 @@ describe('where the boundaries sit', () => {
   });
 
   it('the phone wraps each tab body', () => {
-    expect(read('components/shell/mobile-shell.tsx')).toMatch(/<SectionBoundary label=\{activeTab/);
+    const shell = read('components/shell/mobile-shell.tsx');
+    // Today is kept behind Ask, so a tab change clears its error by key.
+    expect(shell).toMatch(/<SectionBoundary label="day" resetKey=\{activeTab\}/);
+    expect(shell).toMatch(/<SectionBoundary label="chat"/);
   });
 });

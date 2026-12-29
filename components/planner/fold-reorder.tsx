@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { useReorder } from '@/components/primitives/reorder-section';
+import { useMovable, useReorder } from '@/components/primitives/reorder-section';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { foldKey } from '@/lib/reorder';
 
@@ -20,7 +20,8 @@ export function useFoldReorder(kind: 'routine' | 'project', id: string, dateStr:
   // Scoped by the list it is drawn in: one routine can fold in two sections.
   const key = foldKey(kind, id, dateStr, reorder?.sectionId);
   const isMobile = useIsMobile();
-  const movable = !isMobile && !!reorder?.canMove(key);
+  const { movable: canMove } = useMovable(key);
+  const movable = !isMobile && canMove;
   const drag = useDraggable({ id: key, disabled: !movable });
 
   // After a drop the browser fires a click on the head: swallow it so a drag

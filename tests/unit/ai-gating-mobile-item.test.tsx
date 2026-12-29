@@ -252,6 +252,11 @@ describe("the tab pill's Ask key", () => {
 describe('the shell', () => {
   const tab = () => useMobileNavStore.getState().activeTab;
   const phone = () => useRailStore.getState().stacks.phone;
+  /** Today is kept behind the chat tab, hidden, never beside it. */
+  const expectTodayHidden = () => {
+    const today = screen.queryByTestId('surface-today');
+    if (today) expect(today).not.toBeVisible();
+  };
   /** Let the shell's effects (the bounce among them) run. */
   const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
@@ -268,7 +273,7 @@ describe('the shell', () => {
 
     expect(screen.queryByTestId('surface-chat')).toBeNull();
     expect(screen.queryByTestId('surface-setup')).toBeNull();
-    expect(screen.getByTestId('surface-today')).toBeInTheDocument();
+    expect(screen.getByTestId('surface-today')).toBeVisible();
     await waitFor(() => expect(tab()).toBe('today'));
   });
 
@@ -284,7 +289,7 @@ describe('the shell', () => {
     });
 
     expect(screen.queryByTestId('surface-chat')).toBeNull();
-    expect(screen.queryByTestId('surface-today')).toBeNull();
+    expectTodayHidden();
     expect(screen.getByTestId('surface-setup')).toBeInTheDocument();
     await settle();
     expect(tab()).toBe('chat');
@@ -300,7 +305,7 @@ describe('the shell', () => {
 
     expect(screen.getByTestId('surface-setup')).toBeInTheDocument();
     expect(screen.queryByTestId('surface-chat')).toBeNull();
-    expect(screen.queryByTestId('surface-today')).toBeNull();
+    expectTodayHidden();
     await settle();
     expect(tab()).toBe('chat');
   });
@@ -310,7 +315,7 @@ describe('the shell', () => {
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileShell />);
     const page = screen.getByTestId('surface-chat');
-    expect(screen.queryByTestId('surface-today')).toBeNull();
+    expectTodayHidden();
     act(() => {
       unseed();
       unseed = seedAI(CONNECTED_MODEL);
@@ -328,7 +333,7 @@ describe('the shell', () => {
       unseed = seedAI(AI_HIDDEN);
     });
     expect(screen.queryByTestId('surface-chat')).toBeNull();
-    expect(screen.getByTestId('surface-today')).toBeInTheDocument();
+    expect(screen.getByTestId('surface-today')).toBeVisible();
     expect(tab()).toBe('today');
   });
 
@@ -341,7 +346,7 @@ describe('the shell', () => {
       unseed = seedAI(NOTHING_CONNECTED);
     });
     expect(tab()).toBe('today');
-    expect(screen.getByTestId('surface-today')).toBeInTheDocument();
+    expect(screen.getByTestId('surface-today')).toBeVisible();
   });
 
   it('stays on Ask when the gate could not be read, and says so', () => {

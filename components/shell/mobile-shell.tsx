@@ -2,7 +2,7 @@
 
 import { useAskTab } from '@/lib/use-ask-tab';
 import { useAskWaitClock } from '@/lib/ask-wait';
-import { memo, useEffect, useRef } from 'react';
+import { Activity, memo, useEffect, useRef } from 'react';
 import { useSwipeable, type SwipeEventData } from 'react-swipeable';
 
 import { UserProfileDropdown } from '@/components/planner/user-profile-dropdown';
@@ -300,29 +300,37 @@ export const MobileShell = memo(function MobileShell() {
             setup page in Ask's place has nothing lime, so it fades as the
             others do; when it turns into Ask the key holds (`chat` either way),
             nothing remounts, and the class is gone in the same commit that
-            mounts Ask. */}
-        <div
-          key={activeTab}
-          className={cn(
-            'flex min-h-0 flex-1 flex-col overflow-hidden',
-            (activeTab !== 'chat' || setupShown) && 'animate-in fade-in-0 duration-200'
-          )}
-        >
-          {/* One boundary per tab body (#74): this div is keyed by the tab, so
-              switching tabs remounts it and clears a caught error. The dock
-              below stays up either way. */}
-          <SectionBoundary label={activeTab === 'chat' ? 'chat' : 'day'}>
-          {/* One element for waiting and answered, so the answer lands without
-              a remount: only the mark lights and the field's words change. */}
-          {activeTab === 'chat' && (canChat || pending) && <AskTab headerAccessory={<AvatarKey href="/settings" bare />} />}
-          {activeTab === 'chat' && setupShown && <SetupTab headerAccessory={userMenu} />}
-
-          {/* Straight onto the paper. `canvas-container` already narrows its
-              2rem desktop gutter to the artboards' 14px under 768px, so the
-              views need nothing from the shell but height. */}
-          {activeTab === 'today' && <MobileViewRouter />}
-          </SectionBoundary>
-        </div>
+            mounts Ask. Today is kept behind Ask in a hidden <Activity>, as the
+            planner is behind a page (planner-keeper.tsx): coming back shows the
+            rows it already has, and showing it again plays the fade again. */}
+        <Activity mode={activeTab === 'today' ? 'visible' : 'hidden'}>
+          <div className="flex min-h-0 flex-1 animate-in flex-col overflow-hidden fade-in-0 duration-200">
+            {/* One boundary per tab body (#74), cleared by a tab change. The
+                dock below stays up either way. */}
+            <SectionBoundary label="day" resetKey={activeTab}>
+              {/* Straight onto the paper. `canvas-container` already narrows its
+                  2rem desktop gutter to the artboards' 14px under 768px, so the
+                  views need nothing from the shell but height. */}
+              <MobileViewRouter />
+            </SectionBoundary>
+          </div>
+        </Activity>
+        {activeTab === 'chat' && (
+          <div
+            key="chat"
+            className={cn(
+              'flex min-h-0 flex-1 flex-col overflow-hidden',
+              setupShown && 'animate-in fade-in-0 duration-200'
+            )}
+          >
+            <SectionBoundary label="chat">
+            {/* One element for waiting and answered, so the answer lands without
+                a remount: only the mark lights and the field's words change. */}
+            {(canChat || pending) && <AskTab headerAccessory={<AvatarKey href="/settings" bare />} />}
+            {setupShown && <SetupTab headerAccessory={userMenu} />}
+            </SectionBoundary>
+          </div>
+        )}
       </div>
 
       <MobileBottomDock />

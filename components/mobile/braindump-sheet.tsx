@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Activity, startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Braindump } from '@/components/sidebar/braindump';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
@@ -8,6 +8,9 @@ import { AvatarKey } from '@/components/mobile/mobile-header';
 import { useDragStore } from '@/lib/drag-store';
 import { useMobileNavStore } from '@/lib/mobile-nav-store';
 import { cn } from '@/lib/utils';
+
+/** How long after Today is up the page behind the Braindump tab is made. */
+const READY_MS = 1500;
 
 /**
  * The braindump as a page of its own, the bar's Braindump tab (Kirby,
@@ -19,7 +22,8 @@ import { cn } from '@/lib/utils';
  * store, so every door that opened the drawer opens the page: the tab, the
  * tour and `goto.braindump` (lib/mobile-nav-store.ts `showMobileSurface`).
  * Any tab change, Escape, or the Today tab closes it. Today stays mounted
- * under it, so going back costs nothing.
+ * under it, so going back costs nothing, and this page stays ready under
+ * Today the same way (its scroll place kept).
  *
  * It fills the screen under the bar (z-20, the dock is z-30), with its own
  * top row (the title and the avatar key, as Today's header has), and keeps
@@ -44,7 +48,27 @@ export function BraindumpSheet() {
   const open = useMobileNavStore((s) => s.braindumpOpen);
   const dragging = useDragStore((s) => s.activeId !== null);
   // Where the list's Display menu draws its key (Braindump's displaySlot).
+  // Hiding the page lets go of the ref; the slot itself is still there, and
+  // forgetting it drew the whole list a second time on the way back in.
   const [displaySlot, setDisplaySlot] = useState<HTMLSpanElement | null>(null);
+  const keepSlot = useCallback((el: HTMLSpanElement | null) => {
+    if (el) setDisplaySlot(el);
+  }, []);
+  const list = useMemo(() => <Braindump variant="mobile" drawer displaySlot={displaySlot} />, [displaySlot]);
+
+  /**
+   * Made ready behind Today once the app has settled, and kept there: a long
+   * braindump is a lot of rows to build, and built on the tap it was the
+   * slowest thing in the bar. A hidden <Activity> is drawn when the browser is
+   * free, listens to nothing, and only has to be shown.
+   */
+  const [ready, setReady] = useState(open);
+  if (open && !ready) setReady(true);
+  useEffect(() => {
+    if (ready) return;
+    const t = setTimeout(() => startTransition(() => setReady(true)), READY_MS);
+    return () => clearTimeout(t);
+  }, [ready]);
 
   // Escape closes it, unless something on top of it (a menu, a dialog) took
   // the key first.
@@ -57,48 +81,50 @@ export function BraindumpSheet() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!open) return null;
+  if (!ready) return null;
 
   return (
-    <section
-      role="region"
-      aria-label="Braindump"
-      data-testid="braindump-sheet"
-      data-peek={dragging ? 'true' : 'false'}
-      className={cn(
-        'absolute inset-y-0 z-20 flex flex-col pb-[var(--m-dock-h,132px)]',
-        'bg-background',
-        'transition-[transform,translate,left,right,border-radius] duration-200 ease-[var(--ease-out-soft)]',
-        dragging
-          ? // Sunk to a strip: the head and about two rows show above the
-            // field, inset off the edges like a card.
-            'inset-x-[10px] translate-y-[calc(100%-var(--m-dock-h,132px)-150px)] rounded-[22px] bg-[var(--paper-3,var(--card))] shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/12%)]'
-          : 'inset-x-0'
-      )}
-    >
-      <div
+    <Activity mode={open ? 'visible' : 'hidden'}>
+      <section
+        role="region"
+        aria-label="Braindump"
+        data-testid="braindump-sheet"
+        data-peek={dragging ? 'true' : 'false'}
         className={cn(
-          'relative flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1',
-          dragging && 'hidden'
+          'absolute inset-y-0 z-20 flex flex-col pb-[var(--m-dock-h,132px)]',
+          'bg-background',
+          'transition-[transform,translate,left,right,border-radius] duration-200 ease-[var(--ease-out-soft)]',
+          dragging
+            ? // Sunk to a strip: the head and about two rows show above the
+              // field, inset off the edges like a card.
+              'inset-x-[10px] translate-y-[calc(100%-var(--m-dock-h,132px)-150px)] rounded-[22px] bg-[var(--paper-3,var(--card))] shadow-[0_-1px_0_var(--border),0_-12px_30px_rgb(0_0_0/12%)]'
+            : 'inset-x-0'
         )}
       >
-        {/* Today's line (round 9): the title on the left, small bare icons
-            on the right, Display then your avatar. */}
-        <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
-          Braindump
-        </h2>
-        <span
-          ref={setDisplaySlot}
-          data-testid="braindump-display-key"
-          className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground"
-        />
-        <AvatarKey href="/settings" bare />
-      </div>
-      <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <SectionBoundary label="braindump">
-          <Braindump variant="mobile" drawer displaySlot={displaySlot} />
-        </SectionBoundary>
-      </div>
-    </section>
+        <div
+          className={cn(
+            'relative flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1',
+            dragging && 'hidden'
+          )}
+        >
+          {/* Today's line (round 9): the title on the left, small bare icons
+              on the right, Display then your avatar. */}
+          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
+            Braindump
+          </h2>
+          <span
+            ref={keepSlot}
+            data-testid="braindump-display-key"
+            className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground"
+          />
+          <AvatarKey href="/settings" bare />
+        </div>
+        <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <SectionBoundary label="braindump" resetKey={String(open)}>
+            {list}
+          </SectionBoundary>
+        </div>
+      </section>
+    </Activity>
   );
 }

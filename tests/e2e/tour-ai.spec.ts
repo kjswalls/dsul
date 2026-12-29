@@ -271,7 +271,7 @@ test.describe('The phone’s first run, nothing connected @mobile', () => {
     await tour.getByTestId('phone-tour-next').click();
 
     await expect(page.getByTestId('phone-tour')).toHaveCount(0);
-    await expect(page.getByTestId('braindump-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('braindump-sheet')).not.toBeVisible();
     await expect(page.locator('[data-testid="view-root"][data-shell="mobile"]')).toBeVisible();
     await expect.poll(completions).toEqual([true]);
     await expect(toast(page, DONE_TITLE)).toHaveCount(0);
