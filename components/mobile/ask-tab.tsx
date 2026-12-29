@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ChevronLeft, History } from 'lucide-react';
 import { AskMarkIcon } from '@/components/ai/ask-mark';
 import { TabTitle } from '@/components/mobile/tab-title';
+import { usePageHead } from '@/hooks/use-page-head';
 import { AskHome } from '@/components/ai/ask/ask-home';
 import { ConversationView } from '@/components/ai/ask/conversation-view';
 import { ConversationTitleMenu } from '@/components/ai/ask/conversation-title-menu';
@@ -98,6 +99,8 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     top?.kind === 'item' ? (s.items.find((i) => i.id === top.itemId)?.title ?? '') : ''
   );
   const rootRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  usePageHead(headRef, rootRef);
   const viewKey = viewKeyOf(top);
 
   // Counted while mounted, in an effect (StrictMode's double mount nets out):
@@ -215,10 +218,15 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     right = null;
     body = <PhoneItemView key={top.itemId} itemId={top.itemId} />;
   }
+  // Floats over the view with Today's fade under it (Kirby, 2026-12-29), so
+  // the view's scroller ([data-m-under-head]) starts under it and rows pass
+  // beneath.
   const header = (
+    <div ref={headRef} className="m-page-head">
+      <span aria-hidden className="m-page-fade" />
     <div
       data-testid="ask-top"
-      className="flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[calc(var(--m-keys-top)-env(safe-area-inset-top,0px))]"
+      className="relative flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[calc(var(--m-keys-top)-env(safe-area-inset-top,0px))]"
     >
       {left && <div className="-mr-1.5 -ml-2.5 flex flex-none">{left}</div>}
       <div className="flex min-h-[var(--m-key)] min-w-0 flex-1 items-center text-[15px] leading-5 text-foreground">
@@ -226,10 +234,11 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
       </div>
       <div className="flex flex-none items-center justify-end">{right}</div>
     </div>
+    </div>
   );
 
   return (
-    <div ref={rootRef} data-ask-tab="" className="flex h-full min-h-0 flex-col gap-2">
+    <div ref={rootRef} data-ask-tab="" data-m-page="" className="relative flex h-full min-h-0 flex-col [--m-page-head-gap:8px]">
       {header}
       <div
         key={viewKey}
@@ -367,13 +376,13 @@ function PhoneItemView({ itemId }: { itemId: string }) {
   if (!state) {
     if (settled) return null;
     return (
-      <div data-rail-body="" data-testid="ask-item-loading" aria-busy="true" className="min-h-0 flex-1 px-5 pt-1 pb-4">
+      <div data-rail-body="" data-m-under-head="" data-testid="ask-item-loading" aria-busy="true" className="min-h-0 flex-1 px-5 pt-1 pb-4">
         <p className="text-sm text-muted-foreground">Loading…</p>
       </div>
     );
   }
   return (
-    <div data-rail-body="" data-testid="ask-item" className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-4">
+    <div data-rail-body="" data-m-under-head="" data-testid="ask-item" className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-4">
       <ItemDialog
         presentation="inline"
         conversation="transcript"

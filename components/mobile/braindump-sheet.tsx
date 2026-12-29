@@ -1,10 +1,11 @@
 'use client';
 
-import { Activity, startTransition, useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Braindump } from '@/components/sidebar/braindump';
 import { BraindumpGlyph } from '@/components/mobile/tab-glyphs';
 import { TabTitle } from '@/components/mobile/tab-title';
+import { usePageHead } from '@/hooks/use-page-head';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { AvatarKey } from '@/components/mobile/mobile-header';
 import { useDragStore } from '@/lib/drag-store';
@@ -61,10 +62,20 @@ export function BraindumpSheet() {
   const keepCount = useCallback((el: HTMLSpanElement | null) => {
     if (el) setCountSlot(el);
   }, []);
+  // Where the list sends what Display has set, under the title.
+  const [chipsSlot, setChipsSlot] = useState<HTMLDivElement | null>(null);
+  const keepChips = useCallback((el: HTMLDivElement | null) => {
+    if (el) setChipsSlot(el);
+  }, []);
   const list = useMemo(
-    () => <Braindump variant="mobile" drawer displaySlot={displaySlot} countSlot={countSlot} />,
-    [displaySlot, countSlot]
+    () => (
+      <Braindump variant="mobile" drawer displaySlot={displaySlot} countSlot={countSlot} chipsSlot={chipsSlot} />
+    ),
+    [displaySlot, countSlot, chipsSlot]
   );
+  const rootRef = useRef<HTMLElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+
 
   /**
    * Made ready behind Today once the app has settled, and kept there: a long
@@ -91,11 +102,15 @@ export function BraindumpSheet() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  usePageHead(headRef, rootRef, ready);
+
   if (!ready) return null;
 
   return (
     <Activity mode={open ? 'visible' : 'hidden'}>
       <section
+        ref={rootRef}
+        data-m-page=""
         role="region"
         aria-label="Braindump"
         data-testid="braindump-sheet"
@@ -111,12 +126,12 @@ export function BraindumpSheet() {
             : 'inset-x-0'
         )}
       >
-        <div
-          className={cn(
-            'relative flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1',
-            dragging && 'hidden'
-          )}
-        >
+        {/* The top line floats over the list with Today's fade under it
+            (Kirby, 2026-12-29), so rows pass beneath it; what Display has set
+            rides under the title, as Today's chips do. */}
+        <div ref={headRef} data-testid="braindump-head" className={cn('m-page-head', dragging && 'hidden')}>
+          <span aria-hidden className="m-page-fade" />
+        <div className="relative flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)] pb-1">
           {/* Today's line (round 9): the title on the left, small bare icons
               on the right, Display then your avatar. */}
           {/* I4 (Kirby, 2026-12-29): the tray, the name, and the list's open
@@ -130,6 +145,8 @@ export function BraindumpSheet() {
             className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground"
           />
           <AvatarKey href="/settings" bare />
+        </div>
+          <div ref={keepChips} className="relative px-[var(--m-key-gutter)] empty:hidden" />
         </div>
         <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <SectionBoundary label="braindump" resetKey={String(open)}>

@@ -1896,6 +1896,7 @@
    from the top edge down past the keys (and the chips), so rows come into view
    sharp as they leave the header. Sized off the header (--m-head-h, held while
    the title menu's card is out). */
+.m-page-fade,
 .m-head-fade {
   height: calc(var(--m-head-h, var(--m-content-top)) + 28px);
   background: linear-gradient(
@@ -1903,6 +1904,33 @@
     color-mix(in oklab, var(--background) 85%, transparent) 40%,
     transparent
   );
+}
+
+/* Braindump's and Ask's top lines float over their page the way Today's does
+   (Kirby, 2026-12-29: "the same fade"): the line is laid over the page with
+   the same fade under it, and the page's scrollers start under the line, so
+   rows pass beneath it. hooks/use-page-head.ts measures the line into
+   --m-page-head-h on the page root. Only the line's controls take taps; a row
+   under its empty middle is still a row. */
+.m-page-head {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.m-page-head :is(a, button, input, [role='button'], [data-m-key]) {
+  pointer-events: auto;
+}
+.m-page-fade {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: calc(var(--m-page-head-h, var(--m-content-top)) + 28px);
+}
+.mobile-ground [data-m-page] [data-m-under-head] {
+  padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
+  scroll-padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
 }
 
 /* G4's keys: clear glass, barely tinted, a blur that lifts the colour of

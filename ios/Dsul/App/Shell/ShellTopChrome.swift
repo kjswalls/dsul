@@ -167,7 +167,8 @@ private struct ClearFade: View {
 /// The page colour behind the title: solid to 80% of its height, then
 /// clear; and across, clear at the corners (to 78pt from the left and from
 /// 66pt off the right), solid from 128pt in on each side.
-private struct TopFade: View {
+/// Braindump's page draws it under its own title row too.
+struct TopFade: View {
     var height: CGFloat
 
     var body: some View {

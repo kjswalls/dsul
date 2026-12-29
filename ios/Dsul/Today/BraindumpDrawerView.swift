@@ -94,7 +94,7 @@ struct BraindumpDrawerView: View {
 
     /// The page's top, Today's line (round 9): the tray, "Braindump" and its
     /// open count in grey on the left (I4), the avatar a bare icon on the
-    /// right, on the page colour.
+    /// right, over Today's fade so rows pass beneath it (Kirby, 2026-12-29).
     private var titleRow: some View {
         HStack {
             TabTitle(name: "Braindump", place: openCount > 0 ? "\(openCount)" : nil) {
@@ -111,8 +111,10 @@ struct BraindumpDrawerView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, ShellMetrics.bottomRowInset)
         .padding(.top, keysTop)
-        .padding(.bottom, 10)
-        .background(ShellColors.paper)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .background(alignment: .top) {
+            TopFade(height: ShellMetrics.topFadeHeight + keysTop - ShellMetrics.keysTop)
+        }
         .ignoresSafeArea(edges: .top)
     }
 

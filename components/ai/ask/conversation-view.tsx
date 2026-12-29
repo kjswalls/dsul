@@ -103,7 +103,7 @@ export function ConversationView({
         </div>
       ) : null}
       {isNew ? (
-        <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        <div data-m-under-head="" className="min-h-0 flex-1 overflow-y-auto pb-3">
           <NewChatChips binding={binding} surface={surface} />
           <div className="px-3 pt-3 empty:hidden">
             <ProposalCard surface={`conv:${id}`} />
