@@ -99,7 +99,13 @@ function SelectMenu<T extends string>({
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[144px]">
+      <DropdownMenuContent
+        align="start"
+        className="min-w-[144px]"
+        // As a modal menu does: focus landing elsewhere (the planner taking it
+        // as it finishes loading) never closes it.
+        onFocusOutside={(e) => e.preventDefault()}
+      >
         {options.map((o) => {
           const OptIcon = o.icon;
           return (
