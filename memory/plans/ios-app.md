@@ -2627,6 +2627,11 @@ citing the web file it follows:
   is ringed in lime once there are words; the ring is its own element and
   scales in, never fades. On Ask the chip's place names who answers
   (`ai.model` in the planner payload, a display name only).
+- **An open routine** (2026-12-29, `Today/ListLayout.swift`, web
+  components/planner/routine-fold.tsx): `RoutineProgressBox` leads its row, an
+  ink line running round the checkbox's edge as habits are done or skipped (its
+  count counts both, as the web's), the chevron follows the name, and its
+  habits step in on `RoutineRail`. Day's List only; Week keeps its captions.
 - **Sign-in** (`Auth/SignInView.swift`, `Mascot`, `GoogleMark`): the web's
   phone page. The tiles show at the rim only.
 - **Settings is a short list** (2026-12-27, web components/settings/phone-settings.tsx):
