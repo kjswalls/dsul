@@ -56,6 +56,7 @@ vi.mock('@/lib/ui-store', async (orig) => {
 });
 
 import { TaskRow, type RowItem } from '@/components/primitives/task-row';
+import { forgetTabbing } from '@/hooks/use-reached';
 import { ScheduleBlock, type TimedEntry } from '@/components/views/day-schedule';
 import { usePlannerStore } from '@/lib/planner-store';
 import { openEditFor } from '@/lib/ui-store';
@@ -127,6 +128,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetTabbing();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -151,7 +153,16 @@ function LiveRow({ id, date, context }: { id: string; date?: Date; context?: 'br
       : { itemType: 'task', item: item as unknown as Task };
   return <TaskRow row={row} date={date} context={context} />;
 }
-const renderRow = (id: string, date?: Date) => render(<LiveRow id={id} date={date} />);
+/** The controls are drawn when a row or block is first reached (hooks/use-reached.ts). */
+const hover = () => {
+  const el = screen.queryByTestId('item-card') ?? document.querySelector('[data-slot="pane"]')!;
+  fireEvent.mouseEnter(el);
+  fireEvent.pointerEnter(el);
+};
+const renderRow = (id: string, date?: Date) => {
+  render(<LiveRow id={id} date={date} />);
+  hover();
+};
 
 const tomorrowBtn = () => screen.queryByTestId('item-tomorrow-button');
 const braindumpBtn = () => screen.queryByTestId('item-unschedule-button');
@@ -303,6 +314,7 @@ describe('reschedule: pick any day', () => {
 
   it('a timed block keeps its clock time', () => {
     render(<LiveBlock id="timed" />);
+    hover();
     pick(/July 21/);
     const t = taskById('timed');
     expect(t.startDate).toBe('2026-07-21');
@@ -433,6 +445,7 @@ function LiveBlock({ id, variant = 'day' }: { id: string; variant?: 'day' | 'wee
 describe('schedule block controls', () => {
   it('a one-off timed block carries both controls', () => {
     render(<LiveBlock id="timed" />);
+    hover();
     const controls = screen.getByTestId('block-controls');
     expect(within(controls).getByTestId('item-tomorrow-button')).toBeInTheDocument();
     expect(within(controls).getByTestId('item-unschedule-button')).toBeInTheDocument();
@@ -440,6 +453,7 @@ describe('schedule block controls', () => {
 
   it('moves to tomorrow at the same clock time, without opening the editor', () => {
     render(<LiveBlock id="timed" />);
+    hover();
     fireEvent.pointerDown(screen.getByTestId('item-tomorrow-button'));
     fireEvent.click(screen.getByTestId('item-tomorrow-button'));
     const t = taskById('timed');
@@ -451,11 +465,13 @@ describe('schedule block controls', () => {
 
   it('a week block mounts them too (its own hover row; visibility is CSS, not asserted here)', () => {
     render(<LiveBlock id="timed" variant="week" />);
+    hover();
     expect(screen.getByTestId('block-controls')).toBeInTheDocument();
   });
 
   it('a recurring block offers Reschedule alone (the carries would rewrite the series)', () => {
     render(<LiveBlock id="daily" />);
+    hover();
     const controls = screen.getByTestId('block-controls');
     expect(within(controls).getByTestId('item-reschedule-button')).toBeInTheDocument();
     expect(within(controls).queryByTestId('item-tomorrow-button')).toBeNull();
@@ -464,6 +480,7 @@ describe('schedule block controls', () => {
 
   it.each(['done', 'in-block'])('%s renders no empty capsule', (id) => {
     render(<LiveBlock id={id} />);
+    hover();
     expect(screen.queryByTestId('block-controls')).toBeNull();
   });
 });
@@ -496,5 +513,38 @@ describe('day row: the trailing rail on a narrow canvas', () => {
     const slot = document.querySelector('[data-testid="item-card"] span.lg\\:\\@min-\\[540px\\]\\/canvas\\:w-24');
     expect(slot).not.toBeNull();
     expect(slot).toHaveClass('w-1.5', 'flex-shrink-0');
+  });
+});
+
+describe('the hover controls wait for the row to be reached', () => {
+  it('are not drawn at rest, and stay once the pointer has been over the row', () => {
+    render(<LiveRow id="one-off" />);
+    expect(tomorrowBtn()).toBeNull();
+    hover();
+    expect(tomorrowBtn()).not.toBeNull();
+    fireEvent.mouseLeave(screen.getByTestId('item-card'));
+    expect(tomorrowBtn()).not.toBeNull();
+  });
+
+  it('are drawn when focus lands in the row or the block', () => {
+    render(<LiveRow id="one-off" />);
+    fireEvent.focus(screen.getByTestId('item-complete-button'));
+    expect(tomorrowBtn()).not.toBeNull();
+    cleanup();
+    render(<LiveBlock id="timed" />);
+    expect(screen.queryByTestId('block-controls')).toBeNull();
+    fireEvent.focus(document.querySelector('[data-slot="pane"]')!);
+    expect(screen.queryByTestId('block-controls')).not.toBeNull();
+  });
+
+  it('are on every row from the first Tab, so the keyboard never skips them', () => {
+    render(<LiveRow id="one-off" />);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(tomorrowBtn()).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    expect(tomorrowBtn()).not.toBeNull();
+    cleanup();
+    render(<LiveRow id="one-off" />);
+    expect(tomorrowBtn()).not.toBeNull();
   });
 });

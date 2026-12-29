@@ -251,6 +251,11 @@ export function noteWeekCanvas(viewportPx: number, geo: WeekGeometry): void {
   lastCanvas = { viewportPx, geo };
 }
 
+/** The scrollport the last week view measured, or null before any has. */
+export function lastWeekViewportPx(): number | null {
+  return lastCanvas?.viewportPx ?? null;
+}
+
 /** For tests, which must not inherit a measurement from a previous case. */
 export function forgetWeekCanvas(): void {
   lastCanvas = null;

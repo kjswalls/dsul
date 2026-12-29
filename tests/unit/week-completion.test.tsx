@@ -172,7 +172,12 @@ function LiveRow({ id, date }: { id: string; date?: Date }) {
 }
 
 /** Renders one row for a given column day; omit `date` for the day views. */
-const renderRow = (id: string, date?: Date) => render(<LiveRow id={id} date={date} />);
+const renderRow = (id: string, date?: Date) => {
+  const view = render(<LiveRow id={id} date={date} />);
+  // The hover controls are drawn once the row is reached (hooks/use-reached.ts).
+  fireEvent.mouseEnter(screen.getByTestId('item-card'));
+  return view;
+};
 
 const complete = () => fireEvent.click(screen.getByTestId('item-complete-button'));
 

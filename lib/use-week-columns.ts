@@ -6,6 +6,7 @@ import { useViewStore } from './view-store';
 import {
   MAX_WEEK_DAYS,
   WEEK_GEOMETRY,
+  lastWeekViewportPx,
   noteWeekCanvas,
   phoneWeekGeometry,
   resolveWeekDays,
@@ -27,7 +28,7 @@ import {
  * does, correctly, for a *height* the columns cannot affect — would close a
  * measure → resize → measure loop the instant a column width changed.
  *
- * `viewportPx` is null before the first measurement; the column falls back to
+ * `viewportPx` is null before any week view has measured; the column falls back to
  * its floor width rather than a guess, so the first paint is never wider than
  * the truth.
  */
@@ -41,7 +42,11 @@ const WHEEL_STEP_DELTA = 60;
 
 export function useWeekColumns(layout: ScalableLayout, phone = false) {
   const ref = useRef<HTMLDivElement>(null);
-  const [viewportPx, setViewportPx] = useState<number | null>(null);
+  // Starts from the last week view's width, which is nearly always still the
+  // width: from null, every switch to a week drew all seven days twice, once at
+  // the floor width and again measured. The layout effect below still measures,
+  // before paint.
+  const [viewportPx, setViewportPx] = useState<number | null>(lastWeekViewportPx);
   const [scrolledX, setScrolledX] = useState(false);
   const days = useViewStore((s) => s.weekDaysVisible);
   const stepWeekDaysVisible = useViewStore((s) => s.stepWeekDaysVisible);
@@ -88,7 +93,7 @@ export function useWeekColumns(layout: ScalableLayout, phone = false) {
    * `{ passive: false }` is mandatory — without it preventDefault is ignored and
    * the browser zooms the whole page, so the gesture would fight itself. And the
    * handler bails while a drag is live: dnd-kit measures droppable rects with
-   * MeasuringStrategy.Always but an *Optimized* frequency, which re-measures
+   * MeasuringStrategy.WhileDragging but an *Optimized* frequency, which re-measures
    * only when the container set changes, so resizing every column mid-drag would
    * leave all ~175 drop targets sitting where they used to be.
    */

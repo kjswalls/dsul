@@ -7,6 +7,7 @@ import { PlannerBands } from '@/components/planner/planner-bands';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { holdLanding } from '@/lib/landing-hold';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
+import { useReached } from '@/hooks/use-reached';
 import { ItemContextMenu } from '@/components/planner/item-context-menu';
 import { Redo2, SkipForward, Undo2 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -620,6 +621,7 @@ export function ScheduleBlock({
   // open, or they'd fade out from under it as the pointer leaves the block.
   const canReschedule = canRescheduleItem(item, itemType, dateStr);
   const [picking, setPicking] = useState(false);
+  const { reached, reach } = useReached();
   // Which edge is under an active resize — holds that edge's tab wide and dark
   // for the whole drag, even once the pointer has left the hit zone (see
   // HandleGrip). A ref alone won't do: the grip has to re-render.
@@ -1012,7 +1014,8 @@ export function ScheduleBlock({
    * phone, where a tap opens the editor instead. The capsule is opaque so it
    * reads cleanly over the duration it covers on a wide pane.
    */
-  const showControls = (canNextDay || canReschedule || canBraindump) && !preview && !isMobile;
+  // Drawn when the block is first reached, as a row's are (hooks/use-reached.ts).
+  const showControls = reached && (canNextDay || canReschedule || canBraindump) && !preview && !isMobile;
   const controls = showControls ? (
     <RowControlGroup
       data-testid="block-controls"
@@ -1053,7 +1056,7 @@ export function ScheduleBlock({
     </RowControlGroup>
   ) : null;
   const revealControls = cn(
-    'pointer-events-none opacity-0 transition-opacity [@media(hover:hover)_and_(pointer:fine)]:group-hover/blk:pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:group-hover/blk:opacity-100 group-has-[:focus-visible]/blk:pointer-events-auto group-has-[:focus-visible]/blk:opacity-100',
+    'pointer-events-none opacity-0 transition-opacity starting:opacity-0! [@media(hover:hover)_and_(pointer:fine)]:group-hover/blk:pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:group-hover/blk:opacity-100 group-has-[:focus-visible]/blk:pointer-events-auto group-has-[:focus-visible]/blk:opacity-100',
     picking && 'pointer-events-auto opacity-100'
   );
 
@@ -1213,6 +1216,8 @@ export function ScheduleBlock({
           data-settle-plate=""
           {...attributes}
           {...listeners}
+          onPointerEnter={reach}
+          onFocusCapture={reach}
           // The touch sensor listens on touchstart too: both get it.
           onTouchStart={(e) => {
             listeners?.onTouchStart?.(e);

@@ -2,6 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { format, isToday } from 'date-fns';
 import { useTodayDone } from '@/hooks/use-today-done';
 import { DAY_DONE_CHIP } from '@/lib/day-done-moment';
@@ -77,10 +78,18 @@ function SelectMenu<T extends string>({
 }) {
   const current = options.find((o) => o.value === value) ?? options[0];
   const Icon = current.icon;
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
-    <DropdownMenu>
+    // Not modal: a modal menu switches pointer events off on <body>, which
+    // restyles every element on the page as it opens and again as it closes,
+    // the second time over the view just picked. The sheet below holds the
+    // rest of the page still instead, so a press outside still only closes it.
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+      {open && createPortal(<div aria-hidden data-select-shield="" className="fixed inset-0 z-40" />, document.body)}
       <DropdownMenuTrigger asChild>
         <button
+          ref={triggerRef}
           aria-label={ariaLabel}
           className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
         >
@@ -92,7 +101,19 @@ function SelectMenu<T extends string>({
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[144px]">
+      <DropdownMenuContent
+        align="start"
+        className="min-w-[144px]"
+        // As a modal menu does: focus landing elsewhere (the planner taking it
+        // as it finishes loading) never closes it.
+        onFocusOutside={(e) => e.preventDefault()}
+        // While the menu is open the sheet covers its button, so a press that
+        // reaches the button lands on a menu still fading out, and opens it
+        // again. The fading menu must not take that press as one outside it.
+        onPointerDownOutside={(e) => {
+          if (triggerRef.current?.contains(e.target as Node)) e.preventDefault();
+        }}
+      >
         {options.map((o) => {
           const OptIcon = o.icon;
           return (
