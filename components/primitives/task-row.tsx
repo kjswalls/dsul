@@ -1,14 +1,15 @@
 'use client';
 
 import { useShallow } from 'zustand/react/shallow';
-import { memo, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
 import { ArrowDown, ArrowUp, Trash2, Minus, Plus, SkipForward, Redo2, Undo2, MoreHorizontal,
   Flag,
   Repeat,
 } from 'lucide-react';
 import { useDraggable, type DraggableAttributes, type DraggableSyntheticListeners } from '@dnd-kit/core';
 import { ItemContextMenu, ItemMenuRow } from '@/components/planner/item-context-menu';
-import { useReorder } from '@/components/primitives/reorder-section';
+import { useToday } from '@/lib/collections';
+import { useMovable, useReorder } from '@/components/primitives/reorder-section';
 import { isApplePlatform } from '@/lib/commands/keys';
 import { DoStuffMark } from '@/components/sidebar/do-stuff-mark';
 import { Button } from '@/components/ui/button';
@@ -104,7 +105,10 @@ const TITLE_FADE_PX = 24;
  * no-drag twin). A component so the platform is read when the menu opens,
  * never during a server render.
  */
-function MoveMenuRows({ up, down }: { up: (() => void) | null; down: (() => void) | null }) {
+function MoveMenuRows({ id }: { id: string }) {
+  const reorder = useReorder();
+  const up = reorder?.step(id, -1);
+  const down = reorder?.step(id, 1);
   const alt = isApplePlatform() ? '⌥' : 'Alt+';
   return (
     <>
@@ -128,9 +132,20 @@ type RowDrag = ReturnType<typeof useDraggable>;
  */
 export function TaskRow(props: TaskRowProps) {
   const drag: RowDrag = useDraggable({ id: props.row.item.id });
+  // The day on screen, for a row that was not handed one. A braindump row takes
+  // it a beat late: it draws the same on nearly every day, and a hundred of
+  // them redrawn in the same breath held up the day being turned to.
+  const selected = usePlannerStore((s) => (props.date ? null : s.selectedDate));
+  const settled = useDeferredValue(selected);
+  // Asked on every render of the list, and handed down, so a row left on screen
+  // past midnight still learns the day turned.
+  const { todayStr } = useToday();
+  const rowDate = props.date ?? (props.context === 'braindump' ? settled : selected) ?? selected!;
   return (
     <TaskRowBody
       {...props}
+      rowDate={rowDate}
+      todayStr={todayStr}
       dragAttributes={drag.attributes}
       dragListeners={drag.listeners}
       setDragNodeRef={drag.setNodeRef}
@@ -140,7 +155,26 @@ export function TaskRow(props: TaskRowProps) {
   );
 }
 
+/**
+ * The same row, though its wrapper is new: the views build `{itemType, item}`
+ * and the week's dates afresh on every render, and compared by identity a tick
+ * on one row redrew all of them.
+ */
+function sameRow(a: TaskRowBodyProps, b: TaskRowBodyProps): boolean {
+  const keys = Object.keys({ ...a, ...b }) as (keyof TaskRowBodyProps)[];
+  return keys.every((k) => {
+    if (k === 'row') return a.row.item === b.row.item && a.row.itemType === b.row.itemType;
+    if (k === 'rowDate') return a.rowDate.getTime() === b.rowDate.getTime();
+    return Object.is(a[k], b[k]);
+  });
+}
+
+type TaskRowBodyProps = Omit<TaskRowProps, 'date'> & TaskRowDragProps;
+
 type TaskRowDragProps = {
+  /** The day the row is drawn for. */
+  rowDate: Date;
+  todayStr: string;
   dragAttributes: DraggableAttributes;
   dragListeners: DraggableSyntheticListeners;
   setDragNodeRef: RowDrag['setNodeRef'];
@@ -152,14 +186,15 @@ const TaskRowBody = memo(function TaskRowBody({
   row,
   context = 'bucket',
   density = 'default',
-  date,
+  rowDate,
+  todayStr,
   trailing,
   dragAttributes: attributes,
   dragListeners: listeners,
   setDragNodeRef: setNodeRef,
   dragTransform: transform,
   isDragging,
-}: TaskRowProps & TaskRowDragProps) {
+}: TaskRowBodyProps) {
   const {
     toggleTaskStatus,
     toggleHabitStatus,
@@ -169,14 +204,13 @@ const TaskRowBody = memo(function TaskRowBody({
     unscheduleTask,
     moveTaskToDate,
     getProjectColor,
-    selectedDate,
     userTimezone,
     routines,
     seasons,
     goals,
   } = usePlannerStore(
     // getProjectColor reads `projects`, so the pick carries it.
-    useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, setItemSkipped: s.setItemSkipped, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects }))
+    useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, setItemSkipped: s.setItemSkipped, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, getProjectColor: s.getProjectColor, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects }))
   );
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
@@ -201,9 +235,13 @@ const TaskRowBody = memo(function TaskRowBody({
   const selecting = useSelectionStore((s) => s.selecting) && isMobile;
   // The list this row can be put in order within, if any (drag to reorder).
   const reorder = useReorder();
+  const { movable, hasPeers } = useMovable(item.id);
+  // The hover buttons arrive just after the row does. They are most of what a
+  // row is made of and show only under a pointer, so a view change draws its
+  // rows first and fills these in when the browser is free.
+  const controlsIn = useDeferredValue(true, false);
 
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const rowDate = date ?? selectedDate;
   const dateStr = toDateStr(rowDate, timezone);
   // In-place rename (lib/item-rename.ts): only the row drawn for this day.
   const renaming = useRenameStore((s) => isRenaming(s, item.id, dateStr));
@@ -224,7 +262,7 @@ const TaskRowBody = memo(function TaskRowBody({
    * brightens because its resume date has passed on the day being looked at.
    * Neither has anything to do with what the user did.
    */
-  const suppressionDate = inBraindump ? toDateStr(new Date(), timezone) : dateStr;
+  const suppressionDate = inBraindump ? todayStr : dateStr;
 
   /**
    * This row to the cached → fresh settle (lib/settle.ts): its day and its
@@ -341,7 +379,6 @@ const TaskRowBody = memo(function TaskRowBody({
   // Put-it-off verbs (lib/row-moves.ts). Milestones from the RAW goals, not the
   // display list: that one is empty while the Goals extension is off, and this
   // is a write gate, not a mark.
-  const todayStr = toDateStr(new Date(), timezone);
   const milestoneIds = useMemo(() => milestoneItemIds(goals ?? []), [goals]);
   const nextDay = nextDayTarget(dateStr, todayStr);
   const canNextDay = !inBraindump && canMoveToNextDay(item, itemType, dateStr);
@@ -480,7 +517,8 @@ const TaskRowBody = memo(function TaskRowBody({
   const rowHovered = useRef(false);
   const measureTitle = () => {
     const p = titleRef.current;
-    if (!p) return;
+    // Touch has no hover: no controls to fade under and no tip to offer.
+    if (!p || isMobile) return;
     const pr = p.getBoundingClientRect();
     const cluster = clusterRef.current;
     // 6px of air between the faded text and the capsule.
@@ -506,7 +544,7 @@ const TaskRowBody = memo(function TaskRowBody({
   // otherwise the fade stays sized for the capsule as it was on entry.
   useLayoutEffect(() => {
     if (rowHovered.current) measureTitle();
-  }, [item.title, completed, canNextDay, canReschedule, canBraindump, skippable, multiTarget, habitEffectiveCount]);
+  }, [controlsIn, item.title, completed, canNextDay, canReschedule, canBraindump, skippable, multiTarget, habitEffectiveCount]);
   const tipAllowed = !isMobile && !isDragging && (titleHidden || suppressed);
 
   const handleRowClick = (e: ReactMouseEvent) => {
@@ -617,20 +655,17 @@ const TaskRowBody = memo(function TaskRowBody({
   // Drag to reorder (lib/reorder.ts). The whole row already drags; the grip in
   // the gutter is how a list says its rows can be put in order, and Alt+↑/↓ and
   // the menu's Move up / Move down are the same step without a drag.
-  const movable = !!reorder?.canMove(item.id);
-  const moveUp = movable ? reorder!.step(item.id, -1) : null;
-  const moveDown = movable ? reorder!.step(item.id, 1) : null;
   // The old action sheet: the braindump row's ⋯, and the day row's peek More.
   const openSheet = () =>
-    useScheduleSheet.getState().open(row, inBraindump ? null : dateStr, movable ? { up: moveUp, down: moveDown } : null);
+    useScheduleSheet.getState().open(row, inBraindump ? null : dateStr, movable ? { up: reorder!.step(item.id, -1), down: reorder!.step(item.id, 1) } : null);
   const handleReorderKey = (e: React.KeyboardEvent) => {
     if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     // The row itself, focused: never a key typed into the rename field inside it.
     if (e.target !== e.currentTarget) return;
-    const run = e.key === 'ArrowUp' ? moveUp : e.key === 'ArrowDown' ? moveDown : undefined;
-    if (run === undefined) return;
+    const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (!dir) return;
     e.preventDefault();
-    run?.();
+    reorder?.step(item.id, dir)?.();
   };
 
   const rowContent = (
@@ -640,7 +675,7 @@ const TaskRowBody = memo(function TaskRowBody({
       item={item}
       date={rowDate}
       renameInPlace
-      extra={moveUp || moveDown ? <MoveMenuRows up={moveUp} down={moveDown} /> : undefined}
+      extra={hasPeers ? <MoveMenuRows id={item.id} /> : undefined}
     >
       <div
         ref={setNodeRef}
@@ -1014,7 +1049,7 @@ const TaskRowBody = memo(function TaskRowBody({
           {/* Action controls — one boxed cluster, absolutely positioned to the left
               of the columns so it reserves no space. pointer-events gate off until
               reveal so the invisible buttons aren't clickable while idle. */}
-          {!inBraindump && !isMobile && !renaming && (
+          {controlsIn && !inBraindump && !isMobile && !renaming && (
             <span
               ref={clusterRef}
               // While the cached planner takes edits, a key with no
@@ -1344,4 +1379,4 @@ const TaskRowBody = memo(function TaskRowBody({
     );
   }
   return rowContent;
-});
+}, sameRow);

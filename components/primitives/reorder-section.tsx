@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useDragStore } from '@/lib/drag-store';
 import { registerReorderSection, rowIn } from '@/lib/dnd/reorder-sections';
 import { partRows, restRows } from '@/lib/dnd/part-rows';
@@ -21,8 +21,10 @@ import { usePlannerStore } from '@/lib/planner-store';
 interface ReorderContextValue {
   /** This list's id: a fold's key is scoped by it (lib/reorder.ts foldKey). */
   sectionId: string;
-  /** `id`: a row's item id, or a fold's key (lib/reorder.ts foldKey). */
-  canMove: (id: string) => boolean;
+  /** How many rows `id` moves among, itself included; 0 when it can't move.
+   *  `id`: a row's item id, or a fold's key (lib/reorder.ts foldKey). */
+  peersOf: (id: string) => number;
+  subscribe: (notify: () => void) => () => void;
   /** One step up (-1) or down (+1); null at that end. */
   step: (id: string, dir: -1 | 1) => (() => void) | null;
 }
@@ -31,6 +33,21 @@ const ReorderContext = createContext<ReorderContextValue | null>(null);
 
 export function useReorder(): ReorderContextValue | null {
   return useContext(ReorderContext);
+}
+
+const NOTHING_TO_HEAR = () => () => {};
+
+/**
+ * Whether this row can be put in order, and whether there is anywhere for it
+ * to go. A subscription, not part of the context's value: ticking one row
+ * changes who its list's peers are, and a value that changed with them
+ * re-rendered every row of the list for it.
+ */
+export function useMovable(id: string): { movable: boolean; hasPeers: boolean } {
+  const reorder = useReorder();
+  const read = () => Math.min(2, reorder?.peersOf(id) ?? 0);
+  const n = useSyncExternalStore(reorder?.subscribe ?? NOTHING_TO_HEAR, read, read);
+  return { movable: n > 0, hasPeers: n > 1 };
 }
 
 interface ReorderSectionProps {
@@ -128,18 +145,31 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
     };
   }, [id, peers]);
 
+  // The latest list, for the rows to ask (useMovable) rather than be handed.
+  const latest = useRef(layout);
+  const askers = useRef(new Set<() => void>());
+  useLayoutEffect(() => {
+    latest.current = layout;
+    for (const ask of askers.current) ask();
+  }, [layout]);
+
   const value = useMemo<ReorderContextValue | null>(() => {
-    if (!peers) return null;
-    const listOf = (rowId: string): string[] | null =>
-      peers.find((l) => l.includes(rowId)) ?? null;
+    if (!enabled) return null;
+    const listOf = (rowId: string) => latest.current?.peers.find((l) => l.includes(rowId)) ?? null;
     return {
       sectionId: id,
-      canMove: (rowId) => !!listOf(rowId),
+      peersOf: (rowId) => listOf(rowId)?.length ?? 0,
+      subscribe: (notify) => {
+        const all = askers.current;
+        all.add(notify);
+        return () => all.delete(notify);
+      },
       step: (rowId, dir) => {
         const list = listOf(rowId);
         const order = list ? stepPeers(list, rowId, dir) : null;
         if (!order) return null;
         // A fold's key stands for its members, written as a block.
+        const units = latest.current?.units;
         const next = units ? expandUnits(order, units) : order;
         const label = dir < 0 ? 'Move up' : 'Move down';
         return () => {
@@ -149,7 +179,7 @@ export function ReorderSection({ id, rows, entries, dateStr, completedAs, enable
         };
       },
     };
-  }, [id, peers, units]);
+  }, [id, enabled]);
 
   return (
     <ReorderContext.Provider value={value}>

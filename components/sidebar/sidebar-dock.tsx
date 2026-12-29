@@ -229,6 +229,8 @@ export function SidebarDock({ placement = 'sidebar' }: { placement?: 'sidebar' |
               lightPalette="night"
               focalY={0.7}
               pitch={20}
+              // A slow breath under frost, always running: 30 reads the same as 120.
+              maxFps={30}
               idleIntensity={0.34}
               activeIntensity={1}
               idleIntensityLight={0.45}

@@ -12,18 +12,42 @@ import * as React from 'react'
  * renders first and hydration can't mismatch.
  */
 export function useMediaQuery(query: string) {
-  const subscribe = React.useCallback(
-    (onStoreChange: () => void) => {
-      const mql = window.matchMedia(query)
-      mql.addEventListener('change', onStoreChange)
-      return () => mql.removeEventListener('change', onStoreChange)
-    },
-    [query],
-  )
+  const subscribe = React.useCallback((notify: () => void) => watch(query, notify), [query])
 
   return React.useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(query).matches,
+    () => watched.get(query)?.matches ?? window.matchMedia(query).matches,
     () => false,
   )
+}
+
+/**
+ * One listener per query, whoever asks: every item row asks one (its
+ * right-click menu), and a listener each was hundreds. Kept while anyone
+ * listens, as hooks/use-mobile.ts keeps its answer.
+ */
+const watched = new Map<string, { matches: boolean; callers: Set<() => void>; stop: () => void }>()
+
+function watch(query: string, notify: () => void) {
+  let entry = watched.get(query)
+  if (!entry) {
+    const mql = window.matchMedia(query)
+    const callers = new Set<() => void>()
+    const onChange = () => {
+      created.matches = window.matchMedia(query).matches
+      for (const call of callers) call()
+    }
+    mql.addEventListener('change', onChange)
+    const created = { matches: mql.matches, callers, stop: () => mql.removeEventListener('change', onChange) }
+    entry = created
+    watched.set(query, entry)
+  }
+  const { callers, stop } = entry
+  callers.add(notify)
+  return () => {
+    callers.delete(notify)
+    if (callers.size > 0) return
+    stop()
+    watched.delete(query)
+  }
 }

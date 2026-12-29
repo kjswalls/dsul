@@ -39,6 +39,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import { useToastBottom } from '@/hooks/use-toast-anchor';
 import { MobileBottomDock } from '@/components/mobile/mobile-bottom-dock';
 import { Omnibar } from '@/components/sidebar/omnibar';
 import { useMobileNavStore } from '@/lib/mobile-nav-store';
@@ -654,8 +655,23 @@ describe('the chat composer in the dock', () => {
 });
 
 describe('the toast anchor', () => {
-  it('publishes the dock’s own top edge, not an inner row’s', () => {
+  function Reader() {
+    useToastBottom();
+    return null;
+  }
+
+  it('publishes nothing while nothing reads it: the whole page would restyle', () => {
     render(<MobileBottomDock />);
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('');
+  });
+
+  it('publishes the dock’s own top edge, not an inner row’s', () => {
+    render(
+      <>
+        <MobileBottomDock />
+        <Reader />
+      </>
+    );
 
     // innerHeight − top + 8. Measured rather than assumed is the whole point:
     // this dock shed ~55px in the redesign and the toast followed it for free.

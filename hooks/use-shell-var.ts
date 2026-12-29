@@ -16,7 +16,12 @@ export function useShellVar(ref: RefObject<HTMLElement | null>, name: string, ho
     const shell = el?.closest<HTMLElement>('.mobile-ground');
     if (!el || !shell || hold) return;
     // Its laid-out height, which a page stepped back behind a sheet doesn't shrink.
-    const update = () => shell.style.setProperty(name, `${el.offsetHeight}px`);
+    // Written only when it moved: everything in the shell inherits it, so a
+    // write restyles every row, even one that says what was already there.
+    const update = () => {
+      const next = `${el.offsetHeight}px`;
+      if (shell.style.getPropertyValue(name) !== next) shell.style.setProperty(name, next);
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
