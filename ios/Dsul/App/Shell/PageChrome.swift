@@ -11,12 +11,48 @@ import UIKit
 // with the page scrolling under them. The web's pages are app/item/[id] and app/<kind>/[id], drawn by
 // components/ai/rail/*-head.tsx in a page frame.
 
+/// An item's or a container's top line (Kirby's P1, 2026-12-29; web
+/// components/mobile/phone-page.tsx): the kind's symbol, the kind, and the
+/// page's name in grey after a dot, as Braindump's and Ask's titles.
+struct PageLine: Equatable {
+    var kind: String
+    var symbol: String
+    var place: String?
+}
+
 extension View {
     /// A pushed page's top: the back key, a title that shows once the page's
     /// own has scrolled under the keys (`title`, nil for none), and the
-    /// trailing keys (⋯, Done, Edit).
-    func pageChrome<Trailing: View>(title: String? = nil,
+    /// trailing keys (⋯, Done, Edit). With `line`, Today's line instead: a
+    /// bare ‹, the kind and the name on the left, bare keys on the right.
+    @ViewBuilder
+    func pageChrome<Trailing: View>(title: String? = nil, line: PageLine? = nil,
                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        if let line {
+            self
+                .shellTopChrome(line: true) {
+                    PageBackKey()
+                        .environment(\.keysBare, true)
+                } title: {
+                    TabTitle(name: line.kind, place: line.place) {
+                        Image(systemName: line.symbol)
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.primary)
+                    }
+                } trailing: {
+                    // On the line alone, so the page's own keys keep theirs.
+                    trailing()
+                        .environment(\.keysBare, true)
+                }
+                .navigationBarBackButtonHidden(true)
+                .background(PopGestureHook())
+        } else {
+            plainPageChrome(title: title, trailing: trailing)
+        }
+    }
+
+    private func plainPageChrome<Trailing: View>(title: String?,
+                                                 @ViewBuilder trailing: () -> Trailing) -> some View {
         self
             .shellTopChrome {
                 PageBackKey()

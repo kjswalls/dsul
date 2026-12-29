@@ -65,6 +65,8 @@ struct SheetOrPageChrome<SheetBar: View, SheetToolbar: ToolbarContent, PageTrail
                          PageFoot: View>: ViewModifier {
     let asPage: Bool
     let title: String
+    /// The page's top line (P1): the type's noun and symbol.
+    var line: PageLine? = nil
     let focused: Bool
     @ViewBuilder let sheetBar: () -> SheetBar
     @ToolbarContentBuilder let sheetToolbar: () -> SheetToolbar
@@ -81,7 +83,7 @@ struct SheetOrPageChrome<SheetBar: View, SheetToolbar: ToolbarContent, PageTrail
                     pageFoot()
                         .ignoresSafeArea(.container, edges: .bottom)
                 }
-                .pageChrome(trailing: pageTrailing)
+                .pageChrome(line: line, trailing: pageTrailing)
         } else {
             content
                 .safeAreaBar(edge: .bottom) {

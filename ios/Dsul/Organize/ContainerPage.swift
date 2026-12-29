@@ -86,6 +86,19 @@ struct OrganizeDestination: View {
 /// write away, the switch going off, or a Remove that leaves one step puts the
 /// page back as it was rather than leaving a list no drag can reorder.
 struct OrganizePageHost<Page: OrganizePageModel, Rows: View>: View {
+    /// A container's top line (P1): the kind's symbol and noun, then its name.
+    /// Web: components/mobile/phone-container-page.tsx (`KIND_GLYPH`).
+    static func line(_ route: OrganizeRoute, title: String) -> PageLine? {
+        guard case .container(let kind, _) = route else { return nil }
+        let place = title.isEmpty ? nil : title
+        switch kind {
+        case .project: return PageLine(kind: "Project", symbol: "briefcase", place: place)
+        case .routine: return PageLine(kind: "Routine", symbol: "repeat", place: place)
+        case .season: return PageLine(kind: "Season", symbol: "calendar", place: place)
+        case .goal: return PageLine(kind: "Goal", symbol: "target", place: place)
+        }
+    }
+
     let route: OrganizeRoute
     @Binding var path: [OrganizeRoute]
     /// The page as the planner has it now; nil once the container is gone.
@@ -153,7 +166,7 @@ struct OrganizePageHost<Page: OrganizePageModel, Rows: View>: View {
         // (Mobile overhaul phase 4, mock #d-r18 P1) A full page: the K5 back
         // key, and Edit and ⋯ as K5 keys at the top right; the name shows
         // between them once the header has scrolled under.
-        .pageChrome(title: titleShown ? title : nil) {
+        .pageChrome(title: titleShown ? title : nil, line: Self.line(route, title: title)) {
             HStack(spacing: 8) {
                 if reorderable {
                     Button {

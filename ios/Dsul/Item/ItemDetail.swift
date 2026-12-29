@@ -283,7 +283,11 @@ struct ItemDetail: View {
                 }
             }
             .animation(.snappy, value: planner.banner)
-            .modifier(SheetOrPageChrome(asPage: asPage, title: item.title, focused: focus != nil,
+            .modifier(SheetOrPageChrome(asPage: asPage, title: item.title,
+                                        line: PageLine(kind: typeCaps.label,
+                                                       symbol: item.isHabit ? "repeat" : "checkmark.circle",
+                                                       place: item.title),
+                                        focused: focus != nil,
                                         sheetBar: {
                                             if showsBar {
                                                 VerbBar(item: item, ctx: ctx, verbs: verbs, caption: caption,
