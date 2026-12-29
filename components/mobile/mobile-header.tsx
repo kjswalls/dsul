@@ -367,13 +367,19 @@ const MONTH_H = 6 * 44 + 24;
  * same grow. Growing, the month is drawn from the chosen day's week down, so
  * the strip seems to open into it, and folding runs that back. Transforms and
  * a clipped height only: nothing fades, so today's lime stays at full strength.
+ *
+ * The height and the slide are written straight to the two boxes, never through
+ * a render: drawing the month's 42 days again on every move of the finger is
+ * more than a phone does in a frame.
  */
 function useMonthFold(selectedDate: Date) {
   const boxRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
-  /** 0 the strip, 1 the month. */
-  const [progress, setProgress] = useState(0);
+  /** 0 the strip, 1 the month: where it was last sent. A pull moves `progressRef` alone. */
+  const [, setProgress] = useState(0);
+  /** A pull is past halfway. */
+  const [past, setPast] = useState(false);
   const [dragging, setDragging] = useState(false);
   /** Where it is going, or rests: open or folded. */
   const [target, setTarget] = useState(false);
@@ -388,6 +394,15 @@ function useMonthFold(selectedDate: Date) {
   const go = (p: number) => {
     progressRef.current = p;
     setProgress(p);
+  };
+
+  const { strip, month: monthH, row } = sizes;
+  const paint = () => {
+    const box = boxRef.current;
+    const inner = innerRef.current;
+    const p = progressRef.current;
+    if (box) box.style.height = mounted ? `${strip + (monthH - strip) * p}px` : '';
+    if (inner) inner.style.transform = `translateY(${-row * (1 - p)}px)`;
   };
 
   // The strip's height while it is the one drawn; the month's, and the
@@ -408,6 +423,10 @@ function useMonthFold(selectedDate: Date) {
     const row = cell ? Math.max(0, cell.getBoundingClientRect().top - inner.getBoundingClientRect().top) : 0;
     setSizes((s) => (s.row === row && (h <= 0 || s.month === h) ? s : { ...s, month: h > 0 ? h : s.month, row }));
   }, [mounted, selectedDate]);
+
+  // After every render, so a settle starts from where the finger left it, with
+  // the transition this render put on.
+  useLayoutEffect(paint);
 
   const set = (open: boolean, { now = false }: { now?: boolean } = {}) => {
     window.clearTimeout(unmountTimer.current);
@@ -439,7 +458,10 @@ function useMonthFold(selectedDate: Date) {
       setDragging(true);
       setMounted(true);
     }
-    go(Math.min(1, Math.max(0, fromRef.current + dy / span)));
+    const p = Math.min(1, Math.max(0, fromRef.current + dy / span));
+    progressRef.current = p;
+    setPast(p > 0.5);
+    paint();
   };
 
   const letGo = (dy: number) => {
@@ -455,17 +477,14 @@ function useMonthFold(selectedDate: Date) {
     }
   };
 
-  const { strip, month: monthH, row } = sizes;
   const ease = dragging ? 'none' : `${MONTH_MS}ms ${MONTH_EASE}`;
   const boxStyle: CSSProperties | undefined = mounted
     ? {
-        height: strip + (monthH - strip) * progress,
         overflow: 'hidden',
         transition: dragging ? 'none' : `height ${ease}`,
       }
     : undefined;
   const innerStyle: CSSProperties = {
-    transform: `translateY(${-row * (1 - progress)}px)`,
     transition: dragging ? 'none' : `transform ${ease}`,
   };
 
@@ -474,7 +493,7 @@ function useMonthFold(selectedDate: Date) {
     innerRef,
     mounted,
     /** Open (or opening), or pulled past halfway; folding counts as folded at once. */
-    open: mounted && (dragging ? progress > 0.5 : target),
+    open: mounted && (dragging ? past : target),
     set,
     pull,
     letGo,

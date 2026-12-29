@@ -124,6 +124,18 @@ function reduceMotion() {
     }) as unknown as MediaQueryList) as typeof window.matchMedia;
 }
 
+describe('who hears the width', () => {
+  // The property does not inherit (app/globals.css), so the column must be told.
+  it('is handed to the column, at mount and on every step of a drag', () => {
+    render(<Sidebar />);
+    const given = () => column().style.getPropertyValue('--sidebar-w');
+    expect(given()).toBe(published());
+    drag(handle(), 340, 330, 320);
+    expect(given()).not.toBe('');
+    expect(given()).toBe(published());
+  });
+});
+
 describe('the braindump yields to a docked rail', () => {
   it('renders at the yielded width while the rail is docked, and never stores it', () => {
     render(<Sidebar />);
