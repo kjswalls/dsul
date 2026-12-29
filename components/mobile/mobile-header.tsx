@@ -386,7 +386,9 @@ function useMonthFold(selectedDate: Date) {
   const progressRef = useRef(0);
   const fromRef = useRef(0);
   const draggingRef = useRef(false);
-  const [sizes, setSizes] = useState({ strip: STRIP_H, month: MONTH_H, row: 0 });
+  // `row` is the chosen day's row top in the month; `mid` its middle, and
+  // `lift` the middle of the strip's chosen number, both from their box's top.
+  const [sizes, setSizes] = useState({ strip: STRIP_H, month: MONTH_H, row: 0, mid: 0, lift: 0 });
   const span = Math.max(1, sizes.month - sizes.strip);
   const unmountTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(unmountTimer.current), []);
@@ -396,13 +398,18 @@ function useMonthFold(selectedDate: Date) {
     setProgress(p);
   };
 
-  const { strip, month: monthH, row } = sizes;
+  const { strip, month: monthH, row, mid, lift } = sizes;
+  // Folded, the month's chosen row sits where the strip's chosen number does,
+  // so the swap back to the strip lands in place instead of jumping the
+  // weekday letters' height (Kirby, 2026-12-29: "a little snap back"). Before
+  // anything is measured, the row's top meets the box's.
+  const folded = lift > 0 && mid > 0 ? lift - mid : -row;
   const paint = () => {
     const box = boxRef.current;
     const inner = innerRef.current;
     const p = progressRef.current;
     if (box) box.style.height = mounted ? `${strip + (monthH - strip) * p}px` : '';
-    if (inner) inner.style.transform = `translateY(${-row * (1 - p)}px)`;
+    if (inner) inner.style.transform = `translateY(${folded * (1 - p)}px)`;
   };
 
   // The strip's height while it is the one drawn; the month's, and the
@@ -412,16 +419,25 @@ function useMonthFold(selectedDate: Date) {
     const box = boxRef.current;
     const inner = innerRef.current;
     if (!mounted && box) {
-      const h = box.getBoundingClientRect().height;
-      if (h > 0) setSizes((s) => (s.strip === h ? s : { ...s, strip: h }));
+      const r = box.getBoundingClientRect();
+      const num = box.querySelector('[data-chosen] > span:last-child')?.getBoundingClientRect();
+      const lift = num && num.height > 0 ? num.top + num.height / 2 - r.top : 0;
+      if (r.height > 0) setSizes((s) => (s.strip === r.height && s.lift === lift ? s : { ...s, strip: r.height, lift }));
       return;
     }
     if (!mounted || !inner) return;
     const h = inner.scrollHeight;
-    const cell = inner.querySelector(`[data-day="${format(selectedDate, 'yyyy-MM-dd')}"]`);
+    // The chosen day by its mark: the calendar's data-day is a locale string
+    // (12/29/2026 in the US), never the ISO date.
+    const cell = inner.querySelector('[data-selected-single="true"]');
     // Both are moved by the same transform, so their gap is the row's place.
-    const row = cell ? Math.max(0, cell.getBoundingClientRect().top - inner.getBoundingClientRect().top) : 0;
-    setSizes((s) => (s.row === row && (h <= 0 || s.month === h) ? s : { ...s, month: h > 0 ? h : s.month, row }));
+    const top = inner.getBoundingClientRect().top;
+    const c = cell?.getBoundingClientRect();
+    const row = c ? Math.max(0, c.top - top) : 0;
+    const mid = c && c.height > 0 ? c.top + c.height / 2 - top : 0;
+    setSizes((s) =>
+      s.row === row && s.mid === mid && (h <= 0 || s.month === h) ? s : { ...s, month: h > 0 ? h : s.month, row, mid }
+    );
   }, [mounted, selectedDate]);
 
   // After every render, so a settle starts from where the finger left it, with
