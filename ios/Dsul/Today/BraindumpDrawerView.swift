@@ -26,6 +26,10 @@ struct BraindumpDrawerView: View {
 
     private var isStrip: Bool { planner.drawer == .strip }
 
+    /// What still waits on a day, as the web counts it: open items, the
+    /// habits set aside here left out.
+    private var openCount: Int { planner.braindump.filter { !planner.isDone($0) }.count }
+
     /// The title row's top, as the shell's own top (ShellTopChrome).
     private var keysTop: CGFloat { max(ShellMetrics.keysTop, safeTop - 12) }
 
@@ -88,15 +92,17 @@ struct BraindumpDrawerView: View {
         }
     }
 
-    /// The page's top, Today's line (round 9): "Braindump" on the left, the
-    /// avatar a bare icon on the right, on the page colour.
+    /// The page's top, Today's line (round 9): the tray, "Braindump" and its
+    /// open count in grey on the left (I4), the avatar a bare icon on the
+    /// right, on the page colour.
     private var titleRow: some View {
         HStack {
-            Text("Braindump")
-                .font(.headline)
-                .foregroundStyle(Color.primary)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.leading, 6)
+            TabTitle(name: "Braindump", place: openCount > 0 ? "\(openCount)" : nil) {
+                Image(systemName: AppTab.braindump.systemImage)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.primary)
+            }
+            .padding(.leading, 6)
             Spacer(minLength: 8)
             AvatarMenu(asKey: true)
                 .environment(\.keysBare, true)

@@ -3,6 +3,8 @@
 import { Activity, startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Braindump } from '@/components/sidebar/braindump';
+import { BraindumpGlyph } from '@/components/mobile/tab-glyphs';
+import { TabTitle } from '@/components/mobile/tab-title';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { AvatarKey } from '@/components/mobile/mobile-header';
 import { useDragStore } from '@/lib/drag-store';
@@ -54,7 +56,15 @@ export function BraindumpSheet() {
   const keepSlot = useCallback((el: HTMLSpanElement | null) => {
     if (el) setDisplaySlot(el);
   }, []);
-  const list = useMemo(() => <Braindump variant="mobile" drawer displaySlot={displaySlot} />, [displaySlot]);
+  // Where the list sends its open count, beside the title (I4).
+  const [countSlot, setCountSlot] = useState<HTMLSpanElement | null>(null);
+  const keepCount = useCallback((el: HTMLSpanElement | null) => {
+    if (el) setCountSlot(el);
+  }, []);
+  const list = useMemo(
+    () => <Braindump variant="mobile" drawer displaySlot={displaySlot} countSlot={countSlot} />,
+    [displaySlot, countSlot]
+  );
 
   /**
    * Made ready behind Today once the app has settled, and kept there: a long
@@ -109,8 +119,10 @@ export function BraindumpSheet() {
         >
           {/* Today's line (round 9): the title on the left, small bare icons
               on the right, Display then your avatar. */}
-          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-[21px] tracking-[-0.01em] text-foreground">
-            Braindump
+          {/* I4 (Kirby, 2026-12-29): the tray, the name, and the list's open
+              count in grey, which the list sends to the slot. */}
+          <h2 className="min-w-0 flex-1">
+            <TabTitle icon={<BraindumpGlyph />} name="Braindump" slot place={<span ref={keepCount} className="contents" />} />
           </h2>
           <span
             ref={keepSlot}
