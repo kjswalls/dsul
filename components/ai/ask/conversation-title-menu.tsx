@@ -17,6 +17,7 @@ import { useUIStore } from '@/lib/ui-store';
 import { agentOfAnswerer } from '@/lib/agent-messages';
 import { useAgentsStore } from '@/lib/agents-store';
 import { useAskToStore } from '@/lib/ask-to-store';
+import { cn } from '@/lib/utils';
 
 /**
  * A saved conversation's own controls: the ⌄ on its title in Ask (Rename,
@@ -175,11 +176,14 @@ export function ConversationTitleMenu({
   id,
   title,
   wide = true,
+  quiet = false,
 }: {
   id: string;
   title: string;
   /** "Open wide": off on the phone, whose Ask is already the whole screen. */
   wide?: boolean;
+  /** The phone's top line (I4): the title is the grey second word after "Ask ·". */
+  quiet?: boolean;
 }) {
   const starred = useConversationsStore((s) => !!s.summaries[id]?.starred);
   const [renaming, setRenaming] = useState(false);
@@ -206,7 +210,10 @@ export function ConversationTitleMenu({
           ref={triggerRef}
           type="button"
           data-testid="conversation-title-menu"
-          className="-ml-1.5 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          className={cn(
+            '-ml-1.5 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 transition-colors hover:bg-accent',
+            quiet ? 'text-[15px] font-normal text-muted-foreground' : 'text-sm font-medium text-foreground'
+          )}
         >
           <span className="truncate">{title}</span>
           <span className="sr-only">, conversation options</span>

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ChevronLeft, History } from 'lucide-react';
+import { AskMarkIcon } from '@/components/ai/ask-mark';
+import { TabTitle } from '@/components/mobile/tab-title';
 import { AskHome } from '@/components/ai/ask/ask-home';
 import { ConversationView } from '@/components/ai/ask/conversation-view';
 import { ConversationTitleMenu } from '@/components/ai/ask/conversation-title-menu';
@@ -162,7 +164,11 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
   let body: ReactNode;
   if (!top) {
     left = null;
-    title = <Heading>Ask</Heading>;
+    title = (
+      <Heading>
+        <TabTitle icon={<AskMarkIcon />} name="Ask" place="New chat" />
+      </Heading>
+    );
     right = (
       <>
         <PhoneHistoryButton />
@@ -172,7 +178,11 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     body = <AskHome variant="mobile" />;
   } else if (top.kind === 'history') {
     left = <BackButton label={backTo} />;
-    title = <Heading>History</Heading>;
+    title = (
+      <Heading>
+        <TabTitle icon={<AskMarkIcon />} name="Ask" place="History" />
+      </Heading>
+    );
     right = <NewChatKey />;
     body = <HistoryView surface="phone" />;
   } else if (top.kind === 'conversation') {
@@ -182,7 +192,17 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     left = <BackButton label={backTo} />;
     title = (
       <Heading>
-        {conversationHeader === 'saved' ? <ConversationTitleMenu key={id} id={id} title={name} wide={false} /> : name}
+        <TabTitle
+          icon={<AskMarkIcon />}
+          name="Ask"
+          place={
+            conversationHeader === 'saved' ? (
+              <ConversationTitleMenu key={id} id={id} title={name} wide={false} quiet />
+            ) : (
+              name
+            )
+          }
+        />
       </Heading>
     );
     right = action === 'new-chat' ? <NewChatKey /> : action === 'history' ? <PhoneHistoryButton /> : null;
@@ -201,7 +221,7 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
       className="flex flex-none items-center gap-1 px-[var(--m-key-gutter)] pt-[calc(var(--m-keys-top)-env(safe-area-inset-top,0px))]"
     >
       {left && <div className="-mr-1.5 -ml-2.5 flex flex-none">{left}</div>}
-      <div className="flex min-h-[var(--m-key)] min-w-0 flex-1 items-center text-[17px] leading-[21px] font-semibold tracking-[-0.01em] text-foreground">
+      <div className="flex min-h-[var(--m-key)] min-w-0 flex-1 items-center text-[15px] leading-5 text-foreground">
         {title}
       </div>
       <div className="flex flex-none items-center justify-end">{right}</div>

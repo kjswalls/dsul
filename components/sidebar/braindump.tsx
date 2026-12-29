@@ -418,12 +418,23 @@ interface BraindumpProps {
    * 2026-12-21: one title, no Organize, Paused or Do stuff keys on the page).
    */
   displaySlot?: HTMLElement | null;
+  /**
+   * The phone page's title slot for the open count, "· 12" or "· 8 of 23"
+   * (braindump-sheet.tsx, Kirby's I4): with `drawer`, the count goes there.
+   */
+  countSlot?: HTMLElement | null;
 }
 
 /** The drawer's empty line (spec: Braindump, empty screens Q1). */
 export const BRAINDUMP_DRAWER_EMPTY = 'Nothing waiting. Anything you type with nowhere to go lands here.';
 
-export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false, displaySlot = null }: BraindumpProps = {}) {
+export function Braindump({
+  variant = 'sidebar',
+  headerAccessory,
+  drawer = false,
+  displaySlot = null,
+  countSlot = null,
+}: BraindumpProps = {}) {
   const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
   const away = useAwayStore((s) => s.periods);
   // Action selector, not a whole-store destructure: actions are stable, and a
@@ -883,6 +894,15 @@ export function Braindump({ variant = 'sidebar', headerAccessory, drawer = false
         <div className="flex flex-col px-5 empty:hidden" data-testid="braindump-drawer-head">
           {displaySlot &&
             createPortal(<DisplayMenu ref={displayRef} surface="braindump" trigger="icon" align="end" />, displaySlot)}
+          {countSlot &&
+            loaded &&
+            (narrowed || openTotal > 0) &&
+            createPortal(
+              <span data-testid="braindump-count" className="truncate">
+                · {narrowed ? `${openShown} of ${openTotal}` : openTotal}
+              </span>,
+              countSlot
+            )}
           {drawerDragging && (
             // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
             <span className="flex h-8 items-center text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>

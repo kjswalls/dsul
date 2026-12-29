@@ -79,7 +79,11 @@ struct AskView: View {
             .shellTopChrome(line: true) {
                 EmptyView()
             } title: {
-                Text("Ask").font(.headline).padding(.leading, 6)
+                // I4: the mark, "Ask", and where you are in grey.
+                TabTitle(name: "Ask", place: thread.focusTitle ?? (thread.isEmpty ? "New chat" : nil)) {
+                    AskMark(ink: true)
+                }
+                .padding(.leading, 6)
             } trailing: {
                 HStack(spacing: 0) {
                     // (R3) History, the quiet key: the saved chats.
@@ -403,6 +407,8 @@ struct ChangeCard: View {
 /// answers yet), it is three grey tiles with no lime at all.
 struct AskMark: View {
     var lit = true
+    /// One ink, the text colour round it (web AskMarkIcon), for a title.
+    var ink = false
     /// How far each tile is lifted, in the mark's 16 units (`AskMarkHopping`).
     var lift: [Double] = [0, 0, 0]
 
@@ -414,6 +420,12 @@ struct AskMark: View {
                      cornerRadius: radius * u, style: .continuous)
             }
             let grey = Color.secondary
+            if ink {
+                for t in [tile(0, 8 - lift[0], 8, 2), tile(7, 3 - lift[1], 6, 1.5), tile(12, 0 - lift[2], 4, 1)] {
+                    gc.fill(t, with: .color(.primary))
+                }
+                return
+            }
             gc.fill(tile(0, 8 - lift[0], 8, 2), with: .color(lit ? .accentColor : grey))
             gc.fill(tile(7, 3 - lift[1], 6, 1.5),
                     with: .color(lit ? Color.accentColor.mix(with: .primary, by: 0.4) : grey))
