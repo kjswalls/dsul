@@ -242,7 +242,7 @@ private struct TodayTitle: View {
                         .foregroundStyle(Color.secondary)
                 } else {
                     Text(word)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline)
                         .foregroundStyle(Color.primary)
                     FrostChevron(up: menuOpen)
                 }
