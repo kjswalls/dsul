@@ -60,6 +60,9 @@ import { cn } from '@/lib/utils';
  */
 const LEAVE_FALLBACK_MS = 400;
 
+/** Holds the header row's far end, unless changes waiting to be saved already do (SavedHereLine, before it). */
+const ROW_FAR_END = 'ml-auto peer-[:not(:empty)]/saved:ml-0';
+
 /**
  * Desktop layout: sidebar v2 (braindump + omnibar) + canvas panel + the right
  * column (RailColumn: the item panel and Ask) on the warm backdrop. The views
@@ -287,7 +290,7 @@ export const DesktopShell = memo(function DesktopShell() {
             {/* Changes waiting to reach the server: on the date's line, before
                 whatever holds the row's far end, whose own ml-auto it takes
                 over while it shows (saved-here-line.tsx). */}
-            <SavedHereLine tight={weekScaleShown} className={cn('mt-2', !weekScaleShown && 'not-empty:ml-auto [&:not(:empty)~*]:ml-0')} />
+            <SavedHereLine tight={weekScaleShown} className={cn('peer/saved mt-2', !weekScaleShown && 'not-empty:ml-auto')} />
             {/* The Ask button, while Ask is closed: the row's far end, its key
                 on the date's line, past WeekScale in the week views (which hold
                 the far end themselves). It gives way to everything else here
@@ -295,8 +298,8 @@ export const DesktopShell = memo(function DesktopShell() {
             {/* Needs you: agents' questions, the askers' avatars and "N to
                 answer" (needs-you-badge.tsx). Only while something waits, and
                 then it takes the row's far end ahead of the Ask button. */}
-            <NeedsYouBadge className={weekScaleShown ? undefined : 'ml-auto'} />
-            <AskOpener className={weekScaleShown || needsYouShown ? undefined : 'ml-auto'} />
+            <NeedsYouBadge className={weekScaleShown ? undefined : ROW_FAR_END} />
+            <AskOpener className={weekScaleShown || needsYouShown ? undefined : ROW_FAR_END} />
             {/* The key to a mod's panels, after the Ask button: it takes the
                 row's far end itself only when the Ask button is not offered
                 (mod-opener.tsx). */}

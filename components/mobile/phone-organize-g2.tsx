@@ -64,17 +64,22 @@ export function useOrganizeKinds(): Record<OrganizeKind, boolean> {
   };
 }
 
-/** How many things are set aside today: the Paused page's own count (lib/paused-shelf.ts). */
-function usePausedCount(): number {
+/**
+ * How many things are set aside today: the Paused page's own count
+ * (lib/paused-shelf.ts). Its own component, so it is counted when the ⋯ menu
+ * opens and not each time the page does.
+ */
+function PausedCount() {
   const { items, routines, seasons } = usePlannerStore(
     useShallow((s) => ({ items: s.items, routines: s.routines, seasons: s.seasons }))
   );
   const away = useAwayStore((s) => s.periods);
   const { todayStr, tz } = useToday();
-  return useMemo(
+  const count = useMemo(
     () => pausedShelf(items, todayStr, { userTimezone: tz, routines, seasons, away }).count,
     [items, todayStr, tz, routines, seasons, away]
   );
+  return <span className="ml-auto tabular-nums text-muted-foreground">{count}</span>;
 }
 
 /**
@@ -149,7 +154,6 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
   const router = useRouter();
   const isLoading = usePlannerStore((s) => s.isLoading);
   const { moving, rest } = useOrganizeToday();
-  const pausedCount = usePausedCount();
   const organizeOn = useOrganizeEnabled();
   const [picked, setPicked] = useState<TrackValue>(initialKind ?? 'all');
 
@@ -185,7 +189,7 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
         </DropdownMenuItem>
         <DropdownMenuItem data-testid="organize-menu-paused" onSelect={() => go(organizeHref({ section: 'paused' }))}>
           {ORGANIZE_TODAY_COPY.paused}
-          <span className="ml-auto tabular-nums text-muted-foreground">{pausedCount}</span>
+          <PausedCount />
         </DropdownMenuItem>
         {organizeOn && (
           <DropdownMenuItem data-testid="organize-menu-types" onSelect={() => go(organizeHref({ section: 'types' }))}>

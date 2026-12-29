@@ -62,7 +62,7 @@ export function ModOpener() {
   const keyClass = cn(
     'titlebar-hole text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] outline-none transition-colors focus-visible:ring-2',
     railHeaderRowOffset(slots),
-    !weekScaleShown && !askOffered && 'ml-auto'
+    !weekScaleShown && !askOffered && 'ml-auto peer-[:not(:empty)]/saved:ml-0'
   );
   const glyph = <Puzzle className="size-4" aria-hidden />;
 

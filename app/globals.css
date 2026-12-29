@@ -1476,7 +1476,11 @@
   border-radius: 18px;
   background-color: var(--paper-3);
 }
-.m-sheet-group > * + * {
+/* Not `> * + *`: a sibling selector that ends in a bare star or tag, here or in
+   a class name, makes the browser restyle the whole page whenever something is
+   added first in <body>, and every dialog, sheet and menu does that
+   (tests/unit/page-restyle.test.ts). */
+.m-sheet-group > :where(:not(:first-child)) {
   box-shadow: inset 0 0.5px 0 color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 /* The bar's keys (Kirby's pick, 2026-12-27): a quiet 36px grey square, no

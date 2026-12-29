@@ -1,0 +1,41 @@
+diff --git a/dist/es2015/component.js b/dist/es2015/component.js
+index 4a7ee5b055a3c1e26445977eea909e369aee857b..e0417c64b23ca6e207758d49feb255040e8193a0 100644
+--- a/dist/es2015/component.js
++++ b/dist/es2015/component.js
+@@ -17,7 +17,7 @@ var getStyles = function (_a, allowRelative, gapMode, important) {
+         gapMode === 'padding' && "padding-right: ".concat(gap, "px ").concat(important, ";"),
+     ]
+         .filter(Boolean)
+-        .join(''), "\n  }\n  \n  .").concat(zeroRightClassName, " {\n    right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(fullWidthClassName, " {\n    margin-right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(zeroRightClassName, " .").concat(zeroRightClassName, " {\n    right: 0 ").concat(important, ";\n  }\n  \n  .").concat(fullWidthClassName, " .").concat(fullWidthClassName, " {\n    margin-right: 0 ").concat(important, ";\n  }\n  \n  body[").concat(lockAttribute, "] {\n    ").concat(removedBarSizeVariable, ": ").concat(gap, "px;\n  }\n");
++        .join(''), "\n  }\n  \n  .").concat(zeroRightClassName, " {\n    right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(fullWidthClassName, " {\n    margin-right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(zeroRightClassName, " .").concat(zeroRightClassName, " {\n    right: 0 ").concat(important, ";\n  }\n  \n  .").concat(fullWidthClassName, " .").concat(fullWidthClassName, " {\n    margin-right: 0 ").concat(important, ";\n  }\n");
+ };
+ var getCurrentUseCounter = function () {
+     var counter = parseInt(document.body.getAttribute(lockAttribute) || '0', 10);
+diff --git a/dist/es2019/component.js b/dist/es2019/component.js
+index 96f6bbb506e7c26e46def0dc1876a34d349ea221..362e6bcc0680c66b493aa3195ab5be71177e4964 100644
+--- a/dist/es2019/component.js
++++ b/dist/es2019/component.js
+@@ -47,10 +47,6 @@ const getStyles = ({ left, top, right, gap }, allowRelative, gapMode = 'margin',
+   .${fullWidthClassName} .${fullWidthClassName} {
+     margin-right: 0 ${important};
+   }
+-  
+-  body[${lockAttribute}] {
+-    ${removedBarSizeVariable}: ${gap}px;
+-  }
+ `;
+ const getCurrentUseCounter = () => {
+     const counter = parseInt(document.body.getAttribute(lockAttribute) || '0', 10);
+diff --git a/dist/es5/component.js b/dist/es5/component.js
+index c29d6d8fe783a81bf1468511070f47db5c2fbacc..9564ec1191108d36a667f547986a8fbc5dc38e2f 100644
+--- a/dist/es5/component.js
++++ b/dist/es5/component.js
+@@ -21,7 +21,7 @@ var getStyles = function (_a, allowRelative, gapMode, important) {
+         gapMode === 'padding' && "padding-right: ".concat(gap, "px ").concat(important, ";"),
+     ]
+         .filter(Boolean)
+-        .join(''), "\n  }\n  \n  .").concat(constants_1.zeroRightClassName, " {\n    right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(constants_1.fullWidthClassName, " {\n    margin-right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(constants_1.zeroRightClassName, " .").concat(constants_1.zeroRightClassName, " {\n    right: 0 ").concat(important, ";\n  }\n  \n  .").concat(constants_1.fullWidthClassName, " .").concat(constants_1.fullWidthClassName, " {\n    margin-right: 0 ").concat(important, ";\n  }\n  \n  body[").concat(exports.lockAttribute, "] {\n    ").concat(constants_1.removedBarSizeVariable, ": ").concat(gap, "px;\n  }\n");
++        .join(''), "\n  }\n  \n  .").concat(constants_1.zeroRightClassName, " {\n    right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(constants_1.fullWidthClassName, " {\n    margin-right: ").concat(gap, "px ").concat(important, ";\n  }\n  \n  .").concat(constants_1.zeroRightClassName, " .").concat(constants_1.zeroRightClassName, " {\n    right: 0 ").concat(important, ";\n  }\n  \n  .").concat(constants_1.fullWidthClassName, " .").concat(constants_1.fullWidthClassName, " {\n    margin-right: 0 ").concat(important, ";\n  }\n");
+ };
+ var getCurrentUseCounter = function () {
+     var counter = parseInt(document.body.getAttribute(exports.lockAttribute) || '0', 10);

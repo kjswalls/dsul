@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { useEffect } from 'react';
 
@@ -32,10 +32,12 @@ vi.mock('@/components/shell/preview-crash-boundary', () => ({
 const phone = vi.hoisted(() => ({ is: false }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => phone.is }));
 
-import { PlannerKeeper } from '@/components/shell/planner-keeper';
+import { PUT_AWAY_MS, PlannerKeeper } from '@/components/shell/planner-keeper';
 
+beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   nav.pathname = '/';
   phone.is = false;
   shell.effectsLive = 0;
@@ -73,7 +75,28 @@ describe('PlannerKeeper', () => {
     expect(getByTestId('planner').style.display).toBe('');
     expect(shell.effectsLive).toBe(1);
     go(rerender, '/item/abc');
+    act(() => vi.advanceTimersByTime(PUT_AWAY_MS));
     expect(getByTestId('planner').style.display).toBe('none');
+  });
+
+  it('is put away on the phone only once the page has slid in over it', () => {
+    phone.is = true;
+    const { getByTestId, rerender } = render(<PlannerKeeper />);
+    go(rerender, '/organize');
+    expect(getByTestId('planner').style.display).toBe('');
+    act(() => vi.advanceTimersByTime(PUT_AWAY_MS));
+    expect(getByTestId('planner').style.display).toBe('none');
+    expect(shell.effectsLive).toBe(0);
+  });
+
+  it('stays up when Back comes before it was put away', () => {
+    phone.is = true;
+    const { getByTestId, rerender } = render(<PlannerKeeper />);
+    go(rerender, '/organize');
+    go(rerender, '/');
+    act(() => vi.advanceTimersByTime(PUT_AWAY_MS));
+    expect(getByTestId('planner').style.display).toBe('');
+    expect(shell.effectsLive).toBe(1);
   });
 
   it('is hidden under Settings on the desktop', () => {
