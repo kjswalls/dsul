@@ -219,8 +219,9 @@ export const MobileShell = memo(function MobileShell() {
       // value was already color-mixed on <html> cannot see an inline override
       // here, so the two --bkt-tray* tokens are re-cut against this element in
       // app/globals.css instead. Class, not inline style, because they only
-      // move in dark mode.
-      className="mobile-ground relative flex flex-col bg-background md:hidden"
+      // move in dark mode. isolate: a page sliding in over the shell
+      // (planner-keeper.tsx) covers its header and bar too, whatever their z.
+      className="mobile-ground relative isolate flex flex-col bg-background md:hidden"
       // Compact rows (app/globals.css), the layout capsule's menu's choice.
       data-density={density}
       // A keyboard is up (or rising): the bar sits just above it

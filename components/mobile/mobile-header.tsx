@@ -2,8 +2,9 @@
 
 import { useAskTab } from '@/lib/use-ask-tab';
 import { useShallow } from 'zustand/react/shallow';
-import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useState, useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { addDays, addMonths, format, isSameDay, isToday, isTomorrow, isYesterday, startOfMonth } from 'date-fns';
 import {
   Rows3,
@@ -37,7 +38,7 @@ import { cn } from '@/lib/utils';
 import { prefersReducedMotion } from '@/lib/zen-transition';
 import { savedHereText, useSavedHere } from '@/hooks/use-saved-here';
 import { SavedHereWords } from '@/components/shell/saved-here-line';
-import { useOpenConsole } from '@/lib/console-door';
+import { organizeHref, useOpenConsole } from '@/lib/console-door';
 import { useDisplaySummary } from '@/lib/display-summary';
 import { useOrganizeEnabled } from '@/lib/extension-gates';
 import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
@@ -669,6 +670,8 @@ function TitleMenu({
   );
 }
 
+const ORGANIZE_KEY_TARGET = { section: 'projects' } as const;
+
 /**
  * Organize, a bare icon on the header's line (round 9; it was the top-left K5
  * key from Kirby's 2026-12-21 R2) (Kirby, 2026-12-21, mock round 3 R2), where
@@ -678,6 +681,16 @@ function TitleMenu({
 function OrganizeKey() {
   const on = useOrganizeEnabled();
   const openConsole = useOpenConsole();
+  // The page fetched before it is asked for, as the avatar key's Link does for
+  // Settings: a bare push waited on two trips to the server after the tap. The
+  // press asks again, which costs nothing while the copy is fresh.
+  const router = useRouter();
+  const warm = useCallback(() => router.prefetch(organizeHref(ORGANIZE_KEY_TARGET)), [router]);
+  useEffect(() => {
+    if (!on) return;
+    const t = setTimeout(warm, 1000);
+    return () => clearTimeout(t);
+  }, [on, warm]);
   return (
     <button
       type="button"
@@ -686,7 +699,8 @@ function OrganizeKey() {
       aria-description={on ? undefined : ORGANIZE_OFF}
       title={on ? undefined : ORGANIZE_OFF}
       disabled={!on}
-      onClick={() => openConsole({ section: 'projects' })}
+      onPointerDown={warm}
+      onClick={() => openConsole(ORGANIZE_KEY_TARGET)}
       className="m-bar-key pointer-events-auto flex flex-none items-center justify-center text-foreground disabled:opacity-50"
     >
       <OrganizeGlyph className="size-[18px]" />

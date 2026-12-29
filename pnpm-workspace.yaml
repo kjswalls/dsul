@@ -5,3 +5,5 @@ allowBuilds:
   protobufjs: true
   sharp: true
   unrs-resolver: true
+patchedDependencies:
+  react-remove-scroll-bar@2.3.8: patches/react-remove-scroll-bar@2.3.8.patch

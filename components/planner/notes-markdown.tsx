@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
  */
 export const NOTES_PROSE = [
   'break-words text-sm leading-relaxed text-foreground/80',
-  '[&>*]:my-0 [&>*+*]:mt-1.5 [&_p]:whitespace-pre-line',
+  '[&>*]:my-0 [&>:where(:not(:first-child))]:mt-1.5 [&_p]:whitespace-pre-line',
   '[&_:is(h1,h2,h3,h4,h5,h6)]:text-sm [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground',
   '[&_:is(h1,h2,h3,h4,h5,h6)+:is(ul,ol)]:mt-0.5',
   '[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0 [&_li::marker]:text-muted-foreground',

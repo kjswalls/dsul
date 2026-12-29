@@ -19,7 +19,7 @@ export const SETTINGS_CARD_CLASS = [
   // The corner follows the theme's radius (12px on Paper, square on a square theme).
   'bg-card border-border overflow-hidden rounded-[calc(var(--radius)*0.75)] border',
   // Hairlines between whatever the card holds: rows, chip groups, custom rows.
-  '[&>*+*]:border-border [&>*+*]:border-t',
+  '[&>:where(:not(:first-child))]:border-border [&>:where(:not(:first-child))]:border-t',
   // SettingRow is drawn for a bare list (-mx-3, rounded hover wash); in a card
   // it sits flush. Never an `after:` utility here: Tailwind's after: variant
   // gives every row a pseudo-element, which a grid row places as a third item
