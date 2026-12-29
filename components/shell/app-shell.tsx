@@ -229,7 +229,10 @@ const TOUCH_SENSOR_OPTIONS = {
 };
 const SHELL_MEASURING = {
   droppable: {
-    strategy: MeasuringStrategy.Always,
+    // Not Always: that measured every drop target, a forced layout, each time a
+    // view mounted, and re-rendered them all, with no drag going on. A drag
+    // measures as it starts and whenever a target comes or goes, as before.
+    strategy: MeasuringStrategy.WhileDragging,
   },
 };
 

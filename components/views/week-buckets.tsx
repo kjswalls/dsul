@@ -14,13 +14,13 @@ import { foldRoutines, gatherFoldedByBucket, routinesFoldingUnder, type FoldEntr
 import { useFoldingRoutines } from '@/lib/planner-shows';
 import { ProjectBlock } from '@/components/views/project-block';
 import { useCurrentBucket } from '@/hooks/use-current-bucket';
-import { useDayItems } from '@/hooks/use-day-items';
+import { useDayItemsForDates } from '@/hooks/use-day-items';
 import { useWeekColumns } from '@/lib/use-week-columns';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore, type BucketStyle } from '@/lib/view-store';
 import { useCanvasGroupBy } from '@/lib/extension-gates';
 import { openAddDialog } from '@/lib/ui-store';
-import { BUCKET_ORDER } from '@/lib/day-items';
+import { BUCKET_ORDER, type DayItems } from '@/lib/day-items';
 import { groupRows, type GroupableRow } from '@/lib/grouping';
 import { groupBySupport } from '@/lib/view-options';
 import { sinkCompleted } from '@/lib/sort-rows';
@@ -46,16 +46,18 @@ function WeekBucketCell({
   activeId,
   isCurrent,
   variant,
+  day,
 }: {
   date: Date;
   bucket: TimeBucket;
+  /** The day's items, derived once for the week (WeekBuckets). */
+  day: DayItems;
   activeId: string | null;
   isCurrent: boolean;
   variant: BucketStyle;
 }) {
   const dateStr = format(date, 'yyyy-MM-dd');
   const { isOver, setNodeRef } = useDroppable({ id: `week:${dateStr}:${bucket}` });
-  const day = useDayItems(date);
   const { recurringProjects } = day;
   const canvasGroupBy = useCanvasGroupBy();
   const routines = usePlannerStore((s) => s.routines);
@@ -236,8 +238,10 @@ function WeekColumn({
   colPx,
   currentBucket,
   variant,
+  day,
 }: {
   date: Date;
+  day: DayItems;
   activeId: string | null;
   /** Width the week scale control asks for. */
   colPx: number;
@@ -357,9 +361,10 @@ function WeekColumn({
           activeId={activeId}
           isCurrent={currentBucket === bucket}
           variant={variant}
+          day={day}
         />
       ))}
-      <WeekColumnSkipped date={date} />
+      <WeekColumnSkipped date={date} day={day} />
     </div>
   );
 }
@@ -369,8 +374,7 @@ function WeekColumn({
  * gathered the way the cells gather theirs (skipped-shelf.tsx), and its
  * Paused line under that.
  */
-function WeekColumnSkipped({ date }: { date: Date }) {
-  const day = useDayItems(date);
+function WeekColumnSkipped({ date, day }: { date: Date; day: DayItems }) {
   const canvasGroupBy = useCanvasGroupBy();
   const foldingRoutines = routinesFoldingUnder(canvasGroupBy, useFoldingRoutines());
   const userTimezone = usePlannerStore((s) => s.userTimezone);
@@ -406,6 +410,7 @@ export function WeekBuckets({ activeId }: { activeId: string | null }) {
     const start = startOfWeek(selectedDate, { weekStartsOn: weekStartsOn as 0 | 1 | 6 });
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
   }, [selectedDate, weekStartsOn]);
+  const days = useDayItemsForDates(weekDays);
 
   return (
     <ScrollArea className="h-full flex-1">
@@ -420,10 +425,11 @@ export function WeekBuckets({ activeId }: { activeId: string | null }) {
           navDirection && `animate-slide-in-from-${navDirection === 'left' ? 'right' : 'left'}`
         )}
       >
-        {weekDays.map((day) => (
+        {weekDays.map((day, i) => (
           <WeekColumn
             key={day.toDateString()}
             date={day}
+            day={days[i]}
             activeId={activeId}
             colPx={colPx}
             currentBucket={isToday(day) ? currentBucket : null}

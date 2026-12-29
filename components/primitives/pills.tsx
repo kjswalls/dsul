@@ -72,7 +72,7 @@ export function RailTooltip({
       <TooltipTrigger asChild {...tip.triggerProps}>
         {children}
       </TooltipTrigger>
-      <RailTipContent side={side} label={label} detail={detail} passThrough={passThrough} />
+      {tip.used && <RailTipContent side={side} label={label} detail={detail} passThrough={passThrough} />}
     </Tooltip>
   );
 }
@@ -118,6 +118,10 @@ export function RailTipContent({
  */
 export function useQuietTip() {
   const [open, setOpen] = useState(false);
+  // Opened at least once: the panel's parts are drawn from then on, so a list
+  // of a hundred rows doesn't carry several hundred closed panels.
+  const [used, setUsed] = useState(false);
+  if (open && !used) setUsed(true);
   const hovered = useRef(false);
   const onOpenChange = useCallback((next: boolean) => {
     if (!next || hovered.current) {
@@ -147,7 +151,7 @@ export function useQuietTip() {
     hovered.current = false;
     setOpen(false);
   }, []);
-  return { open, onOpenChange, triggerProps, reset };
+  return { open, used, onOpenChange, triggerProps, reset };
 }
 
 const PRIORITY_LABEL: Record<Priority, string> = { high: 'High', medium: 'Med', low: 'Low' };

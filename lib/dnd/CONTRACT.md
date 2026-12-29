@@ -171,7 +171,7 @@ show:
    renders a recess for the duration of the drag. Four caption-only buckets would otherwise
    put their centres ~44px apart — inside the noise floor for `closestCenter` — and give the
    hover state nothing to paint. The slot must never be *animated* in: `MeasuringStrategy`
-   is `Always`, but the rect has to be stable before the first collision pass, so only its
+   is `WhileDragging`, but the rect has to be stable before the first collision pass, so only its
    height and fill transition. `helpers/dnd.ts` already relies on this ordering — it waits
    for the target *after* crossing the activation threshold, with the comment "the target
    may only have mounted just now."

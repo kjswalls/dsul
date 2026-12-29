@@ -32,6 +32,7 @@ import { useUIStore, openEditFor } from '@/lib/ui-store';
 import { useSelectionStore, rangeIds } from '@/lib/selection-store';
 import { useScheduleSheet } from '@/lib/schedule-sheet-store';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useReached } from '@/hooks/use-reached';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
 import { SwipeRow } from '@/components/mobile/swipe-row';
 import { SelectMark } from '@/components/mobile/select-mark';
@@ -236,10 +237,8 @@ const TaskRowBody = memo(function TaskRowBody({
   // The list this row can be put in order within, if any (drag to reorder).
   const reorder = useReorder();
   const { movable, hasPeers } = useMovable(item.id);
-  // The hover buttons arrive just after the row does. They are most of what a
-  // row is made of and show only under a pointer, so a view change draws its
-  // rows first and fills these in when the browser is free.
-  const controlsIn = useDeferredValue(true, false);
+  // The hover buttons are drawn when the row is first reached (hooks/use-reached.ts).
+  const { reached: controlsIn, reach } = useReached();
 
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const dateStr = toDateStr(rowDate, timezone);
@@ -751,6 +750,7 @@ const TaskRowBody = memo(function TaskRowBody({
         onMouseEnter={() => {
           setHoveredItemRef(item.id, itemType, dateStr);
           rowHovered.current = true;
+          reach();
           measureTitle();
         }}
         onMouseLeave={() => {
@@ -759,7 +759,10 @@ const TaskRowBody = memo(function TaskRowBody({
           titleTip.reset();
         }}
         onPointerDownCapture={titleTip.reset}
-        onFocusCapture={measureTitle}
+        onFocusCapture={() => {
+          reach();
+          measureTitle();
+        }}
         onKeyDown={movable ? handleReorderKey : undefined}
         data-movable={movable ? 'true' : undefined}
       >
@@ -900,16 +903,18 @@ const TaskRowBody = memo(function TaskRowBody({
               <RowTitleText text={item.title} />
             </p>
           </TooltipTrigger>
-          <TooltipContent side="bottom" align="start" className="max-w-sm">
-            {(titleHidden || !suppression) && (
-              <div className={cn('px-0.5 text-xs text-foreground', suppression && 'mb-1')}>{item.title}</div>
-            )}
-            {suppression && (
-              <div className="px-0.5 text-2xs font-medium text-muted-foreground">
-                {suppressionLabel(suppression, { long: true })}
-              </div>
-            )}
-          </TooltipContent>
+          {titleTip.used && (
+            <TooltipContent side="bottom" align="start" className="max-w-sm">
+              {(titleHidden || !suppression) && (
+                <div className={cn('px-0.5 text-xs text-foreground', suppression && 'mb-1')}>{item.title}</div>
+              )}
+              {suppression && (
+                <div className="px-0.5 text-2xs font-medium text-muted-foreground">
+                  {suppressionLabel(suppression, { long: true })}
+                </div>
+              )}
+            </TooltipContent>
+          )}
         </Tooltip>
         )}
         {/* The tooltip only describes the title while it is open, so the reason
@@ -1076,7 +1081,8 @@ const TaskRowBody = memo(function TaskRowBody({
               </span>
               <RowControlGroup
                 className={cn(
-                  'opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
+                  // starting: they are drawn on the hover that shows them, and still fade in.
+                  'opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 starting:opacity-0!',
                   picking && 'opacity-100'
                 )}
               >

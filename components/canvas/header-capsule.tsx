@@ -2,6 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { format, isToday } from 'date-fns';
 import { useTodayDone } from '@/hooks/use-today-done';
 import { DAY_DONE_CHIP } from '@/lib/day-done-moment';
@@ -77,8 +78,14 @@ function SelectMenu<T extends string>({
 }) {
   const current = options.find((o) => o.value === value) ?? options[0];
   const Icon = current.icon;
+  const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu>
+    // Not modal: a modal menu switches pointer events off on <body>, which
+    // restyles every element on the page as it opens and again as it closes,
+    // the second time over the view just picked. The sheet below holds the
+    // rest of the page still instead, so a press outside still only closes it.
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+      {open && createPortal(<div aria-hidden data-select-shield="" className="fixed inset-0 z-40" />, document.body)}
       <DropdownMenuTrigger asChild>
         <button
           aria-label={ariaLabel}

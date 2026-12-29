@@ -161,11 +161,14 @@ export interface ItemContextMenuProps {
 export function ItemContextMenu({ item, date, occurrence, extra, lead, omit, openHref, renameInPlace, children }: ItemContextMenuProps) {
   const isMobile = useIsMobile();
   const coarse = useMediaQuery('(pointer: coarse)');
+  // The panel's parts join on the first open: a week of rows carries only its triggers.
+  const [used, setUsed] = useState(false);
 
   return (
     <ContextMenu
       onOpenChange={(next) => {
         if (!next) return;
+        setUsed(true);
         noteMenuOpener();
         // Light what the menu will act on: an item outside the selection becomes it.
         const sel = useSelectionStore.getState();
@@ -176,14 +179,16 @@ export function ItemContextMenu({ item, date, occurrence, extra, lead, omit, ope
         {children}
       </ContextMenuTrigger>
       {/* Mounted only while open (Radix Presence), so the store reads below cost nothing at rest. */}
-      <ContextMenuContent
-        className={PANEL}
-        data-testid="item-context-menu"
-        data-item-id={item.id}
-        onCloseAutoFocus={keepFocusTaken}
-      >
-        <MenuBody item={item as Item} date={date} occurrence={occurrence} extra={extra} lead={lead} omit={omit} openHref={openHref} renameInPlace={renameInPlace} />
-      </ContextMenuContent>
+      {used && (
+        <ContextMenuContent
+          className={PANEL}
+          data-testid="item-context-menu"
+          data-item-id={item.id}
+          onCloseAutoFocus={keepFocusTaken}
+        >
+          <MenuBody item={item as Item} date={date} occurrence={occurrence} extra={extra} lead={lead} omit={omit} openHref={openHref} renameInPlace={renameInPlace} />
+        </ContextMenuContent>
+      )}
     </ContextMenu>
   );
 }
