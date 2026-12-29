@@ -423,6 +423,8 @@ interface BraindumpProps {
    * (braindump-sheet.tsx, Kirby's I4): with `drawer`, the count goes there.
    */
   countSlot?: HTMLElement | null;
+  /** The phone page's slot under its title for what Display has set (with `drawer`). */
+  chipsSlot?: HTMLElement | null;
 }
 
 /** The drawer's empty line (spec: Braindump, empty screens Q1). */
@@ -434,6 +436,7 @@ export function Braindump({
   drawer = false,
   displaySlot = null,
   countSlot = null,
+  chipsSlot = null,
 }: BraindumpProps = {}) {
   const { tasks, habits, items, routines, seasons, goals, userTimezone } = usePlannerStore(useShallow((s) => ({ tasks: s.tasks, habits: s.habits, items: s.items, routines: s.routines, seasons: s.seasons, goals: s.goals, userTimezone: s.userTimezone })));
   const away = useAwayStore((s) => s.periods);
@@ -907,7 +910,11 @@ export function Braindump({
             // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
             <span className="flex h-8 items-center text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>
           )}
-          <DisplayShelf surface="braindump" menu={displayRef} touch />
+          {chipsSlot ? (
+            createPortal(<DisplayShelf surface="braindump" menu={displayRef} touch />, chipsSlot)
+          ) : (
+            <DisplayShelf surface="braindump" menu={displayRef} touch />
+          )}
         </div>
       ) : (
       <SurfaceHeader
@@ -1048,6 +1055,8 @@ export function Braindump({
       <div
         ref={listRef}
         data-braindump-list=""
+        // The phone page's top line floats over the list (braindump-sheet.tsx).
+        data-m-under-head={drawer && isMobile ? '' : undefined}
         className={cn(
           'min-h-0 overflow-y-auto overflow-x-hidden rounded-card transition-colors',
           // Fill the column only when there is genuinely nothing here. Not while the bars are up: the skeleton sits where rows will, so the

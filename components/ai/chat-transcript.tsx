@@ -938,6 +938,8 @@ export function ChatTranscript({ id }: { id: string }) {
         aria-live="off"
         tabIndex={-1}
         data-testid="chat-transcript"
+        // The phone's Ask line floats over it (ask-tab.tsx); off the phone, nothing.
+        data-m-under-head=""
         className="min-h-0 flex-1 overflow-y-auto outline-none"
       >
         <div ref={contentRef} className="flex flex-col gap-3 px-5 pt-2 pb-4">

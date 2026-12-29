@@ -171,6 +171,8 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
       <div
         ref={scrollerRef}
         data-ask-scroller=""
+        // The phone's Ask line floats over it (ask-tab.tsx); off the phone, nothing.
+        data-m-under-head=""
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-1 pb-1"
       >
         {/* data-m-bounce-fill: on the phone the home bounces however short it

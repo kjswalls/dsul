@@ -146,6 +146,7 @@ export function HistoryView({ surface = 'desktop' }: { surface?: AskSurface }) {
           kept.current.scrollTop = e.currentTarget.scrollTop;
         }}
         data-ask-scroller=""
+        data-m-under-head=""
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-4"
         data-testid="history-list"
       >
