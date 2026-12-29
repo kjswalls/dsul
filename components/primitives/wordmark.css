@@ -193,6 +193,11 @@
      animation, or the restore, takes over while it plays. */
   --breathe-glow: var(--primary);
   animation: lime-breathe 3.2s ease-in-out infinite;
+  /* Its halo hangs off it (globals.css `lime-breathe-halo`). */
+  position: relative;
+}
+.wordmark:is([data-open], [data-restoring]) .wordmark-dot::after {
+  animation: none;
 }
 
 /* 1 · classic: today's mark; the shimmer, and the dot pulses once. Its dot

@@ -205,9 +205,38 @@ export const Sidebar = memo(function Sidebar() {
   );
   const collapseHint = isMac ? '⌘[' : 'Ctrl+[';
 
+  /**
+   * What reads the width: the column, and the peek's footprint and pin. The
+   * property does not inherit (app/globals.css), so each is handed it: written
+   * on <html> alone and inherited, every frame of a drag restyled every element
+   * on the page.
+   */
+  const readersRef = useRef(new Set<HTMLElement>());
   const publish = useCallback((px: number) => {
     document.documentElement.style.setProperty('--sidebar-w', `${px}px`);
+    for (const el of readersRef.current) el.style.setProperty('--sidebar-w', `${px}px`);
   }, []);
+  const followWidth = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const readers = readersRef.current;
+    readers.add(el);
+    const now = document.documentElement.style.getPropertyValue('--sidebar-w');
+    if (now) el.style.setProperty('--sidebar-w', now);
+    return () => {
+      readers.delete(el);
+    };
+  }, []);
+  const attachColumn = useCallback(
+    (el: HTMLDivElement | null) => {
+      columnRef.current = el;
+      const unfollow = followWidth(el);
+      return () => {
+        columnRef.current = null;
+        unfollow?.();
+      };
+    },
+    [followWidth]
+  );
 
   /**
    * The same, landing at once rather than over the column's 300ms ease: the
@@ -498,7 +527,7 @@ export const Sidebar = memo(function Sidebar() {
       }}
     >
       <div
-        ref={columnRef}
+        ref={attachColumn}
         data-testid="sidebar-column"
         // Read by layouts that dress the column (app/globals.css, [data-book]):
         // padding on a w-0 box would hold it open, and the peek keeps its shadow.
@@ -565,6 +594,7 @@ export const Sidebar = memo(function Sidebar() {
           catch the pointer on its way to the pin, ending the peek. */}
       {mounted && peeking && (
         <div
+          ref={followWidth}
           aria-hidden
           data-testid="sidebar-peek-footprint"
           // A hole in the desktop app's drag band for the same reason as the column.
@@ -595,6 +625,7 @@ export const Sidebar = memo(function Sidebar() {
         <Tooltip>
           <TooltipTrigger asChild>
             <button
+              ref={followWidth}
               type="button"
               data-testid="sidebar-peek-pin"
               aria-label="Keep sidebar open"

@@ -80,7 +80,10 @@ describe('the badges in the stylesheet', () => {
   const section = css.slice(css.indexOf('AI work badges'), css.indexOf('The do stuff key: a keycap'));
 
   it('never fades a tile through opacity: the lime marks stay at full strength', () => {
-    expect(section).not.toMatch(/opacity\s*:/);
+    // The one box that fades is the breath's halo: a glow with no fill of its own.
+    const halo = section.slice(section.indexOf("[data-ai-dot='ready']::after"), section.indexOf('/* The ready words'));
+    expect(halo).not.toMatch(/background/);
+    expect(section.replace(halo, '')).not.toMatch(/opacity\s*:/);
   });
 
   it('stops under reduced motion, from the OS and from the app switch', () => {
