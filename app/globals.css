@@ -1262,7 +1262,10 @@
   --m-keys-top: var(--m-status);
   --m-key: 42px;
   --m-key-radius: 12px;
-  --m-key-gutter: 18px;
+  /* The top line's side inset: the page's 14px plus a row's own 8px, so the
+     header's first and last marks sit over the rows' checkboxes and ends
+     (Kirby, 2026-12-29, W1). */
+  --m-key-gutter: 22px;
   --m-content-top: calc(var(--m-keys-top) + 68px);
   --m-row: 38px;
   --m-chip-h: 28px;
