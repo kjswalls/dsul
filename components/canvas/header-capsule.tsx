@@ -79,6 +79,7 @@ function SelectMenu<T extends string>({
   const current = options.find((o) => o.value === value) ?? options[0];
   const Icon = current.icon;
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     // Not modal: a modal menu switches pointer events off on <body>, which
     // restyles every element on the page as it opens and again as it closes,
@@ -88,6 +89,7 @@ function SelectMenu<T extends string>({
       {open && createPortal(<div aria-hidden data-select-shield="" className="fixed inset-0 z-40" />, document.body)}
       <DropdownMenuTrigger asChild>
         <button
+          ref={triggerRef}
           aria-label={ariaLabel}
           className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
         >
@@ -105,6 +107,12 @@ function SelectMenu<T extends string>({
         // As a modal menu does: focus landing elsewhere (the planner taking it
         // as it finishes loading) never closes it.
         onFocusOutside={(e) => e.preventDefault()}
+        // While the menu is open the sheet covers its button, so a press that
+        // reaches the button lands on a menu still fading out, and opens it
+        // again. The fading menu must not take that press as one outside it.
+        onPointerDownOutside={(e) => {
+          if (triggerRef.current?.contains(e.target as Node)) e.preventDefault();
+        }}
       >
         {options.map((o) => {
           const OptIcon = o.icon;
