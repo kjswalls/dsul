@@ -25,7 +25,7 @@ struct ListLayout: View {
     @State private var collapsed: Set<String> = []
     /// (Calm Today) A routine folds to one row with its count until opened:
     /// the routines opened here, by section id.
-    @State private var openRoutines: Set<String> = []
+    @State var openRoutines: Set<String> = []
     /// Where a drawer row hovering the list would land, while one does.
     @State private var dropY: CGFloat?
     @Environment(ScheduleDrag.self) private var drag
