@@ -554,6 +554,17 @@ function TitleMenu({
     boxStyle: monthBoxStyle,
     innerStyle: monthInnerStyle,
   } = useMonthFold(selectedDate);
+  // The strip that takes over from a folded month eases in (Kirby,
+  // 2026-12-30, "it kinda jumps a bit still"): its weekday letters and the
+  // chosen day's plate, which the month's row has none of, rather than
+  // popping in on the swap. Set as the month goes, cleared once played, so a
+  // week paged later never replays it.
+  const [stripArrives, setStripArrives] = useState(false);
+  const [lastMounted, setLastMounted] = useState(monthMounted);
+  if (lastMounted !== monthMounted) {
+    setLastMounted(monthMounted);
+    setStripArrives(!monthMounted);
+  }
   const [month, setMonth] = useState(() => startOfMonth(selectedDate));
   const today = new Date();
   // "Back to today" while the day (or, on Week, the week) on screen is not it.
@@ -654,6 +665,12 @@ function TitleMenu({
           />
         </div>
       ) : (
+        <div
+          data-m-strip-arrive={stripArrives ? '' : undefined}
+          onAnimationEnd={(e) => {
+            if (e.animationName === 'm-strip-plate') setStripArrives(false);
+          }}
+        >
         <WeekStrip
           selectedDate={selectedDate}
           weekStartDay={weekStartDay}
@@ -663,6 +680,7 @@ function TitleMenu({
           onPage={(delta) => goToDate(addDays(selectedDate, delta * 7), delta > 0 ? 'left' : 'right')}
           onScrub={(d) => setSelectedDate(d)}
         />
+        </div>
       )}
       </div>
 

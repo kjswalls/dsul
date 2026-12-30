@@ -1452,6 +1452,33 @@
 .mobile-ground[data-arrive] {
   animation: m-page-arrive 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* The week strip taking over from a folded month (mobile-header.tsx): its
+   weekday letters rise in and the chosen day's plate fills in, the two
+   things the month's row lacks, so the swap reads as one motion. Letters
+   only fade (never lime); the plate is a background colour, not opacity. */
+@keyframes m-strip-letter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@keyframes m-strip-plate {
+  from {
+    background-color: transparent;
+  }
+}
+[data-m-strip-arrive] [data-testid='week-day'] > span:first-child {
+  animation: m-strip-letter 220ms var(--ease-out-soft, ease-out) both;
+}
+[data-m-strip-arrive] [data-chosen] {
+  animation: m-strip-plate 220ms var(--ease-out-soft, ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-m-strip-arrive] [data-testid='week-day'] > span:first-child,
+  [data-m-strip-arrive] [data-chosen] {
+    animation: none;
+  }
+}
 @keyframes m-page-arrive {
   from {
     transform: translateX(28%);
