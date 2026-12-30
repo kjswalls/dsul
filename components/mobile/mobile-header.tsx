@@ -554,6 +554,29 @@ function TitleMenu({
     boxStyle: monthBoxStyle,
     innerStyle: monthInnerStyle,
   } = useMonthFold(selectedDate);
+  // The strip that takes over from a folded month eases in (Kirby,
+  // 2026-12-30): its weekday letters and the chosen day's plate, which the
+  // month's row has none of, rather than popping in on the swap. Played with
+  // the Web Animations API and no fill, so if it never runs the strip simply
+  // shows as it always has; nothing is ever left hidden. Letters fade (never
+  // lime); the plate is a background colour, not opacity.
+  const hadMonth = useRef(monthMounted);
+  useLayoutEffect(() => {
+    const was = hadMonth.current;
+    hadMonth.current = monthMounted;
+    if (!was || monthMounted || prefersReducedMotion()) return;
+    const box = monthBoxRef.current;
+    if (!box || typeof Element === 'undefined' || !('animate' in Element.prototype)) return;
+    const timing = { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' };
+    box.querySelectorAll<HTMLElement>('[data-testid="week-day"] > span:first-child').forEach((el) =>
+      el.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], timing)
+    );
+    const plate = box.querySelector<HTMLElement>('[data-chosen]');
+    if (plate) {
+      const to = getComputedStyle(plate).backgroundColor;
+      plate.animate([{ backgroundColor: 'transparent' }, { backgroundColor: to }], timing);
+    }
+  }, [monthMounted, monthBoxRef]);
   const [month, setMonth] = useState(() => startOfMonth(selectedDate));
   const today = new Date();
   // "Back to today" while the day (or, on Week, the week) on screen is not it.
