@@ -137,15 +137,17 @@ function DaySection({ date }: { date: Date }) {
           <button
             onClick={() => setSelectedDate(date)}
             className={cn(
-              'flex items-baseline gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-accent',
-              selected && 'bg-primary/10'
+              'flex items-baseline gap-2 rounded-[8px] px-2 py-1 transition-colors',
+              // The picked day is a quiet grey pill (Kirby's "B", 2026-12-29), so
+              // lime here means "today" and nothing else.
+              selected ? 'bg-foreground/[0.06] dark:bg-foreground/[0.08]' : 'hover:bg-accent'
             )}
             title={`Select ${format(date, 'EEEE, MMMM d')}`}
           >
             <span className="text-base font-medium text-foreground">{format(date, 'EEEE')}</span>
             <span className="text-sm text-muted-foreground">{format(date, 'MMM d')}</span>
             {isToday(date) && (
-              <span className="text-2xs font-medium uppercase tracking-wide text-success-text">today</span>
+              <span className="text-2xs font-medium uppercase tracking-wide day-today-word">today</span>
             )}
           </button>
           {addHere && !adding && (

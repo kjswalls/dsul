@@ -3661,6 +3661,20 @@ body {
 [data-layout-skin='retro'] .day-today {
   color: var(--day-today);
 }
+/* The small word "today" (Week × List's day heading, 11px; Kirby 2026-12-29).
+   The same lime, but light mode takes it deeper than the date above: bright
+   lime on the picked day's grey pill is 1.3:1, the date's step 3.3:1, and this
+   one clears 4.5:1, which text this small needs. */
+.day-today-word {
+  color: var(--day-today);
+  color: oklch(from var(--primary) min(l, 0.52) calc(c * 0.9) h);
+}
+.dark .day-today-word {
+  color: var(--primary);
+}
+[data-layout-skin='retro'] .day-today-word {
+  color: var(--day-today);
+}
 
 /* ─── Trays (components/settings/setting-tray.tsx) ──────────────────────────
    A pick between two or three named options (Kirby, 2026-11-07, after the
