@@ -17,6 +17,7 @@ import { CONTAINER_KINDS } from '@/lib/container-registry';
 import { containerHref, openContainer, type ContainerKind } from '@/lib/open-container';
 import { organizeHref } from '@/lib/console-door';
 import { hasPageBehind } from '@/lib/phone-pages';
+import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
 import { NEW_KIND_LINES, ORGANIZE_KIND_ORDER, ORGANIZE_TODAY_COPY } from '@/lib/organize-today';
 
 /** A container section's kind, for a row that opens as its page. */
@@ -133,7 +134,12 @@ export function PhoneOrganizeSection({ section, creating: startCreating }: { sec
   } else body = <TrashSection selectedId={selectedId} onSelect={onSelect} />;
 
   return (
-    <PhonePage testId={`organize-section-${section}`} title={title}>
+    <PhonePage
+      testId={`organize-section-${section}`}
+      kind={ORGANIZE_TODAY_COPY.title}
+      icon={<OrganizeGlyph />}
+      title={title}
+    >
       <SectionFrame>{body}</SectionFrame>
     </PhonePage>
   );
@@ -148,7 +154,12 @@ export function PhoneOrganizeNew() {
   const kinds = useOrganizeKinds();
   const offered = ORGANIZE_KIND_ORDER.filter((k) => kinds[k]);
   return (
-    <PhonePage testId="organize-new" title={ORGANIZE_TODAY_COPY.newTitle}>
+    <PhonePage
+      testId="organize-new"
+      kind={ORGANIZE_TODAY_COPY.title}
+      icon={<OrganizeGlyph />}
+      title={ORGANIZE_TODAY_COPY.newTitle}
+    >
       <ul className="rounded-[16px] bg-[var(--paper-well)] px-3">
         {offered.map((k) => (
           <li key={k} className="border-t-[0.5px] border-border first:border-t-0">

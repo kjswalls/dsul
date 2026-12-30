@@ -17,7 +17,7 @@ export function TabTitle({
   place,
   slot = false,
 }: {
-  icon: ReactNode;
+  icon?: ReactNode;
   name: string;
   place?: ReactNode;
   slot?: boolean;
@@ -27,12 +27,14 @@ export function TabTitle({
       data-testid="tab-title"
       className="flex min-w-0 items-center gap-1.5 text-[15px] leading-5 font-normal text-foreground"
     >
-      <span
-        aria-hidden
-        className="flex size-[18px] flex-none items-center justify-center [&>svg]:size-[18px]"
-      >
-        {icon}
-      </span>
+      {icon != null && (
+        <span
+          aria-hidden
+          className="flex size-[18px] flex-none items-center justify-center [&>svg]:size-[18px]"
+        >
+          {icon}
+        </span>
+      )}
       <span className="flex-none">{name}</span>
       {place != null && (
         <span
