@@ -69,9 +69,9 @@ struct ItemDetail: View {
     /// has the stack's back button instead.
     let isRoot: Bool
     /// (Mobile overhaul phase 4) Drawn as a full page on a tab's stack
-    /// (`ItemPageView`) rather than in the sheet: the K5 back and ⋯ keys over
-    /// the content in place of the toolbar, a kind chip in place of the
-    /// eyebrow, a serif title, and the V2 foot keys in place of the verb bar.
+    /// (`ItemPageView`) rather than in the sheet: the back key, the type and
+    /// ⋯ on one line over the content in place of the toolbar and the
+    /// eyebrow, a serif title, and `ItemFoot` in place of the verb bar.
     var asPage: Bool = false
     /// Pushes a subtask's page on the stack this page is on.
     let onOpen: (UUID) -> Void
@@ -116,8 +116,22 @@ struct ItemDetail: View {
     @State private var historyFailed = false
     /// The History chip's popover is up.
     @State private var showingHistory = false
-    /// The page's foot moves folded (the page scrolled down, F2).
-    @State private var footFolded = false
+    /// The finished subtasks are open, over the open ones (D1).
+    @State private var doneOpen = false
+    /// The page's conversation about the item, its field's draft, and whether
+    /// that field has the caret (`ItemFoot`).
+    @State private var thread = AskThread()
+    @State private var askText = ""
+    @FocusState private var asking: Bool
+    /// The moves' names have shown on this page (`ItemMovesRow`).
+    @State private var moveNamesShown = false
+    /// Something was asked here: the page follows its answer while its end is
+    /// in sight.
+    @State private var followsAnswer = false
+    @State private var nearEnd = true
+    /// The page's title has scrolled under the top line, which then says it.
+    @State private var titlePassed = false
+    @State private var titleHeight: CGFloat = 0
     /// The day the last step was ticked on, while the offer to tick the
     /// habit there is up.
     @State private var finishDay: DayString? = nil
@@ -134,6 +148,15 @@ struct ItemDetail: View {
     /// Where VoiceOver goes once a chip's property has changed: its chip, or
     /// Add property when the chip went (`settleVoiceOver`).
     @AccessibilityFocusState private var chipVoiceOver: ChipFocus?
+
+    /// The end of the page's conversation, which an answer scrolls to.
+    private static let answerEnd = "item.answerEnd"
+
+    /// Where the page is scrolled to, as far as its chrome cares.
+    private struct PageSpot: Equatable {
+        var titlePassed: Bool
+        var nearEnd: Bool
+    }
 
     var body: some View {
         // A habit's step is drawn with its tick read off the day the sheet
@@ -172,6 +195,11 @@ struct ItemDetail: View {
             guard !Task.isCancelled else { return }
             historyFailed = rows == nil
             if let rows { history = rows }
+        }
+        // The item's saved conversation, shown under it.
+        .task(id: planner.chatAvailable) {
+            guard asPage, planner.chatAvailable, let item = planner.item(id) else { return }
+            thread.focus(on: id, title: item.title, api: planner.chatAPI)
         }
         .onChange(of: liveChildren, initial: true) { _, now in
             // A delete takes the subtasks with the item: keep the last ones
@@ -247,7 +275,29 @@ struct ItemDetail: View {
             // A drag down the content takes the keyboard with the finger,
             // which ends the edit and sends it.
             .scrollDismissesKeyboard(.interactively)
-            .foldsFootKeys($footFolded)
+            .overlay {
+                if asking {
+                    // A tap above the field stops typing; what's typed stays.
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { asking = false }
+                        .accessibilityHidden(true)
+                }
+            }
+            .onScrollGeometryChange(for: PageSpot.self) { g in
+                let y = g.contentOffset.y + g.contentInsets.top
+                let end = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height
+                return PageSpot(titlePassed: titleHeight > 0 && y > titleHeight, nearEnd: y >= end - 200)
+            } action: { _, spot in
+                titlePassed = spot.titlePassed
+                nearEnd = spot.nearEnd
+            }
+            // A question brings its answer into view, and the page keeps up
+            // with it as it comes, unless it was scrolled away.
+            .onChange(of: thread.messages) { old, new in
+                guard followsAnswer, new.count != old.count || nearEnd else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.answerEnd, anchor: .bottom) }
+            }
             // The field that takes focus stays in view: the notes by their
             // end, where the caret is.
             .onChange(of: focus) { _, field in
@@ -265,7 +315,8 @@ struct ItemDetail: View {
             // Below the navigation bar, so it never covers Close: a write the
             // server refused says so over the sheet the verb was tapped in.
             .overlay(alignment: .top) {
-                if let banner = planner.banner {
+                // A page's foot says it instead, while the foot is up.
+                if let banner = planner.banner, !asPage || focus != nil {
                     // As tall as the sheet, so the move (which travels the view's
                     // own height) carries the banner past the top, never parking
                     // it under the bar. The spacer draws nothing and takes no taps.
@@ -286,8 +337,9 @@ struct ItemDetail: View {
             .modifier(SheetOrPageChrome(asPage: asPage, title: item.title,
                                         line: PageLine(kind: typeCaps.label,
                                                        symbol: item.isHabit ? "repeat" : "checkmark.circle",
-                                                       place: item.title),
+                                                       place: titlePassed ? item.title : nil),
                                         focused: focus != nil,
+                                        footHeight: ItemFoot.height(hasField: planner.chatAvailable, typing: asking),
                                         sheetBar: {
                                             if showsBar {
                                                 VerbBar(item: item, ctx: ctx, verbs: verbs, caption: caption,
@@ -303,13 +355,19 @@ struct ItemDetail: View {
                                         },
                                         pageFoot: {
                                             if !leaving && focus == nil {
-                                                FootKeyRow(keys: planner.footKeyModels(for: item, on: planner.actingDay(day)),
-                                                           folded: footFolded) { key in
-                                                    runFoot(key)
-                                                }
+                                                pageFoot(item)
                                             }
                                         }))
         }
+    }
+
+    /// The page's foot: the field about this item over its moves.
+    private func pageFoot(_ item: SampleItem) -> some View {
+        let asks = itemPageAsks(item, today: planner.today, setAside: planner.suppression(of: item) != nil,
+                                makesCards: planner.aiTarget != .openclaw)
+        return ItemFoot(item: item, keys: planner.footKeyModels(for: item, on: planner.actingDay(day)), asks: asks,
+                        thread: thread, text: $askText, asking: $asking, namesShown: $moveNamesShown,
+                        onMove: { runFoot($0) }, onAsked: { followsAnswer = true })
     }
 
     /// (Phase 4) The page's top right: Done while a field has focus (which
@@ -328,17 +386,8 @@ struct ItemDetail: View {
             .accessibilityLabel("Done")
         } else {
             let menu = ItemSheetModel.pageMenu(verbs, footPicksDay: planner.footPicksDay(item, ctx))
-            if !menu.isEmpty || planner.chatAvailable {
+            if !menu.isEmpty {
                 Menu {
-                    // (R2-4) Ask about this item: Ask's tab, in a
-                    // conversation about it (`focusItemId`). Only while
-                    // something answers chat.
-                    if planner.chatAvailable {
-                        Button("Ask about this", systemImage: "sparkles") {
-                            planner.askRequest = item.id
-                        }
-                        if !menu.isEmpty { Divider() }
-                    }
                     ForEach(menu, id: \.self) { verb in
                         if verb == .delete, menu.first != SheetVerb.delete {
                             Divider()
@@ -356,7 +405,8 @@ struct ItemDetail: View {
     }
 
     /// (Phase 4) A foot key: the Today row's move of the same name (phase 3,
-    /// RowMovesModel), on the day this page acts on; Unskip is the bar's.
+    /// RowMovesModel), on the day this page acts on, with its Undo; Tomorrow is
+    /// tomorrow itself; Unskip is the bar's.
     private func runFoot(_ key: FootKey) {
         guard let item = planner.item(id) else { return }
         let acting = planner.actingDay(day)
@@ -365,7 +415,13 @@ struct ItemDetail: View {
             return
         }
         guard let move = FootKeys.move(key.id) else { return }
-        withAnimation(.snappy) { planner.runMove(move, on: item.id, day: acting) }
+        withAnimation(.snappy) {
+            if move == .nextDay {
+                planner.moveToTomorrow(item.id, day: acting)
+            } else {
+                planner.runMove(move, on: item.id, day: acting, undoable: true)
+            }
+        }
     }
 
     /// Close in the right corner of the first page, with ⋯ across from it (a
@@ -451,12 +507,13 @@ struct ItemDetail: View {
     private func content(_ item: SampleItem, _ ctx: VerbContext, typeCaps: ItemCaps, offered: [VerbID],
                          bar: [SheetVerb], children: [SampleItem]) -> some View {
         let routines = planner.routineNames(for: item.id)
+        let editsNotes = typeCaps.hasNotes && planner.canWrite("notes")
+        // A page draws no empty line for notes: + adds them.
+        let hidesNotes = asPage && editsNotes && !editingNotes
+            && (item.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 14) {
-            if asPage {
-                // (Phase 4) The kind chip, as the desktop panel's (no path
-                // line: a container chip's menu leads with Open).
-                KindChip(label: typeCaps.label, spoken: typeCaps.label)
-            } else {
+            // A page says the type on its top line.
+            if !asPage {
                 Text(ItemSheetModel.eyebrow(typeLabel: typeCaps.label, routineNames: routines))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -466,13 +523,16 @@ struct ItemDetail: View {
             titleRow(item, ctx, typeCaps: typeCaps, offered: offered, bar: bar)
                 // The page's title is the desktop panel's serif.
                 .fontDesign(asPage ? .serif : nil)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
 
-            NotesEditor(stored: item.notes, editable: typeCaps.hasNotes && planner.canWrite("notes"),
-                        editing: editingNotes, draft: $notesDraft, focus: $focus,
-                        onEdit: { startEditingNotes() })
-                .id(SheetField.notes)
+            if !hidesNotes {
+                NotesEditor(stored: item.notes, editable: editsNotes,
+                            editing: editingNotes, draft: $notesDraft, focus: $focus,
+                            onEdit: { startEditingNotes() })
+                    .id(SheetField.notes)
+            }
 
-            chipRow(item, ctx, offered: offered)
+            chipRow(item, ctx, offered: offered, addsNotes: hidesNotes)
 
             // Under a habit, the steps: ticked per day (`subtasksPerDay`).
             if typeCaps.subtasks {
@@ -482,6 +542,11 @@ struct ItemDetail: View {
             // Files (the web's ItemFilesSection): nothing until there is one.
             if planner.files.offers {
                 ItemFilesSection(itemId: item.id, onAdd: { fileSource = $0 })
+            }
+
+            if asPage {
+                ItemAnswers(thread: thread)
+                Color.clear.frame(height: 1).id(Self.answerEnd)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -570,7 +635,8 @@ struct ItemDetail: View {
     /// reaches into the same gap, and the 4pt they share go to the chip, drawn
     /// later, whose capsule is the nearer of the two.
     @ViewBuilder
-    private func chipRow(_ item: SampleItem, _ ctx: VerbContext, offered: [VerbID]) -> some View {
+    private func chipRow(_ item: SampleItem, _ ctx: VerbContext, offered: [VerbID],
+                         addsNotes: Bool) -> some View {
         let chips = shownChips(item)
         let showsStreak = planner.showsStreak(for: item)
         let canEdit: (String) -> Bool = { planner.canEdit($0, item) }
@@ -594,7 +660,7 @@ struct ItemDetail: View {
         let seasons = ItemSheetModel.seasonChoices(planner.seasons, item: item.id)
         // Why it is on none of your days, first in the row (paused-chip.tsx).
         let held = planner.suppression(of: item)
-        if held != nil || showsStreak || !chips.isEmpty || !unset.isEmpty || planner.offersItemHistory {
+        if held != nil || showsStreak || !chips.isEmpty || !unset.isEmpty || addsNotes || planner.offersItemHistory {
             let flow = ChipFlow()
             flow {
                 if let held {
@@ -612,7 +678,7 @@ struct ItemDetail: View {
                 if planner.offersItemHistory {
                     historyChip()
                 }
-                if !unset.isEmpty {
+                if !unset.isEmpty || addsNotes {
                     AddPropertyMenu(kinds: unset,
                                     label: ItemSheetModel.seedLabel(rowHasOthers: showsStreak || !chips.isEmpty),
                                     dates: dates,
@@ -628,7 +694,8 @@ struct ItemDetail: View {
                                     onRepeat: { setRepeat($0) },
                                     onRemind: { editor = .reminder(item.id) },
                                     onProject: { pick(ItemSheetModel.projectEdit($0), settling: .project) },
-                                    onJoin: { setMembership($0, member: true, closes: true) })
+                                    onJoin: { setMembership($0, member: true, closes: true) },
+                                    onNotes: addsNotes ? { startEditingNotes() } : nil)
                         .accessibilityFocused($chipVoiceOver, equals: .seed)
                 }
             }
@@ -873,14 +940,17 @@ struct ItemDetail: View {
 
     // MARK: Subtasks
 
-    /// "SUBTASKS  1 of 2" and the live children, in stored order: the web's
+    /// "SUBTASKS 1/2" and the live children, in stored order. The count is the
+    /// fold (Kirby's D1, 2026-12-30): a tap on it opens the finished ones over
+    /// the open ones, so the add row is always last. Ticking never opens it,
+    /// which would push the open rows down under the finger. As the web's
     /// SubtasksSection (item-detail-sections.tsx), which lists the items
     /// whose parent this is, habits aside. Then, where one may be added
     /// (`canAddSubtask`: a type with subtasks that isn't itself a subtask, and
     /// a server that takes `addSubtask`), "Add a subtask", or its field while
     /// one is being added. Shown with either; the heading is there whenever
     /// the section is, so VoiceOver's headings find it on a task with none
-    /// yet, and "N of M" only once there are some, as on the web.
+    /// yet, and the count only once there are some, as on the web.
     @ViewBuilder
     private func subtaskSection(_ item: SampleItem, children: [SampleItem]) -> some View {
         let canAdd = planner.canAddSubtask(to: item)
@@ -889,24 +959,25 @@ struct ItemDetail: View {
             let acting = planner.actingDay(day)
             // The children come drawn for `acting` (`drawn(_:on:)`), so a
             // step's status already says that day.
-            let doneCount = children.filter { isDoneOn($0, on: acting.description) }.count
+            let finished = children.filter { isDoneOn($0, on: acting.description) }
+            let open = children.filter { !isDoneOn($0, on: acting.description) }
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(steps ? StepCopy.heading : "Subtasks")
-                        .textCase(.uppercase)
-                    Spacer(minLength: 8)
-                    if !children.isEmpty {
-                        Text("\(doneCount) of \(children.count)")
-                            .monospacedDigit()
+                subtaskHeading(steps ? StepCopy.heading : "Subtasks", done: finished.count, of: children.count)
+                    .padding(.bottom, 2)
+
+                if doneOpen && !finished.isEmpty {
+                    ForEach(finished) { child in
+                        subtaskRow(child, acting: acting)
+                    }
+                    if !open.isEmpty {
+                        Rectangle()
+                            .fill(ShellColors.hairline)
+                            .frame(height: 0.5)
+                            .padding(.vertical, 4)
+                            .accessibilityHidden(true)
                     }
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 2)
-
-                ForEach(children) { child in
+                ForEach(open) { child in
                     subtaskRow(child, acting: acting)
                 }
 
@@ -922,6 +993,52 @@ struct ItemDetail: View {
                 Button(StepCopy.finishYes) { finishHabit(on: finishOn) }
                 Button(StepCopy.finishNo, role: .cancel) {}
             }
+        }
+    }
+
+    /// The section's heading and its count, which is a button once anything is
+    /// finished: hit over 44pt by an overhang, which the rows below, drawn
+    /// later, win back.
+    @ViewBuilder
+    private func subtaskHeading(_ title: String, done: Int, of total: Int) -> some View {
+        let words = HStack(spacing: 6) {
+            Text(title)
+                .textCase(.uppercase)
+            if total > 0 {
+                Text("\(done)/\(total)")
+                    .monospacedDigit()
+            }
+            if done > 0 {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(doneOpen ? 180 : 0))
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        if done > 0 {
+            Button {
+                withAnimation(.snappy) { doneOpen.toggle() }
+            } label: {
+                words
+                    .padding(.vertical, 14)
+                    .padding(.trailing, 14)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -14)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(title), \(done) of \(total) done"))
+            .accessibilityAddTraits([.isButton, .isHeader])
+            .accessibilityHint(Text(doneOpen ? "Hides the finished ones" : "Shows the finished ones"))
+            .accessibilityAction { withAnimation(.snappy) { doneOpen.toggle() } }
+        } else {
+            words
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(total > 0 ? "\(title), \(done) of \(total) done" : title))
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -968,7 +1085,7 @@ struct ItemDetail: View {
                     tickSubtask(childID)
                 } label: {
                     TickBox(done: done, habit: false)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: ShellMetrics.snugRowHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
@@ -982,26 +1099,26 @@ struct ItemDetail: View {
             } label: {
                 HStack(spacing: 8) {
                     Text(child.title)
+                        .rowTitleFont()
                         .strikethrough(done)
                         .foregroundStyle(done ? Color.secondary : Color.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
                 }
+                .padding(.vertical, 4)
                 // As tall as the row, so a tap above or below one line of
                 // title still opens it. Not an overhang, as Today's rows
                 // have: these rows are siblings in a stack, not List cells,
                 // so an overhang would take taps from the row above.
-                .frame(minHeight: 44)
+                .frame(minHeight: ShellMetrics.snugRowHeight)
                 .contentShape(Rectangle())
             }
             // The label is the row's height, so the fill bleeds no further.
             .buttonStyle(RowPressStyle(verticalBleed: 0))
         }
-        .frame(minHeight: 44)
+        // Today's row: 38pt, 14pt text, 12pt gap.
+        .frame(minHeight: ShellMetrics.snugRowHeight)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contextMenu {
             if canDelete {

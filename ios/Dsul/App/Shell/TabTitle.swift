@@ -24,9 +24,12 @@ struct TabTitle<Icon: View>: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.secondary)
                     .truncationMode(.tail)
+                    .transition(.opacity)
             }
         }
         .lineLimit(1)
+        // An item's name arrives as its title scrolls under the line.
+        .animation(.easeOut(duration: 0.2), value: place == nil)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

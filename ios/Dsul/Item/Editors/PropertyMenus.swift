@@ -387,9 +387,15 @@ struct AddPropertyMenu: View {
     let onProject: (ProjectChoice) -> Void
     /// A Routine ▸ or Season ▸ pick: the page adds the item to it.
     let onJoin: (MembershipChoice) -> Void
+    /// Notes, on a page whose item has none (the page draws no empty line
+    /// for them); nil offers none.
+    var onNotes: (() -> Void)? = nil
 
     var body: some View {
         Menu {
+            if let onNotes {
+                Button("Notes", systemImage: "text.alignleft", action: onNotes)
+            }
             ForEach(kinds, id: \.self) { kind in
                 entry(kind)
             }

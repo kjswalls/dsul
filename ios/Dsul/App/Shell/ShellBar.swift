@@ -211,6 +211,8 @@ struct ShellField: View {
     var finding: String? = nil
     /// An early question is waiting for the answer: no ↵ to press again.
     var held: Bool = false
+    /// Ask's hint: about your day, or an item's page's "Ask about this".
+    var askPrompt: String = "Ask about your day"
 
     /// Ask's mic (2026-12-16): shown while the field is empty or listening.
     @State private var dictation = Dictation()
@@ -222,7 +224,7 @@ struct ShellField: View {
     private var placeholder: String {
         switch mode {
         case .capture: "Add to \(captureTo)"
-        case .ask: finding ?? "Ask about your day"
+        case .ask: finding ?? askPrompt
         }
     }
 

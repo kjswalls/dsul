@@ -115,8 +115,7 @@ struct RoutinePeek: Hashable, Sendable {
     let canPause: Bool
 }
 
-/// (Mobile overhaul phase 4, mock #d-r19 "V2 Frosted keys") The item page's
-/// four foot keys, by id: each runs the Today row's move of the same name.
+/// The item page's four moves (Item/ItemFoot.swift), by id: each runs the Today row's move of the same name.
 enum FootKeys {
     static let tomorrow = "tomorrow"
     static let braindump = "braindump"
@@ -143,45 +142,64 @@ struct FootKeyModel: Hashable, Sendable {
     let word: String
     let systemImage: String
     let enabled: Bool
+    /// The item lives where this move goes: the plate's key.
+    var here = false
+    /// What a press says when the move can't be taken; nil says its name.
+    var why: String? = nil
+
+    /// The bubble's words.
+    var saying: String { enabled || here ? word : (why ?? word) }
 }
 
 extension SamplePlanner {
     // MARK: The item page's foot keys
 
-    /// Does the foot's Pick a day move `item`? Where it carries (a one-off),
-    /// as a peek offers it; a series' Reschedule stays behind ⋯.
+    /// Does the foot's Pick a day move `item`? Where it carries (a one-off,
+    /// one waiting in Braindump too), as a peek offers it; a series' Reschedule stays behind ⋯.
     func footPicksDay(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
-        return offers(.nextDay, item, ctx) && offers(.reschedule, item, ctx)
+        return carries(item, ctx) && offers(.reschedule, item, ctx)
     }
 
-    /// The four foot keys for `item` on `day`, always four and in one order
-    /// (Braindump, Tomorrow, Pick a day, Skip, Kirby 2026-12-19: the swipes'
-    /// order, Braindump right of Tomorrow), each enabled only where its
-    /// move writes (the gates the swipes and the peek ask). Tomorrow says the
-    /// bar's word ("Today", "Next day" where the carry lands there); Skip
-    /// turns to Unskip on a day already skipped, where that is offered.
+    /// The item page's four moves for `item` on `day`, always four and in one
+    /// order (Braindump, Tomorrow, Pick a day, Skip, Kirby 2026-12-19: the
+    /// swipes' order), each enabled only where its move writes (the gates the
+    /// swipes and the peek ask), with the one the item is in now marked
+    /// (DsulCore `itemPlace`). Tomorrow is always tomorrow itself
+    /// (`moveToTomorrow`). Skip turns to Unskip on a day already skipped, where
+    /// that is offered, and says why where it can't be taken.
     func footKeyModels(for item: SampleItem, on day: DayString) -> [FootKeyModel] {
         let ctx = verbContext(for: item, on: day)
-        let carries = offers(.nextDay, item, ctx)
-        let tomorrowWord = carries ? ItemSheetModel.barLabel(.nextDay, item, ctx) : "Tomorrow"
+        let place = itemPlace(item, today: today)
         let skipped = isSkipped(item, on: day)
         let skipKey: FootKeyModel
         if skipped && offers(.unskip, item, ctx) {
             skipKey = FootKeyModel(id: FootKeys.unskip, word: "Unskip", systemImage: "arrow.uturn.backward",
                                    enabled: true)
         } else {
-            skipKey = FootKeyModel(id: FootKeys.skip, word: "Skip", systemImage: "forward.end",
-                                   enabled: !skipped && offers(.skip, item, ctx))
+            let why = !item.isHabit && !item.recurs ? "Skip is for repeating tasks"
+                : day == today ? "Nothing to skip today" : "Nothing to skip that day"
+            skipKey = FootKeyModel(id: FootKeys.skip, word: "Skip", systemImage: Self.moveSymbol(.skip),
+                                   enabled: !skipped && offers(.skip, item, ctx), why: why)
         }
         return [
             FootKeyModel(id: FootKeys.braindump, word: "Braindump", systemImage: Self.moveSymbol(.braindump),
-                         enabled: offers(.braindump, item, ctx)),
-            FootKeyModel(id: FootKeys.tomorrow, word: tomorrowWord, systemImage: Self.moveSymbol(.nextDay),
-                         enabled: carries),
+                         enabled: offers(.braindump, item, ctx), here: place == .braindump),
+            FootKeyModel(id: FootKeys.tomorrow, word: "Tomorrow", systemImage: Self.moveSymbol(.nextDay),
+                         enabled: carries(item, ctx), here: place == .tomorrow),
             FootKeyModel(id: FootKeys.pickDay, word: "Pick a day", systemImage: Self.moveSymbol(.pickDay),
-                         enabled: footPicksDay(item, ctx)),
+                         enabled: footPicksDay(item, ctx), here: place == .pick),
             skipKey,
         ]
+    }
+
+    /// The item page's Tomorrow (lib/phone-moves.ts `pageToTomorrow`): tomorrow
+    /// itself, so one planned for next week comes back to tomorrow rather than
+    /// going a day further out, as a row's carry would take it. With its Undo.
+    func moveToTomorrow(_ id: UUID, day: DayString) {
+        guard let item = item(id), carries(item, verbContext(for: item, on: day)) else { return }
+        let target = today.adding(days: 1).description
+        move(id, to: target)
+        offerUndo(.carried(to: target), before: item)
     }
 
     // MARK: Swipes and peeks
