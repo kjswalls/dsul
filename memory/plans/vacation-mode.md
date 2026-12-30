@@ -39,7 +39,8 @@ is memory/handoffs/vacation-mode/plan.md, and is superseded where this file diff
   Every caller passes `away` in its `ActivationContext`; one that does not answers
   exactly as before.
 - Table: migration 071 `away_periods`, one row per trip, owner-only RLS, user_id
-  cascades. `settled_at` is claimed with a conditional update before the move, so two
+  cascades. A signed-in user may write only the columns 071 grants, and `user_id` is not one
+  (its default fills it): sending it refused every start until 2026-12-30. `settled_at` is claimed with a conditional update before the move, so two
   tabs move the tasks once.
 - Client: `lib/away-store.ts` (loaded beside the planner, never in undo),
   `lib/away-actions.ts` (the verbs as screens call them), `lib/away-dates.ts` (reads

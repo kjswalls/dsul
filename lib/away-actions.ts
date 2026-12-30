@@ -107,7 +107,7 @@ export function startVacation({
   const away = useAwayStore.getState();
   const replacing = !!activeTrip(away.periods, inputs.todayStr);
   const first = startsOn ?? inputs.todayStr;
-  away.start({ startsOn: first, endsOn, keep: keep ?? defaultKeep(inputs.items, inputs.todayStr) }, inputs);
+  const saved = away.start({ startsOn: first, endsOn, keep: keep ?? defaultKeep(inputs.items, inputs.todayStr) }, inputs);
   const until = endsOn && shortAwayDay(endsOn, inputs.todayStr);
   const said =
     first > inputs.todayStr
@@ -128,6 +128,14 @@ export function startVacation({
         },
     cancel: { label: 'Change what’s paused', onClick: () => openVacationCard({ editKeep: true }) },
     duration: 8000,
+  });
+  // The notice above speaks before the server has answered, so a refusal must take it back.
+  void saved.then((ok) => {
+    if (!ok) {
+      toast(`${replacing ? 'That change to your vacation' : 'Vacation mode'} didn’t save. Check your connection and try again.`, {
+        duration: 8000,
+      });
+    }
   });
 }
 
