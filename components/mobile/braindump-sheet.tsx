@@ -102,7 +102,9 @@ export function BraindumpSheet() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  usePageHead(headRef, rootRef, ready);
+  // `open`, not `ready`: made ready behind Today, the page has no refs to
+  // measure until it is shown.
+  usePageHead(headRef, rootRef, open);
 
   if (!ready) return null;
 
