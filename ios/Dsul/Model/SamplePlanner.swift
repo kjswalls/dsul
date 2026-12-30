@@ -132,6 +132,8 @@ final class SamplePlanner {
     /// hides what the web hides. Empty for the sample and for a server older
     /// than the field.
     private(set) var awayPeriods: [AwayPeriod] = []
+    /// The server takes trips from the phone (`PlannerPayload.takesVacation`).
+    private var serverTakesVacation = false
     private(set) var settings: PlannerSettings
     /// Today's Display (phone web's sentence sheet): how the List groups and
     /// orders its rows and which rows show, kept on this device only, as the
@@ -2021,6 +2023,7 @@ final class SamplePlanner {
         seasons = payload.seasons
         goals = payload.goals
         awayPeriods = payload.trips
+        serverTakesVacation = payload.takesVacation
         settings = payload.settings
         snoozes = payload.snoozes ?? []
         writes = payload.writes
@@ -2067,6 +2070,58 @@ final class SamplePlanner {
             self.settingsError = "That didn\u{2019}t save. Check your connection and try again."
             self.noteChanged()
         }
+    }
+
+    // MARK: Vacation
+
+    /// The vacation page can start, change and end a trip. The sample does
+    /// each locally.
+    var takesVacation: Bool { !isLive || serverTakesVacation }
+
+    /// The trip the page is about: the one you are on, else the one coming
+    /// (lib/away-actions.ts `activeTrip`).
+    var trip: AwayPeriod? {
+        return currentAway(awayPeriods, today: today) ?? upcomingAway(awayPeriods, today: today)
+    }
+
+    /// Starts, schedules or changes the one trip; `endsOn` nil is until "I'm
+    /// back". Shown once the server has it. False, with `settingsError` said,
+    /// when it didn't land.
+    func startVacation(startsOn: DayString, endsOn: DayString?, keep: AwayKeep) async -> Bool {
+        guard sync == nil else {
+            return await saveVacation(.start(startsOn: startsOn, endsOn: endsOn, keep: keep,
+                                             timeZone: TimeZone.current.identifier))
+        }
+        let id = trip?.id ?? UUID().uuidString
+        awayPeriods.removeAll { $0.id == id }
+        awayPeriods.insert(AwayPeriod(id: id, startsOn: startsOn.description, endsOn: endsOn?.description, keep: keep),
+                           at: 0)
+        noteChanged()
+        return true
+    }
+
+    /// "I'm back": the trip ends today, or goes if it hadn't begun before today.
+    func endVacation() async -> Bool {
+        guard sync == nil else { return await saveVacation(.end(timeZone: TimeZone.current.identifier)) }
+        guard var ended = trip else { return true }
+        awayPeriods.removeAll { $0.id == ended.id }
+        if ended.startsOn < today.description {
+            ended.endsOn = today.description
+            awayPeriods.insert(ended, at: 0)
+        }
+        noteChanged()
+        return true
+    }
+
+    private func saveVacation(_ body: VacationWriteBody) async -> Bool {
+        settingsError = nil
+        guard let trips = await sync?.saveVacation(body) else {
+            settingsError = "That didn\u{2019}t save. Check your connection and try again."
+            return false
+        }
+        awayPeriods = trips
+        noteChanged()
+        return true
     }
 
     /// A setting's optimistic step with no write and no notice (the first

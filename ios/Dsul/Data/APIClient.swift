@@ -489,6 +489,17 @@ final class APIClient {
         _ = try await send("POST", "/api/app/settings", body: try Self.encode(body))
     }
 
+    /// POST /api/app/vacation: the trip started, changed or ended
+    /// (lib/app-vacation.ts). Answers every trip.
+    func saveVacation(_ body: VacationWriteBody) async throws -> [AwayPeriod] {
+        let result = try await send("POST", "/api/app/vacation", body: try Self.encode(body))
+        do {
+            return try JSONDecoder().decode(VacationAnswer.self, from: result.data).awayPeriods
+        } catch {
+            throw APIError.badResponse
+        }
+    }
+
     /// POST /api/app/items: a capture, under the phone's own id, so a retry
     /// after a lost response is answered 200 for the same row.
     func capture(id: UUID, title: String) async throws {
