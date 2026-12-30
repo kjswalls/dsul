@@ -25,7 +25,7 @@ struct ListLayout: View {
     @State private var collapsed: Set<String> = []
     /// (Calm Today) A routine folds to one row with its count until opened:
     /// the routines opened here, by section id.
-    @State var openRoutines: Set<String> = []
+    @State private var openRoutines: Set<String> = []
     /// Where a drawer row hovering the list would land, while one does.
     @State private var dropY: CGFloat?
     @Environment(ScheduleDrag.self) private var drag
@@ -325,14 +325,16 @@ private struct SectionHeader: View {
                             .foregroundStyle(through >= section.items.count ? Color.secondary : Color.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                        // Color.secondary, not .secondary: a list header is
+                        // already secondary, so the bare style dims twice.
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))
                             .rotationEffect(.degrees(collapsed ? 0 : 90))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.secondary)
                         Spacer(minLength: 8)
                         Text(countText)
                             .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .fixedSize()
                     }
                     .padding(.vertical, ItemRow.titlePad)
