@@ -5,6 +5,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { openEditFor } from '@/lib/ui-store';
 import { isHabit } from '@/lib/verb-gates';
 import { closeModSheet } from '@/lib/mods/ui/open-panel';
+import { ROW_META } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 import { useSettledPress } from './settled-press';
 import type { Task } from '@/lib/planner-types';
@@ -59,7 +60,7 @@ export function ModItemRef({
       <TypeGlyph item={item} />
       <span className="text-foreground min-w-0 flex-1 truncate">{item.title}</span>
       {meta.text && (
-        <span className={cn('text-muted-foreground shrink-0 text-xs', meta.numeric && 'font-num')}>{meta.text}</span>
+        <span className={cn(ROW_META, 'shrink-0')}>{meta.text}</span>
       )}
     </button>
   );

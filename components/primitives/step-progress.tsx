@@ -2,7 +2,7 @@
 
 import { usePlannerStore } from '@/lib/planner-store';
 import { isSubtaskDone } from '@/lib/subtasks';
-import { RailTooltip } from '@/components/primitives/pills';
+import { ROW_META, RailTooltip } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 
 /** Past this many steps the dashes stop helping, and "9/12" stands in for them. */
@@ -67,7 +67,7 @@ export function StepProgress({
             ))}
           </span>
         ) : (
-          <span className="font-mono text-(length:--text-xs) leading-none tabular-nums" aria-hidden>
+          <span className={cn(ROW_META, 'leading-none')} aria-hidden>
             {key}
           </span>
         )}

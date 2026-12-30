@@ -249,8 +249,7 @@ private struct DrawerRow: View {
                 .lineLimit(2)
             Spacer(minLength: 8)
             Text("\(item.durationMin)m")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .rowMetaFont()
         }
         // Hit over the row's full height, laid out as before.
         .padding(.vertical, 5)

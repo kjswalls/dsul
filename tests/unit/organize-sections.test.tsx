@@ -1283,17 +1283,16 @@ describe('a member row', () => {
     expect(status[1].querySelector('rect')).not.toBeNull();
   });
 
-  it('shows a clock time in tabular figures and a bucket name in prose', () => {
+  it('shows a clock time and a bucket name in one style', () => {
     mixed();
     open('routines');
     click('routine-row');
     const metas = screen.getAllByTestId('routine-member-meta');
     expect(metas[0]).toHaveTextContent('07:30');
-    expect(metas[0]).toHaveClass('font-num');
-    // Mono on a word is instrumentation cosplay: tabular figures exist to line
-    // digits up, and "Evening" has none to line up.
     expect(metas[1]).toHaveTextContent('Evening');
-    expect(metas[1]).not.toHaveClass('font-num');
+    // ROW_META (components/primitives/pills.tsx): no second face for figures.
+    expect(metas[1].className).toBe(metas[0].className);
+    expect(metas[0]).not.toHaveClass('font-num');
   });
 
   it('says nothing at all for an unscheduled item', () => {

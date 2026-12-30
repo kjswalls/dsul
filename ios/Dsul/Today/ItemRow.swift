@@ -67,8 +67,7 @@ struct ItemRow: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Text("Skipped")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .rowMetaFont()
             }
             .padding(.vertical, 1)
             .padding(.trailing, 8)
@@ -119,8 +118,7 @@ struct ItemRow: View {
                     // dashes, no flame: the item's page has them.
                     if let meta {
                         Text(meta)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(Color.secondary)
+                            .rowMetaFont()
                             .fixedSize()
                     }
                 }

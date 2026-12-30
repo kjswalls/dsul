@@ -1403,7 +1403,7 @@ export function ScheduleBlock({
                   )}
                 </div>
                 <div className="flex min-w-0 items-center gap-2">
-                  <MetaText className={cn('min-w-0 flex-1 truncate', done && 'opacity-60')}>
+                  <MetaText className={cn('min-w-0 flex-1 truncate font-num text-2xs', done && 'opacity-60')}>
                     {formatClock(effStartMin, timeFormatStr, false)}–
                     {formatClock(effStartMin + effDuration, timeFormatStr, false)}
                   </MetaText>

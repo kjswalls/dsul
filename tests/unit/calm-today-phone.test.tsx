@@ -141,6 +141,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PeekOverlay } from '@/components/mobile/peek-overlay';
 import { usePeekStore } from '@/lib/peek-store';
+import { ROW_META } from '@/components/primitives/pills';
 import type { Routine } from '@/lib/planner-types';
 
 const routine = (over: Partial<Routine>): Routine =>
@@ -189,7 +190,13 @@ describe('quiet rows on the phone', () => {
   it('a routine fold is its name, Next with its length, and a quiet count', () => {
     mount(<DayList />);
     expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 4');
-    expect(screen.getByTestId('routine-fold-count').className).toContain('font-num');
+    // The count and Next wear one style, with no second face or weight (ROW_META).
+    for (const id of ['routine-fold-count', 'routine-fold-next']) {
+      const el = screen.getByTestId(id);
+      for (const c of ROW_META.split(' ')) expect(el).toHaveClass(c);
+      expect(el).not.toHaveClass('font-num');
+      expect(el.children).toHaveLength(0);
+    }
     expect(screen.getByTestId('routine-fold-next').textContent).toBe('Next Pimsleur · 30m');
     expect(screen.queryByTestId('routine-fold-left')).toBeNull();
     expect(screen.queryByTestId('routine-fold-usual')).toBeNull();
