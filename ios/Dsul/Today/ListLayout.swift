@@ -5,8 +5,9 @@ import SwiftUI
 /// Display's grouping (a project each by default, its count), each
 /// collapsible. Display (DisplaySheet.swift) narrows, groups and orders it. Since calm Today
 /// (2026-12-15, mock C1) the rows are quiet (`ItemRow`: box and title, the
-/// next row's length alone), a routine folds to one row with "0 of 4" until
-/// opened, nothing wears a dot, and the day ends in its Skipped and Paused
+/// next row's length alone), a routine folds to one row, its progress box and
+/// "0 of 4", until opened onto a rail of its habits (the web's
+/// components/planner/routine-fold.tsx), nothing wears a dot, and the day ends in its Skipped and Paused
 /// lines (`DayShelfView`), where a skipped loose row goes.
 /// A row's circle ticks it on the selected day; the rest of the row opens its
 /// sheet, acting on that day. A row swipes to sort it (right Braindump, left
@@ -104,13 +105,16 @@ struct ListLayout: View {
                                     onToggle: { toggle(item.id) },
                                     onOpen: { planner.open(item.id, day: .selected) })
                             .rowMoves(item, day: planner.selectedDay, surface: ShellColors.paper)
+                            .modifier(RoutineRail(on: section.kind == .routine,
+                                                  first: item.id == section.items.first?.id,
+                                                  last: item.id == section.items.last?.id))
                             .listRowInsets(.vertical, ShellMetrics.snugRowInset)
                         }
                     }
                 } header: {
                     // Display's None is one list with no heading.
                     if !section.title.isEmpty {
-                        SectionHeader(section: section, collapsed: isFolded(section)) {
+                        SectionHeader(section: section, through: through(section), collapsed: isFolded(section)) {
                             withAnimation(reduceMotion ? nil : .snappy) { toggleFold(section) }
                         }
                         .routinePeek(section, day: planner.selectedDay)
@@ -168,6 +172,12 @@ struct ListLayout: View {
         withAnimation(.snappy) { planner.toggle(id) }
     }
 
+    /// How many of a section's rows the day is through with, done or skipped:
+    /// what a routine's box and count show (lib/routine-fold.ts `foldProgress`).
+    private func through(_ section: ListSection) -> Int {
+        section.items.filter { planner.isDone($0) || planner.isSkipped($0) }.count
+    }
+
     /// A routine is folded until opened; any other section until folded.
     private func isFolded(_ section: ListSection) -> Bool {
         section.kind == .routine ? !openRoutines.contains(section.id) : collapsed.contains(section.id)
@@ -206,38 +216,129 @@ struct ListLayout: View {
     }
 }
 
+/// An open routine's habit: stepped in under the routine's name, on its own
+/// stretch of a hairline rail that runs down from the middle of the routine's
+/// box (the web's routine-fold.tsx, `data-fold-rail`). Between two habits the
+/// stretches reach over the rows' insets and meet. Outside `rowMoves`, so a
+/// swiped habit slides and the rail stays.
+private struct RoutineRail: ViewModifier {
+    var on: Bool
+    var first: Bool
+    var last: Bool
+
+    /// The web's step, `pl-6`.
+    static let indent: CGFloat = 24
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, on ? Self.indent : 0)
+            .background(alignment: .leading) {
+                if on {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(width: 1)
+                        .padding(.top, first ? 0 : -ShellMetrics.snugRowInset)
+                        .padding(.bottom, last ? 0 : -ShellMetrics.snugRowInset)
+                        .offset(x: (RoutineProgressBox.column - 1) / 2)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+/// A routine's progress, never a button (the web's `ProgressBox`,
+/// components/planner/routine-fold.tsx): the item checkbox's open box with an
+/// ink line that runs round its edge as habits are ticked or skipped, and the
+/// checkbox's own done look once none is left.
+struct RoutineProgressBox: View {
+    var through: Int
+    var total: Int
+
+    /// A row's checkbox column (`ItemRow`), so boxes and titles line up.
+    static let column: CGFloat = 30
+    private static let diameter: CGFloat = 22
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var share: CGFloat { total > 0 ? min(1, CGFloat(through) / CGFloat(total)) : 0 }
+
+    var body: some View {
+        let finished = total > 0 && through >= total
+        // The box `TickBox` draws inside its diameter.
+        let side = Self.diameter * 0.9
+        ZStack {
+            TickBox(done: finished, habit: true, diameter: Self.diameter)
+            if !finished && share > 0 {
+                BoxEdgeShape()
+                    .trim(from: 0, to: share)
+                    .stroke(Color.primary, style: StrokeStyle(lineWidth: side * 1.75 / 16, lineCap: .round))
+                    .frame(width: side, height: side)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: share)
+        .frame(width: Self.column, height: Self.column)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The box's edge, clockwise from the top middle (the web's `EDGE`, on a
+/// 16-unit box).
+struct BoxEdgeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let u = rect.width / 16
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * u, y: rect.minY + y * u) }
+        let radius = 4.25 * u
+        var p = Path()
+        p.move(to: at(8, 0.75))
+        p.addArc(tangent1End: at(15.25, 0.75), tangent2End: at(15.25, 8), radius: radius)
+        p.addArc(tangent1End: at(15.25, 15.25), tangent2End: at(8, 15.25), radius: radius)
+        p.addArc(tangent1End: at(0.75, 15.25), tangent2End: at(0.75, 8), radius: radius)
+        p.addArc(tangent1End: at(0.75, 0.75), tangent2End: at(8, 0.75), radius: radius)
+        p.closeSubpath()
+        return p
+    }
+}
+
 private struct SectionHeader: View {
     var section: ListSection
+    /// Rows done or skipped on the day.
+    var through: Int
     var collapsed: Bool
     var onToggle: () -> Void
 
-    /// (Calm Today) A routine reads as one quiet row, "Learn Chinese  0 of 4";
-    /// any other section keeps its count beside its name. No dots.
+    /// (Calm Today) A routine reads as one quiet row, its progress box, name
+    /// and chevron, then "0 of 4" on the right, as the web's phone; any other section keeps its count beside its name. No dots.
     private var isRoutine: Bool { section.kind == .routine }
 
     private var countText: String {
-        isRoutine ? routineCountText(done: section.doneCount, total: section.items.count) : "\(section.items.count)"
+        isRoutine ? routineCountText(done: through, total: section.items.count) : "\(section.items.count)"
     }
 
     var body: some View {
         Button(action: onToggle) {
             if isRoutine {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(section.title)
-                        .rowTitleFont(.medium)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 8)
-                    Text(countText)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .rotationEffect(.degrees(collapsed ? 0 : 90))
-                        .foregroundStyle(.tertiary)
+                HStack(alignment: .top, spacing: 12) {
+                    RoutineProgressBox(through: through, total: section.items.count)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(section.title)
+                            .rowTitleFont(.medium)
+                            .foregroundStyle(through >= section.items.count ? Color.secondary : Color.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        // Color.secondary, not .secondary: a list header is
+                        // already secondary, so the bare style dims twice.
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(collapsed ? 0 : 90))
+                            .foregroundStyle(Color.secondary)
+                        Spacer(minLength: 8)
+                        Text(countText)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Color.secondary)
+                            .fixedSize()
+                    }
+                    .padding(.vertical, ItemRow.titlePad)
                 }
-                .padding(.vertical, 5)
                 .contentShape(Rectangle())
             } else {
                 HStack(spacing: 8) {
