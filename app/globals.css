@@ -2095,6 +2095,22 @@
   top: 0;
   height: calc(var(--m-page-head-h, var(--m-content-top)) + 28px);
 }
+/* With Display chips under the title (Today's, Braindump's), the fade stays
+   near solid down to the chips' foot and only then thins out over its last
+   28px, so a row passing between the title and the chips never reads clearly
+   (Kirby, 2026-12-30). A page marks its chips row [data-m-chips]; Today's
+   DisplayChips is matched by its own test id. Without chips the fade is the
+   lighter one above. */
+.m-head:has([data-testid='display-chips']) > .m-head-fade,
+.m-head:has([data-m-chips] > *) > .m-head-fade,
+.m-page-head:has([data-testid='display-chips']) > .m-page-fade,
+.m-page-head:has([data-m-chips] > *) > .m-page-fade {
+  background: linear-gradient(
+    var(--background) 0,
+    color-mix(in oklab, var(--background) 92%, transparent) calc(100% - 28px),
+    transparent
+  );
+}
 .mobile-ground [data-m-page] [data-m-under-head] {
   padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
   scroll-padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));

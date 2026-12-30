@@ -148,7 +148,7 @@ export function BraindumpSheet() {
           />
           <AvatarKey href="/settings" bare />
         </div>
-          <div ref={keepChips} className="relative px-[var(--m-key-gutter)] empty:hidden" />
+          <div ref={keepChips} data-m-chips="" className="relative px-[var(--m-key-gutter)] empty:hidden" />
         </div>
         <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <SectionBoundary label="braindump" resetKey={String(open)}>
