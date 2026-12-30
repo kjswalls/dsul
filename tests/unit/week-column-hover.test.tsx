@@ -166,7 +166,7 @@ const columns = (root: ParentNode) =>
  * in inline styles, because the views use all four.
  */
 const ACCENT =
-  /(?:^|[\s:[(])(?:bg|text|border|ring|fill|stroke|shadow|from|via|to)-primary\b|var\(--primary\)|var\(--accent-\d|text-success-text|text-check-tick|--blk-mk|(?:^|\s)(?:picked-key|day-today)(?:\s|$)/;
+  /(?:^|[\s:[(])(?:bg|text|border|ring|fill|stroke|shadow|from|via|to)-primary\b|var\(--primary\)|var\(--accent-\d|text-success-text|text-check-tick|--blk-mk|(?:^|\s)(?:picked-key|day-today|day-today-word)(?:\s|$)/;
 
 // getAttribute, not className: an <svg>'s className is an SVGAnimatedString,
 // and the item tick is an <svg>.
