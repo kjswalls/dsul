@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 
 /**
  * A phone page whose top line floats over it, as Today's does (Braindump and
@@ -14,10 +14,15 @@ import { useEffect, type RefObject } from 'react';
 export function usePageHead(
   head: RefObject<HTMLElement | null>,
   root: RefObject<HTMLElement | null>,
-  /** Anything that mounts or swaps the two (the page made ready late). */
+  /**
+   * Anything that mounts, swaps or shows the two. A page in a hidden
+   * <Activity> has no refs yet, so a caller outside it passes whether it is
+   * shown: measured only while hidden, the line was never measured at all and
+   * the page's first row sat under its title. Before paint, so it never shows.
+   */
   key?: unknown
 ) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = head.current;
     const page = root.current;
     if (!el || !page || typeof ResizeObserver === 'undefined') return;
