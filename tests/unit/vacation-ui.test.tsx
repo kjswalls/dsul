@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@/lib/db', async (orig) => ({
   ...(await orig<typeof import('@/lib/db')>()),
@@ -30,8 +30,19 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+/** Opens a half of the pass and taps a day in it. */
+const pick = (half: 'leave' | 'back', day: string) => {
+  fireEvent.click(screen.getByTestId(`vacation-${half}-on`));
+  fireEvent.click(screen.getByTestId(`vacation-day-${day}`));
+};
+const start = () => {
+  fireEvent.click(screen.getByTestId('vacation-submit'));
+  act(() => void vi.advanceTimersByTime(600));
+};
+const label = () => screen.getByTestId('vacation-submit').textContent;
+
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(new Date('2026-10-11T15:00:00Z'));
   usePlannerStore.setState({
     items: [habit('meds', 'Take meds', every), habit('gym', 'Gym', [], 9), habit('read', 'Read', [], 2)],
@@ -48,57 +59,113 @@ afterEach(() => {
 });
 
 describe('the vacation card', () => {
-  it('starts with the month\'s every-day habits kept, and starts the trip', () => {
+  it('starts with the month\'s every-day habits kept, starts the trip, and closes once the stub has torn', () => {
     const onOpenChange = vi.fn();
     render(<VacationDialog open onOpenChange={onOpenChange} />);
-    expect(screen.getByTestId('vacation-keep-sentence').textContent).toContain('Take meds keeps going. Everything else rests.');
-    fireEvent.change(screen.getByTestId('vacation-back-on'), { target: { value: '2026-10-20' } });
+    expect(screen.getByTestId('vacation-keeps').textContent).toBe('Take meds');
+    pick('back', '2026-10-20');
+    expect(screen.getByTestId('vacation-length').textContent).toBe('9 days');
     fireEvent.click(screen.getByTestId('vacation-submit'));
-    const [trip] = useAwayStore.getState().periods;
+    // The card stays itself while it tears, and a second press does nothing.
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('vacation-pass').dataset.torn).toBe('true');
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    expect(label()).toContain('Start vacation');
+    act(() => void vi.advanceTimersByTime(600));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    const [trip, ...more] = useAwayStore.getState().periods;
+    expect(more).toHaveLength(0);
     expect(trip).toMatchObject({ startsOn: TODAY, endsOn: '2026-10-20' });
     expect(trip.keep.itemIds).toEqual(['meds']);
+  });
+
+  it('still starts the trip when it is closed mid-tear', () => {
+    const { rerender } = render(<VacationDialog open onOpenChange={() => {}} />);
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    rerender(<VacationDialog open={false} onOpenChange={() => {}} />);
+    expect(useAwayStore.getState().periods).toHaveLength(1);
+    act(() => void vi.advanceTimersByTime(600));
+    expect(useAwayStore.getState().periods).toHaveLength(1);
+  });
+
+  it('closes at once with reduced motion', () => {
+    const onOpenChange = vi.fn();
+    document.documentElement.setAttribute('data-reduce-motion', '');
+    render(<VacationDialog open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    document.documentElement.removeAttribute('data-reduce-motion');
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('starts today with no day back when both dates are left empty', () => {
+  it('starts today with no day back when neither day is picked', () => {
     render(<VacationDialog open onOpenChange={() => {}} />);
     expect(screen.getByText('Today')).toBeTruthy();
+    expect(screen.getByText('Until you’re back')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByTestId('vacation-submit'));
-    expect(screen.getByText('Not sure yet')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('vacation-submit'));
+    start();
     const [trip] = useAwayStore.getState().periods;
     expect(trip).toMatchObject({ startsOn: TODAY, returns: {} });
     expect(trip.endsOn).toBeUndefined();
   });
 
-  it('schedules a trip, and refuses a day back that is not after the first day away', () => {
+  it('schedules a trip, never offers a day back before the first day away, and drops one left behind', () => {
     render(<VacationDialog open onOpenChange={() => {}} />);
-    fireEvent.change(screen.getByTestId('vacation-leave-on'), { target: { value: '2026-10-16' } });
-    fireEvent.change(screen.getByTestId('vacation-back-on'), { target: { value: '2026-10-16' } });
-    expect(screen.getByRole('alert').textContent).toContain('after you leave');
-    expect((screen.getByTestId('vacation-submit') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('vacation-back-on'), { target: { value: '2026-10-20' } });
-    fireEvent.click(screen.getByTestId('vacation-submit'));
+    pick('back', '2026-10-14');
+    pick('leave', '2026-10-16');
+    expect(screen.getByText('Open')).toBeTruthy();
+    expect(label()).toContain('Schedule vacation');
+    fireEvent.click(screen.getByTestId('vacation-back-on'));
+    expect((screen.getByTestId('vacation-day-2026-10-16') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('vacation-day-2026-10-20'));
+    start();
     expect(useAwayStore.getState().periods[0]).toMatchObject({ startsOn: '2026-10-16', endsOn: '2026-10-20' });
   });
 
-  it('clears the day back on a trip under way, whose first day stays put', () => {
+  it('counts the days of a trip under way, whose first day stays put, and leaves its end open', () => {
     useAwayStore.setState({
       periods: [{ id: 'p', startsOn: '2026-10-05', endsOn: '2026-10-20', keep: EMPTY_KEEP, returns: { gym: '2026-10-22' }, fromTrip: {} }],
     });
     render(<VacationDialog open onOpenChange={() => {}} />);
+    expect(screen.getByTestId('vacation-length').textContent).toBe('Day 7 of 15');
     expect(screen.queryByTestId('vacation-leave-on')).toBeNull();
-    fireEvent.click(screen.getByTestId('vacation-back-on-clear'));
+    expect(label()).toBe('I’m back');
+    fireEvent.click(screen.getByTestId('vacation-back-on'));
+    fireEvent.click(screen.getByTestId('vacation-leave-open'));
+    expect(label()).toBe('Save');
     fireEvent.click(screen.getByTestId('vacation-submit'));
     const [trip] = useAwayStore.getState().periods;
     expect(trip).toMatchObject({ id: 'p', startsOn: '2026-10-05', returns: {} });
     expect(trip.endsOn).toBeUndefined();
   });
 
-  it('lets the picker change what keeps going', () => {
+  it('ends a trip under way with "I\'m back"', () => {
+    useAwayStore.setState({
+      periods: [{ id: 'p', startsOn: '2026-10-05', keep: EMPTY_KEEP, returns: {}, fromTrip: {} }],
+    });
+    const onOpenChange = vi.fn();
+    render(<VacationDialog open onOpenChange={onOpenChange} />);
+    expect(screen.getByTestId('vacation-length').textContent).toBe('Day 7');
+    // Enter must not end it, so the button isn't what opens focused.
+    expect(document.activeElement).not.toBe(screen.getByTestId('vacation-submit'));
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    expect(useAwayStore.getState().periods[0].endsOn).toBe(TODAY);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('cancels a trip that has not begun', () => {
+    useAwayStore.setState({
+      periods: [{ id: 'p', startsOn: '2026-10-16', keep: EMPTY_KEEP, returns: {}, fromTrip: {} }],
+    });
+    render(<VacationDialog open onOpenChange={() => {}} />);
+    expect(label()).toBe('Cancel vacation');
+    fireEvent.click(screen.getByTestId('vacation-submit'));
+    expect(useAwayStore.getState().periods).toHaveLength(0);
+  });
+
+  it('lets the list change what keeps going', () => {
     render(<VacationDialog open editKeep onOpenChange={() => {}} />);
     fireEvent.click(screen.getByLabelText('Gym'));
-    expect(screen.getByTestId('vacation-keep-sentence').textContent).toContain('Take meds and Gym keep going.');
+    expect(screen.getByTestId('vacation-keeps').textContent).toBe('Take meds+1');
   });
 });
 

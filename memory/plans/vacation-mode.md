@@ -9,11 +9,13 @@ is memory/handoffs/vacation-mode/plan.md, and is superseded where this file diff
 - **Going away.** `/vacation until tue` in ⌘K (also "away", "holiday", "trip")
   previews "Vacation mode until Tue, Oct 13" and what keeps going, and Enter starts
   it from today. It also reads "fri to tue", "from fri" (no end) and "today"
-  (no end). The row's chip, "Change what's paused", opens the card's keep picker instead. The user menu has "Vacation mode…" above Settings, which opens the
-  same card (Leaving, Back on, the keep sentence, the chip, Start vacation). Both dates
+  (no end). The row's chip, "Change what's paused", opens the card's keep list instead. The user menu has "Vacation mode…" above Settings, which opens the
+  same card: the trip as a boarding pass (Kirby's "Ticket", 2026-12-30,
+  `components/planner/vacation-pass.tsx`), a sheet on the phone and a dialog on a computer. Its
+  days and keep list open in the stub's place, and Start tears the stub off. Both dates
   are optional (Kirby, 2026-12-23) and start empty: no Leaving is today, no Back on is
-  until "I'm back" (`ends_on` null; the easing waves are planned when it ends). Leaving is
-  hidden once the trip is past its first day.
+  until "I'm back" (`ends_on` null; the easing waves are planned when it ends). Once the trip is
+  past its first day, Leaving reads Left and can't move, and the pass counts "Day 3 of 13".
 - **What rests.** Everything that falls on a day (recurring items, dated tasks)
   except what the keep list names: items, their subtasks, projects, routines. The keep
   list starts as the habits done on each of the last 30 days. Anything added in the
