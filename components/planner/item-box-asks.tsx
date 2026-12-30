@@ -62,7 +62,23 @@ const LABEL: Partial<Record<ItemAskId, string>> = {
   findTime: 'Find a time',
 };
 
-export function ItemBoxAsks({ item }: { item: Item }) {
+export function ItemBoxAsks({
+  item,
+  page = false,
+  onAsked,
+  onMenuOpenChange,
+}: {
+  item: Item;
+  /**
+   * On the item's own phone page: an ask is answered there, so nothing opens
+   * the Ask tab, and a plan card, whose home is Ask, is not offered.
+   */
+  page?: boolean;
+  /** An ask or a hand-off went out. */
+  onAsked?: () => void;
+  /** The hand-off's own menu, for a host that shows this only while typing. */
+  onMenuOpenChange?: (open: boolean) => void;
+}) {
   const live = usePlannerStore((s) => s.items.find((i) => i.id === item.id)) ?? item;
   const routines = usePlannerStore((s) => s.routines);
   const seasons = usePlannerStore((s) => s.seasons);
@@ -96,7 +112,7 @@ export function ItemBoxAsks({ item }: { item: Item }) {
     canPropose,
   };
   const asks = itemAsksFor(live, ctx)
-    .filter((a) => CHIP_ASKS.includes(a.id))
+    .filter((a) => CHIP_ASKS.includes(a.id) && !(page && (a.kind === 'propose' || a.kind === 'compose')))
     // Drafted steps on screen are the breakdown's answer already.
     .filter((a) => !(a.id === 'breakdown' && drafts));
   const handOff = targets.length > 0 && canHandOff(live, { canDelegate: true, todayStr, inactiveIds });
@@ -104,20 +120,26 @@ export function ItemBoxAsks({ item }: { item: Item }) {
   if (shown.length === 0 && !handOff) return null;
 
   const run = (ask: ItemAsk) => {
+    onAsked?.();
     switch (ask.kind) {
       case 'breakdown':
         void requestProposal('breakdown', undefined, item.id);
         return;
       case 'send':
-        askAboutItem(live, { isMobile, text: ask.prompt!(live, ctx) });
+        askAboutItem(live, { isMobile, page, text: ask.prompt!(live, ctx) });
         return;
       case 'propose':
         proposeForItem(ask.prompt!(live, ctx), isMobile);
         return;
       case 'compose':
-        askAboutItem(live, { isMobile });
+        askAboutItem(live, { isMobile, page });
         return;
     }
+  };
+
+  const giveTo = (assignee: string) => {
+    onAsked?.();
+    handOffItem(live, assignee);
   };
 
   return (
@@ -139,7 +161,7 @@ export function ItemBoxAsks({ item }: { item: Item }) {
         (targets.length === 1 ? (
           <button
             type="button"
-            onClick={() => handOffItem(live, targets[0].assignee)}
+            onClick={() => giveTo(targets[0].assignee)}
             data-testid="assign-agent"
             className={quietChip}
           >
@@ -147,7 +169,7 @@ export function ItemBoxAsks({ item }: { item: Item }) {
             <ChipLabel>Hand off to {targets[0].name}</ChipLabel>
           </button>
         ) : (
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={onMenuOpenChange}>
             <DropdownMenuTrigger data-testid="assign-agent" className={quietChip}>
               <ChipLabel>Hand off</ChipLabel>
               <ChevronDown className="size-2.5" aria-hidden />
@@ -157,7 +179,7 @@ export function ItemBoxAsks({ item }: { item: Item }) {
                 <DropdownMenuItem
                   key={t.assignee}
                   data-testid={`assign-agent-${t.assignee}`}
-                  onSelect={() => handOffItem(live, t.assignee)}
+                  onSelect={() => giveTo(t.assignee)}
                   className="gap-2 text-xs"
                 >
                   <AgentFace name={t.name} size="sm" />

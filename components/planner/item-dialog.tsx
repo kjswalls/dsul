@@ -78,6 +78,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { useAICapabilities } from '@/lib/ai-connection-store';
 import { TimeList } from '@/components/ui/time-picker';
 import { LiveNotesField } from '@/components/planner/live-notes-field';
 import { NotesMarkdown } from '@/components/planner/notes-markdown';
@@ -369,10 +371,11 @@ interface ItemDialogProps {
    * Inline only: the phone's item page (components/mobile/phone-item-page.tsx,
    * mobile overhaul phase 4). The title gets its box (Done) as the docked
    * panel's does, the ⋯ menu moves into the page's top-right K5 key
-   * (`moreHost`, portalled), and Reschedule and Open as page go: the page's
+   * (`moreHost`, portalled), the type switch onto its top line (`typeHost`,
+   * "Task ⌄"), and Reschedule and Open as page go: the page's
    * foot keys carry the moves, and the page is the page.
    */
-  phonePage?: { moreHost: HTMLElement | null };
+  phonePage?: { moreHost: HTMLElement | null; typeHost: HTMLElement | null };
 }
 
 /** Local form state. 'none' / '' are UI sentinels, translated to `undefined`
@@ -984,6 +987,7 @@ function ItemDialogInner({
 
   const router = useRouter();
   const pathname = usePathname();
+  const { canChat } = useAICapabilities();
 
   /* Every "Organize …" door below goes through this rather than arming the
      dialog slot directly. This component renders in three shells and only two
@@ -3169,7 +3173,7 @@ function ItemDialogInner({
   // and where the caret goes when the field mounts.
   const [notesEditingFor, setNotesEditingFor] = useState<string | null>(null);
   const notesCaret = useRef<number | null>(null);
-  const hideEmptyNotes = presentation === 'panel' && mode === 'edit' && !!editItem;
+  const hideEmptyNotes = (presentation === 'panel' || !!phonePage) && mode === 'edit' && !!editItem;
   const showNotes =
     !!activeDraft &&
     activeConfig.fields.includes('notes') &&
@@ -3531,7 +3535,7 @@ function ItemDialogInner({
             {/* The right-click menu's own AI ▸ and Copy ▸, drawn as dropdown rows. */}
             <DropdownRows>
               {!isPreview && (
-                <AskSection item={editItem} todayStr={paneToday} tz={activationTz} page={false} />
+                <AskSection item={editItem} todayStr={paneToday} tz={activationTz} page={!!phonePage} />
               )}
               <CopyRows item={editItem} />
             </DropdownRows>
@@ -3641,7 +3645,9 @@ function ItemDialogInner({
   // disabled. Conversion rules live in lib/item-convert.ts.
   const typeSwitch = editItem ? (
     <PropertyChip
-      swatch={activeConfig.accent}
+      // On the phone's page it is the top line's own word ("Task ⌄"), after the
+      // type's icon, which stands in for the swatch.
+      swatch={phonePage ? undefined : activeConfig.accent}
       swatchShape="square"
       label={activeConfig.label}
       value={activeConfig.label}
@@ -3650,7 +3656,13 @@ function ItemDialogInner({
       alwaysChevron
       // In the rail's top row the type is a quiet label until hovered, so
       // Reschedule is the row's one boxed control (option B of the 2026-11-07 mocks).
-      className={actionsInRail ? 'border-transparent bg-transparent px-1.5 text-[13px] font-medium' : 'font-medium'}
+      className={
+        phonePage
+          ? 'pointer-events-auto h-[var(--m-key)] gap-1 border-transparent bg-transparent px-0 text-[15px] leading-5 font-normal text-foreground'
+          : actionsInRail
+            ? 'border-transparent bg-transparent px-1.5 text-[13px] font-medium'
+            : 'font-medium'
+      }
       contentClassName="w-72"
     >
       {(close) => (
@@ -3702,7 +3714,7 @@ function ItemDialogInner({
   ) : null;
 
   // The title — the only required field, so it carries the dialog.
-  const titleField = activeDraft ? (
+  const titleField = activeDraft && mode === 'add' ? (
     <Input
       id={titleId}
       data-testid="item-dialog-title-input"
@@ -3718,7 +3730,7 @@ function ItemDialogInner({
       // habits: their config doesn't fit one-per-line, so the paste stays a
       // native paste there.
       onPaste={
-        mode === 'add' && activeTypeName !== 'habit'
+        activeTypeName !== 'habit'
           ? (e) => {
               const pasted = e.clipboardData.getData('text/plain');
               if (isBulkPaste(pasted)) {
@@ -3739,29 +3751,55 @@ function ItemDialogInner({
             }
           : undefined
       }
-      onBlur={autosaves ? flushNow : undefined}
-      // The panel doesn't grab focus: it retargets on every row you click, and
-      // stealing the caret each time would fight the canvas you're still in.
-      autoFocus={presentation === 'modal' && (mode === 'edit' || activeTypeName === 'task')}
+      autoFocus={presentation === 'modal' && activeTypeName === 'task'}
       // Serif at a heading size — prose against the sans + mono metadata below
       // it, and the one element that makes the surface read as a document
       // rather than a form. dark:bg-transparent is load-bearing: Input carries
       // dark:bg-input/30, which tailwind-merge keeps (different modifier) and
       // which outranks bg-transparent on specificity.
-      className={cn(
-        SERIF_TITLE_CLASS,
-        // An edit's title is a heading until you look closer: a soft tint and a
-        // pencil on hover say it is a field (Kirby, 2026-10-24). Room on the
-        // right so the pencil never sits on the last word.
-        mode === 'edit' &&
-          'rounded-[4px] pr-6 transition-colors hover:bg-accent focus-visible:bg-transparent dark:hover:bg-accent dark:focus-visible:bg-transparent'
-      )}
+      className={SERIF_TITLE_CLASS}
     />
   ) : null;
+  // An edit's title is a heading until you look closer: a soft tint and a
+  // pencil on hover say it is a field (Kirby, 2026-10-24). It wraps rather than
+  // being cut off (Kirby, 2026-12-30), so it is a textarea laid over a copy of
+  // its own text (the ::after), which is what gives the box its height in every
+  // browser. It is still one line of text: a pasted or typed break is a space,
+  // and Enter is the surface's, as it was.
   const titleBox =
-    titleField && mode === 'edit' ? (
-      <div className="group/title relative" data-testid="item-dialog-title">
-        {titleField}
+    activeDraft && mode === 'edit' ? (
+      <div
+        className={cn(
+          'group/title relative grid',
+          'after:invisible after:[grid-area:1/1] after:pr-5 after:break-words after:whitespace-pre-wrap after:content-[attr(data-title)]',
+          'after:font-serif after:text-lg after:leading-snug after:font-medium',
+          phonePage && 'after:pr-0 after:text-[21px] after:leading-[27px]'
+        )}
+        data-title={activeDraft.title || activeConfig.form.titlePlaceholder}
+        data-page-title=""
+        data-testid="item-dialog-title"
+      >
+        <Textarea
+          id={titleId}
+          rows={1}
+          data-testid="item-dialog-title-input"
+          data-preview-ok="field"
+          enterKeyHint="done"
+          placeholder={activeConfig.form.titlePlaceholder}
+          value={activeDraft.title}
+          onChange={(e) => patchDraft(activeTypeName, { title: e.target.value.replace(/\s*[\r\n]+\s*/g, ' ') })}
+          onBlur={autosaves ? flushNow : undefined}
+          // The panel doesn't grab focus: it retargets on every row you click, and
+          // stealing the caret each time would fight the canvas you're still in.
+          autoFocus={presentation === 'modal'}
+          className={cn(
+            SERIF_TITLE_CLASS,
+            'h-full min-h-0 field-sizing-fixed resize-none overflow-hidden break-words [grid-area:1/1]',
+            'rounded-[4px] pr-6 transition-colors hover:bg-accent focus-visible:bg-transparent dark:hover:bg-accent dark:focus-visible:bg-transparent',
+            // No hover on a phone, so no room kept for the pencil.
+            phonePage && 'pr-1 text-[21px] leading-[27px]'
+          )}
+        />
         <Pencil
           aria-hidden="true"
           className="text-muted-foreground pointer-events-none absolute top-1/2 right-1 size-3.5 -translate-y-1/2 opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-within/title:opacity-0"
@@ -3820,7 +3858,7 @@ function ItemDialogInner({
       setFoldedFor(null);
       requestAnimationFrame(() => {
         const el = document.getElementById(titleId);
-        if (!(el instanceof HTMLInputElement)) return;
+        if (!(el instanceof HTMLTextAreaElement)) return;
         el.focus({ preventScroll: true });
         el.select();
       });
@@ -4187,6 +4225,9 @@ function ItemDialogInner({
                 <div
                   className={cn(
                     'flex items-center gap-2',
+                    // On the phone's page the type and ⋯ ride the top line
+                    // (portalled there), so this row keeps nothing on screen.
+                    phonePage && 'hidden',
                     // The desktop Dialog parks Radix's own close X absolutely at
                     // top-4/right-4, straight through this row's right end —
                     // where `headerActions` puts "Open as page" and the overflow
@@ -4197,7 +4238,11 @@ function ItemDialogInner({
                     !isPanel && !isMobile && 'pr-8'
                   )}
                 >
-                  {mode === 'add' ? typeControl : typeSwitch}
+                  {mode === 'add'
+                    ? typeControl
+                    : phonePage
+                      ? phonePage.typeHost && createPortal(typeSwitch, phonePage.typeHost)
+                      : typeSwitch}
                   {headerActions}
                   {/* Under the rail's header, Back and ✕ are the exits. */}
                   {autosaves && !inline && !railChrome && doneButton}
@@ -4210,7 +4255,7 @@ function ItemDialogInner({
                     is). */}
                 {railTick && !folded ? (
                   <div className="flex items-start gap-2.5">
-                    <span className="flex h-7 shrink-0 items-center">{tickBox}</span>
+                    <span className={cn('flex shrink-0 items-center', phonePage ? 'h-[27px]' : 'h-7')}>{tickBox}</span>
                     <div className="min-w-0 flex-1">{titleInput}</div>
                   </div>
                 ) : (
@@ -4295,7 +4340,8 @@ function ItemDialogInner({
                   conversation={foldable ? 'none' : conversation}
                   conversationElsewhere={foldable}
                   agentStatusElsewhere
-                  asksElsewhere={foldable}
+                  // The phone's page carries them over its own box at the foot.
+                  asksElsewhere={foldable || (!!phonePage && canChat)}
                   // The phone stays quiet with no model (mobile overhaul): its
                   // item page offers no unlit AI setup chip.
                   offerSetup={!phonePage}

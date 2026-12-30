@@ -66,3 +66,33 @@ export function BraindumpGlyph({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/* The item page's moves (components/mobile/item-foot.tsx), drawn to sit in the
+   same row: solid while the item lives there. */
+
+export function TomorrowGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="tomorrow">
+      <path data-part="handle" d="M4.5 12h15M13 5.5l6.5 6.5-6.5 6.5" />
+    </svg>
+  );
+}
+
+export function PickDayGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="pick">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path data-part="fill" d="M3.5 9.8h17V18a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18z" />
+      <path d="M8 3v3.5M16 3v3.5" />
+    </svg>
+  );
+}
+
+export function SkipGlyph({ className }: { className?: string }) {
+  return (
+    <svg {...SVG} className={className} data-tab-glyph="skip">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 6l12 12" />
+    </svg>
+  );
+}

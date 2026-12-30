@@ -3,7 +3,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, format, isAfter, startOfDay, startOfWeek, subWeeks } from 'date-fns';
-import { ChevronLeft, ChevronRight, Split, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Split, X } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
 import { RelayRow } from '@/components/ai/ai-work-badge';
 import { Input } from '@/components/ui/input';
@@ -105,8 +105,8 @@ function SubtasksSection({
   const away = useAwayStore((s) => s.periods);
   const [title, setTitle] = useState('');
   const addInputRef = useRef<HTMLInputElement>(null);
-  // The finished ones fold under "N done" (the panel tidy, round 3), held per
-  // item so the next item opens folded.
+  // The finished ones fold into the heading's count (Kirby's D1, 2026-12-30),
+  // held per item so the next item opens folded.
   const [doneOpenFor, setDoneOpenFor] = useState<string | null>(null);
   const doneOpen = doneOpenFor === item.id;
 
@@ -132,7 +132,7 @@ function SubtasksSection({
   const sectionRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const section = sectionRef.current;
-    const body = section?.closest<HTMLElement>('[data-rail-body]');
+    const body = section?.closest<HTMLElement>('[data-rail-body], [data-phone-page-scroll]');
     if (!proposalBusy || !section || !body) return;
     const top = section.getBoundingClientRect().top - body.getBoundingClientRect().top;
     if (top < 0 || top > body.clientHeight - 48) body.scrollTop += top;
@@ -209,11 +209,10 @@ function SubtasksSection({
   const liveOpen = children.filter((c) => c.status !== 'completed');
   const done = children.length - liveOpen.length;
 
-  // Rows ticked here. The fold opens as one lands in the done list, so the
-  // row you ticked is seen arriving rather than vanishing into a closed fold.
-  // Folding it away clears them, and it stays folded until the next tick.
-  const [sinking, setSinking] = useState<ReadonlySet<string>>(() => new Set());
-  const showDone = doneOpen || doneRows.some((c) => sinking.has(c.id));
+  // A row ticked here joins the fold as it is, open or shut: the finished ones
+  // sit ABOVE the open ones, so opening it for a landing would push every open
+  // row down from under the finger. The count in the heading is what moved.
+  const showDone = doneOpen && doneRows.length > 0;
 
   /**
    * "This is too big" is the moment the assistant is most useful and the moment
@@ -366,7 +365,6 @@ function SubtasksSection({
     if (days === null) return;
     setBack({ for: item.id, days });
     setFinishOfferFor(null);
-    setSinking(new Set());
   };
   const dayLabel =
     daysBack === 0 ? STEP_COPY.today : daysBack === 1 ? 'Yesterday' : format(day, 'EEE, MMM d');
@@ -376,16 +374,6 @@ function SubtasksSection({
     if (box) animateItemCheck(box, !finishing);
     if (perDay) toggleTaskStatus(child.id, undefined, day);
     else toggleTaskStatus(child.id);
-    // Unticked from a fold that opened for a landing: keep it open while the
-    // row waits out its hold and slides back up, rather than shutting it on
-    // a row that is still drawn there.
-    if (!finishing && showDone) setDoneOpenFor(item.id);
-    setSinking((prev) => {
-      const next = new Set(prev);
-      if (finishing) next.add(child.id);
-      else next.delete(child.id);
-      return next;
-    });
     if (finishing && liveOpen.length === 1 && liveOpen[0].id === child.id) setFinishOfferFor(offerKey);
   };
 
@@ -423,11 +411,29 @@ function SubtasksSection({
     <div ref={sectionRef} className="flex flex-col">
       <div className="mb-1.5 flex min-h-4 items-center gap-2">
         <SectionLabel>{perDay ? STEP_COPY.heading : 'Subtasks'}</SectionLabel>
-        {children.length > 0 && (
-          <span className="text-muted-foreground font-mono text-(length:--text-2xs) tabular-nums" data-testid="subtask-count">
-            {done}/{children.length}
-          </span>
-        )}
+        {children.length > 0 &&
+          (doneRows.length > 0 ? (
+            // The count IS the fold: the finished ones open under it, over the
+            // open rows, so Add subtask is always the last thing in the list.
+            <button
+              type="button"
+              onClick={() => setDoneOpenFor(doneOpen ? null : item.id)}
+              aria-expanded={showDone}
+              aria-label={`${done} of ${children.length} done, ${showDone ? 'hide' : 'show'} finished`}
+              data-testid="subtask-done-fold"
+              // The ::before is a thumb's reach around a small word.
+              className="text-muted-foreground hover:text-foreground relative -mx-1 flex shrink-0 items-center gap-0.5 rounded px-1 transition-colors before:absolute before:-inset-x-2 before:-inset-y-3 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span className="font-mono text-(length:--text-2xs) tabular-nums" data-testid="subtask-count">
+                {done}/{children.length}
+              </span>
+              <ChevronDown className={cn('size-3 transition-transform', showDone && 'rotate-180')} aria-hidden />
+            </button>
+          ) : (
+            <span className="text-muted-foreground font-mono text-(length:--text-2xs) tabular-nums" data-testid="subtask-count">
+              {done}/{children.length}
+            </span>
+          ))}
         {/* Where the AI's draft says what it is and what to do with it (drafted-steps.tsx). */}
         <span ref={setDraftHead} className="flex min-w-0 items-center" data-testid="drafted-steps-head" />
         {perDay && children.length > 0 && (
@@ -462,15 +468,21 @@ function SubtasksSection({
         )}
       </div>
 
-      {/* One parent for every row, the add row and the fold, so a row that
-          sinks or comes back up is the same element and can slide there. */}
-      <div ref={sinkRootRef} className="relative flex flex-col" data-testid="subtask-list">
+      {/* One parent for every row and the add row, so a row that joins the
+          finished ones or comes back down is the same element and can slide
+          there. On the phone its rows are Today's (app/globals.css). */}
+      <div ref={sinkRootRef} data-subtask-list="" className="relative flex flex-col" data-testid="subtask-list">
+        {showDone && doneRows.map(renderRow)}
+        {showDone && openRows.length > 0 && (
+          <div aria-hidden data-testid="subtask-done-rule" className="bg-border my-1 h-px" />
+        )}
         {openRows.map(renderRow)}
         {/* What the AI drafted: rows not kept yet, after the kept ones. */}
         <DraftedSteps item={item} head={draftHead} />
         <QuickAddRow
           // rounded-md: the subtask rows' own corners (subtask-row.tsx).
           className="-mx-1.5 gap-[9px] rounded-md px-1.5 py-[5px]"
+          data-subtask-line=""
           data-testid="subtask-add"
           data-sink-row=""
         >
@@ -525,28 +537,6 @@ function SubtasksSection({
           />
           {title.trim() && <QuickAddEnter label={perDay ? STEP_COPY.add : 'Add subtask'} onClick={addSubtask} />}
         </QuickAddRow>
-        {doneRows.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!showDone) return setDoneOpenFor(item.id);
-              setDoneOpenFor(null);
-              setSinking(new Set());
-            }}
-            aria-expanded={showDone}
-            data-testid="subtask-done-fold"
-            data-sink-row=""
-            // One row step under the add row, on the rows' own columns: the
-            // chevron centred where the boxes sit, the words on the titles' edge.
-            className="text-muted-foreground hover:text-foreground -mx-1.5 flex w-fit items-center gap-2.5 rounded-md px-1.5 py-[5px] text-xs leading-5 transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <span className="flex size-4 shrink-0 items-center justify-center">
-              <ChevronRight className={cn('size-3.5 transition-transform', showDone && 'rotate-90')} aria-hidden />
-            </span>
-            {openRows.length === 0 ? `All ${doneRows.length} done` : `${doneRows.length} done`}
-          </button>
-        )}
-        {showDone && doneRows.map(renderRow)}
         {lineY !== null && (
           // Where the held row would land: the planner's own insertion line
           // (components/primitives/reorder-section.tsx).

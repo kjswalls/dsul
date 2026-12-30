@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 
 import { hasPageBehind } from '@/lib/phone-pages';
+import { useKeyboardFrame } from '@/hooks/use-keyboard-frame';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
+import { useShellVar } from '@/hooks/use-shell-var';
 import { useEdgeSwipeBack } from '@/hooks/use-edge-swipe-back';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { PhoneTabs } from '@/components/mobile/mobile-bottom-dock';
-import { FootSlot } from '@/components/notices/tucked-notice';
 import { useUndoToast } from '@/hooks/use-undo-toast';
 import { TabTitle } from '@/components/mobile/tab-title';
 import { cn } from '@/lib/utils';
@@ -30,12 +31,12 @@ import { cn } from '@/lib/utils';
  * key and Safari's edge swipe walk the same stack (routine -> habit -> back);
  * a page reached from outside goes home (lib/phone-pages.ts).
  *
- * `foot` floats at the bottom (the item page's moves) on the same frosted
- * tray as the tab bar; the page scrolls under it and keeps room at its end so
- * the last row clears it. Scrolling down folds it (`data-folded`, Kirby's F2,
- * 2026-12-19) and scrolling up, or reaching either end, opens it again. In a
- * Safari tab it sits 16pt above Safari's floating bar (--m-foot-bottom, phase
- * 7); installed, 16pt above the screen's edge.
+ * `foot` floats at the bottom (the item page's field and moves,
+ * components/mobile/item-foot.tsx) on the same frosted tray as the tab bar, and
+ * at the same height off the screen's edge; the page scrolls under it and keeps
+ * room at its end so the last row clears it. It draws its own FootSlot, on its
+ * field's top edge. A field in it rises with the keyboard as the shell's does
+ * (hooks/use-keyboard-frame.ts); a field in the page is left to the browser.
  */
 export function PhonePage({
   children,
@@ -45,6 +46,7 @@ export function PhonePage({
   tabs = false,
   testId,
   title,
+  titleInBody = false,
   kind,
   icon,
 }: {
@@ -54,8 +56,13 @@ export function PhonePage({
    * Its h1: a page that passes none names itself in its body.
    */
   title?: string;
+  /**
+   * The page's body opens with its own name ([data-page-title]): the line's
+   * copy fades in only once that has scrolled under it.
+   */
+  titleInBody?: boolean;
   /** What kind of page this is ("Task", "Project"), the line's first word. */
-  kind?: string;
+  kind?: ReactNode;
   /** The kind's icon, before the words (18px, as the tabs' titles). */
   icon?: ReactNode;
   /** The top-right key's contents, when the page draws its own ⋯. */
@@ -87,14 +94,26 @@ export function PhonePage({
     if (hasPageBehind()) groundRef.current?.setAttribute('data-arrive', '');
   }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const footFolded = useFootFold(scrollRef, !!foot);
+  const nameShown = usePassedTitle(scrollRef, titleInBody);
+  const footRef = useRef<HTMLDivElement>(null);
+  const { height, keyboard } = useKeyboardFrame(footRef);
+  useShellVar(footRef, '--m-dock-h');
   return (
     <div
       ref={groundRef}
       data-testid={testId}
       data-phone-page=""
       className="mobile-ground fixed inset-0 z-10 flex flex-col bg-background"
-      style={{ ['--canvas' as string]: 'var(--background)' }}
+      data-keyboard={keyboard ? '' : undefined}
+      style={{
+        // The shell's own two heights, so a foot's field rides the keyboard on
+        // one curve (app/globals.css). A page with none is just the screen.
+        height: foot ? (height ? `${height}px` : '100dvh') : undefined,
+        ['--canvas' as string]: 'var(--background)',
+        // The fade ends where the line does, so it never sits on the title
+        // (and its lime box) at rest.
+        ...(titleInBody && { ['--m-page-head-h' as string]: 'calc(var(--m-keys-top) + var(--m-key))' }),
+      }}
     >
       <div
         ref={scrollRef}
@@ -104,7 +123,7 @@ export function PhonePage({
           tabs
             ? 'pb-[calc(var(--m-bar-bottom)+env(safe-area-inset-bottom,0px)+88px)]'
             : foot
-              ? 'pb-[calc(var(--m-foot-bottom)+env(safe-area-inset-bottom,0px)+96px)]'
+              ? 'pb-[calc(var(--m-dock-h,150px)+28px)]'
               : 'pb-[calc(env(safe-area-inset-bottom,0px)+32px)]'
         )}
       >
@@ -122,11 +141,18 @@ export function PhonePage({
           <div className="flex min-h-[var(--m-key)] min-w-0 flex-1 items-center text-[15px] leading-5 text-foreground">
             {(kind || title) &&
               (title ? (
-                <h1 data-testid="phone-page-title" className="min-w-0">
+                <h1
+                  data-testid="phone-page-title"
+                  data-name-shown={nameShown ? '' : undefined}
+                  className={cn(
+                    'min-w-0 [&_[data-testid=tab-title-place]]:transition-opacity [&_[data-testid=tab-title-place]]:duration-200',
+                    !nameShown && '[&_[data-testid=tab-title-place]]:opacity-0'
+                  )}
+                >
                   <TabTitle icon={icon} name={kind ?? title} place={kind ? title : undefined} />
                 </h1>
               ) : (
-                <TabTitle icon={icon} name={kind!} />
+                <TabTitle icon={icon} name={kind} />
               ))}
           </div>
           <div ref={moreRef} className="pointer-events-auto flex flex-none">
@@ -139,15 +165,12 @@ export function PhonePage({
 
       {foot && (
         <div
+          ref={footRef}
           data-phone-foot=""
-          data-folded={footFolded ? '' : undefined}
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 isolate px-[var(--m-inset)] pb-[var(--m-foot-bottom)]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 isolate px-[var(--m-inset)] pt-2 pb-[var(--m-bar-bottom)]"
         >
           <span aria-hidden className="m-tray pointer-events-none absolute inset-x-0 bottom-0 z-0" />
-          <div className="pointer-events-auto relative z-10">
-            <FootSlot />
-            {foot}
-          </div>
+          <div className="pointer-events-auto relative z-10">{foot}</div>
         </div>
       )}
     </div>
@@ -155,31 +178,23 @@ export function PhonePage({
 }
 
 /**
- * Whether the page's foot is folded: its own scroller moved down past a few
- * px. Up a little, back near the top, or at the very end (nothing more to read
- * under the keys) opens it. The thresholds the tab bar's scroll fold used
- * before its field rested tucked (2026-12-20).
+ * Whether the page's own title has gone under the top line, read as it
+ * scrolls. Always true where the body has none (`enabled` false).
  */
-function useFootFold(scrollRef: RefObject<HTMLDivElement | null>, enabled: boolean) {
-  const [on, setOn] = useState(false);
-  if (!enabled && on) setOn(false);
+function usePassedTitle(scrollRef: RefObject<HTMLDivElement | null>, enabled: boolean) {
+  const [passed, setPassed] = useState(false);
   useEffect(() => {
     const el = scrollRef.current;
     if (!enabled || !el) return;
-    let prev = el.scrollTop;
-    const onScroll = () => {
-      const y = el.scrollTop;
-      const was = prev;
-      prev = y;
-      if (y === was) return;
-      if (y < 12 || y + el.clientHeight >= el.scrollHeight - 4) return setOn(false);
-      if (y - was > 4) setOn(true);
-      else if (was - y > 8) setOn(false);
+    const read = () => {
+      const title = el.querySelector('[data-page-title]');
+      const line = el.parentElement?.querySelector('header');
+      setPassed(!!title && !!line && title.getBoundingClientRect().bottom <= line.getBoundingClientRect().bottom);
     };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    el.addEventListener('scroll', read, { passive: true });
+    return () => el.removeEventListener('scroll', read);
   }, [enabled, scrollRef]);
-  return on;
+  return !enabled || passed;
 }
 
 /**
@@ -230,42 +245,3 @@ export function PhoneBackKey() {
 /** The top line's ⋯, a bare icon (P1), as a plain trigger for a page's own menu. */
 export const PHONE_MORE_KEY =
   'm-bar-key pointer-events-auto flex flex-none items-center justify-center text-foreground';
-
-export interface FootKey {
-  id: string;
-  label: string;
-  icon: ReactNode;
-  disabled?: boolean;
-  onPress: () => void;
-}
-
-/**
- * The foot's moves, bare on the frosted tray (Kirby's pick F2, 2026-12-19,
- * replacing the V2 frosted keys): icon over word across the full width, no
- * key faces, a hairline above. Folded (the page scrolled down, `data-folded`
- * on the foot) the words drop and the icons gather into a small row in the
- * middle, like the folded tab row. A press lights the tab bar's plate.
- */
-export function PhoneFootKeys({ keys, label }: { keys: FootKey[]; label: string }) {
-  return (
-    <div role="toolbar" aria-label={label} data-testid="phone-foot-keys" className="m-foot-row">
-      <span aria-hidden className="m-foot-rule" />
-      {keys.map((k) => (
-        <button
-          key={k.id}
-          type="button"
-          data-testid={`phone-foot-${k.id}`}
-          aria-label={k.label}
-          disabled={k.disabled}
-          onClick={k.onPress}
-          className="m-foot-key flex min-w-0 flex-1 flex-col items-center justify-center text-foreground disabled:pointer-events-none disabled:text-muted-foreground/50"
-        >
-          {k.icon}
-          <span aria-hidden className="m-foot-word max-w-full truncate px-1 text-[11px] leading-[13px] font-medium">
-            {k.label}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
