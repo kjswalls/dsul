@@ -13,6 +13,8 @@ import { usePickDayStore } from '@/lib/peek-store';
 import { canBraindump, canPickDay, canTomorrow, moveToTomorrow, phoneVerbContext } from '@/lib/phone-moves';
 import { hasPageBehind } from '@/lib/phone-pages';
 import { usePlannerStore } from '@/lib/planner-store';
+import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
+import { CategoryIcon } from '@/lib/category-icons';
 import type { Item } from '@/lib/planner-types';
 
 /* The editor is the app's largest component; its own chunk, as on the
@@ -48,14 +50,19 @@ export function PhoneItemPage({ item }: { item: Item }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const editState = useMemo<ItemDialogState>(() => ({ mode: 'edit', item }), [itemKey]);
   const phonePage = useMemo(() => ({ moreHost }), [moreHost]);
+  // The top line (P1): the type's own glyph and word, then the title.
+  const typeName = itemTypeName(item);
+  const typeConfig = getItemTypeConfig(typeName);
 
   return (
     <PhonePage
       testId="phone-item-page"
+      kind={typeConfig.label}
+      icon={<CategoryIcon glyph={typeConfig.glyph} name={typeName} className="text-foreground" />}
+      title={item.title}
       moreRef={setMoreHost}
       foot={<ItemFootKeys item={item} />}
     >
-      <h1 className="sr-only">{item.title}</h1>
       <div data-testid="item-page-editor">
         <ItemDialog
           presentation="inline"

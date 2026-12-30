@@ -3507,7 +3507,7 @@ function ItemDialogInner({
               data-testid="item-dialog-more"
               className={
                 phonePage
-                  ? 'm-frost-key size-[var(--m-key)] text-foreground hover:bg-transparent'
+                  ? 'm-bar-key size-[var(--m-key)] text-foreground hover:bg-transparent'
                   : 'text-muted-foreground size-7'
               }
             >

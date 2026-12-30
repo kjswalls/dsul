@@ -12,6 +12,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { PhoneTabs } from '@/components/mobile/mobile-bottom-dock';
 import { FootSlot } from '@/components/notices/tucked-notice';
 import { useUndoToast } from '@/hooks/use-undo-toast';
+import { TabTitle } from '@/components/mobile/tab-title';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,8 +20,11 @@ import { cn } from '@/lib/utils';
  * pages"): what an item, routine, goal, project or season opens as on the
  * phone, in place of the old item drawer and container sheet. The shell's own
  * numbers (.mobile-ground, app/globals.css): content starts 118pt from the
- * screen top, the K5 back key sits top-left and the ⋯ key top-right over the
- * paper top fade, and rows scroll under both and blur through.
+ * screen top, and the top line floats over it with Today's fade under it
+ * (Kirby's P1, 2026-12-29): a bare ‹, the kind's icon, the kind and the
+ * page's name in grey ("Project · Move to Denver", the same shape as
+ * Braindump's and Ask's line), and a bare ⋯ on the right. Rows scroll under
+ * it.
  *
  * Back is the browser's Back when one of our pages is behind this one, so the
  * key and Safari's edge swipe walk the same stack (routine -> habit -> back);
@@ -41,13 +45,19 @@ export function PhonePage({
   tabs = false,
   testId,
   title,
+  kind,
+  icon,
 }: {
   children: ReactNode;
   /**
-   * The page's name, centred between the keys (Organize and its own pages).
+   * The page's name on the top line, grey after the kind when there is one.
    * Its h1: a page that passes none names itself in its body.
    */
   title?: string;
+  /** What kind of page this is ("Task", "Project"), the line's first word. */
+  kind?: string;
+  /** The kind's icon, before the words (18px, as the tabs' titles). */
+  icon?: ReactNode;
   /** The top-right key's contents, when the page draws its own ⋯. */
   more?: ReactNode;
   /** Or a host for one portalled in (the item editor's own ⋯ menu). */
@@ -104,18 +114,22 @@ export function PhonePage({
       </div>
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
-        <span aria-hidden className="m-top-fade pointer-events-none absolute inset-x-0 top-0" />
-        <div className="relative flex items-center justify-between gap-2 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
-          <PhoneBackKey />
-          {title && (
-            <h1
-              data-testid="phone-page-title"
-              className="pointer-events-none absolute inset-x-[calc(var(--m-key-gutter)+var(--m-key)+8px)] truncate text-center text-base font-semibold text-foreground"
-            >
-              {title}
-            </h1>
-          )}
-          <div ref={moreRef} className="pointer-events-auto flex">
+        <span aria-hidden className="m-page-fade pointer-events-none" />
+        <div className="relative flex items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
+          <div className="-mr-1.5 -ml-2.5 flex flex-none">
+            <PhoneBackKey />
+          </div>
+          <div className="flex min-h-[var(--m-key)] min-w-0 flex-1 items-center text-[15px] leading-5 text-foreground">
+            {(kind || title) &&
+              (title ? (
+                <h1 data-testid="phone-page-title" className="min-w-0">
+                  <TabTitle icon={icon} name={kind ?? title} place={kind ? title : undefined} />
+                </h1>
+              ) : (
+                <TabTitle icon={icon} name={kind!} />
+              ))}
+          </div>
+          <div ref={moreRef} className="pointer-events-auto flex flex-none">
             {more}
           </div>
         </div>
@@ -197,7 +211,7 @@ export function PhoneOrDesktopFrame({ children, testId }: { children: ReactNode;
   );
 }
 
-/** The top-left K5 key: Back. */
+/** The top line's Back, a bare icon (P1). */
 export function PhoneBackKey() {
   const router = useRouter();
   return (
@@ -206,16 +220,16 @@ export function PhoneBackKey() {
       data-testid="phone-page-back"
       aria-label="Back"
       onClick={() => (hasPageBehind() ? router.back() : router.push('/'))}
-      className="m-frost-key pointer-events-auto flex flex-none items-center justify-center text-foreground"
+      className="m-bar-key pointer-events-auto flex flex-none items-center justify-center text-foreground"
     >
       <ChevronLeft className="size-[21px]" strokeWidth={1.9} aria-hidden />
     </button>
   );
 }
 
-/** The top-right K5 key as a plain trigger, for a page's own ⋯ menu. */
+/** The top line's ⋯, a bare icon (P1), as a plain trigger for a page's own menu. */
 export const PHONE_MORE_KEY =
-  'm-frost-key pointer-events-auto flex flex-none items-center justify-center text-foreground';
+  'm-bar-key pointer-events-auto flex flex-none items-center justify-center text-foreground';
 
 export interface FootKey {
   id: string;

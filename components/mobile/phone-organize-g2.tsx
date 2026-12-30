@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { IconTrack, type IconTrackOption } from '@/components/mobile/icon-track';
 import { PHONE_MORE_KEY, PhonePage } from '@/components/mobile/phone-page';
+import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
 import { SECTION_IDENTITY } from '@/components/planner/organize/console-rail';
 import { CategoryIcon } from '@/lib/category-icons';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -208,7 +209,7 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
   const empty = !isLoading && moving.length === 0 && rest.length === 0;
 
   return (
-    <PhonePage testId="organize-page" title={ORGANIZE_TODAY_COPY.title} more={more} tabs>
+    <PhonePage testId="organize-page" icon={<OrganizeGlyph />} title={ORGANIZE_TODAY_COPY.title} more={more} tabs>
       {empty ? (
         <div data-testid="organize-empty" className="flex flex-col items-start gap-3 pt-2">
           <p className="text-sm text-muted-foreground">{ORGANIZE_TODAY_COPY.empty}</p>

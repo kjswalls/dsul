@@ -28,6 +28,8 @@ import { useOrganizeEnabled } from '@/lib/extension-gates';
 import { isPausedOn } from '@/lib/active';
 import { ATLAS_COPY } from '@/lib/atlas-copy';
 import type { ContainerKind } from '@/lib/open-container';
+import { CONTAINER_KINDS } from '@/lib/container-registry';
+import { CategoryIcon, makeIconToken } from '@/lib/category-icons';
 
 /** Organize's section for each kind (lib/console-door.ts opens it). */
 const SECTION: Record<ContainerKind, string> = {
@@ -35,6 +37,14 @@ const SECTION: Record<ContainerKind, string> = {
   routine: 'routines',
   season: 'seasons',
   goal: 'goals',
+};
+
+/** Each kind's icon on the top line: the one its own "new" picker starts on. */
+const KIND_GLYPH: Record<ContainerKind, string> = {
+  project: makeIconToken('Briefcase'),
+  routine: makeIconToken('Repeat'),
+  season: makeIconToken('CalendarRange'),
+  goal: makeIconToken('Target'),
 };
 
 /**
@@ -129,8 +139,13 @@ export function PhoneContainerPage({ kind, id }: { kind: ContainerKind; id: stri
   ) : undefined;
 
   return (
-    <PhonePage testId={`phone-${kind}-page`} more={more}>
-      {card && <h1 className="sr-only">{card.name}</h1>}
+    <PhonePage
+      testId={`phone-${kind}-page`}
+      more={more}
+      kind={CONTAINER_KINDS[kind].label}
+      icon={<CategoryIcon glyph={KIND_GLYPH[kind]} name={kind} className="text-foreground" />}
+      title={card?.name}
+    >
       <div className="flex flex-col gap-3.5" data-testid="phone-container-body">
         {chip && <div className="flex">{chip}</div>}
         {card && (
