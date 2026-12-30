@@ -500,8 +500,8 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
   Google/Apple" from the token's app_metadata; Account ▸ Delete account…),
   Look (Paper and Night tiles, Match the phone: `App/AppLook.swift`, kept on
   the device, `LookRoot` holds the window to it), Reminders (Habit
-  reminders, Last call and its time), Today (Leftovers on Today; Vacation mode
-  as a value, trips are set on the computer), AI (On, or Connect a model,
+  reminders, Last call and its time), Today (Leftovers on Today; Vacation, a
+  page with the web's boarding pass since 2026-12-30, `Settings/VacationPage.swift`), AI (On, or Connect a model,
   which opens the web's Settings ▸ AI), Help (the web's /docs), a line that
   the rest is on the computer, Sign out. The switches write through POST
   /api/app/settings (`SETTINGS_WRITES`, DsulCore `SettingChange` /

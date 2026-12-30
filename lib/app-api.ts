@@ -582,6 +582,12 @@ export interface AppPlannerPayload {
    * means none.
    */
   awayPeriods: AwayPeriod[];
+  /**
+   * Whether POST /api/app/vacation can take a trip: false without migration
+   * 071. Absent, from an older server, is false: the phone then only says
+   * whether a trip is on.
+   */
+  takesVacation: boolean;
 }
 
 /** A pending snooze: lib/reminders/plan.ts PlanSnooze. */
@@ -835,6 +841,7 @@ export async function getPlanner(req: Request, opts: PlannerReadOptions = {}): P
       itemTypes: data.itemTypes?.map(({ name, label, labelPlural }) => ({ name, label, labelPlural })) ?? null,
       // Null is migration 071 not applied: no trips, as the web's store reads it.
       awayPeriods: awayPeriods ?? [],
+      takesVacation: awayPeriods !== null,
     };
     return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {

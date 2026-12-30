@@ -156,6 +156,7 @@ private struct RawItems: Decodable, Sendable {
         #expect(week.returns.count == 1)
         #expect(week.returns.values.first == "2026-10-19")
         #expect(p.trips == trips)
+        #expect(p.takesVacation)
     }
 
     /// The cases the route's fixture is built to cover (lib/app-api.ts).
@@ -445,6 +446,7 @@ private struct RawItems: Decodable, Sendable {
         // ... and a server older than vacation mode sends no trips: none.
         #expect(p.awayPeriods == nil)
         #expect(p.trips.isEmpty)
+        #expect(!p.takesVacation)
         // ... and one older than Organize sends no goals (unknown, which
         // hides Goals) and no flags: Organize on, Goals off, the defaults.
         #expect(p.goals == nil)

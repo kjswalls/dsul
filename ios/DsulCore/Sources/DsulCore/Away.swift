@@ -19,10 +19,11 @@ import Foundation
 //
 // Day comparisons stay string comparisons of yyyy-MM-dd, as on the web, with
 // the web's `s.slice(0, 10)` (`awayDay`). The trip type itself, `AwayPeriod`,
-// is decoded in Item.swift with the rest of the payload. Not ported: the
-// banner's questions (`currentAway`, `upcomingAway`, `easingAway`,
-// `lastReturnDay`) and the trip's writes (`planReturns`, `suggestKeeps`,
-// `tripTasks`), which no phone surface asks yet.
+// is decoded in Item.swift with the rest of the payload. The vacation page
+// asks `currentAway`, `upcomingAway`, `suggestKeeps` and `keepChoices`
+// (lib/away-actions.ts) and sends `VacationWriteBody` (lib/app-vacation.ts,
+// which plans the easing waves itself). Not ported: `easingAway`,
+// `lastReturnDay`, `planReturns` and `tripTasks`, which no phone surface asks.
 
 /// lib/away.ts `day`: the first ten characters, a stamp's day.
 func awayDay(_ s: String) -> String {
@@ -79,4 +80,89 @@ public func awayHoldOn(_ item: Item, on day: DayString, away: [AwayPeriod], rout
         return period
     }
     return nil
+}
+
+/// lib/away.ts `currentAway`: the trip `today` is in, started and not yet at
+/// its day back.
+public func currentAway(_ away: [AwayPeriod], today: DayString) -> AwayPeriod? {
+    let d = today.description
+    return away.first { trip in
+        guard awayDay(trip.startsOn) <= d else { return false }
+        guard let endsOn = trip.endsOn, !endsOn.isEmpty else { return true }
+        return d < awayDay(endsOn)
+    }
+}
+
+/// lib/away.ts `upcomingAway`: a trip that has not started. There is at most
+/// one trip at a time, future ones included.
+public func upcomingAway(_ away: [AwayPeriod], today: DayString) -> AwayPeriod? {
+    let d = today.description
+    return away.first { awayDay($0.startsOn) > d }
+}
+
+/// lib/away.ts `suggestKeeps`: what a new trip keeps going, the habits done on
+/// each of the last 30 days.
+public func suggestKeeps(_ items: [Item], today: DayString) -> [UUID] {
+    let days = (1...30).map { today.adding(days: -$0).description }
+    return items.filter { item in
+        guard isRecurring(item.rule) else { return false }
+        let done = Set(item.completedDates)
+        return days.allSatisfy { done.contains($0) }
+    }.map(\.id)
+}
+
+/// lib/away-actions.ts `keepChoices`: what the keep list offers, by title.
+public func keepChoices(_ items: [Item]) -> [Item] {
+    return items
+        .filter { isRecurring($0.rule) && ($0.parentItemId ?? "").isEmpty && $0.status != "cancelled" }
+        .sorted { a, b in
+            let order = a.title.localizedStandardCompare(b.title)
+            return order == .orderedSame ? a.id.uuidString < b.id.uuidString : order == .orderedAscending
+        }
+}
+
+/// POST /api/app/vacation's body (lib/app-vacation.ts `VacationWriteSchema`):
+/// the one trip started, scheduled or changed, or ended. A nil key is not
+/// sent. `timeZone` is the zone the phone read today in, which the server uses
+/// only when the account stores none.
+public struct VacationWriteBody: Encodable, Sendable, Hashable {
+    public struct Keep: Encodable, Sendable, Hashable {
+        public var itemIds: [String]
+        public var routineIds: [String]
+    }
+
+    public var action: String
+    public var startsOn: String?
+    public var endsOn: String?
+    public var keep: Keep?
+    public var timeZone: String?
+
+    /// `endsOn` nil is until "I'm back".
+    public static func start(startsOn: DayString, endsOn: DayString?, keep: AwayKeep,
+                             timeZone: String?) -> VacationWriteBody {
+        return VacationWriteBody(action: "start", startsOn: startsOn.description, endsOn: endsOn?.description,
+                                 keep: Keep(itemIds: keep.itemIds.map { $0.uuidString.lowercased() },
+                                            routineIds: keep.routineIds),
+                                 timeZone: timeZone)
+    }
+
+    public static func end(timeZone: String?) -> VacationWriteBody {
+        return VacationWriteBody(action: "end", timeZone: timeZone)
+    }
+}
+
+/// Its answer: every trip, as the planner read sends them. A bad element is
+/// skipped, as there.
+public struct VacationAnswer: Decodable, Sendable, Hashable {
+    public var awayPeriods: [AwayPeriod]
+
+    enum CodingKeys: String, CodingKey { case awayPeriods }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let trips = c.lossyArrayIfPresent(AwayPeriod.self, .awayPeriods) else {
+            throw DecodingError.dataCorruptedError(forKey: .awayPeriods, in: c, debugDescription: "no trips")
+        }
+        self.awayPeriods = trips
+    }
 }

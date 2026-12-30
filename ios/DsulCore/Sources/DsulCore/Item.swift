@@ -851,6 +851,9 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
     /// as none (`trips`), which answers as the phone did before vacation mode.
     /// A bad element is skipped.
     public var awayPeriods: [AwayPeriod]?
+    /// Whether POST /api/app/vacation can take a trip (`takesVacation`,
+    /// lib/app-api.ts). False from a server older than the route.
+    public var takesVacation: Bool
     /// Item rows that couldn't be read and were left out.
     public var droppedItems: Int
 
@@ -874,6 +877,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         itemTypes: [ItemTypeLabel]? = nil,
         snoozes: [PlanSnooze]? = nil,
         awayPeriods: [AwayPeriod]? = nil,
+        takesVacation: Bool = false,
         droppedItems: Int = 0
     ) {
         self.v = v
@@ -895,6 +899,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.itemTypes = itemTypes
         self.snoozes = snoozes
         self.awayPeriods = awayPeriods
+        self.takesVacation = takesVacation
         self.droppedItems = droppedItems
     }
 
@@ -908,7 +913,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case v, userId, fetchedAt, settings, items, projects, routines, seasons, writes, itemTypes, snoozes
-        case awayPeriods, goals, trashWrites, containerWrites, settingsWrites, ai
+        case awayPeriods, goals, trashWrites, containerWrites, settingsWrites, ai, takesVacation
     }
 
     /// `ai`: `{ chat: boolean, target: "model" | "openclaw" | null,
@@ -956,6 +961,7 @@ public struct PlannerPayload: Decodable, Sendable, Hashable {
         self.itemTypes = c.lossyArrayIfPresent(ItemTypeLabel.self, .itemTypes)
         self.snoozes = c.lossyArrayIfPresent(PlanSnooze.self, .snoozes)
         self.awayPeriods = c.lossyArrayIfPresent(AwayPeriod.self, .awayPeriods)
+        self.takesVacation = ((try? c.decodeIfPresent(Bool.self, forKey: .takesVacation)) ?? nil) ?? false
     }
 }
 
@@ -1071,7 +1077,7 @@ extension KeyedDecodingContainer {
 
     /// Nil when the key is missing, null or not an array; otherwise the
     /// elements that decode, each on its own (`lossyArray`).
-    fileprivate func lossyArrayIfPresent<T: Decodable>(_ type: T.Type, _ key: Key) -> [T]? {
+    func lossyArrayIfPresent<T: Decodable>(_ type: T.Type, _ key: Key) -> [T]? {
         guard (try? nestedUnkeyedContainer(forKey: key)) != nil else { return nil }
         return lossyArray(type, key).values
     }

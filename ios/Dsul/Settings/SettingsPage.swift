@@ -34,8 +34,12 @@ struct SettingsPage: View {
                         DaySettings()
                     }
                     SettingsDivider()
-                    SettingsValueRow(title: "Vacation", systemImage: "beach.umbrella", value: vacationValue,
-                                     detail: (currentTrip ?? upcomingTrip) == nil ? "Set a trip on the computer" : nil)
+                    if planner.takesVacation {
+                        pageRow("Vacation", systemImage: "beach.umbrella", value: vacationValue) { VacationPage() }
+                    } else {
+                        SettingsValueRow(title: "Vacation", systemImage: "beach.umbrella", value: vacationValue,
+                                         detail: planner.trip == nil ? "Set a trip on the web" : nil)
+                    }
                 }
                 SettingsGroup {
                     // With no model this is the one place the phone offers AI:
@@ -93,25 +97,9 @@ struct SettingsPage: View {
 
     // MARK: Vacation
 
-    /// The trip today falls in: started, and not yet at its day back.
-    private var currentTrip: AwayPeriod? {
-        let today = planner.today.description
-        return planner.awayPeriods.first { trip in
-            trip.startsOn <= today && (trip.endsOn.map { today < $0 } ?? true)
-        }
-    }
-
-    /// A trip that has not started yet (`upcomingAway`, lib/away.ts).
-    private var upcomingTrip: AwayPeriod? {
-        let today = planner.today.description
-        return planner.awayPeriods.first { $0.startsOn > today }
-    }
-
     private var vacationValue: String {
-        guard let trip = currentTrip else {
-            guard let first = upcomingTrip.flatMap({ DayString($0.startsOn) }) else { return "Off" }
-            return "From \(shortDay(first))"
-        }
+        guard let trip = planner.trip else { return "Off" }
+        if let first = DayString(trip.startsOn), first > planner.today { return "From \(shortDay(first))" }
         guard let back = trip.endsOn.flatMap({ DayString($0) }) else { return "Away" }
         return "Back \(shortDay(back))"
     }

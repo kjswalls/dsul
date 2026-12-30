@@ -50,12 +50,17 @@ is memory/handoffs/vacation-mode/plan.md, and is superseded where this file diff
 - Server: `lib/reminders/scan.ts` (review veto and the shared ctx),
   `lib/reminders/page-claim.ts`, `lib/recipes/server/context.ts`,
   `app/api/agent/context/route.ts` (legacy `tasks[]`/`habits[]` only, no new field).
+- iPhone: follows trips from the planner's `awayPeriods` (`Away.swift`), and since
+  2026-12-30 sets them too, on the same pass, in Settings ▸ Vacation
+  (`ios/Dsul/Settings/VacationPage.swift`). It writes POST `/api/app/vacation`
+  (`lib/app-vacation.ts`), which picks the row and plans the easing waves; the
+  payload's `takesVacation` says the server has it. The write is not queued, so it
+  needs a connection. The phone does not add what you capture mid-trip to the keep
+  list, and has no Beeminder note.
 
 ## Not yet following trips
 
 - MCP's `my_work` (`lib/mcp/tools.ts`) reads `items[]` from the agent context and
   can list held items; following trips there needs an additive field or a direct read.
-- The iPhone: `/api/app` sends no trips and `ios/DsulCore`'s `Active.swift` has no
-  layer yet. That is the next PR, with the shared fixture.
 - Mods' `openContext` (`lib/mods/broker-core.ts`) and `planNotifications`
   (`lib/reminders/plan.ts`, which mirrors the Swift port).

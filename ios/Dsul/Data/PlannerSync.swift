@@ -567,7 +567,7 @@ final class PlannerSync {
     /// background): what another device's change would push aside waits for
     /// the app to be in front, which can say so.
     var isUnattended = false
-    /// Bumped when a restore from the Trash is sent or answered: the one
+    /// Bumped when a restore from the Trash, or a trip, is sent or answered: the one
     /// change a fetch made while waiting can miss.
     private var restores = 0
     private var fetching: Task<Void, Never>?
@@ -1037,6 +1037,26 @@ final class PlannerSync {
         }
         await refresh()
         return true
+    }
+
+    // MARK: Vacation
+
+    /// POST /api/app/vacation. Not queued: a trip changes no item, so there is
+    /// nothing to rebase, and a failure is the page's to say. The generation
+    /// moves as a restore's does, so a fetch out across it comes back raced
+    /// and is made again, rather than putting the old trips back. Answers
+    /// every trip, or nil when it didn't land.
+    func saveVacation(_ body: VacationWriteBody) async -> [AwayPeriod]? {
+        guard !stopped else { return nil }
+        writeGeneration += 1
+        restores += 1
+        let trips = try? await api.saveVacation(body)
+        writeGeneration += 1
+        restores += 1
+        guard !stopped else { return nil }
+        // A lost answer may have landed, so the server is asked what it holds.
+        if trips == nil { startFetch() }
+        return trips
     }
 
     // MARK: Fetching

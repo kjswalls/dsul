@@ -686,6 +686,7 @@ describe('the payload fixture shared with DsulCore', () => {
         'settings',
         'settingsWrites',
         'snoozes',
+        'takesVacation',
         'trashWrites',
         'userId',
         'v',
@@ -1269,6 +1270,7 @@ describe('GET /api/app/planner', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.awayPeriods).toEqual([]);
+      expect(body.takesVacation).toBe(false);
       expect(body.items).toHaveLength(ITEM_ROWS.length);
     });
 
