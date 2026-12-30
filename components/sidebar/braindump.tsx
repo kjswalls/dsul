@@ -14,6 +14,7 @@ import { RelayField } from '@/components/primitives/relay-field';
 import { SurfaceHeader } from '@/components/primitives/surface-header';
 import { NoticeSlot } from '@/components/notices/notice-slot';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
+import { DisplayChips } from '@/components/mobile/display-chips';
 import { DisplayShelf } from '@/components/primitives/display-shelf';
 import { RailTooltip } from '@/components/primitives/pills';
 import { KeyCap } from '@/components/planner/organize/primitives';
@@ -356,6 +357,27 @@ function FromTripSection({ rows, days }: { rows: RowItem[]; days: Readonly<Recor
   );
 }
 
+/** The phone page's finished rows, folded into one line at the list's foot, as Today's leftovers are. */
+function DoneFold({ count, children }: { count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-testid="braindump-done-fold" className="pt-1">
+      <button
+        type="button"
+        data-testid="braindump-done-toggle"
+        data-sink-row=""
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-10 w-full items-center gap-1 rounded-[5px] px-2 text-left text-(length:--text-xs) text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="tabular-nums">{count} done</span>
+        <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
 const ORGANIZE_OFF = 'Organize is off. Switch it on in Settings → Extensions';
 const ORGANIZE_OFF_SHORT = 'Off. Switch it on in Settings → Extensions';
 
@@ -408,7 +430,8 @@ interface BraindumpProps {
    * "Braindump · N" title over the list instead of the capsule, Q1's one quiet
    * line when it is empty, and no quick-add row, because the bar's field stays
    * live right under the drawer and what is typed there with nowhere to go
-   * lands here. The Display menu and shelf stay, so no setting is lost.
+   * lands here. The Display menu and shelf stay, so no setting is lost. Its rows are Today's quiet
+   * rows, and its finished ones fold into one line.
    */
   drawer?: boolean;
   /**
@@ -771,6 +794,17 @@ export function Braindump({
   const { completedAs, rootRef: sinkRootRef } = useSinkHold<HTMLElement>(setNodeRef);
   // In the user's own order, so rows can be dragged into a new one (lib/reorder.ts).
   const canReorder = reorderAllowed(braindumpSortBy, braindumpGroupBy);
+  // The phone's page folds finished rows into one line at the foot ("2 done"),
+  // out of whatever group they were in. Asked of the sink's own answer, so a
+  // row just ticked holds its place for a beat before it goes.
+  const foldDone = drawer && isMobile;
+  const { openRows, doneRows } = useMemo(() => {
+    if (!foldDone) return { openRows: shownRows, doneRows: [] as RowItem[] };
+    const open: RowItem[] = [];
+    const done: RowItem[] = [];
+    for (const r of shownRows) (completedAs(r, null) ? done : open).push(r);
+    return { openRows: open, doneRows: orderRows(done, braindumpSortBy, null, completedAs) };
+  }, [foldDone, shownRows, completedAs, braindumpSortBy]);
   const grouped: RowGroup<RowItem>[] = useMemo(() => {
     // 'type' is the braindump's own value and has no canvas counterpart — the
     // canvas answers "what is in here" with the Type FILTER instead. Everything
@@ -779,18 +813,18 @@ export function Braindump({
     const groups: RowGroup<RowItem>[] =
       braindumpGroupBy === 'type'
         ? [
-            { key: 'Tasks', label: 'Tasks', rows: shownRows.filter((r) => r.itemType === 'task') },
-            { key: 'Habits', label: 'Habits', rows: shownRows.filter((r) => r.itemType === 'habit') },
+            { key: 'Tasks', label: 'Tasks', rows: openRows.filter((r) => r.itemType === 'task') },
+            { key: 'Habits', label: 'Habits', rows: openRows.filter((r) => r.itemType === 'habit') },
           ].filter((g) => g.rows.length > 0)
         : // routines/seasons feed the gate values ('routine', 'season') and
           // goals the aspire one; each is inert for the values it does not
           // answer, so passing all three always is harmless.
-          groupRows(shownRows, braindumpGroupBy, { routines, seasons, goals });
+          groupRows(openRows, braindumpGroupBy, { routines, seasons, goals });
     return groups.map((g) => ({
       ...g,
       rows: orderRows(canReorder ? inPlannerOrder(g.rows) : g.rows, braindumpSortBy, null, completedAs),
     }));
-  }, [shownRows, braindumpGroupBy, braindumpSortBy, routines, seasons, goals, completedAs, canReorder]);
+  }, [openRows, braindumpGroupBy, braindumpSortBy, routines, seasons, goals, completedAs, canReorder]);
 
   // The first incoming row scrolls itself into view, so a slot below the fold
   // still shows. Only one: several revealing at once would fight.
@@ -910,11 +944,8 @@ export function Braindump({
             // Sunk to a strip under a drag (braindump-sheet.tsx): where to go.
             <span className="flex h-8 items-center text-[12.5px] text-muted-foreground">Drop on the day, or a tab</span>
           )}
-          {chipsSlot ? (
-            createPortal(<DisplayShelf surface="braindump" menu={displayRef} touch />, chipsSlot)
-          ) : (
-            <DisplayShelf surface="braindump" menu={displayRef} touch />
-          )}
+          {/* What Display has set, as Today's chips. */}
+          {chipsSlot && createPortal(<DisplayChips surface="braindump" menu={displayRef} />, chipsSlot)}
         </div>
       ) : (
       <SurfaceHeader
@@ -1135,11 +1166,12 @@ export function Braindump({
             </GroupSection>
           )}
 
-          {visible && shownRows.length === 0 && drawer && isMobile && (
+          {visible && openRows.length === 0 && drawer && isMobile && (
             <p data-testid="braindump-empty" className="px-1.5 pt-2 text-[15px] leading-snug text-muted-foreground">
               {BRAINDUMP_DRAWER_EMPTY}
             </p>
           )}
+          {visible && !doingStuff && doneRows.length > 0 && <DoneFold count={doneRows.length}>{doneRows.map(renderRow)}</DoneFold>}
           {visible && shownRows.length === 0 && !pausedGroup && !(drawer && isMobile) && (
             <div className="relative flex min-h-[220px] flex-col items-center justify-center gap-2 py-12 text-center">
               {RELAY.emptyState && (

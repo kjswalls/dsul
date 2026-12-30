@@ -10,12 +10,13 @@ import {
   type DisplayClause,
   type DisplayGlyph,
   type DisplayRemoval,
+  type DisplaySurface,
 } from '@/lib/display-summary';
 import { NO_PRIORITY } from '@/lib/filters';
 
 /**
  * The phone's Display chips (E2, Kirby's pick 2026-12-26): under the header,
- * one frosted chip per thing the canvas's Display menu has set, and one per
+ * one frosted chip per thing the page's Display menu has set, and one per
  * value of a filter. A chip's words open Display; its ✕ takes just that one
  * off (`removeDisplaySetting`, the shelf's own). The desktop keeps the shelf's
  * paragraph (components/primitives/display-shelf.tsx); both read the one
@@ -31,12 +32,15 @@ import { NO_PRIORITY } from '@/lib/filters';
 export function DisplayChips({
   menu,
   fallback,
+  surface = 'canvas',
 }: {
   menu: React.RefObject<DisplayMenuHandle | null>;
-  /** Where focus goes when the last ✕ takes the chips away. */
-  fallback: React.RefObject<HTMLElement | null>;
+  /** Where focus goes when the last ✕ takes the chips away. None: the menu's own key. */
+  fallback?: React.RefObject<HTMLElement | null>;
+  /** Whose Display menu this is: the planner's, or the Braindump page's. */
+  surface?: DisplaySurface;
 }) {
-  const { clauses } = useDisplaySummary('canvas');
+  const { clauses } = useDisplaySummary(surface);
   const rootRef = useRef<HTMLDivElement>(null);
   if (clauses.length === 0) return null;
 
@@ -52,8 +56,9 @@ export function DisplayChips({
     const i = all.indexOf(e.currentTarget);
     const next = all[i + 1] ?? all[i - 1];
     if (next) next.focus({ preventScroll: true });
-    else fallback.current?.focus({ preventScroll: true });
-    removeDisplaySetting('canvas', removal);
+    else if (fallback) fallback.current?.focus({ preventScroll: true });
+    else menu.current?.focus();
+    removeDisplaySetting(surface, removal);
   };
 
   return (

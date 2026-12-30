@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { TouchEvent as ReactTouchEvent } from 'react';
-import { ArrowRight, CalendarDays, Inbox, SkipForward } from 'lucide-react';
+import { ArrowRight, CalendarDays, Inbox, SkipForward, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { rowSwipeActive } from '@/lib/row-swipe';
 import { usePeekHold } from '@/hooks/use-peek-hold';
@@ -14,6 +14,7 @@ import type { Item } from '@/lib/planner-types';
 
 const ICONS: Record<SwipeAction, typeof Inbox> = {
   braindump: Inbox,
+  today: Sun,
   tomorrow: ArrowRight,
   skip: SkipForward,
   pick: CalendarDays,
@@ -36,7 +37,7 @@ interface SwipeRowProps {
  * phase 3, mocks #d-r17 and #d-r12's G4):
  *
  *  · swipe right: back to the Braindump, the word and the drawer icon at the
- *    left edge;
+ *    left edge; on a Braindump row, Today and its sun;
  *  · swipe left: Tomorrow, the word and an arrow at the right edge (Skip today
  *    for what can't be carried, a habit);
  *  · pull further left: Pick a day.
@@ -52,7 +53,7 @@ interface SwipeRowProps {
  * that tell the four apart are in lib/mobile-gestures.ts.
  *
  * While rows are being selected (lib/selection-store.ts `selecting`) the row is
- * one big switch instead: a tap anywhere on it, the box and the ⋯ included,
+ * one big switch instead: a tap anywhere on it, the box included,
  * adds or removes it, and the swipes and the peek are off.
  *
  * Gesture arbitration: the row only claims a sideways move made before the

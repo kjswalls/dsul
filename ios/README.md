@@ -363,7 +363,7 @@ on your own planner, but every move is then saved.)
    braindump it reads "Nothing waiting. Anything you type with nowhere to go
    lands here."
 2. **Drag.** Tap the avatar → Drag probe for the readings if you like. Hold a
-   drawer row: the drawer sinks to a strip, the row lifts, and a glowing lime
+   Braindump row and move: the page sinks to a strip, the row lifts, and a glowing lime
    line shows where it lands: an hour on Schedule (with the ghost), the day on
    List, a part's page on Buckets (hold it over another part's stop on the
    track and the pages jump there). Drop it: it lands, the strip
@@ -376,7 +376,9 @@ on your own planner, but every move is then saved.)
    "Tomorrow" at the right edge; let go and it leaves today. Pull further
    left: "Pick a day", and the day picker opens. Swipe Journal left: "Skip
    today". A swipe never ticks; vertical scrolling and the box still work.
-4. **Peek.** Hold a row still: the day blurs and a card shows the item
+   On Braindump, right is "Today" and left "Tomorrow"; Undo puts the row back.
+4. **Peek.** Hold a Braindump row still: the page stays put and the card leads
+   with Today; now move the finger and the drag starts. Hold a row still: the day blurs and a card shows the item
    without notes, with Open, Tomorrow, Back to Braindump, Pick a day and
    Delete (Delete asks first). Hold the Morning routine fold's header: its
    rows in a card, then Open (Organize, on the routine), Tick Journal, Skip

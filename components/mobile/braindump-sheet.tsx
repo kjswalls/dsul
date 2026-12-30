@@ -144,7 +144,7 @@ export function BraindumpSheet() {
           <span
             ref={keepSlot}
             data-testid="braindump-display-key"
-            className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground"
+            className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground [&_svg]:size-[18px] [&_svg]:stroke-[1.6] [&>button>span]:right-[9px] [&>button>span]:top-[10px] [&>button>span]:rounded-[2px]"
           />
           <AvatarKey href="/settings" bare />
         </div>

@@ -27,8 +27,16 @@ import Testing
         #expect(back == before)
     }
 
-    @Test func anUndatedOrHabitCarryHasNoUndo() {
-        #expect(moveUndoSteps(.carried(to: "2026-12-14"), before: task(date: nil)) == nil)
+    @Test func aCarryOutOfBraindumpGoesBackToIt() {
+        let before = task(date: nil, bucket: nil, scheduled: false)
+        #expect(moveUndoSteps(.carried(to: "2026-12-14"), before: before) == [.unschedule])
+        #expect(unscheduling(moving(before, to: "2026-12-14")) == before)
+        // A time or a part it still carried would be lost on the way back.
+        #expect(moveUndoSteps(.carried(to: "2026-12-14"), before: task(date: nil, time: "09:30")) == nil)
+        #expect(moveUndoSteps(.carried(to: "2026-12-14"), before: task(date: nil, bucket: "morning")) == nil)
+    }
+
+    @Test func aHabitCarryHasNoUndo() {
         let habit = Item(id: id, type: "habit", title: "Stretch", status: "pending", repeatFrequency: "daily")
         #expect(moveUndoSteps(.carried(to: "2026-12-14"), before: habit) == nil)
         #expect(moveUndoSteps(.braindump, before: habit) == nil)

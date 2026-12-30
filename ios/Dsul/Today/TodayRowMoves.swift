@@ -7,7 +7,7 @@ import UIKit
 // (`swipeMoves`, `peekMoves`, Model/RowMovesModel.swift); these only draw it.
 
 extension View {
-    /// A Today row's sorting swipe and peek, acting on `day`. `surface` is
+    /// A Today or Braindump row's sorting swipe and peek, acting on `day`. `surface` is
     /// what the row sits on, which the row carries as it slides so the word
     /// at the edge shows only in the space it leaves.
     func rowMoves(_ item: SampleItem, day: DayString, sheetDay: SheetDay = .selected,
@@ -246,7 +246,7 @@ private struct PeekCard: View {
         if repeats {
             let words = cadenceLabel(item)
             line.append(words == "Daily" ? "Every day" : words)
-        } else {
+        } else if let own = item.startDate, !own.isEmpty {
             line.append(day == planner.today ? "Today" : PlannerFormat.shortDate(day))
         }
         if let time = PlannerFormat.rowTime(startMin: item.startMin, durationMin: item.durationMin) {
@@ -275,10 +275,13 @@ private struct PeekCard: View {
                         .foregroundStyle(done ? Color.secondary : Color.primary)
                         .lineLimit(3)
                     HStack(spacing: 6) {
-                        Text(when.joined(separator: " \u{00B7} "))
-                            .lineLimit(1)
+                        // A Braindump row has no day to say.
+                        if !when.isEmpty {
+                            Text(when.joined(separator: " \u{00B7} "))
+                                .lineLimit(1)
+                        }
                         if let project {
-                            Text(verbatim: "\u{00B7}")
+                            if !when.isEmpty { Text(verbatim: "\u{00B7}") }
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
                                 .fill(project.color)
                                 .frame(width: 9, height: 9)
