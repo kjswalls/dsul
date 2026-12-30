@@ -35,9 +35,9 @@ describe('swipeSidesFor', () => {
     expect(swipeSidesFor(t, phoneVerbContext(t, TODAY))).toEqual({ right: 'braindump', left: 'tomorrow', pick: true });
   });
 
-  it('a braindump row: no right swipe (it is there already), Tomorrow schedules it', () => {
+  it('a braindump row: right to Today, left to Tomorrow', () => {
     const t = task();
-    expect(swipeSidesFor(t, phoneVerbContext(t, null))).toEqual({ right: null, left: 'tomorrow', pick: true });
+    expect(swipeSidesFor(t, phoneVerbContext(t, null))).toEqual({ right: 'today', left: 'tomorrow', pick: true });
   });
 
   it('a habit: nothing right, Skip today left, no Pick a day', () => {
@@ -52,6 +52,16 @@ describe('swipeSidesFor', () => {
 });
 
 describe('runPhoneMove', () => {
+  it('Today puts an undated item on today, and leaves a dated one alone', () => {
+    const moveTaskToDate = vi.fn();
+    const undated = task();
+    const dated = task({ id: 't2', isScheduled: true, startDate: '2026-09-20', timeBucket: 'anytime' });
+    usePlannerStore.setState({ items: [undated, dated], moveTaskToDate } as never);
+    runPhoneMove('today', 't1', null);
+    runPhoneMove('today', 't2', '2026-09-20');
+    expect(moveTaskToDate.mock.calls.map((c) => c.slice(0, 2))).toEqual([['t1', TODAY]]);
+  });
+
   it('writes through the verbs: Tomorrow onto the next day, Braindump unschedules', () => {
     const moveTaskToDate = vi.fn();
     const unscheduleTask = vi.fn();

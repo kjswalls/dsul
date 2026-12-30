@@ -2665,6 +2665,20 @@ Kept native on purpose: the system's sheets, menus, date wheels, confirms and
 swipe back. Not brought over: the web's six looks (the phone has Paper and
 Night), and the rows parting under a drag.
 
+## Braindump's rows (2026-12-30)
+Kirby: Braindump's rows should be as quiet as Today's and sort the same way, on both phones.
+- Rows are the box and the title (no length). `rowMoves` with today as the day: right is Today (`RowMove.today`,
+  web's `canToday`: no day of its own, takes a picked day), left Tomorrow, further left Pick a day. The swipe's
+  Undo is `MoveUndoStep.unschedule`, only for a row that carried no time or part of day, and never for a series
+  or a milestone (their own gate refuses the way back).
+- **Hold.** A hold that stays still is the peek (Today first); one that moves drags the row onto the day. So the
+  page sinks to its strip on the session's first `.active`, not on `.initial`, which may be the lift itself.
+  Not yet tried on a phone: that the menu and the drag share the hold, and that `.active` comes with the first
+  move. If the page doesn't sink, sink it on `.initial` again and drop `ItemPeek` from the drawer's rows.
+- Finished rows fold into "2 done" at the foot (`DrawerDoneFold`, web's `DoneFold`).
+- The iPhone's peek has no More: Open is its way to the rest. Display's chips are web only here (the iPhone's
+  Braindump has no Display).
+
 ## Display (2026-12-28)
 Kirby picked it as the first iPhone gap to close: phone web's sentence sheet
 (components/primitives/display-sheet.tsx) as `DisplaySheet` (Today/DisplaySheet.swift), from a bare

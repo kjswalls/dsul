@@ -7,6 +7,8 @@
  * phone gesture means and hands it the day the row was drawn for.
  *
  *  · Back to Braindump = the `braindump` verb.
+ *  · Today = the `reschedule` verb with today as the day, for an undated item
+ *    only (a braindump row): the right swipe there, toward Today's tab.
  *  · Tomorrow = the `nextDay` carry for a dated item; an undated one (a
  *    braindump row) has no day to put off from, so for it Tomorrow is the
  *    `reschedule` verb with tomorrow as the day.
@@ -49,6 +51,12 @@ function tomorrowVerb(item: Item, ctx: VerbContext): 'nextDay' | 'reschedule' | 
   return null;
 }
 
+/** Whether the item can go onto today: an undated one, waiting in the braindump. */
+export function canToday(item: Item, ctx: VerbContext): boolean {
+  const undated = item.type !== 'habit' && !(item as { startDate?: string }).startDate;
+  return undated && ITEM_VERBS.reschedule.eligible(item, ctx);
+}
+
 export function canTomorrow(item: Item, ctx: VerbContext): boolean {
   return tomorrowVerb(item, ctx) !== null;
 }
@@ -64,7 +72,7 @@ export function canPickDay(item: Item, ctx: VerbContext): boolean {
 /** What each side of this row's swipe does. */
 export function swipeSidesFor(item: Item, ctx: VerbContext): SwipeSides {
   return {
-    right: canBraindump(item, ctx) ? 'braindump' : null,
+    right: canBraindump(item, ctx) ? 'braindump' : canToday(item, ctx) ? 'today' : null,
     left: canTomorrow(item, ctx) ? 'tomorrow' : ITEM_VERBS.skip.eligible(item, ctx) ? 'skip' : null,
     pick: canPickDay(item, ctx),
   };
@@ -125,6 +133,12 @@ export function runPhoneMove(action: Exclude<SwipeAction, 'pick'>, itemId: strin
     sayPhoneMove(
       () => ITEM_VERBS.braindump.run(item, ctx),
       () => phoneMoveLabel('braindump', null, ctx.todayStr)
+    );
+  } else if (action === 'today') {
+    if (!canToday(item, ctx)) return;
+    sayPhoneMove(
+      () => ITEM_VERBS.reschedule.run(item, ctx, ctx.todayStr),
+      () => phoneMoveLabel('moved', dayOf(itemId), ctx.todayStr)
     );
   } else if (action === 'tomorrow') {
     if (!canTomorrow(item, ctx)) return;

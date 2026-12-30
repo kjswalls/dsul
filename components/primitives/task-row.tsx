@@ -2,7 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, useMemo } from 'react';
-import { ArrowDown, ArrowUp, Trash2, Minus, Plus, SkipForward, Redo2, Undo2, MoreHorizontal,
+import { ArrowDown, ArrowUp, Trash2, Minus, Plus, SkipForward, Redo2, Undo2,
   Flag,
   Repeat,
 } from 'lucide-react';
@@ -654,7 +654,7 @@ const TaskRowBody = memo(function TaskRowBody({
   // Drag to reorder (lib/reorder.ts). The whole row already drags; the grip in
   // the gutter is how a list says its rows can be put in order, and Alt+↑/↓ and
   // the menu's Move up / Move down are the same step without a drag.
-  // The old action sheet: the braindump row's ⋯, and the day row's peek More.
+  // The old action sheet: the peek's More.
   const openSheet = () =>
     useScheduleSheet.getState().open(row, inBraindump ? null : dateStr, movable ? { up: reorder!.step(item.id, -1), down: reorder!.step(item.id, 1) } : null);
   const handleReorderKey = (e: React.KeyboardEvent) => {
@@ -669,7 +669,7 @@ const TaskRowBody = memo(function TaskRowBody({
 
   const rowContent = (
     // Right-click, on the row's own day (components/planner/item-context-menu.tsx).
-    // Touch keeps the swipe and the ⋯ sheet — the trigger is off there.
+    // Touch keeps the swipe and the held row's peek — the trigger is off there.
     <ItemContextMenu
       item={item}
       date={rowDate}
@@ -767,7 +767,7 @@ const TaskRowBody = memo(function TaskRowBody({
         data-movable={movable ? 'true' : undefined}
       >
         {/* The reorder grip, in the gutter left of the row, and pointer-only: a
-            phone has no hover, and reorders through the ⋯ sheet. It takes the
+            phone has no hover, and reorders through the peek's More. It takes the
             pointer and spans the row's height flush to its edge, so it is part
             of the row's hover area: moving onto it keeps the row hovered and the
             grip shown, and a press on it bubbles to the row's drag listeners.
@@ -1195,23 +1195,6 @@ const TaskRowBody = memo(function TaskRowBody({
             </RowControlGroup>
           )}
 
-          {/* Mobile: always-visible ellipsis → schedule/action sheet (touch has
-              no hover, so the desktop control cluster above is hidden on mobile). */}
-          {isMobile && inBraindump && (
-            <Button
-              variant="ghost"
-              size="icon"
-              // -my-1 neutralizes the key's height: the row is as tall as
-              // its title, the same as Today's rows (Kirby, 2026-12-21).
-              className="-my-1 h-7 w-7 text-muted-foreground"
-              aria-label="Actions"
-              data-testid="item-actions-button"
-              onClick={openSheet}
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          )}
-
           {/* Braindump (sidebar) controls: Today and Schedule (the row's ways
               onto a day without a drag) and Delete, in the same capsule the planner rows
               use, so the two read at one spacing. Revealed on hover, pinned
@@ -1379,7 +1362,7 @@ const TaskRowBody = memo(function TaskRowBody({
   // unchanged (hover controls + the ellipsis handle these actions).
   if (isMobile) {
     return (
-      <SwipeRow item={item as Item} dateStr={inBraindump ? null : dateStr} onMore={inBraindump ? undefined : openSheet}>
+      <SwipeRow item={item as Item} dateStr={inBraindump ? null : dateStr} onMore={openSheet}>
         {rowContent}
       </SwipeRow>
     );

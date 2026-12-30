@@ -144,11 +144,11 @@ export function BraindumpSheet() {
           <span
             ref={keepSlot}
             data-testid="braindump-display-key"
-            className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground"
+            className="m-bar-key flex flex-none items-center justify-center text-foreground [&>button]:size-full [&>button]:rounded-[inherit] [&>button]:text-foreground [&_svg]:size-[18px] [&_svg]:stroke-[1.6] [&>button>span]:right-[9px] [&>button>span]:top-[10px] [&>button>span]:rounded-[2px]"
           />
           <AvatarKey href="/settings" bare />
         </div>
-          <div ref={keepChips} className="relative px-[var(--m-key-gutter)] empty:hidden" />
+          <div ref={keepChips} data-m-chips="" className="relative px-[var(--m-key-gutter)] empty:hidden" />
         </div>
         <div data-m-rows="" className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <SectionBoundary label="braindump" resetKey={String(open)}>

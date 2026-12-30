@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Pause,
   SkipForward,
+  Sun,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
@@ -22,7 +23,7 @@ import { formatDuration } from '@/components/primitives/pills';
 import { usePeekStore, usePickDayStore, type PeekTarget } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { ITEM_VERBS, isDoneOn, isSkippedOn, occurrenceOn } from '@/lib/item-verbs';
-import { canBraindump, canPickDay, canTomorrow, moveWords, phoneVerbContext, runPhoneMove } from '@/lib/phone-moves';
+import { canBraindump, canPickDay, canToday, canTomorrow, moveWords, phoneVerbContext, runPhoneMove } from '@/lib/phone-moves';
 import { openEditFor } from '@/lib/ui-store';
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
@@ -46,9 +47,9 @@ import { cn } from '@/lib/utils';
  * with a row of keys under it. Tap the card to open what it shows; tap
  * anywhere else, or Escape, and it drops back into its row.
  *
- * Item keys: Tomorrow, Braindump, Pick a day, More (a day row's action sheet,
- * which holds Delete). A habit, which can't be carried, gets Skip today in
- * Tomorrow's place, and a row with no such sheet (the Braindump's, a Schedule
+ * Item keys: Today (a Braindump row), Tomorrow, Braindump, Pick a day, More
+ * (the row's action sheet, which holds Delete). A habit, which can't be carried, gets Skip today in
+ * Tomorrow's place, and a row with no such sheet (a Schedule
  * block) keeps Delete as its last key. Routine fold: Tick next, Skip today,
  * Pause. Each key is offered only where its item verb is (lib/item-verbs.ts,
  * through lib/phone-moves.ts), and each write re-reads the item from the store.
@@ -672,6 +673,9 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
 
   const words = moveWords(item, ctx);
   const keys: PeekKey[] = [];
+  if (canToday(item, ctx)) {
+    keys.push({ id: 'today', label: words.today, icon: Sun, run: () => runPhoneMove('today', target.id, target.dateStr) });
+  }
   if (canTomorrow(item, ctx)) {
     // Re-gated in the write, which leaves the Undo line above bar D.
     keys.push({ id: 'tomorrow', label: words.tomorrow, icon: ArrowRight, run: () => runPhoneMove('tomorrow', target.id, target.dateStr) });
@@ -697,7 +701,7 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
     });
   }
   // The rest of what the row's old ⋯ sheet held (its part of the day, Select,
-  // Pause, Move up and down, Delete): the phone's day rows carry no ⋯ key (C1
+  // Pause, Move up and down, Delete): the phone's rows carry no ⋯ key (C1
   // Quiet rows, 2026-12-15), so the peek is their way to it.
   if (target.more) {
     keys.push({ id: 'more', label: 'More', icon: MoreHorizontal, opens: true, run: target.more });

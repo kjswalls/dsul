@@ -69,12 +69,12 @@ export function holdPhase(elapsedMs: number, travelPx: number, wasHeld: boolean)
 
 /* ── sorting swipes ───────────────────────────────────────────────────── */
 
-export type SwipeAction = 'braindump' | 'tomorrow' | 'skip' | 'pick';
+export type SwipeAction = 'braindump' | 'today' | 'tomorrow' | 'skip' | 'pick';
 
 /** What each side of a row would do, or null where it does nothing. */
 export interface SwipeSides {
-  /** Swipe right: back to the Braindump. */
-  right: Extract<SwipeAction, 'braindump'> | null;
+  /** Swipe right: back to the Braindump, or from it onto Today. */
+  right: Extract<SwipeAction, 'braindump' | 'today'> | null;
   /** Swipe left: Tomorrow (or Skip today, for a habit). */
   left: Extract<SwipeAction, 'tomorrow' | 'skip'> | null;
   /** Pull further left: Pick a day. */
@@ -132,6 +132,7 @@ export function swipeState(rawDx: number, width: number, sides: SwipeSides): Swi
 /** The swipe's word, as the mock writes it. */
 export const SWIPE_WORDS: Readonly<Record<SwipeAction, string>> = {
   braindump: 'Braindump',
+  today: 'Today',
   tomorrow: 'Tomorrow',
   skip: 'Skip today',
   pick: 'Pick a day',
