@@ -14,12 +14,19 @@ import SwiftUI
 /// drop leaves the strip, so the row shows where it landed, and a tap on the
 /// strip opens the page again (a pull down on it goes back to Today). A tap
 /// on a row opens its page.
+///
+/// Rows are as quiet as Today's and sort the same way (Kirby, 2026-12-30):
+/// right is Today, left Tomorrow, further left Pick a day, and a hold that
+/// stays still peeks with the same moves. Finished rows fold into one line
+/// at the foot.
 struct BraindumpDrawerView: View {
     @Environment(SamplePlanner.self) private var planner
     @Environment(ScheduleDrag.self) private var drag
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The screen's top inset, which the title row sits under.
     @Environment(\.shellSafeTop) private var safeTop
+    /// The finished rows' fold, shut each time the page is made.
+    @State private var showsDone = false
 
     static let stripHeight: CGFloat = 54
     static let emptyCopy = "Nothing waiting. Anything you type with nowhere to go lands here."
@@ -147,24 +154,27 @@ struct BraindumpDrawerView: View {
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
         } else {
-            List(rows) { item in
-                // A tap, not a Button: the long press that lifts the row for
-                // the drag stays the system's alone.
-                DrawerRow(item: item, onTick: { tick(item.id) })
-                    .onTapGesture { planner.open(item.id, day: .selected) }
-                    .draggable(containerItemID: item.id)
-                    .accessibilityAction { planner.open(item.id, day: .selected) }
-                    .accessibilityAction(named: "Mark done") { tick(item.id) }
-                    // The drag's VoiceOver way: onto the day shown, as a
-                    // drop on List does.
-                    .accessibilityAction(named: Text(addLabel)) {
-                        withAnimation(reduceMotion ? nil : .snappy) { planner.placeOnDay(item.id, bucket: nil) }
+            let open = rows.filter { !planner.isDone($0) }
+            let done = rows.filter { planner.isDone($0) }
+            List {
+                if open.isEmpty {
+                    Text(Self.emptyCopy)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+                }
+                ForEach(open) { row($0, done: false) }
+                if !done.isEmpty {
+                    DrawerDoneFold(count: done.count, open: $showsDone)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+                    if showsDone {
+                        ForEach(done) { row($0, done: true) }
                     }
-                    .accessibilityAction(named: "Schedule at 9:00") {
-                        planner.schedule(item.id, startMin: 9 * 60)
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -178,10 +188,12 @@ struct BraindumpDrawerView: View {
                     let id = session.draggedItemIDs(for: UUID.self).first
                     drag.begin(itemID: id, durationMin: planner.item(id)?.durationMin ?? 30,
                                drawer: planner.drawer)
-                    // The drawer sinks to a strip so the day shows.
-                    setDrawer(.strip)
                 case .active:
                     drag.noteMove()
+                    // The drawer sinks to a strip so the day shows. Once the
+                    // drag is under way, not on the lift: a hold that stays
+                    // still is the row's peek, which leaves the page alone.
+                    if planner.drawer == .open { setDrawer(.strip) }
                 case .ended(let operation):
                     drag.note("ended \(operation)")
                     // A drop that landed leaves the strip, so the row shows
@@ -200,6 +212,30 @@ struct BraindumpDrawerView: View {
                 }
             }
         }
+    }
+
+    /// One row: a tap opens it, a sideways swipe sorts it, a still hold peeks
+    /// it, and a hold that moves drags it onto the day.
+    private func row(_ item: SampleItem, done: Bool) -> some View {
+        // A tap, not a Button: the long press that lifts the row for the
+        // drag stays the system's alone.
+        DrawerRow(item: item, done: done, onTick: { tick(item.id) })
+            .onTapGesture { planner.open(item.id, day: .selected) }
+            // Braindump has no day of its own, so its moves count from today.
+            .rowMoves(item, day: planner.today, surface: ShellColors.paper)
+            .draggable(containerItemID: item.id)
+            .accessibilityAction { planner.open(item.id, day: .selected) }
+            .accessibilityAction(named: Text(done ? "Mark not done" : "Mark done")) { tick(item.id) }
+            // The drag's VoiceOver way: onto the day shown, as a drop on
+            // List does.
+            .accessibilityAction(named: Text(addLabel)) {
+                withAnimation(reduceMotion ? nil : .snappy) { planner.placeOnDay(item.id, bucket: nil) }
+            }
+            .accessibilityAction(named: "Schedule at 9:00") {
+                planner.schedule(item.id, startMin: 9 * 60)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
     }
 
     /// The strip's pull: down goes back to Today, up opens the page again.
@@ -230,35 +266,65 @@ struct BraindumpDrawerView: View {
     }
 }
 
-/// A drawer row: the open box and the title, the length on the right. The
-/// box ticks; the rest opens (the list's tap). One VoiceOver element.
+/// A drawer row: the box and the title, nothing else, as Today's quiet rows.
+/// The box ticks; the rest opens (the list's tap). One VoiceOver element.
 private struct DrawerRow: View {
     var item: SampleItem
+    var done: Bool
     var onTick: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            TickBox(done: false, habit: item.isHabit)
+            TickBox(done: done, habit: item.isHabit)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onTick)
             // Today's row size (Kirby, 2026-12-21: the two should match).
             Text(item.title)
                 .rowTitleFont()
-                .foregroundStyle(Color.primary)
+                .strikethrough(done)
+                .foregroundStyle(done ? Color.secondary : Color.primary)
                 .lineLimit(2)
             Spacer(minLength: 8)
-            Text("\(item.durationMin)m")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
         }
         // Hit over the row's full height, laid out as before.
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(item.title), \(item.durationMin) minutes"))
+        .accessibilityLabel(Text(item.title))
+        .accessibilityValue(Text(done ? "Done" : ""))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details. Hold to drag onto the day.")
+    }
+}
+
+/// "2 done ›": the finished rows in one quiet line (web's `DoneFold`,
+/// components/sidebar/braindump.tsx).
+private struct DrawerDoneFold: View {
+    var count: Int
+    @Binding var open: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy) { open.toggle() }
+        } label: {
+            HStack(spacing: 4) {
+                Text("\(count) done").monospacedDigit()
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
+            .padding(.leading, 5)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle(verticalBleed: 0))
+        .accessibilityValue(Text(open ? "Expanded" : "Collapsed"))
     }
 }
 

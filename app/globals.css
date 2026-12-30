@@ -2103,14 +2103,17 @@
 /* G4's keys: clear glass, barely tinted, a blur that lifts the colour of
    what passes under them, a bright top rim and a faint sheen at the foot.
    Only the header's keys and chips; every other frosted key keeps its frost. */
-.m-head {
+.m-head,
+.m-page-head {
   --m-glass-rim: rgb(255 255 255 / 95%);
 }
-.dark .m-head {
+.dark .m-head,
+.dark .m-page-head {
   --m-glass-rim: rgb(255 255 255 / 28%);
 }
 .m-head .m-frost-key,
-.m-head .m-chip {
+.m-head .m-chip,
+.m-page-head .m-chip {
   background: linear-gradient(
     color-mix(in oklab, var(--m-key-face) 26%, transparent),
     color-mix(in oklab, var(--m-key-face) 10%, transparent)
@@ -2124,7 +2127,8 @@
     0 6px 18px rgb(0 0 0 / 10%);
 }
 .dark .m-head .m-frost-key,
-.dark .m-head .m-chip {
+.dark .m-head .m-chip,
+.dark .m-page-head .m-chip {
   backdrop-filter: blur(10px) saturate(1.6) brightness(1.15);
   -webkit-backdrop-filter: blur(10px) saturate(1.6) brightness(1.15);
 }
@@ -2195,6 +2199,7 @@
 /* At rest it keeps the same ring, to try (Kirby, 2026-12-28): an outline,
    since there is no key face behind it for the gap, 2px off the photo. It
    stands in for the bare initials' own inset edge, so there is one ring. */
+.m-page-head .m-avatar,
 .m-head-tray:not([data-open]) .m-avatar {
   box-shadow: none;
   outline: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
@@ -2202,6 +2207,18 @@
 }
 .m-head-tray[data-open] .m-chips {
   padding-block: 7px;
+}
+/* The row scrolls sideways, which clips it top and bottom: room under it for
+   the chips' shadow, taken back from the layout, with touches let through. */
+.m-page-head .m-chips,
+.m-head-tray:not([data-open]) .m-chips {
+  margin-bottom: -20px;
+  padding-bottom: 20px;
+  pointer-events: none;
+}
+.m-page-head .m-chip,
+.m-head-tray:not([data-open]) .m-chip {
+  pointer-events: auto;
 }
 
 /* A Display chip: frosted like the keys at rest, bare in the open tray. */

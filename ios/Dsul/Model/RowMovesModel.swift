@@ -20,10 +20,13 @@ enum BraindumpDrawer: Hashable, Sendable {
     case strip
 }
 
-/// A move on a Today row, from a sorting swipe or a peek.
+/// A move on a Today or Braindump row, from a sorting swipe or a peek.
 enum RowMove: Hashable, Sendable, CaseIterable {
     /// Back to Braindump: off every day (`unschedule`).
     case braindump
+    /// Today: a Braindump row onto today (`move`), where Back to Braindump
+    /// would be on a dated one.
+    case today
     /// Tomorrow (or "Next day", "Today": `nextDayOf`, as the sheet's bar).
     case nextDay
     /// Skip today: a habit's or a series' left swipe, which has no Tomorrow
@@ -184,31 +187,46 @@ extension SamplePlanner {
     // MARK: Swipes and peeks
 
     /// A row's sorting swipe on `day` (mock #d-r17, G4): right is Back to
-    /// Braindump where the item takes it; left is Tomorrow, and pulled
+    /// Braindump where the item takes it, or Today for a row waiting there;
+    /// left is Tomorrow, and pulled
     /// further, Pick a day, for a one-off that carries; an item that doesn't
     /// carry (a habit, a series) swipes left to Skip today instead, with no
     /// pull further (a series' new start day stays behind the sheet's ⋯).
     func swipeMoves(for item: SampleItem, on day: DayString) -> SwipeMoves {
         let ctx = verbContext(for: item, on: day)
-        let right: RowMove? = offers(.braindump, item, ctx) ? .braindump : nil
+        let right: RowMove? = offers(.braindump, item, ctx) ? .braindump : offersToday(item, ctx) ? .today : nil
         if offers(.nextDay, item, ctx) {
             return SwipeMoves(right: right, left: .nextDay,
                               farLeft: offers(.reschedule, item, ctx) ? .pickDay : nil)
         }
-        let skips = offers(.skip, item, ctx) && !isSkipped(item, on: day)
+        let skips = offersSkip(item, ctx, on: day)
         return SwipeMoves(right: right, left: skips ? .skip : nil, farLeft: nil)
     }
 
-    /// A row's peek on `day` (mock #d-r19), after Open: Tomorrow (or Skip
-    /// today where it doesn't carry), Back to Braindump, Pick a day, Delete,
+    /// Does Today move `item`? One waiting in Braindump, with no day of its
+    /// own, that a picked day would take (web's phone-moves.ts `canToday`).
+    private func offersToday(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
+        return !item.isHabit && (item.startDate ?? "").isEmpty && offers(.reschedule, item, ctx)
+    }
+
+    /// Skip today, on a row not skipped yet. Never a habit set aside in
+    /// Braindump: it is on no day to skip.
+    private func offersSkip(_ item: SampleItem, _ ctx: VerbContext, on day: DayString) -> Bool {
+        return offers(.skip, item, ctx) && !isSkipped(item, on: day)
+            && !isParkedHabit(item, on: today, timeZone: timeZoneID)
+    }
+
+    /// A row's peek on `day` (mock #d-r19), after Open: Today for a Braindump
+    /// row, then Tomorrow (or Skip today where it doesn't carry), Back to Braindump, Pick a day, Delete,
     /// each only where it writes.
     func peekMoves(for item: SampleItem, on day: DayString) -> [RowMove] {
         let ctx = verbContext(for: item, on: day)
         var moves: [RowMove] = []
         let carries = offers(.nextDay, item, ctx)
+        if offersToday(item, ctx) { moves.append(.today) }
         if carries {
             moves.append(.nextDay)
-        } else if offers(.skip, item, ctx) && !isSkipped(item, on: day) {
+        } else if offersSkip(item, ctx, on: day) {
             moves.append(.skip)
         }
         if offers(.braindump, item, ctx) { moves.append(.braindump) }
@@ -232,6 +250,7 @@ extension SamplePlanner {
         let ctx = verbContext(for: item, on: day)
         switch move {
         case .braindump: return "Back to Braindump"
+        case .today: return "Today"
         case .nextDay: return ItemSheetModel.barLabel(.nextDay, item, ctx)
         case .skip: return ItemSheetModel.barLabel(.skip, item, ctx)
         case .pickDay: return "Pick a day"
@@ -242,6 +261,7 @@ extension SamplePlanner {
     nonisolated static func moveSymbol(_ move: RowMove) -> String {
         switch move {
         case .braindump: return "tray"
+        case .today: return "sun.max"
         case .nextDay: return "arrow.right"
         case .skip: return "forward.end"
         case .pickDay: return "calendar"
@@ -261,6 +281,10 @@ extension SamplePlanner {
         case .braindump:
             unschedule(id, on: day)
             if undoable { offerUndo(.braindump, before: item) }
+        case .today:
+            guard offersToday(item, ctx) else { return }
+            self.move(id, to: today.description)
+            if undoable { offerUndo(.carried(to: today.description), before: item) }
         case .nextDay:
             guard offers(.nextDay, item, ctx) else { return }
             let target = nextDayOf(item, ctx)
@@ -295,6 +319,9 @@ extension SamplePlanner {
     private func offerUndo(_ done: SortingMoveDone, before: SampleItem) {
         guard let after = item(before.id), after != before,
               let steps = moveUndoSteps(done, before: before) else { return }
+        // Back to Braindump is a write of its own, with a gate of its own (a
+        // series or a milestone can't go back).
+        if steps.contains(.unschedule), !offers(.braindump, after, verbContext(for: after, on: today)) { return }
         let line = MoveUndoCopy.line(done, today: today, dayName: { PlannerFormat.shortDate($0) })
         moveUndo = MoveUndoToast(itemId: before.id, line: line, steps: steps)
     }
@@ -325,6 +352,8 @@ extension SamplePlanner {
             case .unskip(let date):
                 guard let day = DayString(date) else { continue }
                 unskip(before.id, on: day)
+            case .unschedule:
+                unschedule(before.id, on: today)
             }
         }
     }

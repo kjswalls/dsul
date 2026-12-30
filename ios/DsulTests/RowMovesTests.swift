@@ -29,6 +29,25 @@ import Testing
         #expect(planner.swipeWord(.pickDay, for: roadmap, on: planner.today) == "Pick a day")
     }
 
+    /// A Braindump row (Kirby, 2026-12-30): right is Today, and the peek
+    /// leads with it; the swipe's Undo puts it back in Braindump.
+    @Test func aBraindumpRowSwipesRightToTodayAndUndoPutsItBack() throws {
+        let planner = makePlanner()
+        let row = try #require(planner.braindump.first { !$0.recurs && !planner.isDone($0) })
+        #expect(planner.swipeMoves(for: row, on: planner.today)
+            == SwipeMoves(right: .today, left: .nextDay, farLeft: .pickDay))
+        #expect(planner.peekMoves(for: row, on: planner.today) == [.today, .nextDay, .pickDay, .delete])
+        #expect(planner.swipeWord(.today, for: row, on: planner.today) == "Today")
+        planner.runMove(.today, on: row.id, day: planner.today, undoable: true)
+        #expect(planner.item(row.id)?.startDate == "2026-10-01")
+        #expect(!planner.braindump.contains { $0.id == row.id })
+        let toast = try #require(planner.moveUndo)
+        #expect(toast.line == "Moved to Today")
+        planner.undoMove(toast)
+        #expect(planner.braindump.contains { $0.id == row.id })
+        #expect((planner.item(row.id)?.startDate ?? "").isEmpty)
+    }
+
     /// A habit comes back on its own: no Braindump, and left is Skip today.
     @Test func aHabitSwipesLeftToSkipTodayAndNotRight() throws {
         let planner = makePlanner()
