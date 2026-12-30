@@ -195,7 +195,7 @@ extension SamplePlanner {
     func swipeMoves(for item: SampleItem, on day: DayString) -> SwipeMoves {
         let ctx = verbContext(for: item, on: day)
         let right: RowMove? = offers(.braindump, item, ctx) ? .braindump : offersToday(item, ctx) ? .today : nil
-        if offers(.nextDay, item, ctx) {
+        if carries(item, ctx) {
             return SwipeMoves(right: right, left: .nextDay,
                               farLeft: offers(.reschedule, item, ctx) ? .pickDay : nil)
         }
@@ -207,6 +207,12 @@ extension SamplePlanner {
     /// own, that a picked day would take (web's phone-moves.ts `canToday`).
     private func offersToday(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
         return !item.isHabit && (item.startDate ?? "").isEmpty && offers(.reschedule, item, ctx)
+    }
+
+    /// Does Tomorrow move `item`? The carry, or for a row with no day to put
+    /// off from, Pick a day with tomorrow picked (web's `tomorrowVerb`).
+    private func carries(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
+        return offers(.nextDay, item, ctx) || offersToday(item, ctx)
     }
 
     /// Skip today, on a row not skipped yet. Never a habit set aside in
@@ -222,7 +228,7 @@ extension SamplePlanner {
     func peekMoves(for item: SampleItem, on day: DayString) -> [RowMove] {
         let ctx = verbContext(for: item, on: day)
         var moves: [RowMove] = []
-        let carries = offers(.nextDay, item, ctx)
+        let carries = self.carries(item, ctx)
         if offersToday(item, ctx) { moves.append(.today) }
         if carries {
             moves.append(.nextDay)
@@ -286,7 +292,7 @@ extension SamplePlanner {
             self.move(id, to: today.description)
             if undoable { offerUndo(.carried(to: today.description), before: item) }
         case .nextDay:
-            guard offers(.nextDay, item, ctx) else { return }
+            guard carries(item, ctx) else { return }
             let target = nextDayOf(item, ctx)
             self.move(id, to: target)
             if undoable { offerUndo(.carried(to: target), before: item) }
