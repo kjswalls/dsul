@@ -4419,11 +4419,16 @@ export async function fetchAwayPeriods(userId: string, client?: DbClient): Promi
   return ((data ?? []) as AwayPeriodRow[]).map(awayPeriodFromRow);
 }
 
-export async function createAwayPeriod(userId: string, period: AwayPeriod, client?: DbClient): Promise<void> {
+/**
+ * No user_id in the row: 071 lets a signed-in caller insert only the columns
+ * below, and one more refuses the whole insert. The column's default,
+ * auth.uid(), fills it, so `client` must be the user's own, never the service
+ * role.
+ */
+export async function createAwayPeriod(period: AwayPeriod, client?: DbClient): Promise<void> {
   const supabase = client ?? createClient();
   const { error } = await supabase.from('away_periods').insert({
     id: period.id,
-    user_id: userId,
     starts_on: period.startsOn,
     ends_on: period.endsOn ?? null,
     keep: period.keep,

@@ -49,8 +49,8 @@ interface AwayStore {
   load: (userId: string) => Promise<void>;
   reset: () => void;
 
-  /** Start (or schedule) a trip; no endsOn = away until "I'm back". One trip at a time: an existing current or upcoming one is replaced. */
-  start: (trip: { startsOn: string; endsOn?: string; keep: AwayKeep }, inputs: AwayInputs) => void;
+  /** Start (or schedule) a trip; no endsOn = away until "I'm back". One trip at a time: an existing current or upcoming one is replaced. Shown at once; false, and put back, when the server didn't take it. */
+  start: (trip: { startsOn: string; endsOn?: string; keep: AwayKeep }, inputs: AwayInputs) => Promise<boolean>;
   /** "I'm back": end today, re-planning the waves from today. A trip that has not started is removed. */
   end: (inputs: AwayInputs) => void;
   /** Change what keeps going on the current or upcoming trip. */
@@ -155,23 +155,34 @@ export const useAwayStore = create<AwayStore>()((set, get) => ({
 
   reset: () => set({ periods: [], loaded: false, available: false, userId: null }),
 
-  start: ({ startsOn, endsOn, keep }, { items, routines, todayStr }) => {
+  start: async ({ startsOn, endsOn, keep }, { items, routines, todayStr }) => {
     const { userId, periods } = get();
-    if (!userId) return;
+    if (!userId) return false;
     const existing = currentAway(periods, todayStr) ?? upcomingAway(periods, todayStr);
     const returns = endsOn ? planReturns(items, { startsOn, keep }, endsOn, routines) : {};
     if (existing) {
       const next = { ...existing, startsOn, endsOn, keep, returns };
       set({ periods: replace(periods, next) });
-      updateAwayPeriod(userId, existing.id, { startsOn, endsOn, keep, returns }).catch(fail('edit'));
-      return;
+      try {
+        await updateAwayPeriod(userId, existing.id, { startsOn, endsOn, keep, returns });
+        return true;
+      } catch (err) {
+        fail('edit')(err);
+        // Only this edit: a later one, or an end, stands.
+        set({ periods: get().periods.map((p) => (p === next ? existing : p)) });
+        return false;
+      }
     }
     const trip: AwayPeriod = { id: crypto.randomUUID(), startsOn, endsOn, keep, returns, fromTrip: {} };
     set({ periods: [trip, ...periods] });
-    createAwayPeriod(userId, trip).catch((err) => {
+    try {
+      await createAwayPeriod(trip);
+      return true;
+    } catch (err) {
       fail('start')(err);
       set({ periods: get().periods.filter((p) => p.id !== trip.id) });
-    });
+      return false;
+    }
   },
 
   end: ({ items, routines, todayStr }) => {

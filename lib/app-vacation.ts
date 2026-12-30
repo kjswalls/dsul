@@ -78,7 +78,7 @@ export async function postVacation(req: Request): Promise<Response> {
       const keep = { ...body.keep, projectIds: trip?.keep.projectIds ?? [] };
       const returns = endsOn ? await returnsFor(startsOn, keep, endsOn) : {};
       if (trip) await updateAwayPeriod(userId, trip.id, { startsOn, endsOn, keep, returns }, client);
-      else await createAwayPeriod(userId, { id: crypto.randomUUID(), startsOn, endsOn, keep, returns, fromTrip: {} }, client);
+      else await createAwayPeriod({ id: crypto.randomUUID(), startsOn, endsOn, keep, returns, fromTrip: {} }, client);
     }
     return NextResponse.json({ awayPeriods: (await fetchAwayPeriods(userId, client)) ?? [] });
   } catch (err) {

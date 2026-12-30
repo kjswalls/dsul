@@ -55,7 +55,6 @@ describe('POST /api/app/vacation', () => {
     expect(await res.json()).toEqual({ awayPeriods: [trip()] });
     expect(http.pauseZone).toHaveBeenCalledWith(client, USER, 'Europe/Paris');
     expect(db.createAwayPeriod).toHaveBeenCalledWith(
-      USER,
       expect.objectContaining({
         startsOn: '2026-10-11', endsOn: undefined, returns: {}, keep: { itemIds: ['meds'], routineIds: [], projectIds: [] },
       }),
@@ -66,7 +65,7 @@ describe('POST /api/app/vacation', () => {
   it('plans the comeback from the stored items, leaving out what is kept', async () => {
     await start({ startsOn: '2026-10-16', endsOn: '2026-10-23' });
     // Gym leads (the longest streak left), so only Read waits.
-    expect(db.createAwayPeriod.mock.calls[0][1].returns).toEqual({ read: '2026-10-25' });
+    expect(db.createAwayPeriod.mock.calls[0][0].returns).toEqual({ read: '2026-10-25' });
   });
 
   it('changes the trip there is, keeping its projects, and never makes a second', async () => {
