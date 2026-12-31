@@ -1,47 +1,105 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { OWN_WORDS_ROW, optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
+import { OWN_WORDS_FIELD, OwnWords, QUESTION_TEXT, SendAnswer, optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
 import { useAgentQuestion } from '@/hooks/use-agent-question';
 import { openItemFromAsk } from '@/lib/open-chat';
 import { askerInitial, choiceLetter, type Asker } from '@/lib/needs-you';
 import { useNeedsYouStore } from '@/lib/needs-you-store';
 import type { AgentItem } from '@/lib/ask-home';
-import { buttonVariants } from '@/components/ui/button';
+
+/** A card's room inside whatever frames it (a popover, the phone's sheet): there is never a card inside a card. */
+export const QUESTION_PAD = 'flex flex-col px-4 pt-3.5 pb-3.5 max-md:pt-3';
 
 /**
- * One asker's questions, as an options card in the ClawBoy convention chat
- * already draws (components/ai/chat-options-card.tsx): who asked and about
- * which item, the question, lettered choices, a pencil row for the user's own
- * words, Clear and Submit. An asker with several open questions pages through
- * them ("1 of 2"). A submitted answer folds to one line with Undo, and goes
- * to the agent when the undo window closes (lib/needs-you-store.ts).
+ * Who asked, about which item, and "1 of 2" with its arrows. On the phone the
+ * line is as tall as the sheet's close key, which stands at its end.
+ */
+export function AskerHead({
+  avatar,
+  label,
+  title,
+  onTitle,
+  titleTestId,
+  pageTestId,
+  at,
+  count,
+  onPage,
+}: {
+  avatar: ReactNode;
+  label: string;
+  /** The item's title, a button that opens it; absent once every question is answered. */
+  title?: string;
+  onTitle: () => void;
+  titleTestId: string;
+  pageTestId: string;
+  at: number;
+  count: number;
+  onPage: (to: number) => void;
+}) {
+  const arrow =
+    'rounded p-0.5 text-muted-foreground hover:text-foreground max-md:grid max-md:h-11 max-md:w-8 max-md:place-items-center max-md:p-0';
+  return (
+    <div className="flex items-center gap-2 max-md:h-11 max-md:pr-12 max-md:pl-1.5">
+      {avatar}
+      <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground max-md:text-[14px] max-md:leading-5">
+        <span className="font-medium text-foreground">{label}</span>
+        {title !== undefined && (
+          <>
+            {' · about '}
+            <button
+              type="button"
+              data-testid={titleTestId}
+              onClick={() => {
+                // The item takes over: the questions do not stay up over it.
+                useNeedsYouStore.getState().closeInbox();
+                // Where Back returns to, over Ask: the line that opened them.
+                document.querySelector<HTMLElement>('[data-ask-focus="needs-you"]')?.focus({ preventScroll: true });
+                onTitle();
+              }}
+              className="rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {title}
+            </button>
+          </>
+        )}
+      </p>
+      {count > 1 && (
+        <span className="flex shrink-0 items-center gap-0.5">
+          <span className="text-2xs tabular-nums text-muted-foreground max-md:text-[13px]" data-testid={pageTestId}>
+            {at + 1} of {count}
+          </span>
+          <button type="button" aria-label="Previous question" onClick={() => onPage(at - 1)} className={arrow}>
+            <ChevronLeft className="size-3.5 max-md:size-4" aria-hidden />
+          </button>
+          <button type="button" aria-label="Next question" onClick={() => onPage(at + 1)} className={arrow}>
+            <ChevronRight className="size-3.5 max-md:size-4" aria-hidden />
+          </button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One asker's questions, on the app's one question card
+ * (components/ai/option-rows.tsx): who asked and about which item, the
+ * question, lettered choices, and a white box for the user's own words with
+ * the send key in it. An asker with several open questions pages through
+ * them ("1 of 2"). A sent answer folds to one line with Undo, and goes to the
+ * agent when the undo window closes (lib/needs-you-store.ts).
  *
  * Keys, while focus is in the card and not in the field: A to H pick a
- * choice, ← → page, Enter submits.
+ * choice, ← → page, Enter sends.
  */
-/**
- * How a card is framed: 'card' is its own bordered surface (Ask home's Needs
- * you, which sits on a panel); 'bare' leaves the frame to whatever holds it
- * (the Ask key's peek, where the popover is the card), so there is never a
- * card inside a card.
- */
-export type QuestionFrame = 'card' | 'bare';
-export const QUESTION_FRAME: Record<QuestionFrame, string> = {
-  card: 'rounded-xl border border-border bg-card px-3 py-2.5',
-  bare: 'px-5 py-4',
-};
-
 export function AskerCard({
   asker,
   focusItemId,
-  frame = 'card',
 }: {
   asker: Asker;
   focusItemId?: string | null;
-  frame?: QuestionFrame;
 }) {
   const pending = useNeedsYouStore((s) => s.pending);
   const undo = useNeedsYouStore((s) => s.undo);
@@ -59,57 +117,26 @@ export function AskerCard({
     <div
       data-testid="asker-card"
       data-asker={asker.assignee}
-      className={cn('flex flex-col gap-2', QUESTION_FRAME[frame])}
+      className={QUESTION_PAD}
     >
-      <div className="flex items-center gap-2">
-        <AskerAvatar asker={asker} />
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{asker.label}</span>
-          {current && (
-            <>
-              {' · about '}
-              <button
-                type="button"
-                data-testid="asker-card-item"
-                onClick={() => openItemFromAsk(current)}
-                className="rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                {current.title}
-              </button>
-            </>
-          )}
-        </p>
-        {open.length > 1 && (
-          <span className="flex shrink-0 items-center gap-0.5">
-            <span className="text-2xs tabular-nums text-muted-foreground" data-testid="asker-card-page">
-              {index + 1} of {open.length}
-            </span>
-            <button
-              type="button"
-              aria-label="Previous question"
-              onClick={() => page(index - 1)}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-            >
-              <ChevronLeft className="size-3.5" aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label="Next question"
-              onClick={() => page(index + 1)}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-            >
-              <ChevronRight className="size-3.5" aria-hidden />
-            </button>
-          </span>
-        )}
-      </div>
+      <AskerHead
+        avatar={<AskerAvatar asker={asker} className="max-md:size-[26px] max-md:text-xs" />}
+        label={asker.label}
+        title={current?.title}
+        onTitle={() => current && openItemFromAsk(current)}
+        titleTestId="asker-card-item"
+        pageTestId="asker-card-page"
+        at={index}
+        count={open.length}
+        onPage={page}
+      />
 
       {held.map((item) => (
         <div
           key={item.id}
           data-testid="asker-card-answered"
           data-item-id={item.id}
-          className="flex items-center gap-2 rounded-lg bg-secondary px-2.5 py-1.5 text-sm"
+          className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--paper-3)] px-2.5 py-1.5 text-sm max-md:min-h-11"
         >
           <Check className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-foreground">
@@ -147,7 +174,7 @@ export function AskerAvatar({ asker, className }: { asker: Pick<Asker, 'label'>;
     <span
       aria-hidden
       className={cn(
-        'grid size-5 shrink-0 place-items-center rounded-full bg-ai/15 text-(length:--text-2xs) font-semibold text-ai ring-2 ring-card',
+        'grid size-5 shrink-0 place-items-center rounded-full bg-ai/15 text-(length:--text-2xs) font-semibold text-ai ring-2 ring-transparent',
         className
       )}
     >
@@ -162,7 +189,6 @@ function Question({ item, onPage }: { item: AgentItem; onPage?: (delta: number) 
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const fieldId = useId();
-  const fieldRef = useRef<HTMLInputElement>(null);
   const question = item.aiResult?.trim();
   const value = typed.trim() || picked || '';
 
@@ -170,14 +196,10 @@ function Question({ item, onPage }: { item: AgentItem; onPage?: (delta: number) 
     if (!value) return;
     answer(item, value);
   };
-  const clear = () => {
-    setPicked(null);
-    setTyped('');
-  };
 
   return (
     <div
-      className="flex flex-col gap-2"
+      className="flex flex-col"
       data-testid="asker-card-question"
       data-item-id={item.id}
       onKeyDown={(e) => {
@@ -202,9 +224,9 @@ function Question({ item, onPage }: { item: AgentItem; onPage?: (delta: number) 
         }
       }}
     >
-      {question && <p className="text-sm font-medium text-foreground">{question}</p>}
+      {question && <p className={cn(QUESTION_TEXT, 'px-1 pt-3 pb-2 max-md:px-1.5 max-md:pt-2 max-md:pb-3')}>{question}</p>}
       {options.length > 0 && (
-        <ul className="flex flex-col gap-1" aria-label={question ?? 'Choices'}>
+        <ul className="q-rows mb-2.5 max-md:mb-3" aria-label={question ?? 'Choices'}>
           {options.map((option, i) => {
             const on = picked === option && !typed.trim();
             return (
@@ -229,13 +251,11 @@ function Question({ item, onPage }: { item: AgentItem; onPage?: (delta: number) 
           })}
         </ul>
       )}
-      <div className={OWN_WORDS_ROW}>
-        <Pencil className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <OwnWords send={<SendAnswer testId="asker-card-submit" ready={!!value} onClick={submit} />}>
         <label htmlFor={fieldId} className="sr-only">
           Your own words
         </label>
         <input
-          ref={fieldRef}
           id={fieldId}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -249,32 +269,9 @@ function Question({ item, onPage }: { item: AgentItem; onPage?: (delta: number) 
           }}
           placeholder="Your own words…"
           data-testid="asker-card-input"
-          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          className={cn(OWN_WORDS_FIELD, '-mx-1 px-1 h-[38px] max-md:h-12')}
         />
-      </div>
-      <div className="flex items-center justify-end gap-1.5">
-        <button
-          type="button"
-          data-testid="asker-card-clear"
-          disabled={!picked && !typed}
-          onClick={() => {
-            clear();
-            fieldRef.current?.focus({ preventScroll: true });
-          }}
-          className="h-7 rounded-full px-3 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40"
-        >
-          Clear
-        </button>
-        <button
-          type="button"
-          data-testid="asker-card-submit"
-          disabled={!value}
-          onClick={submit}
-          className={buttonVariants({ size: 'sm' })}
-        >
-          Submit
-        </button>
-      </div>
+      </OwnWords>
     </div>
   );
 }

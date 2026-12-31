@@ -193,13 +193,8 @@ export function RightRail({
   let header;
   let body = null;
   if (!top) {
-    const actions = (
-      <>
-        <HistoryButton />
-        <NewChatButton />
-      </>
-    );
-    header = <RailHeader home title="Ask" actions={actions} onClose={close} />;
+    // No "+": home is a new chat already.
+    header = <RailHeader home title="Ask" actions={<HistoryButton />} onClose={close} />;
     body = <AskHome />;
   } else if (top.kind === 'history') {
     header = <RailHeader back={{ label: backTo, onBack: back }} title="History" actions={<NewChatButton />} onClose={close} />;

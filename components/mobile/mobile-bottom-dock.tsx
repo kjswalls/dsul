@@ -10,6 +10,7 @@ import { ProposalCard, ProposalLookProvider } from '@/components/ai/proposal-car
 import { useNeedsYouCount } from '@/components/ai/needs-you/needs-you-badge';
 import { Omnibar } from '@/components/sidebar/omnibar';
 import { DockNoticesMobile } from '@/components/sidebar/dock-notices';
+import { QuestionHintDock } from '@/components/ai/ask/question-hint';
 import { FootSlot } from '@/components/notices/tucked-notice';
 import { useToastAnchor } from '@/hooks/use-toast-anchor';
 import { useShellVar } from '@/hooks/use-shell-var';
@@ -22,6 +23,7 @@ import {
 } from '@/lib/mobile-nav-store';
 import {
   revealChat,
+  useAskHomeShown,
   useChatCardHomeShown,
   useChatCardSurface,
   useChatHostCard,
@@ -89,6 +91,7 @@ export function MobileBottomDock() {
    * here would be a field that sends nowhere.
    */
   const chatBar = activeTab === 'chat' && (canChat || pending);
+  const askHome = useAskHomeShown('phone') && chatBar;
   // The setup page (or the fix home) is what the chat tab shows: read by the
   // arrival rule below, which must tell arriving on Ask from Ask arriving.
   const onSetupPage = activeTab === 'chat' && setupPageShown(caps);
@@ -217,6 +220,8 @@ export function MobileBottomDock() {
             on different screens. The standing questions, then what was just
             said, on top of them. */}
         <DockNoticesMobile />
+        {/* Ask home's: what waits on you, one line (Kirby, 2026-12-31). */}
+        {askHome && <QuestionHintDock />}
         <FootSlot />
         <div
           // Focus handoff target for a row that dismisses itself under the

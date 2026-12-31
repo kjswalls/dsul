@@ -773,7 +773,7 @@ export function AgentStatus({ item }: { item: Item }) {
  *
  * Without this the agent can ask a question and nobody can answer it — the loop
  * is open at exactly the point where a human is needed. The options and the
- * answer are shared with Ask home's Needs-you card: which options belong to the
+ * answer are shared with the question card (needs-you/asker-card.tsx): which options belong to the
  * question on screen, and why they are tagged to it, is hooks/use-agent-
  * question.ts; what an answer writes (the reply on the trail, then the flip
  * back to `queued`, the load-bearing half) is lib/agent-question.ts.

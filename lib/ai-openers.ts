@@ -21,7 +21,7 @@
  * and the "Still waiting" heading in item-registry.ts): no opener may name a
  * failure, count a miss, or imply lateness. "What's been sitting?" is the
  * shape to keep — permission, phrased in the user's own voice, because they are
- * the one about to say it. Ask home's load line (lib/ask-home.ts) joins it.
+ * the one about to say it.
  */
 
 import { isOpenLoopOn } from './active'
@@ -72,11 +72,11 @@ export interface OpenerContext {
 /** `selectOverdue` requires the set; only this module's callers may omit it. */
 const EMPTY_IDS: ReadonlySet<string> = new Set()
 
-/** Ask home: two, under everything else it shows. */
+/** Ask home: two, over its box. */
 export const HOME_OPENERS = 2
 
-/** A new chat's empty state: three, then "Help me start…" as a fourth. */
-export const NEW_CHAT_OPENERS = 3
+/** A new chat over a conversation: home's two, then "Help me start…". One line of chips on both screens. */
+export const NEW_CHAT_OPENERS = 2
 
 /**
  * Where the day turns from "what's today" to "what's tomorrow": from 16:00 the
@@ -97,9 +97,7 @@ export const BUSY_DAY_THRESHOLD = 6
 
 /**
  * Everything that lands on `todayStr`, open or not: the day as the grid draws
- * it. `openToday` is this less what is already discharged; Ask home's load line
- * (lib/ask-home.ts) counts both halves, so "8 things today · 2 done" and the
- * openers can never disagree about what "today" holds.
+ * it. `openToday` is this less what is already discharged.
  *
  * The date test deliberately mirrors `deriveDayItems` (lib/day-items.ts) rule
  * for rule, because this decides which opener the user is offered and the two

@@ -13,7 +13,7 @@ export const READY_AFTER_MS = 1500;
 /**
  * The tappable answers to an agent's question on `item`, if it offered any for
  * the question on screen (lib/agent-question.ts `pickOpenQuestionOptions`).
- * Used by the item's AgentReply and by Ask home's Needs-you card.
+ * Used by the item's AgentReply and by the question card (components/ai/needs-you/asker-card.tsx).
  *
  * Fetched per item rather than lifted from the Activity section: this only
  * runs while the item is `blocked`, so the query is rare, and the sections are

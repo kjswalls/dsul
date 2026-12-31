@@ -121,7 +121,8 @@ describe('AskerCard', () => {
     const question = screen.getByTestId('asker-card-question');
     fireEvent.keyDown(screen.getAllByTestId('asker-card-option')[0], { key: 'b' });
     expect(screen.getAllByTestId('asker-card-option')[1]).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('asker-card-clear'));
+    // Pressed again, a picked choice is let go.
+    fireEvent.click(screen.getAllByTestId('asker-card-option')[1]);
     expect(screen.getAllByTestId('asker-card-option')[1]).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(within(question).getAllByTestId('asker-card-option')[1]);
     fireEvent.click(submit);

@@ -71,7 +71,7 @@ export function NeedsYouInbox() {
 
   return (
     <>
-      {prep > 0 && <PrepAskerCard frame="bare" />}
+      {prep > 0 && <PrepAskerCard />}
       {groups.map((g, i) => (
         <Fragment key={`${g.assignee}:${inbox.focus ?? ''}`}>
           {(prep > 0 || i > 0) && <div aria-hidden className="h-px shrink-0 bg-border" />}
@@ -79,7 +79,6 @@ export function NeedsYouInbox() {
             // Keyed on the focus too: a block opening the inbox on its own item
             // turns an open card to that page.
             asker={g}
-            frame="bare"
             focusItemId={g.items.some((it) => it.id === inbox.focus) ? inbox.focus : null}
           />
         </Fragment>
@@ -90,7 +89,7 @@ export function NeedsYouInbox() {
 
 /** The inbox's popover surface, shared by the Ask key's count and the header pill. */
 export const INBOX_SURFACE =
-  'flex max-h-[min(70vh,640px)] w-[380px] flex-col overflow-y-auto rounded-xl p-0 shadow-[var(--shadow-elev-lg)]';
+  'q-ground flex max-h-[min(70vh,640px)] w-[380px] flex-col overflow-y-auto rounded-[18px] p-0 shadow-[var(--shadow-elev-lg)]';
 
 /**
  * Needs you, in the canvas's header row (memory/plans/power-mode.md, build
@@ -98,13 +97,12 @@ export const INBOX_SURFACE =
  *
  * Only without Ask (Kirby's pick, 2026-10-24). With Ask, the count is a
  * bubble on the Ask key (components/ai/rail/ask-opener.tsx) that opens the
- * same inbox, and Ask home's Needs you lists every question. This pill is
+ * same inbox, and so does the line over Ask's own box (../ask/question-hint.tsx). This pill is
  * left for an account whose agent asks while no model answers, which has no
  * Ask key to wear the count.
  *
  * Quiet until used: nothing renders while nothing waits on the user, and it
- * waits for fresh data (lib/planner-ready.ts) for the reason Ask home's own
- * Needs you does: answering is a write, and the look-only preview would
+ * waits for fresh data (lib/planner-ready.ts): answering is a write, and the look-only preview would
  * offer a question already answered elsewhere.
  *
  * A grid block's short card opens the same inbox on its own item
@@ -136,9 +134,9 @@ export function NeedsYouBadge({ className }: { className?: string }) {
           )}
         >
           <span className="flex -space-x-1.5" aria-hidden>
-            {prep > 0 && <PrepAskerAvatar />}
+            {prep > 0 && <PrepAskerAvatar className="ring-card" />}
             {groups.slice(0, MAX_AVATARS - (prep > 0 ? 1 : 0)).map((g) => (
-              <AskerAvatar key={g.assignee} asker={g} />
+              <AskerAvatar key={g.assignee} asker={g} className="ring-card" />
             ))}
           </span>
           <span className={cn('tabular-nums', open > 0 ? 'text-warning-text' : 'text-muted-foreground')}>

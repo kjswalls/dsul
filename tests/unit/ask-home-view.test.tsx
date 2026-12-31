@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 /**
- * Ask home's content (PR-2 checkpoint C3), rendered: the greeting, the load
- * line, Needs you, With AI activity, the two chips and the static label. The
+ * Ask home's content (PR-2 checkpoint C3), rendered: the blank page, the
+ * line about what waits on you, the two chips and the static label. The
  * words themselves are pinned in ask-home.test.ts; this pins what the user
  * sees and what a tap does, over the real stores, with only the db layer and
  * the conversation API faked.
@@ -47,15 +47,14 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { AskHome } from '@/components/ai/ask/ask-home';
-import { ASK_SECTION_HEADING } from '@/components/ai/ask/section-heading';
-import { fetchItemEvents } from '@/lib/db';
-import { READY_AFTER_MS } from '@/hooks/use-agent-question';
+import { QuestionHintDock } from '@/components/ai/ask/question-hint';
 import { AskGreeting } from '@/components/ai/ask/ask-greeting';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useSessionUserStore } from '@/lib/session-user-store';
 import { useRailStore } from '@/lib/rail-store';
 import { useAISettingsStore } from '@/lib/ai-settings-store';
 import { useUIStore } from '@/lib/ui-store';
+import { useNeedsYouStore } from '@/lib/needs-you-store';
 import { useProposalStore } from '@/lib/proposal-store';
 import { chatTransport } from '@/lib/chat-transport';
 import { httpConversationsApi } from '@/lib/conversations-api';
@@ -63,14 +62,12 @@ import {
   clearChatState,
   configureConversations,
   conversationsSettled,
-  useConversationsStore,
 } from '@/lib/conversations-store';
 import { resetAgentFreshness } from '@/hooks/use-agent-freshness';
 import { answerAgentQuestion } from '@/lib/agent-question';
 import { seedAI, CONNECTED_MODEL } from './helpers/ai-fixtures';
-import { fakeApi, fakeTransport, summary } from './helpers/conversations-fakes';
+import { fakeApi, fakeTransport } from './helpers/conversations-fakes';
 import type { Item } from '@/lib/planner-types';
-import type { ConversationSummary } from '@/lib/conversation-types';
 
 const TODAY = '2026-10-02';
 const NOW = Date.parse('2026-10-02T10:00:00.000Z');
@@ -98,21 +95,6 @@ const ask = (q: string, options: unknown[]): Ev[] => [
 
 function setItems(items: Item[]) {
   usePlannerStore.setState({ items, tasks: items.filter((i) => i.type !== 'habit') } as never);
-}
-
-/** Conversations as History's list holds them, fresh: Ask home lists from the list (D8). */
-function setConversations(...rows: ConversationSummary[]) {
-  useConversationsStore.setState((s) => ({
-    summaries: Object.fromEntries(rows.map((r) => [r.id, r])),
-    list: {
-      ...s.list,
-      ids: rows.filter((r) => !r.starred).map((r) => r.id),
-      starredIds: rows.filter((r) => r.starred).map((r) => r.id),
-      cursor: null,
-      status: 'loaded',
-      fetchedAt: Date.now(),
-    },
-  }));
 }
 
 beforeAll(() => {
@@ -171,247 +153,120 @@ afterEach(async () => {
 
 const home = () => document.querySelector('[data-ask-home]') as HTMLElement;
 const greetingEl = () => home().querySelector('[data-ask-greeting]') as HTMLElement;
-const loadEl = () => home().querySelector('[data-ask-load]');
-const cards = () => screen.queryAllByTestId('needs-you-card');
-const activity = () => screen.queryAllByTestId('ai-activity-row');
 
-/* ── greeting and load line ──────────────────────────────────────────── */
+/* ── the blank page ──────────────────────────────────────────────────── */
 
-describe('the greeting', () => {
-  it('reads "Morning, Kirby." in the serif, with no mark of its own', () => {
-    render(<AskHome />);
-    expect(greetingEl()).toHaveTextContent(/^Morning, Kirby\.$/);
-    expect(greetingEl()).toHaveAttribute('data-ask-greeting', 'home');
-    expect(greetingEl()).toHaveClass('font-serif', 'text-[15px]');
+describe('the page', () => {
+  it.each(['rail', 'mobile'] as const)('is the tiles and "Morning, Kirby", with no mark or period (%s)', (variant) => {
+    setItems([task('a', { duration: 90 }), task('b')]);
+    render(<AskHome variant={variant} />);
+    expect(greetingEl()).toHaveTextContent(/^Morning, Kirby$/);
+    expect(greetingEl()).toHaveClass('font-serif');
     expect(greetingEl().querySelector('svg')).toBeNull();
+    expect(home().querySelector('[data-ask-tiles]')).not.toBeNull();
+    // Nothing else says anything: no load line, no list, no card.
+    expect(home().querySelector('[data-ask-scroller]')).toHaveTextContent(/^Morning, Kirby$/);
   });
 
   it('drops the name when there is none, and turns at noon', () => {
     useSessionUserStore.setState({ user: null });
     vi.setSystemTime(Date.parse('2026-10-02T12:00:00.000Z'));
     render(<AskHome />);
-    expect(greetingEl()).toHaveTextContent(/^Afternoon\.$/);
+    expect(greetingEl()).toHaveTextContent(/^Afternoon$/);
   });
 
-  it("leads a new chat larger, under the AI's mark, with no period", () => {
-    render(<AskGreeting variant="new-chat" />);
-    const el = document.querySelector('[data-ask-greeting="new-chat"]') as HTMLElement;
-    expect(el).toHaveTextContent(/^Morning, Kirby$/);
-    expect(el).toHaveClass('font-serif', 'text-[24px]');
-    // The AI's mark in its own colours, at 24px; the honey sparkle is gone.
-    const mark = el.querySelector('svg');
-    expect(mark).toHaveAttribute('data-ask-mark');
-    expect(mark).toHaveAttribute('data-tone', 'aurora');
-    expect(mark).toHaveClass('size-6');
-    expect(el.querySelector('.lucide-sparkles')).toBeNull();
+  it('never fades the lime: every tile is a solid mix with the page', () => {
+    render(<AskHome />);
+    const tiles = [...home().querySelectorAll<SVGElement>('[data-ask-tiles] rect')];
+    expect(tiles.length).toBeGreaterThan(40);
+    for (const t of tiles) expect(t.outerHTML).not.toMatch(/opacity|transparent/);
+  });
+
+  it('keeps its setup-page size, with a period and no mark, where nothing answers yet', () => {
+    render(<AskGreeting variant="home" />);
+    const el = document.querySelector('[data-ask-greeting="home"]') as HTMLElement;
+    expect(el).toHaveTextContent(/^Morning, Kirby\.$/);
+    expect(el.querySelector('svg')).toBeNull();
   });
 });
 
-describe('the load line', () => {
-  it("counts the day's total and what is done", () => {
-    setItems([
-      ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => task(id)),
-      task('g', { status: 'completed' }),
-      task('h', { status: 'completed' }),
-    ]);
-    render(<AskHome />);
-    expect(loadEl()).toHaveTextContent(/^8 things today · 2 done\.$/);
-  });
+/* ── what waits on you ───────────────────────────────────────────────── */
 
-  it('offers no hours free: with the review retired there is no day end to count to', () => {
-    setItems([task('a', { duration: 180 }), task('b', { duration: 120 })]);
-    render(<AskHome />);
-    expect(loadEl()).toHaveTextContent(/^About 5h planned\.$/);
-  });
-
-  it('is not there on an empty day', () => {
-    render(<AskHome />);
-    expect(loadEl()).toBeNull();
-  });
-});
-
-/* ── needs you ───────────────────────────────────────────────────────── */
-
-describe('Needs you', () => {
+describe('the question hint', () => {
   const DENTIST = blocked('dentist', 'Book the dentist', 'Tue 3pm or Thu 10am?', ago(30));
+  const VET = blocked('vet', 'Call the vet', 'Which day?', ago(10));
+  const hint = () => screen.queryByTestId('question-hint');
+  const inbox = () => useNeedsYouStore.getState().inbox.open;
 
-  it('draws the question as the mock does, and answers it with a tap', async () => {
-    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm', 'Thu 10am']);
+  afterEach(() => {
+    act(() => useNeedsYouStore.setState({ pending: {}, inbox: { open: false, focus: null } }));
+  });
+
+  it('is not there while nothing waits', () => {
+    render(<AskHome />);
+    expect(hint()).toBeNull();
+  });
+
+  it('names the one item, or counts them', () => {
     setItems([DENTIST]);
     render(<AskHome />);
-
-    const card = screen.getByTestId('needs-you-card');
-    expect(card).toHaveTextContent('OpenClaw needs you');
-    expect(card).toHaveTextContent('Book the dentist: Tue 3pm or Thu 10am?');
-    await waitFor(() => expect(within(card).getAllByTestId('needs-you-option')).toHaveLength(2));
-    expect(within(card).getByTestId('needs-you-other')).toHaveTextContent('Other…');
-    // With options to tap, no field until "Other…" asks for one.
-    expect(within(card).queryByTestId('needs-you-answer')).toBeNull();
-
-    fireEvent.click(within(card).getByRole('button', { name: 'Thu 10am' }));
-    expect(hoisted.recordAgentReply).toHaveBeenCalledWith('dentist', 'task', 'Thu 10am');
-    // Re-queued: out of Needs you, and spinning under With AI activity.
-    expect(screen.queryByTestId('needs-you')).toBeNull();
-    const row = activity().find((r) => r.textContent?.includes('Book the dentist'));
-    expect(row).toHaveAttribute('data-state', 'working');
+    expect(hint()).toHaveTextContent('A question about “Book the dentist”');
+    act(() => setItems([DENTIST, VET]));
+    expect(hint()).toHaveTextContent('2 questions for you');
   });
 
-  it('"Other…" opens a field, takes the caret there, and Enter sends', async () => {
-    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm']);
+  it('waits for fresh data: none over the look-only preview', () => {
     setItems([DENTIST]);
-    render(<AskHome />);
-    const other = await screen.findByTestId('needs-you-other');
-    fireEvent.click(other);
-    const field = screen.getByTestId('needs-you-answer');
-    expect(document.activeElement).toBe(field);
-    expect(screen.queryByTestId('needs-you-other')).toBeNull();
-
-    fireEvent.change(field, { target: { value: 'Friday morning' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(hoisted.recordAgentReply).toHaveBeenCalledWith('dentist', 'task', 'Friday morning');
-  });
-
-  it('Escape with text clears it and is consumed; on an empty field it passes', async () => {
-    setItems([DENTIST]);
-    render(<AskHome />);
-    const field = await screen.findByTestId('needs-you-answer');
-    fireEvent.change(field, { target: { value: 'Fri' } });
-    // fireEvent returns false when the handler called preventDefault.
-    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
-    expect(field).toHaveValue('');
-    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(true);
-    expect(hoisted.recordAgentReply).not.toHaveBeenCalled();
-  });
-
-  it('shows the field outright with no options, without taking focus', async () => {
-    setItems([DENTIST]);
-    render(<AskHome />);
-    const field = await screen.findByTestId('needs-you-answer');
-    expect(field).toHaveAttribute('placeholder', 'Your own words…');
-    expect(screen.queryByTestId('needs-you-other')).toBeNull();
-    expect(document.activeElement).not.toBe(field);
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(hoisted.recordAgentReply).not.toHaveBeenCalled();
-  });
-
-  it('never paints the field ahead of the chips: it waits for the trail to answer', async () => {
-    // The field painted first and was then swapped for the chips, taking a
-    // caret (and any words) already in it.
-    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm', 'Thu 10am']);
-    setItems([DENTIST]);
-    render(<AskHome />);
-    expect(screen.queryByTestId('needs-you-answer')).toBeNull();
-    await waitFor(() => expect(screen.getAllByTestId('needs-you-option')).toHaveLength(2));
-    expect(screen.queryByTestId('needs-you-answer')).toBeNull();
-  });
-
-  it('a trail that fails still leaves the field to answer in', async () => {
-    vi.mocked(fetchItemEvents).mockImplementationOnce(async () => {
-      throw new Error('offline');
-    });
-    setItems([DENTIST]);
-    render(<AskHome />);
-    expect(await screen.findByTestId('needs-you-answer')).toBeInTheDocument();
-  });
-
-  it('a trail that never answers stops being waited on after READY_AFTER_MS', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    vi.setSystemTime(NOW);
-    vi.mocked(fetchItemEvents).mockImplementationOnce(() => new Promise(() => {}));
-    setItems([DENTIST]);
-    render(<AskHome />);
-    act(() => void vi.advanceTimersByTime(READY_AFTER_MS - 1));
-    expect(screen.queryByTestId('needs-you-answer')).toBeNull();
-    act(() => void vi.advanceTimersByTime(1));
-    expect(screen.getByTestId('needs-you-answer')).toBeInTheDocument();
-  });
-
-  it('heads the cards "Needs you · N", in the section headings\' type', () => {
-    setItems([DENTIST, blocked('vet', 'Call the vet', 'Which day?', ago(10))]);
-    render(<AskHome />);
-    const heading = screen.getByRole('heading', { level: 3, name: 'Needs you · 2' });
-    expect(heading.className).toBe(ASK_SECTION_HEADING);
-    expect(screen.getByRole('region', { name: 'Needs you · 2' })).toBe(screen.getByTestId('needs-you'));
-  });
-
-  it('an answer by keyboard hands focus to the row the item became, not to <body>', async () => {
-    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm', 'Thu 10am']);
-    setItems([DENTIST]);
-    render(<AskHome />);
-    const option = await screen.findByRole('button', { name: 'Thu 10am' });
-    option.focus();
-    fireEvent.click(option);
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-ask-focus', 'item:dentist'));
-    expect(document.activeElement).toHaveAttribute('data-state', 'working');
-  });
-
-  it('so does Enter in the field', async () => {
-    setItems([DENTIST, blocked('vet', 'Call the vet', 'Which day?', ago(10))]);
-    render(<AskHome />);
-    const field = await within(cards()[0]).findByTestId('needs-you-answer');
-    field.focus();
-    fireEvent.change(field, { target: { value: 'Thursday' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(hoisted.recordAgentReply).toHaveBeenCalledWith('dentist', 'task', 'Thursday');
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-ask-focus', 'item:dentist'));
-  });
-
-  it('a card answered with the mouse leaves focus where it was', async () => {
-    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm', 'Thu 10am']);
-    setItems([DENTIST]);
-    render(<AskHome />);
-    const box = home().querySelector('[data-ask-composer] textarea') as HTMLElement;
-    box.focus();
-    fireEvent.click(await screen.findByRole('button', { name: 'Thu 10am' }));
-    await new Promise((r) => setTimeout(r, 5));
-    expect(document.activeElement).toBe(box);
-  });
-
-  it('shows three, longest-waiting first, then "Show 2 more" opens the rest in place', () => {
-    setItems([
-      blocked('n1', 'One', 'Q1', ago(10)),
-      blocked('n2', 'Two', 'Q2', ago(50)),
-      blocked('n3', 'Three', 'Q3', ago(40)),
-      blocked('n4', 'Four', 'Q4', ago(30)),
-      blocked('n5', 'Five', 'Q5', ago(20)),
-    ]);
-    render(<AskHome />);
-    expect(cards().map((c) => c.dataset.itemId)).toEqual(['n2', 'n3', 'n4']);
-    fireEvent.click(screen.getByTestId('needs-you-more'));
-    expect(cards().map((c) => c.dataset.itemId)).toEqual(['n2', 'n3', 'n4', 'n5', 'n1']);
-    expect(screen.queryByTestId('needs-you-more')).toBeNull();
-  });
-
-  it('"Show N more" by keyboard hands focus to the first card it showed', async () => {
-    setItems(['n1', 'n2', 'n3', 'n4', 'n5'].map((id, i) => blocked(id, id, 'Q', ago(50 - i))));
-    render(<AskHome />);
-    const more = screen.getByTestId('needs-you-more');
-    expect(more).toHaveClass('focus-visible:ring-2');
-    more.focus();
-    fireEvent.click(more);
-    await waitFor(() => expect(document.activeElement).toBe(within(cards()[3]).getByTestId('needs-you-title')));
-  });
-
-  it('waits for fresh data: none over the look-only preview, the cards once it lands', () => {
-    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm', 'Thu 10am']);
-    setItems([DENTIST]);
-    // The preview (lib/planner-ready.ts): last session's rows, the load still in flight.
     usePlannerStore.setState({ isLoading: true, isPreview: true } as never);
     try {
       render(<AskHome />);
-      expect(screen.queryByTestId('needs-you')).toBeNull();
+      expect(hint()).toBeNull();
       act(() => usePlannerStore.setState({ isLoading: false, isPreview: false } as never));
-      expect(cards()).toHaveLength(1);
+      expect(hint()).not.toBeNull();
     } finally {
       usePlannerStore.setState({ isLoading: false, isPreview: false } as never);
     }
   });
 
-  it('an answer made over the preview anyway writes nothing, not even the reply', () => {
+  it.each([
+    ['the rail', () => <AskHome />],
+    ['the phone', () => <QuestionHintDock />],
+  ])('opens the question card and takes an answer (%s)', async (_where, ui) => {
+    hoisted.events.dentist = ask('Tue 3pm or Thu 10am?', ['Tue 3pm', 'Thu 10am']);
+    setItems([DENTIST]);
+    render(ui());
+    fireEvent.click(hint()!);
+    const card = within(await screen.findByTestId('needs-you-inbox'));
+    await waitFor(() => expect(card.getAllByTestId('asker-card-option')).toHaveLength(2));
+    const send = card.getByTestId('asker-card-submit');
+    expect(send).toHaveAccessibleName('Send answer');
+    expect(send).toBeDisabled();
+    fireEvent.click(card.getAllByTestId('asker-card-option')[1]);
+    expect(send).toBeEnabled();
+    fireEvent.click(send);
+    expect(useNeedsYouStore.getState().pending.dentist?.text).toBe('Thu 10am');
+    // Up while the answer can be taken back.
+    expect(card.getByTestId('asker-card-undo')).toBeInTheDocument();
+    act(() => useNeedsYouStore.getState().flush());
+    expect(hoisted.recordAgentReply).toHaveBeenCalledWith('dentist', 'task', 'Thu 10am');
+    await waitFor(() => expect(inbox()).toBe(false));
+    expect(hint()).toBeNull();
+  });
+
+  it('holds the inbox while it is up, and shuts it when Ask goes', async () => {
+    setItems([DENTIST]);
+    const { unmount } = render(<AskHome />);
+    expect(useNeedsYouStore.getState().hosts).toBe(1);
+    act(() => useNeedsYouStore.getState().openInbox('dentist'));
+    unmount();
+    await waitFor(() => expect(inbox()).toBe(false));
+    expect(useNeedsYouStore.getState().hosts).toBe(0);
+  });
+
+  it('an answer made over the look-only preview writes nothing, not even the reply', () => {
     setItems([DENTIST]);
     usePlannerStore.setState({ isLoading: true, isPreview: true } as never);
     try {
-      // The write barrier would refuse the re-queue, so the reply must not go alone.
       expect(answerAgentQuestion(DENTIST, 'Thu 10am')).toBe(false);
       expect(hoisted.recordAgentReply).not.toHaveBeenCalled();
     } finally {
@@ -419,126 +274,6 @@ describe('Needs you', () => {
     }
     expect(answerAgentQuestion(DENTIST, 'Thu 10am')).toBe(true);
     expect(hoisted.recordAgentReply).toHaveBeenCalledWith('dentist', 'task', 'Thu 10am');
-  });
-
-  it('reads "AI needs you" for the AI, and its title opens the item', () => {
-    setItems([task('mine', { title: 'Sort the receipts', assignee: 'beacon', aiStatus: 'blocked', aiResult: 'Which year?' })]);
-    render(<AskHome />);
-    expect(screen.getByTestId('needs-you-card')).toHaveTextContent('AI needs you');
-    const title = screen.getByTestId('needs-you-title');
-    expect(title).toHaveAttribute('data-ask-focus', 'needs:mine');
-    fireEvent.click(title);
-    const dialog = useUIStore.getState().activeDialog as { type: string; item?: { id: string } };
-    expect(dialog.type).toBe('edit-item');
-    expect(dialog.item?.id).toBe('mine');
-  });
-});
-
-/* ── with AI activity ────────────────────────────────────────────────── */
-
-describe('With AI activity', () => {
-  it('lists runs and today’s conversations, newest first, each worded', () => {
-    setItems([
-      task('gift', { title: 'Gift for Ari', assignee: 'openclaw', aiStatus: 'working', aiStatusAt: ago(12) }),
-      task('phone', { title: 'Phone plans', assignee: 'openclaw', aiStatus: 'done', aiStatusAt: ago(60) }),
-      task('plumber', { title: 'Find a plumber', assignee: 'openclaw', aiStatus: 'failed', aiStatusAt: ago(90) }),
-      task('taxes', { title: 'File taxes' }),
-    ]);
-    setConversations(
-      summary({ id: 'c1', title: 'Plan for today', lastMessageAt: '2026-10-02T08:02:00.000Z' }),
-      summary({ id: 'c2', itemId: 'taxes', title: 'taxes', lastMessageAt: '2026-10-02T07:40:00.000Z' })
-    );
-    render(<AskHome />);
-
-    const heading = screen.getByRole('heading', { name: 'With AI activity' });
-    // Needs you's heading type, on the rows' inset.
-    expect(heading).toHaveClass(...ASK_SECTION_HEADING.split(' '), 'px-2');
-    const rows = activity();
-    // Each glyph is an icon, with no text; the kind is said before the title.
-    expect(rows.map((r) => r.textContent)).toEqual([
-      'Working on: Gift for AriOpenClaw · 12m',
-      'Came back: Phone plansback',
-      "Couldn't finish: Find a plumberCouldn't finish",
-      'Conversation: Plan for today8:02',
-      'Item conversation: File taxes7:40',
-    ]);
-    // A state the kind already says is shown once and read once.
-    const meta = (r: HTMLElement) => r.lastElementChild as HTMLElement;
-    expect(rows.map((r) => meta(r).getAttribute('aria-hidden'))).toEqual([null, 'true', 'true', null, null]);
-    // An item's conversation is drawn as History draws it: lucide's square.
-    expect(rows[4].querySelector('svg[data-glyph="item"]')).not.toBeNull();
-    expect(rows[3].querySelector('svg[data-glyph="general"]')).not.toBeNull();
-    expect(rows.map((r) => r.dataset.state ?? null)).toEqual(['working', 'back', 'failed', null, null]);
-    expect(rows.map((r) => r.dataset.askFocus)).toEqual([
-      'item:gift',
-      'item:phone',
-      'item:plumber',
-      'conv:c1',
-      'conv:c2',
-    ]);
-  });
-
-  it('draws "back" with the lime dot, under no opacity', () => {
-    setItems([task('phone', { title: 'Phone plans', assignee: 'openclaw', aiStatus: 'done', aiStatusAt: ago(60) })]);
-    render(<AskHome />);
-    const dot = home().querySelector('[data-lime-dot]') as HTMLElement;
-    expect(dot).toHaveClass('bg-primary');
-    for (let el: HTMLElement | null = dot; el; el = el.parentElement) {
-      expect(el.className).not.toMatch(/(^|\s)opacity-/);
-    }
-  });
-
-  it('opens the item from a run’s row', () => {
-    setItems([task('gift', { title: 'Gift for Ari', assignee: 'openclaw', aiStatus: 'working', aiStatusAt: ago(12) })]);
-    render(<AskHome />);
-    fireEvent.click(activity()[0]);
-    const dialog = useUIStore.getState().activeDialog as { type: string; item?: { id: string } };
-    expect(dialog.type).toBe('edit-item');
-    expect(dialog.item?.id).toBe('gift');
-  });
-
-  it('pushes a general conversation from its row, to come back to that row', () => {
-    setConversations(summary({ id: 'c1', title: 'Plan for today', lastMessageAt: ago(5) }));
-    render(<AskHome />);
-    fireEvent.click(activity()[0]);
-    expect(useRailStore.getState().stacks.desktop.at(-1)).toEqual({
-      kind: 'conversation',
-      id: 'c1',
-      returnFocus: 'conv:c1',
-    });
-  });
-
-  it("opens an item's conversation as the item, asked to reveal its Conversation", () => {
-    setItems([task('taxes', { title: 'File taxes' })]);
-    setConversations(summary({ id: 'c2', itemId: 'taxes', title: 'taxes', lastMessageAt: ago(5) }));
-    render(<AskHome />);
-    fireEvent.click(activity()[0]);
-    const dialog = useUIStore.getState().activeDialog as { type: string; item?: { id: string } };
-    expect(dialog.item?.id).toBe('taxes');
-    expect(useRailStore.getState().pendingReveal).toEqual({ itemId: 'taxes' });
-    expect(useRailStore.getState().stacks.desktop).toEqual([]);
-  });
-
-  // The phone's Ask tab is the same home: the same clock (clockTime) on its rows.
-  it.each(['rail', 'mobile'] as const)('reads the time on the 24-hour clock under that setting (%s)', (variant) => {
-    usePlannerStore.setState({ timeFormat: '24h' });
-    setConversations(summary({ id: 'c1', title: 'Plan for today', lastMessageAt: '2026-10-02T08:02:00.000Z' }));
-    render(<AskHome variant={variant} />);
-    expect(activity()[0]).toHaveTextContent(/08:02$/);
-  });
-
-  it("lists History's conversations, not every summary this tab ever held", () => {
-    // A summary outlives its place in the list (a search hit, a conversation
-    // opened by id, one dropped by a refresh); only the list says what exists.
-    setConversations(
-      summary({ id: 'c1', title: 'Plan for today', lastMessageAt: ago(5) }),
-      summary({ id: 'c3', title: 'Starred one', starred: true, lastMessageAt: ago(20) })
-    );
-    useConversationsStore.setState((s) => ({
-      summaries: { ...s.summaries, c2: summary({ id: 'c2', title: 'Only a search hit', lastMessageAt: ago(1) }) },
-    }));
-    render(<AskHome />);
-    expect(activity().map((r) => r.dataset.askFocus)).toEqual(['conv:c1', 'conv:c3']);
   });
 });
 

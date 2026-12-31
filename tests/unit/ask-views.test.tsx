@@ -31,6 +31,7 @@ import { ItemConversationMenu, CONVERSATION_COPY, deleteDescription } from '@/co
 import { answererDividerCopy, answererDividers, REPLY_PROSE } from '@/components/ai/chat-transcript';
 import { ItemConversation } from '@/components/ai/item-conversation';
 import { ChatComposer } from '@/components/ai/chat-composer';
+import { newChat } from '@/lib/open-chat';
 import { useRailStore, type AskView } from '@/lib/rail-store';
 import { useUIStore } from '@/lib/ui-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -327,7 +328,8 @@ describe('History', () => {
   it('opens from Ask home’s header, and Back hands focus to the button', async () => {
     renderRail();
     const button = screen.getByRole('button', { name: 'History' });
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument();
+    // Home is a new chat already.
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
     act(() => button.focus());
     fireEvent.click(button);
     expect(stack()).toEqual([{ kind: 'history', returnFocus: 'history' }]);
@@ -787,7 +789,6 @@ describe('History', () => {
     act(() => useConversationsStore.setState({ saving: 'off' }));
     renderRail();
     expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument();
   });
 });
 
@@ -1708,30 +1709,31 @@ describe('a new chat', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   });
 
+  // A new chat over nothing (the palette's "New chat"); home has no "+".
+  const open = () => act(() => void newChat(false));
+
   const chipIds = () =>
     within(screen.getByTestId('chat-openers'))
       .getAllByRole('button')
       .map((c) => c.dataset.opener);
 
-  it('opens from "+" with the greeting, the box in the middle and four chips', async () => {
-    // Something overdue and nothing today: three openers, then "Help me start…".
+  it("is Ask home's blank page: the greeting, then one line of chips over the box at the foot", async () => {
+    // Something overdue and nothing today: two openers, then "Help me start…".
     usePlannerStore.setState({ items: [DENTIST, task({ id: 't3', title: 'File taxes', startDate: '2020-01-01' })] });
     renderRail();
-    const plus = screen.getByRole('button', { name: 'New chat' });
-    act(() => plus.focus());
-    fireEvent.click(plus);
+    open();
     await timers();
     expect(heading()).toHaveTextContent(/^New chat$/);
     const empty = screen.getByTestId('new-chat-empty');
-    expect(empty).toHaveTextContent('How can I help?');
+    expect(empty.querySelector('[data-ask-tiles]')).not.toBeNull();
     expect(empty.querySelector('[data-ask-greeting]')).toHaveClass('font-serif');
-    // Its box is asked for, and it sits between the greeting and the chips.
+    // Its box is asked for, and it sits under the greeting and the chips.
     expect(document.activeElement).toBe(askBox());
     const chips = within(screen.getByTestId('chat-openers')).getAllByRole('button');
-    expect(chips.map((c) => c.dataset.opener)).toEqual(['plan', 'let-go', 'reflect', 'start']);
-    expect(chips[3]).toHaveTextContent('Help me start…');
+    expect(chips.map((c) => c.dataset.opener)).toEqual(['plan', 'let-go', 'start']);
+    expect(chips[2]).toHaveTextContent('Help me start…');
     expect(empty.compareDocumentPosition(askBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(askBox().compareDocumentPosition(chips[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chips[0].compareDocumentPosition(askBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The header offers History, not another "+".
     expect(within(view()).getByRole('button', { name: 'History' })).toBeInTheDocument();
     expect(within(view()).queryByRole('button', { name: 'New chat' })).toBeNull();
@@ -1739,7 +1741,7 @@ describe('a new chat', () => {
 
   it('"Help me start…" fills the box and hands it the caret, sending nothing', async () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     act(() => (document.activeElement as HTMLElement | null)?.blur());
     fireEvent.click(screen.getByRole('button', { name: 'Help me start…' }));
@@ -1753,7 +1755,7 @@ describe('a new chat', () => {
 
   it('"Help me start…" keeps what was already typed, after the start of the sentence', async () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     fireEvent.change(askBox(), { target: { value: '  with the move' } });
     fireEvent.click(screen.getByRole('button', { name: 'Help me start…' }));
@@ -1769,7 +1771,7 @@ describe('a new chat', () => {
 
   it('keeps the same box, focused, through the first send', async () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     const box = askBox();
     fireEvent.change(box, { target: { value: 'Plan my week' } });
@@ -1784,7 +1786,7 @@ describe('a new chat', () => {
 
   it('goes to History from an unsent draft, and Back goes home, leaving no row', async () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     fireEvent.click(within(view()).getByRole('button', { name: 'History' }));
     expect(stack()).toEqual([{ kind: 'history', returnFocus: 'history' }]);
@@ -1807,21 +1809,21 @@ describe('a new chat', () => {
     expect(within(view()).queryByRole('button', { name: 'History' })).toBeNull();
     // ✕ still ends the row.
     expect(screen.getByTestId('rail-close')).toBeInTheDocument();
-    // From Ask home, the same new chat keeps its History.
+    // Over Ask home, the same new chat keeps its History.
     fireEvent.click(screen.getByTestId('rail-back'));
     fireEvent.click(screen.getByTestId('rail-back'));
     await timers();
-    fireEvent.click(within(view()).getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     expect(stack().map((v) => v.kind)).toEqual(['conversation']);
     expect(within(view()).getByRole('button', { name: 'History' })).toBeInTheDocument();
   });
 
   it("chips: today's openers at the new chat's count, then \"Help me start…\", by the hour", async () => {
-    // Nothing sitting and the afternoon: "Plan my day" and the fallback, so
-    // fewer than three, and "Help me start…" still last.
+    // Nothing sitting and the afternoon: "Plan my day" and the fallback, and
+    // "Help me start…" last.
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     expect(chipIds()).toEqual(['plan', 'reflect', 'start']);
     cleanup();
@@ -1831,21 +1833,19 @@ describe('a new chat', () => {
     vi.setSystemTime(Date.parse('2026-10-02T19:00:00.000Z'));
     usePlannerStore.setState({ items: [DENTIST, task({ id: 't3', title: 'File taxes', startDate: '2020-01-01' })] });
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
-    expect(chipIds()).toEqual(['plan-tomorrow', 'let-go', 'review', 'start']);
+    expect(chipIds()).toEqual(['plan-tomorrow', 'let-go', 'start']);
   });
 
-  it("greets with Ask home's greeting, at the new chat's size, under the AI's mark", async () => {
+  it("greets with Ask home's greeting, with no mark of its own", async () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    open();
     await timers();
     const greeting = screen.getByTestId('new-chat-empty').querySelector('[data-ask-greeting]') as HTMLElement;
     expect(greeting).toHaveAttribute('data-ask-greeting', 'new-chat');
-    // The mock's 24px, not text-2xl, which is 22px in this theme (app/globals.css).
-    expect(greeting).toHaveClass('font-serif', 'text-[24px]', 'flex-col');
-    expect(greeting).not.toHaveClass('text-2xl');
-    expect(greeting.querySelector('svg')).toHaveAttribute('data-ask-mark');
+    expect(greeting).toHaveClass('font-serif', 'text-[27px]');
+    expect(greeting.querySelector('svg')).toBeNull();
     expect(greeting).toHaveTextContent(/^Afternoon(, \S+)?$/);
   });
 });

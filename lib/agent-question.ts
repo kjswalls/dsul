@@ -2,8 +2,8 @@
  * agent-question.ts — the answer half of an agent's `blocked`, in one place.
  *
  * Two surfaces answer an agent's question: the item's own AgentReply
- * (components/planner/item-detail-sections.tsx) and Ask home's Needs-you card
- * (components/ai/ask/needs-you.tsx). Both read the same tappable options and
+ * (components/planner/item-detail-sections.tsx) and the question card
+ * (components/ai/needs-you/asker-card.tsx). Both read the same tappable options and
  * write the same answer, so both rules live here, and the React half (the
  * fetch, and the options tagged to the question they belong to) lives in
  * hooks/use-agent-question.ts.

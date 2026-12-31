@@ -103,7 +103,7 @@ function railBodyOf(el: HTMLElement | null): HTMLElement | null {
  * elsewhere, the item stays, and its next send starts a fresh conversation;
  * one found deleted elsewhere stays on screen under a notice until then.
  *
- * OPENED FOR ITS CONVERSATION. An item opened from a History or activity row
+ * OPENED FOR ITS CONVERSATION. An item opened from a History row
  * carries a reveal request (rail-store `pendingReveal`); the pinned shape
  * consumes it and scrolls the rail body, and only the rail body, to this
  * section once it has something to show. Every other open lands at the item's

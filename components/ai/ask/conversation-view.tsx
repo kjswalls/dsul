@@ -3,9 +3,11 @@
 import { useEffect, useMemo } from 'react';
 import { BoundComposer } from '@/components/ai/bound-composer';
 import { ChatTranscript, TranscriptSkeleton } from '@/components/ai/chat-transcript';
-import { NewChatChips, NewChatEmpty } from '@/components/ai/ask/new-chat-empty';
+import { AskBlank } from '@/components/ai/ask/ask-blank';
+import { NewChatChips } from '@/components/ai/ask/new-chat-empty';
 import { ProposalCard } from '@/components/ai/proposal-card';
 import { resolveConversationId, useConversationsStore } from '@/lib/conversations-store';
+import { useProposalStore } from '@/lib/proposal-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { selectPlannerLoaded } from '@/lib/planner-ready';
 import type { AskSurface, ComposerBinding } from '@/lib/rail-store';
@@ -16,7 +18,7 @@ const HOME: ComposerBinding = { kind: 'home' };
 
 /**
  * What the view shows for a conversation, from what this browser holds:
- *   new         a draft with nothing said yet: Claude's empty state
+ *   new         a draft with nothing said yet: Ask's blank page
  *   loading     a saved conversation whose transcript is on its way
  *   error       one whose transcript could not be fetched (and nothing is here)
  *   transcript  everything else, a conversation found deleted included
@@ -29,10 +31,10 @@ export type ConversationViewState = 'new' | 'loading' | 'error' | 'transcript';
  * box at the foot. Its title, with the ⌄ menu once it is saved, is in the
  * rail's header (components/ai/ask/conversation-title-menu.tsx).
  *
- * A NEW CHAT (a draft with nothing said) shows the empty state instead, with
- * the box in the middle. The box is the same element in both layouts (the
- * same place in this tree), so the first send moves it to the foot with the
- * caret still in it.
+ * A NEW CHAT (a draft with nothing said) shows Ask's blank page instead
+ * (ask-blank.tsx, Ask home's own), with the suggestions over the box. The box
+ * is the same element in both layouts (the same place in this tree), so the
+ * first send keeps the caret in it.
  *
  * DELETED ELSEWHERE (a 404 on open or on save: another device, or another tab
  * or window on this one, so the notice does not guess which): what is in
@@ -81,13 +83,21 @@ export function ConversationView({
   }, [id]);
 
   const isNew = state === 'new';
+  const card = useProposalStore((s) => s.status !== 'idle' && s.lastRequest?.surface === `conv:${id}`);
 
   return (
     <div data-ask-conversation={id} className="flex min-h-0 flex-1 flex-col">
       {gone ? <Notice testId="conversation-gone">This conversation was deleted.</Notice> : null}
       {itemGone && !gone ? <Notice testId="conversation-item-gone">The item this was about is gone.</Notice> : null}
       {isNew ? (
-        <NewChatEmpty />
+        <div
+          data-testid="new-chat-empty"
+          data-m-under-head=""
+          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-1 pb-1"
+        >
+          <ProposalCard surface={`conv:${id}`} />
+          <AskBlank phone={surface === 'phone'} compact={card} />
+        </div>
       ) : state === 'loading' ? (
         <div className="min-h-0 flex-1">
           <TranscriptSkeleton />
@@ -97,17 +107,14 @@ export function ConversationView({
       ) : (
         <ChatTranscript id={id} />
       )}
-      {composer ? (
-        <div className={cn('shrink-0 px-3', !isNew && 'pt-2 pb-3')}>
-          <BoundComposer binding={binding} placeholder={isNew || gone ? undefined : 'Reply…'} />
+      {isNew ? (
+        <div className={cn('shrink-0 px-3 pb-2 max-md:px-[var(--m-inset)] max-md:pb-1', !composer && 'pb-3')}>
+          <NewChatChips binding={binding} surface={surface} />
         </div>
       ) : null}
-      {isNew ? (
-        <div data-m-under-head="" className="min-h-0 flex-1 overflow-y-auto pb-3">
-          <NewChatChips binding={binding} surface={surface} />
-          <div className="px-3 pt-3 empty:hidden">
-            <ProposalCard surface={`conv:${id}`} />
-          </div>
+      {composer ? (
+        <div className={cn('shrink-0 px-3 pb-3', !isNew && 'pt-2')}>
+          <BoundComposer binding={binding} placeholder={isNew || gone ? undefined : 'Reply…'} />
         </div>
       ) : null}
     </div>

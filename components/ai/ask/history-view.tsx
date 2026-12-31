@@ -416,7 +416,7 @@ function itemById(items: readonly Item[], id: string): Item | undefined {
 }
 
 /**
- * A conversation's glyph, in History and in Ask home's activity rows alike:
+ * A conversation's glyph, in History:
  * the AI's mark for a general one (components/ai/ask-mark.tsx); ☐ for an
  * item's, ☑ once the item is done. Drawn glyphs, never a text character, which
  * falls back to each layout's face (about 6px in the monospace ones).

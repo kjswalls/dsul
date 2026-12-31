@@ -71,8 +71,7 @@ function leaveItem(itemId: string, o: { toConversation?: boolean } = {}): void {
  *    on top: lib/open-chat.ts usePhoneComposerBinding); an item.
  *  - ITEMS PUSH. While this is mounted every `openEditFor` pushes the item
  *    over Ask instead of opening the drawer (rail-store's interceptor), so an
- *    item opened from here (a Needs-you title, an activity row, a History
- *    row) is a view like the others, and Back (the "‹", or a swipe right)
+ *    item opened from here (a question's title, a History row) is a view like the others, and Back (the "‹", or a swipe right)
  *    returns to where it was opened. Today and Braindump never mount this, so
  *    they keep the drawer.
  *  - LEAVING THE TAB keeps everything: the stack and the drafts are
@@ -169,7 +168,7 @@ export function AskTab({ headerAccessory }: { headerAccessory?: ReactNode }) {
     left = null;
     title = (
       <Heading>
-        <TabTitle icon={<AskMarkIcon />} name="Ask" place="New chat" />
+        <TabTitle icon={<AskMarkIcon />} name="Ask" />
       </Heading>
     );
     right = (

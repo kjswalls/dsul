@@ -1,10 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
 import { toast } from 'sonner';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TimeField } from '@/components/ui/time-picker';
 import { Switch } from '@/components/ui/switch';
@@ -35,7 +35,7 @@ import { doneNext } from '@/lib/do-stuff';
 import { answerLearnStyle, noteTaken } from '@/lib/learn-style';
 import { openDraftedSteps } from '@/components/sidebar/first-steps';
 import { choiceLetter } from '@/lib/needs-you';
-import { OWN_WORDS_ROW, optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
+import { OWN_WORDS_FIELD, OwnWords, QUESTION_TEXT, SendAnswer, optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
 import { cn } from '@/lib/utils';
 
 /**
@@ -388,26 +388,23 @@ function Sources({ sources }: { sources?: { title: string; url: string }[] }) {
 
 /**
  * A question pack: what the AI needs to know before it can get the item
- * ready, up to three questions (pick C, 2026-10-23). Drawn as the options card
- * chat and Needs you already ask with (components/ai/needs-you/asker-card.tsx;
- * Kirby's pick, 2026-10-24): lettered rows, a pencil row for your own words,
- * and one Submit. A tap selects (several for a "multi" one, like "What's
- * settled already?"); Submit or Enter sends them all. The answers go into the
+ * ready, up to three questions (pick C, 2026-10-23). Drawn on the app's one
+ * question card (components/ai/option-rows.tsx; Kirby's "One box",
+ * 2026-12-31): lettered rows, a white box for your own words with the send key
+ * in it, and Remember and Discard on a quiet line under it. A tap selects
+ * (several for a "multi" one, like "What's settled already?"); ↵ sends them all. The answers go into the
  * item's notes and the AI tries again (prep-packs-store's `answer`).
  *
  * Keys, with one question and focus in the card but not in a field: A to H
- * pick a row, Enter submits.
+ * pick a row, Enter sends.
  */
 export function QuestionBody({
   itemId,
   questions,
-  onSkip,
   onDiscard,
 }: {
   itemId: string;
   questions: readonly PackQuestion[];
-  /** Pages on to the next question; absent when there is no other. */
-  onSkip?: () => void;
   /** Drops the question (the AI stops asking about this item). */
   onDiscard?: () => void;
 }) {
@@ -436,7 +433,7 @@ export function QuestionBody({
   const numbered = questions.length > 1;
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex flex-col"
       data-testid="prep-pack-question"
       onSubmit={(e) => {
         e.preventDefault();
@@ -454,10 +451,10 @@ export function QuestionBody({
         }
       }}
     >
-      <div className={cn('flex flex-col', numbered ? 'gap-3' : 'gap-2')}>
+      <div className={cn('flex flex-col', numbered && 'gap-3')}>
         {questions.map((q, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-foreground">
+          <div key={i} className="flex flex-col">
+            <p className={cn(QUESTION_TEXT, 'px-1 pt-3 pb-2 max-md:px-1.5 max-md:pt-2 max-md:pb-3')}>
               {numbered && (
                 <span className="mr-1.5 text-2xs font-normal tabular-nums text-muted-foreground">
                   {i + 1}/{questions.length}
@@ -465,9 +462,9 @@ export function QuestionBody({
               )}
               {q.question}
             </p>
-            {q.multi && <p className="-mt-1 text-xs text-muted-foreground">Pick all that apply.</p>}
+            {q.multi && <p className="-mt-1 px-1 pb-2 text-xs text-muted-foreground max-md:-mt-2 max-md:px-1.5 max-md:pb-3">Pick all that apply.</p>}
             {q.options && q.options.length > 0 && (
-              <ul className="flex flex-col gap-1" aria-label={q.question}>
+              <ul className="q-rows mb-2.5 max-md:mb-3" aria-label={q.question}>
                 {q.options.map((o, j) => {
                   const on = picked[i].includes(o) && !typed[i].trim();
                   return (
@@ -492,8 +489,17 @@ export function QuestionBody({
               </ul>
             )}
             {(!numbered || !q.options?.length || i === questions.length - 1 || typed[i]) && (
-              <div className={OWN_WORDS_ROW}>
-                <Pencil className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <OwnWords
+                send={
+                  i === questions.length - 1 && (
+                    <SendAnswer
+                      testId="prep-pack-submit"
+                      ready={ready}
+                      label={numbered ? 'Get it ready' : undefined}
+                    />
+                  )
+                }
+              >
                 {/* A textarea, one row until it holds more, so a pasted plan keeps
                     its line breaks (a one-line input dropped them, and the note
                     it lands in ran together). Enter still sends; Shift+Enter is
@@ -518,55 +524,36 @@ export function QuestionBody({
                     }
                   }}
                   data-testid="prep-pack-answer"
-                  className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                  className={cn(OWN_WORDS_FIELD, '-mx-1 px-1 field-sizing-content max-h-40 min-h-[38px] resize-none py-[9px] max-md:min-h-12 max-md:py-[13px]')}
                 />
-              </div>
+              </OwnWords>
             )}
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="mt-1 -mb-2 flex items-center justify-between px-1 text-xs text-muted-foreground max-md:mt-1.5 max-md:-mb-1.5 max-md:px-1.5 max-md:text-[14px]">
         <label
-          className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground has-[[data-state=checked]]:text-foreground"
+          className="flex h-[34px] cursor-pointer items-center gap-[7px] hover:text-foreground has-[[data-state=checked]]:text-foreground max-md:h-11 max-md:gap-[9px]"
           title="Your AI keeps this answer for other tasks (Settings › AI)"
         >
           <Switch
             checked={remember}
             onCheckedChange={setRemember}
-            className="h-3.5 w-6 [&>span]:size-2.5"
+            className="h-3.5 w-6 max-md:h-[19px] max-md:w-8 [&>span]:size-2.5 max-md:[&>span]:size-[15px]"
             data-testid="prep-pack-remember"
           />
-          Remember
+          Remember for next time
         </label>
-        <span className="flex-1" />
-        {onSkip && (
-          <button
-            type="button"
-            onClick={onSkip}
-            data-testid="prep-pack-skip"
-            className="h-7 rounded-full px-3 text-xs text-muted-foreground hover:text-foreground"
-          >
-            Skip
-          </button>
-        )}
         {onDiscard && (
           <button
             type="button"
             onClick={onDiscard}
             data-testid="prep-pack-dismiss"
-            className="h-7 rounded-full px-3 text-xs text-muted-foreground hover:text-foreground"
+            className="h-[34px] rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-11"
           >
             Discard
           </button>
         )}
-        <button
-          type="submit"
-          disabled={!ready}
-          data-testid="prep-pack-submit"
-          className={buttonVariants({ size: 'sm' })}
-        >
-          {numbered ? 'Get it ready' : 'Submit'}
-        </button>
       </div>
     </form>
   );
@@ -790,7 +777,7 @@ export function PackCard({ itemId, title, stored, nav, onClose, swipe, onSettled
           nav.go(e.key === 'ArrowDown' ? 1 : -1);
         }
       }}
-      className={cn('flex max-h-[min(560px,80vh)] flex-col', swipe && 'touch-pan-y')}
+      className={cn('flex max-h-[min(560px,80vh)] flex-col', pack.kind === 'question' && 'q-ground rounded-[inherit]', swipe && 'touch-pan-y')}
     >
       <div className={cn('flex items-start gap-2', embedded ? 'px-3 pt-3 pb-1' : 'px-4 pt-4 pb-2')}>
         <div className="min-w-0 flex-1">
@@ -842,7 +829,6 @@ export function PackCard({ itemId, title, stored, nav, onClose, swipe, onSettled
           <QuestionBody
             itemId={itemId}
             questions={packQuestions(pack)}
-            onSkip={nav && nav.count > 1 ? () => nav.go(1) : undefined}
             onDiscard={() => {
               onSettled();
               dismissWithUndo(itemId);
@@ -853,7 +839,7 @@ export function PackCard({ itemId, title, stored, nav, onClose, swipe, onSettled
         )}
         {'sources' in pack && <Sources sources={pack.sources} />}
       </div>
-      {/* A question's own line carries Skip, Discard and Submit: Done would tick
+      {/* A question's own card carries its send key and Discard: Done would tick
           the item off from a card whose only job is to be answered. */}
       {pack.kind !== 'question' && (
       <div className="flex items-center gap-1.5 border-t border-border px-3 py-2.5">
