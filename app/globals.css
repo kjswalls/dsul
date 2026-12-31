@@ -2023,6 +2023,11 @@
 .mobile-ground [data-subtask-list] [data-testid='subtask-add'] {
   column-gap: 11px;
 }
+/* Drafted rows (Kirby, 2026-12-31): a dashed box is all that sets one apart. The
+   aurora is on the mark in the tab over the field, not on the rows. */
+.mobile-ground [data-subtask-list] [data-drafted-box] {
+  border-color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+}
 @media (hover: none) {
   .mobile-ground [data-subtask-delete] {
     display: none;

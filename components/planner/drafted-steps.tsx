@@ -2,8 +2,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Check, X } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, X } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
+import { DraftSwipeRow } from '@/components/mobile/draft-swipe-row';
+import { TuckedNotice, useLeaving, type TuckedNoticeProps } from '@/components/notices/tucked-notice';
+import { withoutUndoToast } from '@/hooks/use-undo-toast';
+import { useAICapabilities } from '@/lib/ai-connection-store';
+import { redoPrompt, useDraftRedoStore } from '@/lib/drafted-steps-redo';
+import { useFootSlotStore } from '@/lib/foot-slot';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useProposalStore } from '@/lib/proposal-store';
 import { UNDO_MS, usePrepPacksStore } from '@/lib/prep-packs-store';
@@ -33,10 +39,16 @@ import { buttonVariants } from '@/components/ui/button';
  * Nothing is added until a row is kept. Edits stay in the rows and shape what
  * is kept; they are never written back to the pack. What a gesture did is
  * said in that note, with its Undo, never in a toast.
+ *
+ * On the phone (Kirby, 2026-12-31) a row is a dashed box and its words: a tap
+ * on the box or a swipe right keeps it, a swipe left discards it, and an ✕
+ * shows on the row being edited. The note's words are the tab tucked on the
+ * field instead of the heading's, marked with the AI's own aurora mark, and
+ * Redo is typed into that field (lib/drafted-steps-redo.ts).
  */
 
 type Source = { key: string; titles: string[]; from: 'pack' | 'proposal' };
-type Note = { text: string; undo?: () => void };
+type Note = { id: number; text: string; undo?: () => void; gone: boolean };
 
 const surfaceOf = (id: string) => `item:${id}` as const;
 
@@ -58,8 +70,17 @@ export function useStepDraftsShowing(itemId: string, title: string): boolean {
 /**
  * `head` is the Subtasks heading's slot, where the note and its words go
  * (pick F); null while that slot mounts, and left out to draw it in place.
+ * `phone` draws the phone's rows, and the note as the tab on the field.
  */
-export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | null }) {
+export function DraftedSteps({
+  item,
+  head,
+  phone = false,
+}: {
+  item: Item;
+  head?: HTMLElement | null;
+  phone?: boolean;
+}) {
   const surface = surfaceOf(item.id);
   const stored = usePrepPacksStore((s) => s.packs[item.id]);
   const mine = useProposalStore((s) => s.lastRequest?.surface === surface && s.lastRequest.intent === 'breakdown');
@@ -90,25 +111,35 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
   // (a fresh pack, a redo's answer) starts them over, derived during render
   // rather than synced by an effect a paint late. 'local' is rows an Undo put
   // back after their source had already gone.
-  const [rows, setRows] = useState<{ key: string | null; titles: string[]; seen: string | null }>({
+  // `ids` name the rows beside `titles`, so one leaving takes its own element
+  // (and its swipe) with it.
+  const [rows, setRows] = useState<{ key: string | null; titles: string[]; ids: string[]; seen: string | null }>({
     key: null,
     titles: [],
+    ids: [],
     seen: null,
   });
   if (source && rows.seen !== source.key) {
-    setRows({ key: source.key, titles: source.titles, seen: source.key });
+    setRows({
+      key: source.key,
+      titles: source.titles,
+      ids: source.titles.map((_, i) => `${source.key}:${i}`),
+      seen: source.key,
+    });
   }
   const showing = rows.titles.length > 0 && (rows.key === 'local' || rows.key === source?.key);
 
   const [note, setNote] = useState<Note | null>(null);
+  const count = useRef(0);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (noteTimer.current) clearTimeout(noteTimer.current);
   }, []);
-  const say = (text: string, undo?: () => void) => {
+  const say = (text: string, undo?: () => void, gone = false) => {
     if (noteTimer.current) clearTimeout(noteTimer.current);
-    setNote({ text, undo });
-    noteTimer.current = setTimeout(() => setNote(null), UNDO_MS);
+    setNote({ id: ++count.current, text, undo, gone });
+    // The phone's tab keeps its own clock, which waits while it is held.
+    if (!phone) noteTimer.current = setTimeout(() => setNote(null), UNDO_MS);
   };
 
   const [redo, setRedo] = useState<string | null>(null);
@@ -131,9 +162,9 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
   };
 
   /** Puts rows back, under their source while it is still up. */
-  const restore = (titles: string[], key: string | null) => () => {
+  const restore = (was: Pick<typeof rows, 'titles' | 'ids' | 'key'>) => () => {
     setNote(null);
-    setRows((r) => ({ ...r, key: key && key === sourceKeyNow() ? key : 'local', titles }));
+    setRows((r) => ({ ...was, seen: r.seen, key: was.key && was.key === sourceKeyNow() ? was.key : 'local' }));
   };
   const sourceKeyNow = () => {
     const p = useProposalStore.getState();
@@ -143,17 +174,25 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
   };
 
   /** Removes rows; settles the sources when none are left. */
-  const leave = (next: string[]) => {
-    setRows((r) => ({ ...r, titles: next }));
-    if (next.length === 0) settle();
+  const leave = (index: number | 'all') => {
+    const stays = (_: string, i: number) => index !== 'all' && i !== index;
+    const titles = rows.titles.filter(stays);
+    setRows((r) => ({ ...r, titles, ids: r.ids.filter(stays) }));
+    if (titles.length === 0) settle();
   };
+
+  // The phone's tab says each of these with its own Undo, on the very spot the
+  // undo row would come up over it.
+  const write = <T,>(fn: () => T): T => (phone ? withoutUndoToast(fn) : fn());
 
   const add = (titles: string[]): string[] => {
     const planner = usePlannerStore.getState();
     const before = new Set(planner.items.map((i) => i.id));
-    planner.addTasksBulk(
-      'task',
-      titles.map((title) => ({ title, parentItemId: item.id }))
+    write(() =>
+      planner.addTasksBulk(
+        'task',
+        titles.map((title) => ({ title, parentItemId: item.id }))
+      )
     );
     return usePlannerStore
       .getState()
@@ -161,18 +200,17 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
       .map((i) => i.id);
   };
   const unadd = (ids: string[]) => {
-    if (ids.length > 0) usePlannerStore.getState().deleteItems(ids);
+    if (ids.length > 0) write(() => usePlannerStore.getState().deleteItems(ids));
   };
 
   const keep = (index: number, handOff = false) => {
-    const was = rows.titles;
-    const title = was[index]?.trim();
+    const title = rows.titles[index]?.trim();
     if (!title) return;
     const ids = add([title]);
     const kid = usePlannerStore.getState().items.find((i) => i.id === ids[0]);
     if (handOff && target && kid) handOffItem(kid, target.assignee);
-    leave(was.filter((_, i) => i !== index));
-    const back = restore(was, rows.key);
+    leave(index);
+    const back = restore(rows);
     say(handOff && target ? `Handed to ${target.name}` : 'Subtask added', () => {
       unadd(ids);
       back();
@@ -180,12 +218,11 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
   };
 
   const keepAll = () => {
-    const was = rows.titles;
-    const titles = was.map((t) => t.trim()).filter(Boolean);
+    const titles = rows.titles.map((t) => t.trim()).filter(Boolean);
     if (titles.length === 0) return;
     const ids = add(titles);
-    leave([]);
-    const back = restore(was, rows.key);
+    leave('all');
+    const back = restore(rows);
     say(titles.length === 1 ? '1 subtask added' : `${titles.length} subtasks added`, () => {
       unadd(ids);
       back();
@@ -193,15 +230,13 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
   };
 
   const drop = (index: number) => {
-    const was = rows.titles;
-    leave(was.filter((_, i) => i !== index));
-    say('Dropped', restore(was, rows.key));
+    leave(index);
+    say(phone ? 'Discarded' : 'Dropped', restore(rows), true);
   };
 
   const clear = () => {
-    const was = rows.titles;
-    const key = rows.key;
-    setRows((r) => ({ ...r, titles: [] }));
+    const { titles, ids, key } = rows;
+    setRows((r) => ({ ...r, titles: [], ids: [] }));
     const proposals = useProposalStore.getState();
     if (proposals.lastRequest?.surface === surface) proposals.dismiss();
     // A pack's Not needed holds its delete for the undo (prep-packs-store).
@@ -209,8 +244,8 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
     say('Cleared', () => {
       packBack?.();
       setNote(null);
-      setRows((r) => ({ ...r, key: packBack && key?.startsWith('k:') ? key : 'local', titles: was }));
-    });
+      setRows((r) => ({ ...r, key: packBack && key?.startsWith('k:') ? key : 'local', titles, ids }));
+    }, true);
   };
 
   const ask = (known: string) => {
@@ -228,6 +263,24 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
 
   const edit = (index: number, title: string) =>
     setRows((r) => ({ ...r, titles: r.titles.map((t, i) => (i === index ? title : t)) }));
+
+  // The phone's Redo: the field takes what to change while the rows are up.
+  const { canPropose } = useAICapabilities();
+  const canRedo = phone && canPropose && showing && !drafting;
+  const redoWith = useRef<(what: string) => void>(() => {});
+  useEffect(() => {
+    redoWith.current = (what) => {
+      setNote(null);
+      void useProposalStore.getState().request('breakdown', redoPrompt(rows.titles, what), item.id);
+    };
+  });
+  useEffect(
+    () =>
+      canRedo
+        ? useDraftRedoStore.getState().set({ itemId: item.id, redo: (what) => redoWith.current(what) })
+        : undefined,
+    [canRedo, item.id]
+  );
 
   // The heading note (Kirby's pick F, 2026-11-21): what the draft is and what
   // to do with it, as quiet words beside the Subtasks heading, so nothing sits
@@ -271,6 +324,101 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
       'status'
     );
 
+  if (phone) {
+    const steps = useProposalStore.getState;
+    const keepWord = { label: 'Keep all', onPress: keepAll };
+    const failed = !showing && mine && (status === 'empty' || status === 'error');
+    const tab: StepsTab | null = drafting
+      ? { key: 'drafting', word: 'Drafting subtasks…', actions: [{ label: 'Stop', onPress: () => steps().dismiss() }] }
+      : note
+        ? {
+            key: `note:${note.id}`,
+            icon: note.gone ? <X /> : <Check />,
+            word: note.text,
+            actions: [...(note.undo ? [{ label: 'Undo', onPress: note.undo }] : []), ...(showing ? [keepWord] : [])],
+            durationMs: UNDO_MS,
+          }
+        : showing
+          ? {
+              key: 'ready',
+              word: rows.titles.length === 1 ? '1 step to keep?' : `${rows.titles.length} steps to keep?`,
+              actions: [{ label: 'Clear', onPress: clear }, keepWord],
+            }
+          : failed
+            ? {
+                key: 'failed',
+                icon: status === 'error' ? <CircleAlert /> : undefined,
+                word:
+                  status === 'empty'
+                    ? emptyMessage || 'This one is small enough to just do.'
+                    : error || "Couldn't draft steps.",
+                wraps: true,
+                actions: [
+                  { label: 'Close', onPress: () => steps().dismiss() },
+                  ...(status === 'error' ? [{ label: 'Try again', onPress: () => void steps().retry() }] : []),
+                ],
+              }
+            : null;
+    return (
+      <>
+        <StepsTabOnField tab={tab} onExpire={() => setNote(null)} />
+        {drafting && <DraftingRows />}
+        {showing && (
+          <div className="flex flex-col" data-testid="drafted-steps" data-state="ready">
+            {rows.titles.map((title, i) => (
+              <DraftSwipeRow key={rows.ids[i]} onKeep={() => keep(i)} onDiscard={() => drop(i)}>
+                <div
+                  data-testid="drafted-step"
+                  data-subtask-line=""
+                  className="group/draft flex items-start gap-2.5 px-1.5 py-[5px]"
+                >
+                  <button
+                    type="button"
+                    aria-label={`Keep: ${title}`}
+                    onClick={() => keep(i)}
+                    data-testid="drafted-step-keep"
+                    // The ::before is a thumb's reach round a small box.
+                    className="relative flex h-5 shrink-0 items-center rounded-[5px] before:absolute before:-inset-x-2.5 before:-inset-y-2.5 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    <span aria-hidden data-drafted-box="" className="size-4 rounded-[5px] border-[1.5px] border-dashed" />
+                  </button>
+                  <StepField
+                    value={title}
+                    first
+                    phone
+                    label={`Step ${i + 1}`}
+                    onChange={(next) => edit(i, next)}
+                    // Emptied and left: it was thrown away.
+                    onBlur={() => {
+                      if (!title.trim()) drop(i);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Discard: ${title}`}
+                    // The caret stays, or the key would hide before the tap lands.
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => drop(i)}
+                    data-testid="drafted-step-drop"
+                    className="text-muted-foreground pointer-events-none relative flex size-5 shrink-0 items-center justify-center opacity-0 before:absolute before:-inset-2.5 group-focus-within/draft:pointer-events-auto group-focus-within/draft:opacity-100"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              </DraftSwipeRow>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (drafting) {
     return (
       <>
@@ -286,16 +434,7 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
             </>
           )
         )}
-        <div className="flex flex-col" data-testid="drafted-steps" data-state="drafting">
-          {[0, 1, 2].map((i) => (
-            <div key={i} data-subtask-line="" className="flex items-center gap-2.5 py-[5px]" aria-hidden>
-              <span className="flex h-5 shrink-0 items-center">
-                <span className="size-4 rounded-[5px] border border-dashed border-muted-foreground/30" />
-              </span>
-              <span className="h-2 flex-1 animate-pulse rounded-full bg-surface-2" style={{ maxWidth: `${80 - i * 15}%` }} />
-            </div>
-          ))}
-        </div>
+        <DraftingRows />
       </>
     );
   }
@@ -383,7 +522,7 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
         )}
         {rows.titles.map((title, i) => (
           <div
-            key={i}
+            key={rows.ids[i]}
             data-testid="drafted-step"
             data-subtask-line=""
             data-first={i === 0 ? 'true' : undefined}
@@ -435,6 +574,54 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
   );
 }
 
+type StepsTab = Pick<TuckedNoticeProps, 'icon' | 'word' | 'wraps' | 'actions'> & { key: string; durationMs?: number };
+
+/**
+ * The phone's note, as the tab tucked on the field (components/notices/
+ * tucked-notice.tsx). It stays until it is answered, wearing the AI's mark, the
+ * one thing here in the aurora; what a gesture did says so on it with its Undo,
+ * and then it is the question again. It steps aside while the app says something.
+ */
+function StepsTabOnField({ tab, onExpire }: { tab: StepsTab | null; onExpire: () => void }) {
+  const { shown, leaving } = useLeaving(tab);
+  const saying = useFootSlotStore((s) => s.up);
+  const slot = useFootSlotStore((s) => s.slots.at(-1) ?? null);
+  if (!shown || !slot || saying) return null;
+  const { key, icon, durationMs = null, ...rest } = shown;
+  return createPortal(
+    <TuckedNotice
+      // The clock starts over with each thing said; the question's own words change in place.
+      key={key}
+      {...rest}
+      icon={icon ?? <AskMark />}
+      tone="quiet"
+      fixed
+      durationMs={durationMs}
+      onExpire={onExpire}
+      onDismiss={onExpire}
+      leaving={leaving}
+      attrs={{ 'data-testid': 'drafted-steps-tab' }}
+    />,
+    slot
+  );
+}
+
+/** The rows on their way. */
+function DraftingRows() {
+  return (
+    <div className="flex flex-col" data-testid="drafted-steps" data-state="drafting">
+      {[0, 1, 2].map((i) => (
+        <div key={i} data-subtask-line="" className="flex items-center gap-2.5 py-[5px]" aria-hidden>
+          <span className="flex h-5 shrink-0 items-center">
+            <span className="size-4 rounded-[5px] border border-dashed border-muted-foreground/30" />
+          </span>
+          <span className="h-2 flex-1 animate-pulse rounded-full bg-surface-2" style={{ maxWidth: `${80 - i * 15}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * A step's words: one line tall, growing as they wrap, so a long step reads
  * whole instead of being cut off. Measured, so every browser grows it the
@@ -444,11 +631,15 @@ function StepField({
   value,
   first,
   label,
+  phone = false,
   onChange,
+  onBlur,
   onKeyDown,
 }: {
   value: string;
   first: boolean;
+  phone?: boolean;
+  onBlur?: () => void;
   label: string;
   onChange: (next: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -466,10 +657,14 @@ function StepField({
       rows={1}
       value={value}
       onChange={(e) => onChange(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+      onBlur={onBlur}
       onKeyDown={onKeyDown}
+      enterKeyHint={phone ? 'done' : undefined}
       aria-label={label}
       className={cn(
         '-mx-1 block min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-1 py-0 text-sm leading-5 outline-none',
+        // A swipe that starts on the words is the row's, not the field's.
+        phone && 'touch-pan-y',
         first ? 'text-foreground' : 'text-muted-foreground focus:text-foreground'
       )}
     />
