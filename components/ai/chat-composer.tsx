@@ -709,6 +709,13 @@ export function ChatComposer({
             {...comboProps}
             placeholder={placeholder}
             rows={1}
+            // No suggestion bar over the keyboard, as Today's field has none
+            // (cmdk turns both off there). With it up, every tap on this box
+            // while it held the caret made iOS slide the whole page up ~12pt
+            // and back (Kirby's trace, 2026-12-31); without it, as on Today,
+            // nothing moves.
+            autoCorrect="off"
+            spellCheck={false}
             data-testid="chat-dock-input"
             data-m-grow-text=""
             aria-label={`Message ${displayName}`}

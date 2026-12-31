@@ -421,6 +421,18 @@ describe('the omnibar in the dock', () => {
     expect(document.querySelector('[data-dock-surface]')?.className).not.toContain('w-fit');
   });
 
+  // With iOS's suggestion bar over the keyboard, each tap on the box while it
+  // held the caret slid the page up and back; Today's field has no bar and
+  // never moved (Kirby's trace, 2026-12-31).
+  it('asks for no suggestion bar, as the capture field does', () => {
+    useMobileNavStore.setState({ activeTab: 'chat' });
+    render(<MobileBottomDock />);
+
+    const box = screen.getByTestId('chat-dock-input');
+    expect(box).toHaveAttribute('autocorrect', 'off');
+    expect(box).toHaveAttribute('spellcheck', 'false');
+  });
+
   it('names the field after whoever is answering, and says who that is inside it', () => {
     useMobileNavStore.setState({ activeTab: 'chat' });
     render(<MobileBottomDock />);
