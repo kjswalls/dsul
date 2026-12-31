@@ -2026,7 +2026,7 @@
 /* Drafted rows (Kirby, 2026-12-31): a dashed box is all that sets one apart. The
    aurora is on the mark in the tab over the field, not on the rows. */
 .mobile-ground [data-subtask-list] [data-drafted-box] {
-  border-color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
 }
 @media (hover: none) {
   .mobile-ground [data-subtask-delete] {
@@ -8304,10 +8304,10 @@ body {
   animation: ai-sheen-slow 2.4s linear infinite;
 }
 [data-drafted-box] {
-  border-color: color-mix(in oklch, oklch(0.64 0.1 195) 70%, transparent);
+  color: color-mix(in oklch, oklch(0.64 0.1 195) 70%, transparent);
 }
 .dark [data-drafted-box] {
-  border-color: color-mix(in oklch, oklch(0.84 0.12 190) 60%, transparent);
+  color: color-mix(in oklch, oklch(0.84 0.12 190) 60%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-steps-label='drafting'] {

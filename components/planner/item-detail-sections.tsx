@@ -466,6 +466,7 @@ function SubtasksSection({
           data-sink-row=""
         >
           <QuickAddBox
+            plain
             aria-label={perDay ? STEP_COPY.add : 'Add subtask'}
             title={perDay ? STEP_COPY.add : 'Add subtask'}
             onClick={() => (title.trim() ? addSubtask() : addInputRef.current?.focus())}

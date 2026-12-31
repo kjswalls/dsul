@@ -36,6 +36,7 @@ import { answerLearnStyle, noteTaken } from '@/lib/learn-style';
 import { openDraftedSteps } from '@/components/sidebar/first-steps';
 import { choiceLetter } from '@/lib/needs-you';
 import { OWN_WORDS_FIELD, OwnWords, QUESTION_TEXT, SendAnswer, optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
+import { DraftBox } from '@/components/primitives/draft-box';
 import { cn } from '@/lib/utils';
 
 /**
@@ -102,7 +103,7 @@ function StepsPreview({ steps }: { steps: string[] }) {
     <ul className="flex flex-col gap-1" data-testid="prep-pack-steps">
       {steps.map((step, i) => (
         <li key={`${i}-${step}`} className="flex items-start gap-2 text-sm">
-          <span aria-hidden data-drafted-box="" className="mt-0.5 size-4 shrink-0 rounded-[5px] border-[1.5px] border-dashed" />
+          <DraftBox className="mt-0.5" />
           <span className={cn('min-w-0 flex-1 leading-5', i > 0 && 'text-muted-foreground')}>{step}</span>
         </li>
       ))}
