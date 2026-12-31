@@ -63,8 +63,7 @@ export function DayMessages({
   //
   // Measured from the key on each open. Where the canvas has no room to the
   // capsule's right it hangs below the capsule instead, right edge on the
-  // capsule's; the phone's date row has no capsule, so there it simply opens
-  // below the key.
+  // capsule's; on the phone it hangs under the title row, lined up with it.
   const [place, setPlace] = useState<Placement>(BELOW_KEY);
   const onOpenChange = (next: boolean) => {
     if (next) setPlace(placementFor(triggerRef.current));
@@ -158,6 +157,16 @@ const BESIDE_ROOM = 320 + 10 + 16;
 
 /** Beside the capsule when there is room, else below it; below the key with no capsule. */
 export function placementFor(key: HTMLElement | null): Placement {
+  // The phone's title row (Kirby, 2026-12-31): the card hangs under the whole
+  // row, its left edge on the row's (the date tile's, the page margin), rather
+  // than right-aligned to a key near the left, which pushed it to the screen's
+  // edge.
+  const row = key?.closest('[data-notes-row]');
+  if (key && row) {
+    const k = key.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    return { side: 'bottom', align: 'start', sideOffset: r.bottom - k.bottom + 6, alignOffset: r.left - k.left, caretTop: 0 };
+  }
   const capsule = key?.closest('[data-header-capsule]');
   if (!key || !capsule) return BELOW_KEY;
   const k = key.getBoundingClientRect();

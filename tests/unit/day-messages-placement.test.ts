@@ -44,6 +44,16 @@ describe('placementFor', () => {
     expect(placementFor(key)).toEqual({ side: 'bottom', align: 'end', sideOffset: 76, alignOffset: -16, caretTop: 0 });
   });
 
+  it('hangs under the phone title row, lined up with its left edge', () => {
+    const row = document.createElement('div');
+    row.setAttribute('data-notes-row', '');
+    row.getBoundingClientRect = () => rect(22, 62, 346, 42);
+    const key = mount(null, rect(110, 67, 32, 32));
+    row.appendChild(key);
+    document.body.appendChild(row);
+    expect(placementFor(key)).toEqual({ side: 'bottom', align: 'start', sideOffset: 11, alignOffset: -88, caretTop: 0 });
+  });
+
   it('opens below the key where there is no capsule', () => {
     const key = mount(null, rect(300, 10, 28, 32));
     expect(placementFor(key)).toEqual({ side: 'bottom', align: 'end', sideOffset: 6, alignOffset: 0, caretTop: 0 });
