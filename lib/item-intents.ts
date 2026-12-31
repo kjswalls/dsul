@@ -486,7 +486,7 @@ async function isLiveMilestone(ctx: WriteContext): Promise<boolean> {
 /**
  * The `order` the web's addTask gives a new task: `tasks.length`, every live
  * task-like row that is not a subtask, which is the store's `tasks`
- * projection. A capture, a new subtask and a recipe's create all take it.
+ * projection. A capture and a recipe's create take it.
  * Throws a failed count.
  */
 export async function nextTaskOrder(client: Client, userId: string): Promise<number> {
@@ -499,6 +499,25 @@ export async function nextTaskOrder(client: Client, userId: string): Promise<num
     .is('deleted_at', null);
   if (error) throw error;
   return count ?? 0;
+}
+
+/**
+ * The `order` the web's addTask gives a new subtask: one past its highest live
+ * sibling's (lib/subtasks.ts `nextSubtaskOrder`), 0 for the first. Throws a
+ * failed read.
+ */
+export async function nextSubtaskOrder(client: Client, userId: string, parentId: string): Promise<number> {
+  const { data, error } = await client
+    .from('items')
+    .select('order')
+    .eq('user_id', userId)
+    .eq('parent_item_id', parentId)
+    .is('deleted_at', null)
+    .order('order', { ascending: false, nullsFirst: false })
+    .limit(1);
+  if (error) throw error;
+  const top = (data as { order: number | null }[] | null)?.[0]?.order;
+  return typeof top === 'number' ? top + 1 : 0;
 }
 
 /**

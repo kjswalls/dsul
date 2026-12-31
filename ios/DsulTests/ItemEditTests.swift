@@ -230,15 +230,14 @@ import Testing
     // MARK: Add a subtask
 
     /// A new subtask shows at once under its parent, as the web's `addTask`
-    /// makes it (a pending, unscheduled task after every task-like row), and
+    /// makes it (a pending, unscheduled task after its siblings), and
     /// is sent to the parent's route under the phone's own id, lowercase.
     @Test func aSubtaskShowsAtOnceAndGoesToItsParentsRoute() async throws {
         let server = FakeServer()
         await server.on(plannerRoute, .status(200, PlannerJSON.payload(extra: [PlannerJSON.bagsJSON])))
         await server.on(itemRoute(PlannerJSON.groceries), .status(201, "{\"ok\":true,\"id\":\"x\"}"))
         let planner = await loaded(server)
-        let order = DsulCore.project(planner.items).tasks.count
-        #expect(order == 2)   // Groceries and the bank; the bags are a subtask
+        let bags = try #require(planner.item(PlannerJSON.bags)?.order)
 
         let id = try #require(planner.addSubtask(PlannerJSON.groceries, title: "Eggs"))
         let eggs = try #require(planner.items.last)
@@ -247,7 +246,7 @@ import Testing
         #expect(eggs.type == "task")
         #expect(eggs.status == "pending")
         #expect(eggs.isScheduled == false)
-        #expect(eggs.order == order)
+        #expect(eggs.order == bags + 1)
         #expect(eggs.parentItemId == lowerID(PlannerJSON.groceries))
         #expect(planner.subtasks(of: PlannerJSON.groceries).map(\.id) == [PlannerJSON.bags, id])
         #expect(!planner.dayItems.contains { $0.id == id })
@@ -337,9 +336,8 @@ import Testing
     }
 
     /// A pasted list is what SubtaskField makes of it: one `addSubtask` a
-    /// line, each to the parent's route, in order, all with the same `order`,
-    /// the task count (`tasks.length`), which no subtask counts toward: 2
-    /// here, Groceries and the bank, never Groceries' own 1. Sent offline,
+    /// line, each to the parent's route, in order, each after the one
+    /// before (`nextSubtaskOrder`). Sent offline,
     /// each fails, and once the refetch fails too every one is taken back.
     @Test func aPasteSentOfflineIsTakenBackLineByLine() async throws {
         let server = FakeServer()
@@ -353,8 +351,7 @@ import Testing
         let children = planner.subtasks(of: PlannerJSON.groceries)
         #expect(children.map(\.id) == ids)
         #expect(children.map(\.title) == ["Eggs", "Milk", "Bread"])
-        #expect(Set(children.map(\.order)).count == 1)
-        #expect(children.allSatisfy { $0.order == 2 })
+        #expect(children.map(\.order) == [0, 1, 2])
         #expect(groceries?.order == 1)
         await drain(planner)
 

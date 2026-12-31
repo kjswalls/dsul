@@ -136,6 +136,7 @@ import { uncompletionsBetween } from './mods/undo-events';
 import type { CommitResult, SeedPlan } from './seed-containers';
 import { ITEM_TYPES, getItemTypeConfig, itemTypeName, isSkippable, isPausable, isCollectible, hydrateCustomTypes, subtaskTicksPerDay } from './item-registry';
 import { ordersFor } from './reorder';
+import { nextSubtaskOrder } from './subtasks';
 import {
   isPausedOn,
   isSeasonActiveOn,
@@ -2323,6 +2324,21 @@ function nextOrder(rows: readonly { order?: number }[]): number {
   return rows.reduce((max, r) => (r.order != null && r.order > max ? r.order : max), -1) + 1;
 }
 
+/** Where a new task goes: last of its parent's subtasks, or last of the tasks. */
+function newTaskOrder(state: Pick<PlannerStore, 'items' | 'tasks'>, parentId?: string): number {
+  return parentId ? nextSubtaskOrder(state.items as TaskItem[], parentId) : nextOrder(state.tasks);
+}
+
+/** `newTaskOrder` for several rows at once: a run per parent. */
+function orderRun(state: Pick<PlannerStore, 'items' | 'tasks'>): (parentId?: string) => number {
+  const cursors = new Map<string | undefined, number>();
+  return (parentId) => {
+    const at = cursors.get(parentId) ?? newTaskOrder(state, parentId);
+    cursors.set(parentId, at + 1);
+    return at;
+  };
+}
+
 export const usePlannerStore = create<PlannerStore>()(
   persist(
     (set, get) => {
@@ -3958,7 +3974,7 @@ export const usePlannerStore = create<PlannerStore>()(
           id: crypto.randomUUID(),
           status: 'pending',
           isScheduled: !!timeBucket,
-          order: nextOrder(get().tasks),
+          order: newTaskOrder(get(), taskData.parentItemId),
           projectId: projectIdFor(taskData.project, get().projects),
         };
         // Resolved at the item's OWN start date, not today — a task created
@@ -4013,9 +4029,10 @@ export const usePlannerStore = create<PlannerStore>()(
         // buys.
         setNextActionLabel(`Bulk add: ${itemsData.length} items`);
 
-        const baseOrder = nextOrder(get().tasks);
+        // A run per parent, so subtasks land after their siblings.
+        const takeOrder = orderRun(get());
         const projects = get().projects;
-        const rows: Item[] = itemsData.map((itemData, i) => {
+        const rows: Item[] = itemsData.map((itemData) => {
           const timeBucket = autoCorrectBucket(itemData.startTime, itemData.timeBucket);
           return {
             ...itemData,
@@ -4025,7 +4042,7 @@ export const usePlannerStore = create<PlannerStore>()(
             status: 'pending',
             isScheduled: !!timeBucket,
             // Custom types aren't manually orderable (created_at sorts).
-            order: isCustom ? 0 : baseOrder + i,
+            order: isCustom ? 0 : takeOrder(itemData.parentItemId),
             projectId: projectIdFor(itemData.project, projects),
           } as Item;
         });
@@ -4070,13 +4087,14 @@ export const usePlannerStore = create<PlannerStore>()(
         // Orders and project ids were stamped against the store the landing
         // replaced. Task rows go after the landed ones, in the order the person
         // last left them (a drag over the failed load included), across groups.
-        let next = nextOrder(get().tasks);
+        // A subtask goes after its landed siblings instead.
+        const takeOrder = orderRun(get());
         const orderOf = new Map(
           back
             .flat()
             .filter((item): item is TaskItem => item.type === 'task')
             .sort((a, b) => a.order - b.order)
-            .map((item) => [item.id, next++])
+            .map((item) => [item.id, takeOrder(item.parentItemId)])
         );
         const { projects } = get();
         const refiled = back.map((group) =>
@@ -4530,8 +4548,7 @@ export const usePlannerStore = create<PlannerStore>()(
           const childCursors = new Map<string, number>();
           const nextChildOrder = (parentId: string) => {
             const seeded =
-              childCursors.get(parentId) ??
-              state.items.filter((i) => 'parentItemId' in i && i.parentItemId === parentId).length;
+              childCursors.get(parentId) ?? nextSubtaskOrder(state.items as TaskItem[], parentId);
             childCursors.set(parentId, seeded + 1);
             return seeded;
           };

@@ -1028,13 +1028,13 @@ private func fits(_ edit: ItemEdit, on item: Item) -> Bool {
     }
 
     /// A new subtask is the row the store created, whole: a `task` under any
-    /// parent, pending, unscheduled, at the store's count of tasks, naming
+    /// parent, pending, unscheduled, after its siblings, naming
     /// its parent, and nothing inherited. The parent itself is unchanged.
     @Test func aNewSubtaskIsTheStoresTask() throws {
         for c in try loadEditWrites().cases where c.refusal == nil {
             guard let sent = c.newSubtask else { continue }
             let created = try #require(c.created, "\(c.name): no created")
-            let order = project([c.item] + (c.children ?? [])).tasks.count
+            let order = nextSubtaskOrder([c.item] + (c.children ?? []), parent: c.item.id)
             let child = subtaskItem(id: sent.id, title: sent.title, parent: c.item.id, order: order)
             #expect(child == created, "\(c.name)")
             #expect(created.type == "task", "\(c.name): a task, whatever the parent")

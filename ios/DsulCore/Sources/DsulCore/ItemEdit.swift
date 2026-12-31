@@ -592,15 +592,21 @@ private func editingProject(_ item: Item, id: String?, name: String?) -> Item {
 /// (no bucket, so `isScheduled` is false), at `order`, naming its parent by the
 /// lowercase id Postgres stores. Nothing else is set, and nothing is inherited
 /// from the parent: no date, no project, no priority. `title` is already
-/// cleaned (`cleanTitle` with `EditLimits.newTitle`). `order` is the web's
-/// `get().tasks.length`, the count of task-like items that aren't subtasks
-/// (`project(items).tasks.count`); the server counts the same rows
-/// (`nextTaskOrder`).
+/// cleaned (`cleanTitle` with `EditLimits.newTitle`). `order` is
+/// `nextSubtaskOrder`'s, after its siblings.
 public func subtaskItem(id: UUID, title: String, parent: UUID, order: Int) -> Item {
     return Item(
         id: id, type: "task", title: title, status: "pending",
         parentItemId: parent.uuidString.lowercased(), order: order, isScheduled: false
     )
+}
+
+/// The `order` a new subtask of `parent` takes to land last: one past the
+/// highest a sibling holds, 0 for the first (lib/subtasks.ts
+/// `nextSubtaskOrder`; the server reads the same rows).
+public func nextSubtaskOrder(_ items: [Item], parent: UUID) -> Int {
+    let id = parent.uuidString.lowercased()
+    return items.filter { $0.parentItemId?.lowercased() == id }.reduce(-1) { max($0, $1.order ?? -1) } + 1
 }
 
 /// lib/planner-store.ts `resetHabitStreak`: the streak counter to 0 and nothing

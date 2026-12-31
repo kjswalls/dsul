@@ -1623,9 +1623,8 @@ final class SamplePlanner {
     /// section adds one (lib/planner-store.ts `addTask({ title, parentItemId })`,
     /// DsulCore `subtaskItem`), which is also the row the server's
     /// `addSubtask` inserts: a `task` whatever the parent's type, pending,
-    /// unscheduled, and appended after every task-like row (`order` is
-    /// `tasks.length`, which no subtask counts, so the lines of one paste share
-    /// it and list in the order they were added). `title` is cleaned as new
+    /// unscheduled, and after its siblings (`nextSubtaskOrder`), so the lines
+    /// of one paste follow each other. `title` is cleaned as new
     /// text is sent (`cleanTitle`: one line, trimmed, at most
     /// `EditLimits.newTitle` UTF-16 units). The id is made here and goes with
     /// the write, so a retry is the same row. Behind `canAddSubtask(to:)`.
@@ -1638,7 +1637,7 @@ final class SamplePlanner {
               let clean = cleanTitle(title, limit: EditLimits.newTitle)
         else { return nil }
         let id = UUID()
-        let created = subtaskItem(id: id, title: clean, parent: parentID, order: DsulCore.project(items).tasks.count)
+        let created = subtaskItem(id: id, title: clean, parent: parentID, order: nextSubtaskOrder(items, parent: parentID))
         items.append(created)
         sync?.enqueue(.addSubtask(id: id, parent: parentID, title: clean),
                       before: [.item(id): .absent(created: created)])
