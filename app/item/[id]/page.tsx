@@ -3,6 +3,8 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDetailId } from '@/lib/use-detail-id';
+import { useStepDayParam } from '@/lib/step-day';
+import type { Item } from '@/lib/planner-types';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -49,6 +51,12 @@ const ItemDialog = dynamic(
   () => import('@/components/planner/item-dialog').then((m) => m.ItemDialog),
   { ssr: false }
 );
+
+/** The sections, on the planner day the page was opened from (`?day=`). Its own part: it draws only once the item has, never in the prerendered shell. */
+function PageSections({ item, canChat }: { item: Item; canChat: boolean }) {
+  const stepDay = useStepDayParam();
+  return <ItemDetailSections item={item} stepDay={stepDay} conversationElsewhere={canChat} agentStatusElsewhere />;
+}
 
 export default function ItemPage() {
   const id = useDetailId();
@@ -169,7 +177,7 @@ export default function ItemPage() {
             : 'grid items-start gap-8'
         }
       >
-        <ItemDetailSections item={item} conversationElsewhere={canChat} agentStatusElsewhere />
+        <PageSections item={item} canChat={canChat} />
         {canChat && <ItemConversation item={item} mode="inline" tall className="lg:border-border lg:border-l lg:pl-6" />}
       </div>
     </main>

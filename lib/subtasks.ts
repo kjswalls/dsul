@@ -143,8 +143,4 @@ export const STEP_COPY = {
   finishOffer: (title: string, today: boolean) => `${STEP_FINISH_TITLE}. ${stepFinishQuestion(title, today)}`,
   finishYes: 'Tick it',
   finishNo: 'Not now',
-  /** The day switcher's middle, on today. */
-  today: 'Today',
-  earlier: 'Earlier day',
-  later: 'Later day',
 } as const;

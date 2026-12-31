@@ -558,7 +558,7 @@ const TaskRowBody = memo(function TaskRowBody({
       return;
     }
     selection.replace([item.id]);
-    openEditFor(item, itemType);
+    openEditFor(item, itemType, inBraindump ? null : dateStr);
   };
 
   // A skipped occurrence — of ANY skippable recurring type — collapses to a

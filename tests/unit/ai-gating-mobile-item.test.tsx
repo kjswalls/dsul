@@ -894,14 +894,10 @@ describe('the item panel', () => {
     render(<ItemDetailSections item={habit} conversation="inline" />);
 
     expect(screen.getByText('Steps')).toBeInTheDocument();
-    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Today');
+    // Today goes unsaid, and the heading holds no day switcher.
+    expect(screen.queryByTestId('step-day-label')).toBeNull();
+    expect(screen.queryByTestId('step-day-back')).toBeNull();
     expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/2');
-
-    // Yesterday's ticks are yesterday's.
-    fireEvent.click(screen.getByTestId('step-day-back'));
-    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
-    expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/2');
-    fireEvent.click(screen.getByTestId('step-day-forward'));
 
     // Ticking the last open step today writes today's date, never the status.
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
@@ -914,6 +910,35 @@ describe('the item panel', () => {
     fireEvent.click(screen.getByTestId('subtask-finish-parent'));
     expect(toggleHabitStatus).toHaveBeenCalledWith('habit-1', 'done', undefined, expect.any(Date));
     expect(screen.queryByTestId('subtask-finish-offer')).toBeNull();
+  });
+
+  it('shows and ticks the steps of the planner day the habit was opened from', () => {
+    seed();
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const at = (n: number) => toDateStr(addDays(new Date(), n), tz);
+    const habit = {
+      type: 'habit',
+      id: 'habit-3',
+      title: 'Practice Spanish',
+      status: 'pending',
+      repeatFrequency: 'daily',
+      completedDates: [],
+      skippedDates: [],
+      streak: 0,
+    } as unknown as Item;
+    const only = { ...TASK, id: 's-7', title: '30 min lesson', parentItemId: 'habit-3', completedDates: [at(0)] } as TaskItem;
+    const toggleTaskStatus = vi.fn();
+    usePlannerStore.setState({ items: [habit, only], toggleTaskStatus, toggleHabitStatus: vi.fn() });
+    const { rerender } = render(<ItemDetailSections item={habit} stepDay={at(-1)} conversation="inline" />);
+    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('0/1');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    expect(toDateStr(toggleTaskStatus.mock.calls[0][2]!, tz)).toBe(at(-1));
+
+    // Opened again from today, in the same panel.
+    rerender(<ItemDetailSections item={habit} conversation="inline" />);
+    expect(screen.queryByTestId('step-day-label')).toBeNull();
+    expect(screen.getByTestId('subtask-count')).toHaveTextContent('1/1');
   });
 
   it('shows a habit’s steps on the days it falls on, opening on its last one', () => {
@@ -941,13 +966,7 @@ describe('the item panel', () => {
     });
     usePlannerStore.setState({ items: [habit, only], toggleTaskStatus, toggleHabitStatus: vi.fn() });
     render(<ItemDetailSections item={habit} conversation="inline" />);
-    // Not today, which it skips: yesterday, its last day, and nothing later.
-    expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
-    expect(screen.getByTestId('step-day-forward')).toBeDisabled();
-    // Back to the day before, and forward again.
-    fireEvent.click(screen.getByTestId('step-day-back'));
-    expect(screen.getByTestId('step-day-label')).not.toHaveTextContent('Yesterday');
-    fireEvent.click(screen.getByTestId('step-day-forward'));
+    // Not today, which it skips: yesterday, its last day.
     expect(screen.getByTestId('step-day-label')).toHaveTextContent('Yesterday');
 
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));

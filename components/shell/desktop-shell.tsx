@@ -90,6 +90,9 @@ export const DesktopShell = memo(function DesktopShell() {
   const editItem = useUIStore((s) =>
     s.activeDialog?.type === 'edit-item' ? s.activeDialog.item : null
   );
+  const stepDay = useUIStore((s) =>
+    s.activeDialog?.type === 'edit-item' ? s.activeDialog.stepDay : undefined
+  );
   const closeDialog = useUIStore((s) => s.closeDialog);
   const canvasWide = useCanvasWide();
   // Who holds the header row's far end: WeekScale, in the week column views
@@ -115,8 +118,8 @@ export const DesktopShell = memo(function DesktopShell() {
   // openEditFor, which replaces the slot, and the panel re-seeds off the new id.
   // Memoized because ItemDialog's anti-flicker latch keys on payload identity.
   const panelState = useMemo<ItemDialogState | null>(
-    () => (editItem ? { mode: 'edit', item: editItem } : null),
-    [editItem]
+    () => (editItem ? { mode: 'edit', item: editItem, stepDay } : null),
+    [editItem, stepDay]
   );
 
   // When the right column overlays rather than compresses, the canvas

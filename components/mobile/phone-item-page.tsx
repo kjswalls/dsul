@@ -11,6 +11,7 @@ import { PickDaySheet } from '@/components/mobile/pick-day-sheet';
 import { hasPageBehind } from '@/lib/phone-pages';
 import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { CategoryIcon } from '@/lib/category-icons';
+import { useStepDayParam } from '@/lib/step-day';
 import type { Item } from '@/lib/planner-types';
 
 /* The editor is the app's largest component; its own chunk, as on the
@@ -41,11 +42,14 @@ export function PhoneItemPage({ item }: { item: Item }) {
   const [moreHost, setMoreHost] = useState<HTMLDivElement | null>(null);
   const [typeHost, setTypeHost] = useState<HTMLSpanElement | null>(null);
 
-  /* Keyed on the id alone, as the desktop page keys its own: a fresh payload
+  // The planner day it was opened from: whose steps a habit shows.
+  const stepDay = useStepDayParam();
+
+  /* Keyed on the id (and that day) alone, as the desktop page keys its own: a fresh payload
      per write would read as a retarget and re-seed the draft mid-edit. */
   const itemKey = item.id;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const editState = useMemo<ItemDialogState>(() => ({ mode: 'edit', item }), [itemKey]);
+  const editState = useMemo<ItemDialogState>(() => ({ mode: 'edit', item, stepDay }), [itemKey, stepDay]);
   const phonePage = useMemo(() => ({ moreHost, typeHost }), [moreHost, typeHost]);
   // The top line (P1): the type's own glyph and word, then the title.
   const typeName = itemTypeName(item);

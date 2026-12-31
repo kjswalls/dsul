@@ -137,7 +137,7 @@ function settle(edgeFromUserId?: string | null): void {
   // turn into the open dialog, never into nothing first.
   // An item goes the way openEditFor sends one, so the phone's Ask tab
   // (rail-store's interceptor) still takes it over the drawer.
-  if (fresh.type === 'edit-item') openStampedEdit(fresh.item);
+  if (fresh.type === 'edit-item') openStampedEdit(fresh.item, fresh.stepDay);
   else ui.openDialog(fresh);
   // The interceptor took it and left the slot as it was.
   drop();
@@ -162,7 +162,7 @@ function resolveOnFresh(dialog: ActiveDialog, items: Item[]): ActiveDialog | nul
     const fresh = items.find((i) => i.id === dialog.item.id);
     if (!fresh) return null;
     // The payload's type is the projection stamp openEditFor chose; keep it.
-    return { type: 'edit-item', item: { ...fresh, type: dialog.item.type } as Item };
+    return { ...dialog, item: { ...fresh, type: dialog.item.type } as Item };
   }
   if (dialog.type === 'new-container' && dialog.itemIds) {
     const live = new Set(items.map((i) => i.id));

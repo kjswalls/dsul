@@ -62,6 +62,44 @@ test.describe('Habits', { tag: '@exclusive-habits' }, () => {
     await reloadApp(page);
   });
 
+  test('steps follow the planner day the habit was opened from', async ({ page }) => {
+    const habitId = await createTestHabit(page, { title: testTitle('habit_steps'), timeBucket: 'morning' });
+    try {
+      await reloadApp(page);
+      // Opened from today: no day named, no switcher.
+      await itemCard(page, habitId).click();
+      await page.getByTestId('subtask-add-input').fill('30 min lesson');
+      await page.getByTestId('subtask-add-input').press('Enter');
+      await expect(page.getByTestId('subtask-count')).toHaveText('0/1');
+      await expect(page.getByTestId('step-day-label')).toHaveCount(0);
+      const list = page.getByTestId('subtask-list');
+      await list.getByRole('button', { name: 'Mark done' }).click();
+      await expect(page.getByTestId('subtask-count')).toHaveText('1/1');
+
+      // From yesterday on the planner: yesterday's, still open.
+      await navigateToDate(page, getDateStr(-1));
+      await itemCard(page, habitId).click();
+      await expect(page.getByTestId('step-day-label')).toHaveText('Yesterday');
+      await expect(page.getByTestId('subtask-count')).toHaveText('0/1');
+
+      // The full page keeps the day, and so does a reload of it.
+      await page.getByTestId('item-dialog-open-page').click();
+      await expect(page).toHaveURL(new RegExp(`/item/${habitId}\\?day=${getDateStr(-1)}$`));
+      await expect(page.getByTestId('step-day-label')).toHaveText('Yesterday');
+      await page.reload();
+      await expect(page.getByTestId('step-day-label')).toHaveText('Yesterday');
+      await expect(page.getByTestId('subtask-count')).toHaveText('0/1');
+
+      // The phone opens it as its page, on that day too.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/item/${habitId}?day=${getDateStr(-1)}`);
+      await expect(page.getByTestId('phone-item-page')).toBeVisible();
+      await expect(page.getByTestId('step-day-label')).toHaveText('Yesterday');
+    } finally {
+      await cleanupTestData(page, [], [habitId]);
+    }
+  });
+
   test('completing a habit marks it done, bumps the streak, and persists', async ({ page }) => {
     const title = testTitle('habit_complete');
     const habitId = await createTestHabit(page, { title, timeBucket: 'morning', streak: 4 });
