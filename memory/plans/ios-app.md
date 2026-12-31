@@ -2698,6 +2698,24 @@ line, on every layout, each with its X; they replaced the List's All / Tasks / H
   List default is Type; its groupings are Project, Type, Priority, Time bucket and None. Routine, season and goal
   groupings, the goal filter, the Seasons and Goals rows and Rows density are not on the phone yet.
 
+## The item page (2026-12-30)
+Kirby's F3, D1 and N1, as phone web's (components/mobile/item-foot.tsx, item-detail-sections.tsx):
+- **Top line.** The type; the item's name joins it once the title has scrolled under (`titlePassed`). No kind
+  chip. Empty notes are not drawn: "Notes" is first in + (`AddPropertyMenu.onNotes`).
+- **Subtasks.** Today's row size. "SUBTASKS 15/17" is the fold (`subtaskHeading`), on the sheet too: finished
+  rows open over the open ones, the add row is always last, and ticking never opens it.
+- **Foot** (`ItemFoot`, Item/ItemFoot.swift): `ShellField` asking about the item over `ItemMovesRow`, bar D's tab
+  keys and plate. It replaced the F2 words-and-fold row. A press names the move, sliding reads the others,
+  lifting does it, off the row cancels; the names show for the first three pages opened on the phone. The plate
+  sits where the item is (DsulCore `itemPlace`), and Tomorrow is tomorrow itself (`moveToTomorrow`).
+  Only the moves the item's kind takes are drawn (Kirby, 2026-12-30; web `itemMoves`): the three carries for a
+  one-off, Skip for a habit or a series, no row in a project block. Finished or skipped, they dim in place. The
+  web's series also has Pick a day; here its Reschedule stays behind ⋯.
+- **Answers.** The page has its own `AskThread`, focused on the item, drawn under the subtasks (`ItemAnswers`);
+  it saves to the item's one conversation. ⋯ no longer sends you to Ask. The foot shows its own tucked notices.
+- Where it differs: "Break this down into steps" is a question answered with a change card (`itemPageAsks`),
+  since the phone has no drafted rows, and there is no hand-off to an agent.
+
 ## Not yet
 Week × Schedule (Schedule draws Day in Week; the design's PR 10), density
 (`DensityMetrics`), the rest of Organize (a project's

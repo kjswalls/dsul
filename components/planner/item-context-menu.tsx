@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, createContext, useContext, useEffect, useState, type ReactElement, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   Bot,
@@ -623,6 +623,7 @@ const ASK_ICON: Record<ItemAskId, ReactNode> = {
 export function AskSection({ item, todayStr, tz, page }: { item: Item; todayStr: string; tz: string; page: boolean }) {
   const { Separator, returnFocus } = useContext(MenuKitContext);
   const router = useRouter();
+  const pathname = usePathname();
   const isMobile = useIsMobile();
   const { canChat, canPropose } = useAICapabilities();
   const doStuff = useDoStuffEnabled();
@@ -673,7 +674,8 @@ export function AskSection({ item, todayStr, tz, page }: { item: Item; todayStr:
 
   const run = (ask: ItemAsk) => () => {
     returnFocus();
-    if (page) router.push(`/item/${item.id}`);
+    // Already on that page (its own ⋯): it answers where it is.
+    if (page && pathname !== `/item/${item.id}`) router.push(`/item/${item.id}`);
     switch (ask.kind) {
       case 'compose':
         askAboutItem(item, { isMobile, page });

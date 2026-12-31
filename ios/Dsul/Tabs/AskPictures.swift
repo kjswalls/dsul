@@ -172,3 +172,40 @@ struct CameraPicker: UIViewControllerRepresentable {
         }
     }
 }
+
+/// Ask's photo picker and camera, for whichever field asks (bar D's, an
+/// item page's): what is picked or taken is shrunk and encoded here, and waits
+/// above the field for the next question.
+private struct AskPicturePickers: ViewModifier {
+    var thread: AskThread
+    @Binding var photosOpen: Bool
+    @Binding var cameraOpen: Bool
+    @State private var picks: [PhotosPickerItem] = []
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $photosOpen, selection: $picks,
+                          maxSelectionCount: max(1, ChatImageLimits.count - thread.attachments.count),
+                          matching: .images)
+            .onChange(of: picks) { _, picked in
+                guard !picked.isEmpty else { return }
+                picks = []
+                let thread = thread
+                Task {
+                    for jpeg in await AskPictureEncoder.load(picked) { thread.attach(jpeg) }
+                }
+            }
+            .fullScreenCover(isPresented: $cameraOpen) {
+                CameraPicker { image in
+                    if let jpeg = AskPictureEncoder.jpeg(from: image) { thread.attach(jpeg) }
+                }
+                .ignoresSafeArea()
+            }
+    }
+}
+
+extension View {
+    func askPictures(_ thread: AskThread, photosOpen: Binding<Bool>, cameraOpen: Binding<Bool>) -> some View {
+        modifier(AskPicturePickers(thread: thread, photosOpen: photosOpen, cameraOpen: cameraOpen))
+    }
+}

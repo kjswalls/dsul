@@ -279,7 +279,7 @@ export function MobileBottomDock() {
  * composer): the dock folds its tab row away while it does (K1). Read from
  * focusin/focusout on the dock, so it needs nothing from either field.
  */
-function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
+export function useDockTyping(dockRef: React.RefObject<HTMLDivElement | null>) {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const dock = dockRef.current;
@@ -548,6 +548,10 @@ function IconTabs({
 
 type TabId = 'braindump' | 'today' | 'chat';
 
+/** A key of the tab row; the item page's moves wear it too (components/mobile/item-foot.tsx). */
+export const M_TAB_KEY =
+  'm-tab relative z-[1] flex h-[38px] w-14 flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]';
+
 /**
  * Scrubbing the bar (Kirby's T2, 2026-12-21): a finger put down on the tab
  * row and slid along it carries the plate under the finger, lighting the tab
@@ -680,7 +684,7 @@ function TabKey({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'm-tab relative z-[1] flex h-[38px] w-14 flex-none items-center justify-center rounded-[12px] transition-colors [-webkit-touch-callout:none]',
+        M_TAB_KEY,
         selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
         disabled && 'opacity-50'
       )}

@@ -18,10 +18,11 @@
  */
 import { addDaysStr } from './container-schedule';
 import { milestoneItemIds } from './goals';
+import { isSkippable } from './item-registry';
 import { ITEM_VERBS, drawnState, nextDayOf, type VerbContext } from './item-verbs';
 import { phoneMoveLabel, sayPhoneMove } from './phone-move-toast';
 import { usePlannerStore } from './planner-store';
-import { toDateStr } from './recurrence';
+import { isRecurring, toDateStr } from './recurrence';
 import { SWIPE_WORDS, type SwipeAction, type SwipeSides } from './mobile-gestures';
 import type { Item } from './planner-types';
 
@@ -152,6 +153,68 @@ export function runPhoneMove(action: Exclude<SwipeAction, 'pick'>, itemId: strin
       () => phoneMoveLabel('skipped', ctx.dateStr, ctx.todayStr)
     );
   }
+}
+
+/** Where an item page's foot says the item is now: the key whose place it is in. */
+export type ItemPlace = 'braindump' | 'tomorrow' | 'pick';
+
+/**
+ * Which of the item page's moves the item is already in: Braindump with no
+ * day, Tomorrow, or Pick a day for any later one. Null for today, an overdue
+ * one, and anything that lives in no one place (a habit, a series, a subtask).
+ */
+export function itemPlace(item: Item, todayStr: string): ItemPlace | null {
+  if (item.type === 'habit' || item.parentItemId || isRecurring(item)) return null;
+  const day = item.startDate;
+  if (!day) return 'braindump';
+  if (day <= todayStr) return null;
+  return day === addDaysStr(todayStr, 1) ? 'tomorrow' : 'pick';
+}
+
+/** One of the item page's moves, in the order its foot draws them. */
+export type ItemMoveId = 'braindump' | 'tomorrow' | 'pick' | 'skip';
+
+/**
+ * The moves the item page draws for this item (Kirby, 2026-12-30: only the ones
+ * that apply): Braindump, Tomorrow and Pick a day for a one-off, Skip alone for
+ * a habit, Pick a day and Skip for a series, none inside a project block.
+ *
+ * Asked of the item as if it were still open today, so ticking or skipping it
+ * dims its moves in place instead of taking the row away under the finger. The
+ * move the item is already in stays, to hold the mark.
+ */
+export function itemMoves(item: Item, todayStr: string): ItemMoveId[] {
+  const open = { ...item, status: 'pending', completedDates: [], skippedDates: [] } as Item;
+  const ctx = phoneVerbContext(open, null);
+  const takes: Record<ItemMoveId, boolean> = {
+    braindump: canBraindump(open, ctx),
+    tomorrow: canTomorrow(open, ctx),
+    pick: canPickDay(open, ctx),
+    skip: isSkippable(open),
+  };
+  const ids = (['braindump', 'tomorrow', 'pick', 'skip'] as const).filter((id) => takes[id]);
+  const place = itemPlace(item, todayStr);
+  if (!ids.length || !place || takes[place]) return ids;
+  return (['braindump', 'tomorrow', 'pick', 'skip'] as const).filter((id) => takes[id] || id === place);
+}
+
+/**
+ * The item page's Tomorrow: tomorrow itself. The page is drawn for no day, so
+ * unlike a row's (which carries to the day after its own) one planned for
+ * next week comes back to tomorrow rather than going a day further out.
+ */
+export function pageToTomorrow(itemId: string): void {
+  const item = usePlannerStore.getState().items.find((i) => i.id === itemId);
+  if (!item) return;
+  const ctx = phoneVerbContext(item, null);
+  if (!canTomorrow(item, ctx)) return;
+  sayPhoneMove(
+    () => {
+      if (ITEM_VERBS.reschedule.eligible(item, ctx)) ITEM_VERBS.reschedule.run(item, ctx, addDaysStr(ctx.todayStr, 1));
+      else moveToTomorrow(item, ctx);
+    },
+    () => phoneMoveLabel('moved', dayOf(itemId), ctx.todayStr)
+  );
 }
 
 /** Pick a day's write (components/mobile/pick-day-sheet.tsx), with its Undo line. */

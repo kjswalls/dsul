@@ -262,9 +262,6 @@ final class SamplePlanner {
     /// (R2-4) The client Ask sends with: the same token source and origin as
     /// the planner's writes. Nil for the sample.
     @ObservationIgnored private(set) var chatAPI: APIClient? = nil
-    /// (R2-4) An item page's "Ask about this": RootView takes it to Ask, in
-    /// a conversation about that item, and clears it.
-    var askRequest: UUID? = nil
     /// Why the last Settings switch didn't stick, shown on the Settings page
     /// (its own line: the page covers Today's banner). Nil once one lands.
     var settingsError: String? = nil

@@ -84,7 +84,10 @@ struct TitleMenu: View {
         .padding(4)
         .background(HeaderTray())
         .padding(.horizontal, ShellMetrics.bottomRowInset - 12)
-        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop) - 12)
+        // G2 (Kirby, 2026-12-30): the tray starts at the title line's own top
+        // rather than 12pt above it, so it floats about 16pt under the status
+        // bar instead of pinned to it. The title row drops 12pt as it opens.
+        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop))
         .ignoresSafeArea(edges: .top)
     }
 

@@ -5,12 +5,15 @@ import { format } from 'date-fns';
 import { getHistoryInfo, usePlannerStore } from './planner-store';
 import { isPlannerLoaded, isPlannerPreviewing, whenPreviewEnds } from './planner-ready';
 import { inactiveItemIdsOn } from './active';
-import { milestoneItemIds } from './goals';
+import { goalRolesByItem, milestoneItemIds } from './goals';
 import { useAISettingsStore } from './ai-settings-store';
 import { getAICapabilities, useAIConnectionStore } from './ai-connection-store';
 import type { ChatErrorCode } from './ai-types';
 import { buildCatchUpProposal, buildProposalContext, proposalContainersOf, validateProposal } from './proposal';
 import { goalsEnabled, streaksEnabled } from './extension-gates';
+import { EXT_DO_STUFF, resolveEnabled } from './extension-registry';
+import { useExtensionsStore } from './extensions-store';
+import { aiKnowsOf } from './ai-knows';
 import { noteOpenclawAsked, useConversationsStore } from './conversations-store';
 import { tallyOperations } from './conversation-summary';
 import { useChatReceipts } from './chat-receipts';
@@ -143,7 +146,9 @@ interface ProposalStore {
  * question is "what are the steps inside this one", and the model would use
  * them, proposing subtasks that duplicate work already sitting elsewhere in the
  * planner. Existing children ARE included: asked twice, the second answer
- * should continue the list rather than repeat it.
+ * should continue the list rather than repeat it. So is what says what a short
+ * title MEANS: its project, the goals it serves, and what the person told their
+ * AI to remember (lib/ai-knows.ts, while Do stuff is on).
  */
 function describeForBreakdown(ctx: ReturnType<typeof plannerContext>, itemId: string): string {
   const item = ctx.items.find((i) => i.id === itemId);
@@ -154,6 +159,9 @@ function describeForBreakdown(ctx: ReturnType<typeof plannerContext>, itemId: st
     `- id: ${itemId}`,
     `- title: ${item.title}`,
   ];
+  if (item.project) lines.push(`- project: ${item.project}`);
+  const goals = goalsEnabled() ? goalRolesByItem(usePlannerStore.getState().goals ?? []).get(itemId) : undefined;
+  if (goals?.length) lines.push(`- goal: ${goals.map((g) => g.goalName).join(', ')}`);
   if (item.notes) lines.push(`- notes: ${item.notes}`);
   if ('startDate' in item && item.startDate) lines.push(`- due: ${item.startDate}`);
 
@@ -163,6 +171,12 @@ function describeForBreakdown(ctx: ReturnType<typeof plannerContext>, itemId: st
   if (children.length > 0) {
     lines.push('', 'Steps it already has — do not repeat these:');
     for (const child of children) lines.push(`- ${child.title}`);
+  }
+
+  const ext = useExtensionsStore.getState();
+  const knows = resolveEnabled(ext.enabled, EXT_DO_STUFF) ? aiKnowsOf(ext.configs[EXT_DO_STUFF]) : '';
+  if (knows) {
+    lines.push('', 'What this person has told you before. Use it to decide what the item means:', knows);
   }
   return lines.join('\n');
 }

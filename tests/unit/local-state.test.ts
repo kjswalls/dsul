@@ -930,6 +930,10 @@ describe('nothing persists per-user state outside the registry', () => {
       // `dsul-offline-reloaded` (sessionStorage): when this tab last reloaded
       // itself after another took its sign-in lock. One time, nothing about anyone.
       'hooks/use-back-online.ts',
+      // `dsul-item-move-names`: how many item pages this phone has opened with
+      // the moves' names showing (it stops at three). One small integer, per
+      // device on purpose, and says nothing about anyone.
+      'components/mobile/item-foot.tsx',
     ].sort());
   });
 

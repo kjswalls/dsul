@@ -39,6 +39,7 @@ struct SubtaskField: View {
                       prompt: Text(steps ? ItemSheetModel.stepPlaceholder : ItemSheetModel.subtaskPlaceholder),
                       axis: .vertical)
                 .focused(focus, equals: .subtask)
+                .rowTitleFont()
                 .submitLabel(.next)
                 .tint(Color.primary)
                 .onAppear {
@@ -58,7 +59,7 @@ struct SubtaskField: View {
                     if !step.end { focus.wrappedValue = .subtask }
                 }
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: ShellMetrics.snugRowHeight, alignment: .leading)
     }
 
     /// Does what `step` says, in this order: notes which report acted, adds,
@@ -78,7 +79,7 @@ struct SubtaskField: View {
 /// nothing is being added: the plus in the subtask circles' column and the
 /// words in line with their titles, so the field that replaces it
 /// (`SubtaskField`, which draws the same plus) doesn't shift. In `.secondary`,
-/// as a placeholder is; the full width, at least 44pt tall, so a tap right
+/// as a placeholder is; the full width, as tall as a Today row, so a tap right
 /// of the words still lands. VoiceOver reads the words alone.
 struct AddSubtaskLabel: View {
     /// Under a habit: "Add a step".
@@ -96,9 +97,10 @@ struct AddSubtaskLabel: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Self.plus
             Text(steps ? StepCopy.add : ItemSheetModel.subtaskRowTitle)
+                .rowTitleFont()
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: ShellMetrics.snugRowHeight, alignment: .leading)
         .contentShape(Rectangle())
     }
 }

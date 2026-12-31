@@ -288,7 +288,7 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
         )}
         <div className="flex flex-col" data-testid="drafted-steps" data-state="drafting">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-center gap-2.5 py-[5px]" aria-hidden>
+            <div key={i} data-subtask-line="" className="flex items-center gap-2.5 py-[5px]" aria-hidden>
               <span className="flex h-5 shrink-0 items-center">
                 <span className="size-4 rounded-[5px] border border-dashed border-muted-foreground/30" />
               </span>
@@ -385,6 +385,7 @@ export function DraftedSteps({ item, head }: { item: Item; head?: HTMLElement | 
           <div
             key={i}
             data-testid="drafted-step"
+            data-subtask-line=""
             data-first={i === 0 ? 'true' : undefined}
             // The kept rows' own grid (subtask-row.tsx): a 16px box column,
             // 10px to the words, 5px above and below a 20px line.

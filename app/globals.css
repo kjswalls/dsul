@@ -1310,7 +1310,6 @@
      app's own numbers. */
   --m-safari-bottom: max(env(safe-area-inset-bottom, 0px), var(--m-safari-under, 0px));
   --m-bar-bottom: calc(var(--m-inset) + var(--m-safari-bottom));
-  --m-foot-bottom: calc(var(--m-inset) + var(--m-safari-bottom));
   /* The frosted keys' materials: the key face and its thin skirt. */
   --m-key-face: var(--paper-3);
   --m-key-skirt: color-mix(in oklab, var(--paper-3), var(--foreground) 15%);
@@ -1326,12 +1325,10 @@
 @media (display-mode: standalone), (display-mode: fullscreen) {
   .mobile-ground {
     --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
-    --m-foot-bottom: var(--m-inset);
   }
 }
 :root[data-standalone] .mobile-ground {
   --m-bar-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px));
-  --m-foot-bottom: var(--m-inset);
 }
 .dark .mobile-ground {
   --m-key-face: color-mix(in oklab, var(--paper-3), white 16%);
@@ -1424,7 +1421,7 @@
   .mobile-ground {
     transition: height var(--m-kb-dur) var(--m-kb-ease);
   }
-  .mobile-ground [data-testid='mobile-dock'] {
+  .mobile-ground :is([data-testid='mobile-dock'], [data-phone-foot]) {
     transition: padding-bottom var(--m-kb-dur) var(--m-kb-ease);
   }
 }
@@ -1952,68 +1949,101 @@
     0 2px 6px rgb(0 0 0 / 6%);
 }
 
-/* The item page's foot moves, bare on the frosted tray (Kirby's F2,
-   2026-12-19, components/mobile/phone-page.tsx PhoneFootKeys). At rest the
-   four spread across the width, icon over word, under a hairline; folded
-   (`[data-folded]` on the foot, the page scrolled down) the words drop and the
-   row narrows to a small group in the middle, as the tab row folds. */
-.m-foot-row {
-  position: relative;
-  display: flex;
-  margin-inline: auto;
-  max-width: 100%;
-  transition: max-width 0.34s cubic-bezier(0.3, 0.7, 0.2, 1);
+/* The item page's moves (Kirby's F3 + N1, 2026-12-30,
+   components/mobile/item-foot.tsx): the tab row's own row, keys and plate.
+   Only the names are its own: the bubble over the key a finger is on, and the
+   words under the icons on the first few items opened. A finger slides along
+   the row to read them, so the page never scrolls from it. */
+.m-moves {
+  touch-action: none;
+  -webkit-user-select: none;
 }
-.m-foot-rule {
+.m-moves .m-tab svg {
+  transition: translate 0.28s;
+}
+.m-move-name {
   position: absolute;
-  inset-inline: 12px;
-  top: -6px;
-  height: 0.5px;
-  background: var(--m-key-hair);
-  transition: opacity 0.2s;
+  bottom: 52px;
+  left: 0;
+  z-index: 4;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 32px;
+  white-space: nowrap;
+  pointer-events: none;
 }
-.m-foot-key {
-  height: 52px;
-  gap: 4px;
-  border-radius: 12px;
-  -webkit-touch-callout: none;
-  transition:
-    height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
-    gap 0.32s,
-    background-color 0.15s;
+.m-move-name:not([data-on]) {
+  visibility: hidden;
 }
-.m-foot-key:active {
-  background-color: var(--m-plate);
-}
-.m-foot-word {
-  display: block;
-  max-height: 13px;
-  overflow: hidden;
-  transition:
-    opacity 0.2s,
-    max-height 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
-}
-[data-folded] .m-foot-row {
-  max-width: 200px;
-}
-[data-folded] .m-foot-rule {
+.m-move-word {
+  position: absolute;
+  bottom: -9px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 13px;
+  white-space: nowrap;
   opacity: 0;
+  translate: 0 -4px;
+  pointer-events: none;
+  transition:
+    opacity 0.25s,
+    translate 0.28s;
 }
-[data-folded] .m-foot-key {
-  height: 40px;
-  gap: 0;
+.m-moves[data-names] .m-move-word {
+  opacity: 1;
+  translate: 0 0;
 }
-[data-folded] .m-foot-word {
-  opacity: 0;
-  max-height: 0;
+.m-moves[data-names] .m-tab svg {
+  translate: 0 -3px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .m-foot-row,
-  .m-foot-rule,
-  .m-foot-key,
-  .m-foot-word {
+  .m-move-word,
+  .m-moves .m-tab svg {
     transition: none;
   }
+}
+[data-reduce-motion='true'] :is(.m-move-word, .m-moves .m-tab svg) {
+  transition: none;
+}
+
+/* An item's subtasks on the phone are Today's rows (Kirby, 2026-12-30): one
+   line is the row's 38px, the box 12px from the words. The add row's own + is
+   2px wider than a box. The ✕ shows on hover only, so on a touch screen it
+   was a hidden key: a long press has Delete. */
+.mobile-ground [data-subtask-list] [data-subtask-line] {
+  min-height: var(--m-row);
+  padding-block: calc((var(--m-row) - 20px) / 2);
+  column-gap: 12px;
+}
+.mobile-ground [data-subtask-list] [data-testid='subtask-add'] {
+  column-gap: 11px;
+}
+@media (hover: none) {
+  .mobile-ground [data-subtask-delete] {
+    display: none;
+  }
+}
+/* The item page's property chips, a thumb's size. */
+[data-phone-page] [data-testid='item-page-editor'] [data-slot='property-chip'] {
+  height: 32px;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+/* + is a + alone, so date, time, history and + stay on one line. */
+[data-phone-page] [data-testid='item-page-editor'] [data-slot='property-chip'][aria-label='Add property'] {
+  min-width: 32px;
+  justify-content: center;
+}
+[data-phone-page] [data-testid='item-page-editor'] [data-slot='property-chip'][aria-label='Add property'] > :not(:first-child) {
+  display: none;
+}
+[data-phone-page] [data-testid='item-page-editor'] [data-chip-group] > button:last-child {
+  height: 32px;
 }
 
 /* The phone's item and container pages (mobile overhaul phase 4,
@@ -2174,7 +2204,10 @@
   transition: background-color 0.2s, box-shadow 0.2s;
 }
 .m-head-tray[data-open] {
-  margin: -12px -12px 0;
+  /* G2 (Kirby, 2026-12-30): no lift at the top, so the open tray floats about
+     16px under the status bar instead of pinned to it; the title row drops
+     12px as it opens. */
+  margin: 0 -12px;
   padding: 4px 4px 0;
   background-color: color-mix(in oklab, var(--m-plate) 82%, transparent);
   backdrop-filter: blur(14px) saturate(1.3);

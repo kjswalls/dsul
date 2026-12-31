@@ -54,13 +54,17 @@ export function itemThreadId(s: ConversationsState, itemId: string): string | nu
   return gone;
 }
 
+/** How near its end the phone's page must be for a growing reply to be followed. */
+const FOLLOW_PX = 200;
+
 /**
- * The rail body an item is laid out in (ItemDialog's `railChrome` body), the one
+ * The rail body an item is laid out in (ItemDialog's `railChrome` body), or its
+ * page's scroller on the phone: the one
  * box this may scroll: never `scrollIntoView`, which would move every ancestor
  * too, <main> included.
  */
 function railBodyOf(el: HTMLElement | null): HTMLElement | null {
-  return el?.closest<HTMLElement>('[data-rail-body]') ?? null;
+  return el?.closest<HTMLElement>('[data-rail-body], [data-phone-page-scroll]') ?? null;
 }
 
 /**
@@ -231,6 +235,15 @@ export function ItemConversation({
     }
     const sent = messages.at(-1)?.status === 'streaming';
     if (messages.length > prev && (prev > 0 || sent)) body.scrollTop = body.scrollHeight;
+    // The phone's page has its field over the end of it, so a reply growing
+    // there is followed, unless the person has scrolled up to read.
+    else if (
+      prev > 0 &&
+      messages.length === prev &&
+      body.hasAttribute('data-phone-page-scroll') &&
+      body.scrollHeight - body.scrollTop - body.clientHeight < FOLLOW_PX
+    )
+      body.scrollTop = body.scrollHeight;
   }, [messages, isTyping, inline, item.id]);
 
   const handleSend = () => {
