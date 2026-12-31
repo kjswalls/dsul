@@ -339,7 +339,10 @@ struct ItemDetail: View {
                                                        symbol: item.isHabit ? "repeat" : "checkmark.circle",
                                                        place: titlePassed ? item.title : nil),
                                         focused: focus != nil,
-                                        footHeight: ItemFoot.height(hasField: planner.chatAvailable, typing: asking),
+                                        footHeight: ItemFoot.height(
+                                            hasField: planner.chatAvailable,
+                                            hasMoves: !planner.footKeyModels(for: item, on: planner.actingDay(day)).isEmpty,
+                                            typing: asking),
                                         sheetBar: {
                                             if showsBar {
                                                 VerbBar(item: item, ctx: ctx, verbs: verbs, caption: caption,

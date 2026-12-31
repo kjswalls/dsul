@@ -18,6 +18,7 @@
  */
 import { addDaysStr } from './container-schedule';
 import { milestoneItemIds } from './goals';
+import { isSkippable } from './item-registry';
 import { ITEM_VERBS, drawnState, nextDayOf, type VerbContext } from './item-verbs';
 import { phoneMoveLabel, sayPhoneMove } from './phone-move-toast';
 import { usePlannerStore } from './planner-store';
@@ -168,6 +169,33 @@ export function itemPlace(item: Item, todayStr: string): ItemPlace | null {
   if (!day) return 'braindump';
   if (day <= todayStr) return null;
   return day === addDaysStr(todayStr, 1) ? 'tomorrow' : 'pick';
+}
+
+/** One of the item page's moves, in the order its foot draws them. */
+export type ItemMoveId = 'braindump' | 'tomorrow' | 'pick' | 'skip';
+
+/**
+ * The moves the item page draws for this item (Kirby, 2026-12-30: only the ones
+ * that apply): Braindump, Tomorrow and Pick a day for a one-off, Skip alone for
+ * a habit, Pick a day and Skip for a series, none inside a project block.
+ *
+ * Asked of the item as if it were still open today, so ticking or skipping it
+ * dims its moves in place instead of taking the row away under the finger. The
+ * move the item is already in stays, to hold the mark.
+ */
+export function itemMoves(item: Item, todayStr: string): ItemMoveId[] {
+  const open = { ...item, status: 'pending', completedDates: [], skippedDates: [] } as Item;
+  const ctx = phoneVerbContext(open, null);
+  const takes: Record<ItemMoveId, boolean> = {
+    braindump: canBraindump(open, ctx),
+    tomorrow: canTomorrow(open, ctx),
+    pick: canPickDay(open, ctx),
+    skip: isSkippable(open),
+  };
+  const ids = (['braindump', 'tomorrow', 'pick', 'skip'] as const).filter((id) => takes[id]);
+  const place = itemPlace(item, todayStr);
+  if (!ids.length || !place || takes[place]) return ids;
+  return (['braindump', 'tomorrow', 'pick', 'skip'] as const).filter((id) => takes[id] || id === place);
 }
 
 /**

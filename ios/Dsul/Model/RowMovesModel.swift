@@ -160,9 +160,13 @@ extension SamplePlanner {
         return carries(item, ctx) && offers(.reschedule, item, ctx)
     }
 
-    /// The item page's four moves for `item` on `day`, always four and in one
+    /// The item page's moves for `item` on `day`, only those its kind takes
+    /// (Kirby 2026-12-30; lib/phone-moves.ts `itemMoves`): the three carries for
+    /// a one-off, Skip alone for a habit or a series, none inside a project
+    /// block. That is asked of the item as if it were still open, so ticking or
+    /// skipping it dims its keys in place rather than taking them away. In one
     /// order (Braindump, Tomorrow, Pick a day, Skip, Kirby 2026-12-19: the
-    /// swipes' order), each enabled only where its move writes (the gates the
+    /// swipes' order), each enabled only where its move writes now (the gates the
     /// swipes and the peek ask), with the one the item is in now marked
     /// (DsulCore `itemPlace`). Tomorrow is always tomorrow itself
     /// (`moveToTomorrow`). Skip turns to Unskip on a day already skipped, where
@@ -176,12 +180,19 @@ extension SamplePlanner {
             skipKey = FootKeyModel(id: FootKeys.unskip, word: "Unskip", systemImage: "arrow.uturn.backward",
                                    enabled: true)
         } else {
-            let why = !item.isHabit && !item.recurs ? "Skip is for repeating tasks"
-                : day == today ? "Nothing to skip today" : "Nothing to skip that day"
+            let why = day == today ? "Nothing to skip today" : "Nothing to skip that day"
             skipKey = FootKeyModel(id: FootKeys.skip, word: "Skip", systemImage: Self.moveSymbol(.skip),
                                    enabled: !skipped && offers(.skip, item, ctx), why: why)
         }
-        return [
+        var unfinished = item
+        unfinished.status = "pending"
+        unfinished.completedDates = []
+        unfinished.skippedDates = []
+        let openCtx = verbContext(for: unfinished, on: day)
+        let takes = [offers(.braindump, unfinished, openCtx), carries(unfinished, openCtx), footPicksDay(unfinished, openCtx),
+                     isSkippable(unfinished) && !unfinished.isSubtask]
+        guard takes.contains(true) else { return [] }
+        let keys = [
             FootKeyModel(id: FootKeys.braindump, word: "Braindump", systemImage: Self.moveSymbol(.braindump),
                          enabled: offers(.braindump, item, ctx), here: place == .braindump),
             FootKeyModel(id: FootKeys.tomorrow, word: "Tomorrow", systemImage: Self.moveSymbol(.nextDay),
@@ -190,6 +201,8 @@ extension SamplePlanner {
                          enabled: footPicksDay(item, ctx), here: place == .pick),
             skipKey,
         ]
+        // The move the item is already in stays, to hold the mark.
+        return zip(keys, takes).filter { key, taken in key.here || taken }.map { $0.0 }
     }
 
     /// The item page's Tomorrow (lib/phone-moves.ts `pageToTomorrow`): tomorrow

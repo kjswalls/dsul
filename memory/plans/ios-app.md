@@ -2708,6 +2708,9 @@ Kirby's F3, D1 and N1, as phone web's (components/mobile/item-foot.tsx, item-det
   keys and plate. It replaced the F2 words-and-fold row. A press names the move, sliding reads the others,
   lifting does it, off the row cancels; the names show for the first three pages opened on the phone. The plate
   sits where the item is (DsulCore `itemPlace`), and Tomorrow is tomorrow itself (`moveToTomorrow`).
+  Only the moves the item's kind takes are drawn (Kirby, 2026-12-30; web `itemMoves`): the three carries for a
+  one-off, Skip for a habit or a series, no row in a project block. Finished or skipped, they dim in place. The
+  web's series also has Pick a day; here its Reschedule stays behind ⋯.
 - **Answers.** The page has its own `AskThread`, focused on the item, drawn under the subtasks (`ItemAnswers`);
   it saves to the item's one conversation. ⋯ no longer sends you to Ask. The foot shows its own tucked notices.
 - Where it differs: "Break this down into steps" is a question answered with a change card (`itemPageAsks`),

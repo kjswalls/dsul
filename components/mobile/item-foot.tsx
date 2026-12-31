@@ -24,12 +24,13 @@ import {
   canBraindump,
   canPickDay,
   canTomorrow,
+  itemMoves,
   itemPlace,
+  type ItemMoveId,
   pageToTomorrow,
   phoneVerbContext,
   runPhoneMove,
 } from '@/lib/phone-moves';
-import { isRecurring } from '@/lib/recurrence';
 import type { ComposerBinding } from '@/lib/rail-store';
 import type { Item } from '@/lib/planner-types';
 import { cn } from '@/lib/utils';
@@ -89,7 +90,7 @@ export function ItemFoot({ item }: { item: Item }) {
   );
 }
 
-type MoveId = 'braindump' | 'tomorrow' | 'pick' | 'skip';
+type MoveId = ItemMoveId;
 
 const MOVES: readonly { id: MoveId; label: string; glyph: ReactNode }[] = [
   { id: 'braindump', label: 'Braindump', glyph: <BraindumpGlyph className="size-5" /> },
@@ -101,6 +102,8 @@ const MOVES: readonly { id: MoveId; label: string; glyph: ReactNode }[] = [
 /** How far above and below the row a finger may stray before the press is off. */
 const REACH_UP = 50;
 const REACH_DOWN = 30;
+/** How far to either side of a key still counts as on it: few keys leave wide gaps. */
+const REACH_SIDE = 60;
 /** How long a move that can't be taken keeps its name up after the finger lifts. */
 const WHY_MS = 1400;
 
@@ -125,12 +128,13 @@ function takeNamesOpen(): boolean {
  * Braindump · Tomorrow · Pick a day · Skip, the row's sorting moves
  * (lib/phone-moves.ts) as icons on the main tab row's own keys and plate. The
  * plate and the solid icon mark where the item lives now, so a tap slides it
- * there.
+ * there. Only the moves this kind of item takes are drawn (`itemMoves`), and
+ * an item that takes none (one inside a project block) has no row.
  *
  * Icons alone, so the name comes from the finger (N1): a press shows it in a
  * bubble over the key at once, sliding along the row reads the others, lifting
- * does the move and sliding off the row cancels. A move the item can't take
- * says its name too, and does nothing. The names also show under the icons for
+ * does the move and sliding off the row cancels. A move that is off for now (a
+ * finished item, a day already skipped) says its name too, and does nothing. The names also show under the icons for
  * a moment on the first few items opened on this device.
  */
 export function ItemMoves({ item }: { item: Item }) {
@@ -143,6 +147,11 @@ export function ItemMoves({ item }: { item: Item }) {
     pick: canPickDay(item, ctx),
     skip: ITEM_VERBS.skip.eligible(item, ctx),
   };
+
+  const moves = itemMoves(item, todayStr);
+  const shown = MOVES.filter((m) => moves.includes(m.id));
+  const shownIds = moves.join(' ');
+  const drawn = shown.length > 0;
 
   const rowRef = useRef<HTMLDivElement>(null);
   const plateRef = useRef<HTMLSpanElement>(null);
@@ -157,11 +166,11 @@ export function ItemMoves({ item }: { item: Item }) {
   const handled = useRef(false);
 
   useEffect(() => {
-    if (!takeNamesOpen()) return;
+    if (!drawn || !takeNamesOpen()) return;
     setNames(true);
     const t = setTimeout(() => setNames(false), NAMES_MS);
     return () => clearTimeout(t);
-  }, []);
+  }, [drawn]);
   useEffect(() => {
     if (!why) return;
     const t = setTimeout(() => setWhy(null), WHY_MS);
@@ -194,7 +203,8 @@ export function ItemMoves({ item }: { item: Item }) {
       cancelAnimationFrame(frame);
       ro.disconnect();
     };
-  }, [plated]);
+    // The keys move when the set of them does (a repeat added in the sheet).
+  }, [plated, shownIds]);
 
   // The bubble, centred over its key and kept inside the row.
   const said = over ?? why;
@@ -209,8 +219,7 @@ export function ItemMoves({ item }: { item: Item }) {
 
   const words = (id: MoveId): string => {
     const label = MOVES.find((m) => m.id === id)!.label;
-    if (id !== 'skip' || can.skip) return label;
-    return item.type === 'habit' || isRecurring(item) ? 'Nothing to skip today' : 'Skip is for repeating tasks';
+    return id === 'skip' && !can.skip ? 'Nothing to skip today' : label;
   };
 
   const run = (id: MoveId) => {
@@ -229,8 +238,8 @@ export function ItemMoves({ item }: { item: Item }) {
     const r = row.getBoundingClientRect();
     if (e.clientY < r.top - REACH_UP || e.clientY > r.bottom + REACH_DOWN) return null;
     let best: MoveId | null = null;
-    let near = 46;
-    for (const m of MOVES) {
+    let near = REACH_SIDE;
+    for (const m of shown) {
       const k = keyOf(m.id)?.getBoundingClientRect();
       if (!k) continue;
       const d = Math.abs(e.clientX - k.left - k.width / 2);
@@ -241,6 +250,8 @@ export function ItemMoves({ item }: { item: Item }) {
     }
     return best;
   };
+
+  if (!drawn) return null;
 
   return (
     <div
@@ -287,7 +298,7 @@ export function ItemMoves({ item }: { item: Item }) {
       <span ref={tipRef} aria-hidden data-testid="item-move-name" data-on={said ? '' : undefined} className="m-move-name">
         {said ? words(said) : null}
       </span>
-      {MOVES.map((m) => {
+      {shown.map((m) => {
         const here = m.id === place;
         const off = !can[m.id] && !here;
         return (
