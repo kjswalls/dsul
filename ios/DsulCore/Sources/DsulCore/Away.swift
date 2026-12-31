@@ -20,8 +20,8 @@ import Foundation
 // Day comparisons stay string comparisons of yyyy-MM-dd, as on the web, with
 // the web's `s.slice(0, 10)` (`awayDay`). The trip type itself, `AwayPeriod`,
 // is decoded in Item.swift with the rest of the payload. The vacation page
-// asks `currentAway`, `upcomingAway`, `suggestKeeps` and `keepChoices`
-// (lib/away-actions.ts) and sends `VacationWriteBody` (lib/app-vacation.ts,
+// asks `currentAway`, `upcomingAway`, `suggestKeeps` and AwayKeep.swift,
+// and sends `VacationWriteBody` (lib/app-vacation.ts,
 // which plans the easing waves itself). Not ported: `easingAway`,
 // `lastReturnDay`, `planReturns` and `tripTasks`, which no phone surface asks.
 
@@ -109,16 +109,6 @@ public func suggestKeeps(_ items: [Item], today: DayString) -> [UUID] {
         let done = Set(item.completedDates)
         return days.allSatisfy { done.contains($0) }
     }.map(\.id)
-}
-
-/// lib/away-actions.ts `keepChoices`: what the keep list offers, by title.
-public func keepChoices(_ items: [Item]) -> [Item] {
-    return items
-        .filter { isRecurring($0.rule) && ($0.parentItemId ?? "").isEmpty && $0.status != "cancelled" }
-        .sorted { a, b in
-            let order = a.title.localizedStandardCompare(b.title)
-            return order == .orderedSame ? a.id.uuidString < b.id.uuidString : order == .orderedAscending
-        }
 }
 
 /// POST /api/app/vacation's body (lib/app-vacation.ts `VacationWriteSchema`):

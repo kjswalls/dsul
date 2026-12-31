@@ -18,6 +18,8 @@ struct VacationPage: View {
     @State private var torn = false
     @State private var sending = false
     @State private var tears = 0
+    /// The routines and projects unfolded in the keep list.
+    @State private var unfolded: Set<String> = []
 
     private var form: VacationForm {
         VacationForm(trip: planner.trip, today: planner.today, leaveOn: leaveOn, backOn: backOn, keep: keep)
@@ -56,6 +58,7 @@ struct VacationPage: View {
     }
 
     private func open(_ next: PassPart) {
+        unfolded = []
         withAnimation(.snappy) { part = part == next ? nil : next }
     }
 
@@ -99,45 +102,48 @@ struct VacationPage: View {
         }
     }
 
-    // MARK: What keeps going
+    // MARK: What doesn't pause
 
-    /// "Take meds", "Take meds +2", or "Nothing".
+    /// "Take meds", "Morning +2", or "None".
     private var keepLabel: String {
-        let names = planner.routines.filter { keep.routineIds.contains($0.id) }.map(\.name)
-            + keepChoices(planner.items).filter { keep.itemIds.contains($0.id) }.map(\.title)
-        guard let first = names.first else { return "Nothing" }
+        let names = keep.names(planner.items, routines: planner.routines)
+        guard let first = names.first else { return "None" }
         return names.count == 1 ? first : "\(first) +\(names.count - 1)"
     }
 
+    /// Routines and projects, each folded over its habits, then the habits in
+    /// neither (phone web's vacation-keep-list.tsx).
     private var keepList: some View {
-        let habits = keepChoices(planner.items)
+        let routines = planner.routines
+        let (groups, loose) = keepGroups(planner.items, routines: routines)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(planner.routines) { routine in
-                KeepRow(title: routine.name, hint: "Routine", isOn: keep.routineIds.contains(routine.id)) {
-                    if keep.routineIds.contains(routine.id) {
-                        keep.routineIds.removeAll { $0 == routine.id }
-                    } else {
-                        keep.routineIds.append(routine.id)
-                    }
+            ForEach(groups) { group in
+                let (kept, box) = keep.state(of: group, routines: routines)
+                let isOpen = unfolded.contains(group.id)
+                KeepRow(title: group.name, box: box,
+                        hint: box == .some ? "\(kept) of \(group.items.count)" : group.routine == nil ? "Project" : "Routine",
+                        isOpen: group.items.isEmpty ? nil : isOpen,
+                        unfold: { withAnimation(.snappy) { unfolded.formSymmetricDifference([group.id]) } },
+                        toggle: { keep.set(group, to: box != .on, routines: routines) })
+                if isOpen {
+                    ForEach(group.items) { habitRow($0, routines: routines).padding(.leading, 28) }
                 }
             }
-            ForEach(habits) { habit in
-                KeepRow(title: habit.title, isOn: keep.itemIds.contains(habit.id)) {
-                    if keep.itemIds.contains(habit.id) {
-                        keep.itemIds.removeAll { $0 == habit.id }
-                    } else {
-                        keep.itemIds.append(habit.id)
-                    }
-                }
-            }
-            Text(habits.isEmpty && planner.routines.isEmpty
-                 ? "No habits yet. Everything rests." : "Everything else rests, then comes back gently.")
+            ForEach(loose) { habitRow($0, routines: routines) }
+            Text(groups.isEmpty && loose.isEmpty
+                 ? "No habits yet. Everything pauses." : "Everything else pauses, then comes back gently.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
                 .padding(.bottom, 14)
         }
+    }
+
+    private func habitRow(_ habit: Item, routines: [Routine]) -> some View {
+        let isOn = keep.holds(habit, routines: routines)
+        return KeepRow(title: habit.title, box: isOn ? .on : .off,
+                       toggle: { keep.set(habit.id, to: !isOn, routines: routines) })
     }
 }
 
@@ -228,7 +234,7 @@ struct VacationForm {
 }
 
 /// The pass: the trip's length along the top, its two days in equal halves, a
-/// dotted tear line, and a stub saying what keeps going. The days and the keep
+/// dotted tear line, and a stub saying what doesn't pause. The days and the keep
 /// list open in the stub's place, so the halves never move.
 private struct VacationPass<KeepList: View>: View {
     var form: VacationForm
@@ -279,7 +285,7 @@ private struct VacationPass<KeepList: View>: View {
             } else {
                 Button { onPart(.keep) } label: {
                     HStack(spacing: 8) {
-                        Text("Keeps going").foregroundStyle(.secondary)
+                        Text("Doesn\u{2019}t pause").foregroundStyle(.secondary)
                         Spacer(minLength: 8)
                         Text(keepLabel).fontWeight(.medium).lineLimit(1)
                         Image(systemName: "chevron.right")
@@ -570,34 +576,64 @@ private struct PassDays: View {
     }
 }
 
-/// One thing the trip can keep going.
+/// One thing the trip can leave unpaused: a habit, or a routine or project
+/// whose row ends in the key that unfolds it.
 private struct KeepRow: View {
     var title: String
+    var box: KeepState
     var hint: String?
-    var isOn: Bool
+    /// Nil when there is nothing to unfold.
+    var isOpen: Bool?
+    var unfold: () -> Void = {}
     var toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isOn ? Color.accentColor : .clear)
-                    .strokeBorder(isOn ? Color.clear : Color.secondary.opacity(0.5), lineWidth: 1)
-                    .overlay {
-                        if isOn {
-                            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.black)
+        HStack(spacing: 0) {
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(box == .on ? Color.accentColor : .clear)
+                        .strokeBorder(box == .on ? Color.clear : Color.secondary.opacity(0.5), lineWidth: 1)
+                        .overlay {
+                            if box != .off {
+                                Image(systemName: box == .on ? "checkmark" : "minus")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(box == .on ? Color.black : Color.primary)
+                            }
                         }
-                    }
-                    .frame(width: 18, height: 18)
-                Text(title).font(.subheadline).lineLimit(1)
-                Spacer(minLength: 8)
-                if let hint { Text(hint).font(.footnote).foregroundStyle(.secondary) }
+                        .frame(width: 18, height: 18)
+                    Text(title).font(.subheadline).lineLimit(1)
+                    Spacer(minLength: 8)
+                }
+                .padding(.leading, 16)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(box == .on ? .isSelected : [])
+            .accessibilityValue(box == .some ? hint ?? "" : "")
+            if let hint {
+                if let isOpen {
+                    Button(action: unfold) {
+                        HStack(spacing: 6) {
+                            Text(hint).font(.footnote.monospacedDigit())
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 16)
+                        .padding(.trailing, 16)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("What\u{2019}s in \(title), \(hint)")
+                    .accessibilityValue(isOpen ? "Open" : "Closed")
+                } else {
+                    Text(hint).font(.footnote).foregroundStyle(.secondary).padding(.trailing, 30)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

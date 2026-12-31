@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
  * A trip drawn as a boarding pass (Kirby's pick, 2026-12-30: "like if Linear
  * made a boarding pass", mock vacation-dialog/mock-r3, "Ticket"). One inset and
  * two equal halves: its length along the top, the two days under it, a dotted
- * tear line, and a stub saying what keeps going. The days and the keep list
+ * tear line, and a stub saying what doesn't pause. The days and the keep list
  * open in the stub's place, so the halves never move. Starting a trip tears the
  * stub off (`torn`). The look is `.vac-pass` in globals.css.
  */
@@ -136,7 +136,7 @@ export function VacationPass({
               className="flex min-h-[46px] w-full items-center gap-3 px-4 text-left text-sm text-muted-foreground"
               data-testid="vacation-change-paused"
             >
-              <span className="shrink-0">Keeps going</span>
+              <span className="shrink-0">Doesn’t pause</span>
               <span className="ml-auto flex min-w-0 items-center gap-1.5 font-medium text-foreground" data-testid="vacation-keeps">
                 {keepLabel}
               </span>

@@ -17,8 +17,11 @@ is memory/handoffs/vacation-mode/plan.md, and is superseded where this file diff
   until "I'm back" (`ends_on` null; the easing waves are planned when it ends). Once the trip is
   past its first day, Leaving reads Left and can't move, and the pass counts "Day 3 of 13".
 - **What rests.** Everything that falls on a day (recurring items, dated tasks)
-  except what the keep list names: items, their subtasks, projects, routines. The keep
-  list starts as the habits done on each of the last 30 days. Anything added in the
+  except what the keep list names: items, their subtasks, projects, routines. On the card the list is
+  "Doesn't pause" (Kirby, 2026-12-31): habits fold under their routine and project
+  (`lib/away-keep.ts`, ported to `AwayKeep.swift`). A ticked routine is stored as itself, a
+  ticked project as its habits, so its dated tasks still rest; unticking a habit under a
+  ticked routine stores the routine's other members instead. It starts as the habits done on each of the last 30 days. Anything added in the
   app while away is kept on its own. Undated braindump items never rest.
 - **While away.** One line beside the date: "Away until Tue, Oct 20 · 2 still
   running · I'm back". The review push, cues, last calls and stake settlement all
