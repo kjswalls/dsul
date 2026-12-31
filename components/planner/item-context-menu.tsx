@@ -496,7 +496,7 @@ function SingleBody({
       {openHref ? (
         <Row icon={<Maximize2 className="size-3.5" />} label="Open item" testId="item-menu-open-page" onSelect={() => router.push(`/item/${item.id}`)} />
       ) : (
-        <Row icon={<PanelRight className="size-3.5" />} label="Open" testId="item-menu-open" onSelect={() => openEditFor(item as unknown as Task, itemType)} />
+        <Row icon={<PanelRight className="size-3.5" />} label="Open" testId="item-menu-open" onSelect={() => openEditFor(item as unknown as Task, itemType, date && dateStr)} />
       )}
       {/* The containers it is in, each opening in the right rail
           (lib/open-container.ts). Not on the console's rows, a modal the rail

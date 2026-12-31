@@ -2,8 +2,8 @@
 
 import { useShallow } from 'zustand/react/shallow';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { addDays, format, isAfter, startOfDay, startOfWeek, subWeeks } from 'date-fns';
-import { ChevronDown, ChevronLeft, ChevronRight, Split, X } from 'lucide-react';
+import { addDays, differenceInCalendarDays, format, isAfter, parseISO, startOfDay, startOfWeek, subWeeks } from 'date-fns';
+import { ChevronDown, Split, X } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
 import { RelayRow } from '@/components/ai/ai-work-badge';
 import { Input } from '@/components/ui/input';
@@ -76,15 +76,18 @@ const SectionLabel = BandLabel;
 
 // ── Subtasks ─────────────────────────────────────────────────────────────────
 
-/** How far back a habit's Steps go: a month of history. */
+/** How far back to look for the last day a habit fell on, when it skips today. */
 const STEP_DAYS_BACK = 30;
 
 function SubtasksSection({
   item,
+  stepDay,
   offerSetup,
   asksElsewhere,
 }: {
   item: Item;
+  /** ItemDetailSections' own. */
+  stepDay?: string;
   offerSetup: boolean;
   /** "Break it down" is a chip above the item's box instead (components/planner/item-box-asks.tsx). */
   asksElsewhere: boolean;
@@ -139,26 +142,27 @@ function SubtasksSection({
   }, [proposalBusy]);
 
   // A habit's children are STEPS (lib/item-registry.ts `subtasksPerDay`):
-  // every day starts with them open, so the list shows ONE day, today unless
-  // the arrows in the heading went back. Held per item, so the next item
-  // opens on today.
+  // every day starts with them open, so the list shows ONE day: the planner
+  // day the habit was opened from (lib/step-day.ts), else today.
   const liveParent = items.find((i) => i.id === item.id);
   const perDay = subtaskTicksPerDay(liveParent ?? item);
   const timezone = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Steps reset on each day the habit FALLS ON, not every day: a Mon/Wed/Fri
-  // habit's are fresh on Mon, Wed and Fri. So the arrows step between those
-  // days, and a habit opened on a day it skips shows its last one.
+  // habit's are fresh on Mon, Wed and Fri. So one opened with no day of its
+  // own, on a day it skips, shows its last one.
   const todayStr = toDateStr(new Date(), timezone);
   const fallsOn = (n: number) =>
     !liveParent || occurrenceOn(liveParent, toDateStr(addDays(new Date(), -n), timezone), todayStr, timezone) !== 'absent';
-  /** The next day back (dir 1) or forward (dir -1) from `n` that the habit falls on, or null. */
-  const nextDay = (n: number, dir: 1 | -1): number | null => {
-    for (let m = n + dir; m >= 0 && m <= STEP_DAYS_BACK; m += dir) if (fallsOn(m)) return m;
-    return null;
+  const lastDue = (): number => {
+    for (let n = 0; n <= STEP_DAYS_BACK; n += 1) if (fallsOn(n)) return n;
+    return 0;
   };
-  const [back, setBack] = useState<{ for: string; days: number } | null>(null);
-  const daysBack =
-    back?.for === item.id ? back.days : !perDay || fallsOn(0) ? 0 : (nextDay(0, 1) ?? 0);
+  /** Days before today; negative on a day still to come. */
+  const daysBack = !perDay
+    ? 0
+    : stepDay
+      ? differenceInCalendarDays(parseISO(todayStr), parseISO(stepDay))
+      : lastDue();
   const day = addDays(new Date(), -daysBack);
   const dayStr = toDateStr(day, timezone);
 
@@ -359,15 +363,15 @@ function SubtasksSection({
     if (perDay) toggleHabitStatus(item.id, 'done', undefined, day);
     else toggleTaskStatus(item.id, 'completed');
   };
-  const earlier = perDay ? nextDay(daysBack, 1) : null;
-  const later = perDay ? nextDay(daysBack, -1) : null;
-  const goBack = (days: number | null) => {
-    if (days === null) return;
-    setBack({ for: item.id, days });
-    setFinishOfferFor(null);
-  };
+  // Said only when it isn't today, so a tick never lands on a day unseen.
   const dayLabel =
-    daysBack === 0 ? STEP_COPY.today : daysBack === 1 ? 'Yesterday' : format(day, 'EEE, MMM d');
+    daysBack === 0
+      ? null
+      : daysBack === 1
+        ? 'Yesterday'
+        : daysBack === -1
+          ? 'Tomorrow'
+          : format(parseISO(dayStr), 'EEE, MMM d');
 
   const toggleRow = (child: TaskItem, box: HTMLElement | null) => {
     const finishing = child.status !== 'completed';
@@ -436,34 +440,9 @@ function SubtasksSection({
           ))}
         {/* Where the AI's draft says what it is and what to do with it (drafted-steps.tsx). */}
         <span ref={setDraftHead} className="flex min-w-0 items-center" data-testid="drafted-steps-head" />
-        {perDay && children.length > 0 && (
-          // The day the ticks are for: back through the history, never past today.
-          <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-0.5 text-xs" data-testid="step-day">
-            <button
-              type="button"
-              onClick={() => goBack(earlier)}
-              disabled={earlier === null}
-              aria-label={STEP_COPY.earlier}
-              title={STEP_COPY.earlier}
-              data-testid="step-day-back"
-              className="hover:text-foreground flex size-5 items-center justify-center rounded transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30"
-            >
-              <ChevronLeft className="size-3.5" aria-hidden />
-            </button>
-            <span className="min-w-[4.5rem] text-center tabular-nums" data-testid="step-day-label">
-              {dayLabel}
-            </span>
-            <button
-              type="button"
-              onClick={() => goBack(later)}
-              disabled={later === null}
-              aria-label={STEP_COPY.later}
-              title={STEP_COPY.later}
-              data-testid="step-day-forward"
-              className="hover:text-foreground flex size-5 items-center justify-center rounded transition-colors focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-0"
-            >
-              <ChevronRight className="size-3.5" aria-hidden />
-            </button>
+        {dayLabel && children.length > 0 && (
+          <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums" data-testid="step-day-label">
+            {dayLabel}
           </span>
         )}
       </div>
@@ -950,6 +929,7 @@ function HeatmapSection({ item }: { item: Item }) {
  *  `conversationElsewhere`. */
 export function ItemDetailSections({
   item,
+  stepDay,
   conversation = 'none',
   // Clearing folds Activity into a footer disclosure (ClearingFooter), so the
   // body stack omits it to avoid rendering the same feed twice.
@@ -960,6 +940,8 @@ export function ItemDetailSections({
   asksElsewhere = false,
 }: {
   item: Item;
+  /** The planner day a habit was opened from, when not today: whose steps show (lib/step-day.ts). */
+  stepDay?: string;
   /** The host draws Break it down and Give to OpenClaw as chips above its box (components/planner/item-box-asks.tsx). */
   asksElsewhere?: boolean;
   /** The host draws the agent's status under the item's title (`AgentStatus`). */
@@ -987,7 +969,7 @@ export function ItemDetailSections({
     // (subtask toggles, assign/unassign, send) — handles its own Enter. Without
     // this, Enter on a focused subtask checkbox saves-and-closes the panel.
     <div className="flex flex-col gap-4" data-sub-input>
-      {config.subtasks && <SubtasksSection item={item} offerSetup={offerSetup} asksElsewhere={asksElsewhere} />}
+      {config.subtasks && <SubtasksSection item={item} stepDay={stepDay} offerSetup={offerSetup} asksElsewhere={asksElsewhere} />}
       {/* What the AI got ready for it (a prep pack): where a row's ready chip leads. */}
       {item.type === 'task' && <PackInPanel itemId={item.id} title={item.title} />}
       {config.agentAssignable && (

@@ -3,6 +3,8 @@ import type { Task, HabitItem, Item, KnownItemType, TimeBucket } from './planner
 import { isPlannerPreviewing } from './planner-ready';
 import { usePlannerStore } from './planner-store';
 import { openPhonePage } from './phone-pages';
+import { toDateStr } from './recurrence';
+import { itemPageHref } from './step-day';
 
 /**
  * Ephemeral UI state for the desktop shell: which dialog is open, the shared
@@ -14,7 +16,8 @@ import { openPhonePage } from './phone-pages';
 export type ActiveDialog =
   /** `tab` is the registry type name ('task', 'habit', or a custom slug). */
   | { type: 'add'; tab: string; bucket?: TimeBucket; date?: Date; title?: string }
-  | { type: 'edit-item'; item: Item }
+  /** `stepDay`: the planner day a habit was opened from, when not today (lib/step-day.ts). */
+  | { type: 'edit-item'; item: Item; stepDay?: string }
   /**
    * The "new" dialog, making an ORGANIZER rather than an item (2026-09-25).
    *
@@ -458,15 +461,29 @@ export const openBulkAdd = (
  *
  * True when the item opened as its phone page (a route change), which the
  * phone's Search page reads to stay open beneath it.
+ *
+ * `dateStr` is the planner day the row was drawn on, from the surfaces that
+ * have one: a habit's steps show that day (lib/step-day.ts).
  */
-export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType): boolean => {
+export const openEditFor = (
+  item: Task | HabitItem,
+  itemType: KnownItemType,
+  dateStr?: string | null
+): boolean => {
   const runtime = item as { type?: string };
   const stamped =
     runtime.type === 'custom'
       ? ({ ...item } as unknown as Item)
       : ({ ...item, type: itemType } as Item);
-  return openStampedEdit(stamped);
+  return openStampedEdit(stamped, itemType === 'habit' ? notToday(dateStr) : undefined);
 };
+
+/** The day, unless it is today: today is never carried (lib/step-day.ts). */
+function notToday(dateStr?: string | null): string | undefined {
+  if (!dateStr) return undefined;
+  const tz = usePlannerStore.getState?.()?.userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return dateStr === toDateStr(new Date(), tz) ? undefined : dateStr;
+}
 
 /**
  * The open after openEditFor's stamp: the interceptor, then the slot. Also
@@ -478,15 +495,15 @@ export const openEditFor = (item: Task | HabitItem, itemType: KnownItemType): bo
  * PhoneItemView), which would be a cached one. The slot defers the open
  * instead, and promotion comes back here with the fresh row.
  */
-export function openStampedEdit(item: Item): boolean {
+export function openStampedEdit(item: Item, stepDay?: string): boolean {
   if (editItemInterceptor) {
     if (!isPlannerPreviewing() && editItemInterceptor(item)) return false;
-  } else if (openPhonePage(`/item/${encodeURIComponent(item.id)}`)) {
+  } else if (openPhonePage(itemPageHref(item.id, stepDay))) {
     // The phone opens the item as its page (lib/phone-pages.ts), which reads
     // the settled row itself, so the preview needs no deferral here.
     return true;
   }
-  useUIStore.getState().openDialog({ type: 'edit-item', item });
+  useUIStore.getState().openDialog({ type: 'edit-item', item, ...(stepDay ? { stepDay } : {}) });
   return false;
 }
 

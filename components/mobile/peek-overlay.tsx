@@ -722,7 +722,7 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
   return (
     <>
       <Card
-        onOpen={() => openEditFor(item as Task | HabitItem, itemType)}
+        onOpen={() => openEditFor(item as Task | HabitItem, itemType, target.dateStr)}
         label={`Open ${item.title}`}
         box={<TickBox item={item} dateStr={target.dateStr} />}
         title={item.title}

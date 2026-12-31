@@ -949,7 +949,7 @@ export function ScheduleBlock({
         />
         <ItemContextMenu item={item} date={rowDate}>
           <div
-            onClick={() => openEditFor(item, itemType)}
+            onClick={() => openEditFor(item, itemType, dateStr)}
             style={{ marginLeft: LANE_PX }}
             // The strip is this block's surface, as the pane is a live one's.
             data-settle-plate=""
@@ -1253,7 +1253,7 @@ export function ScheduleBlock({
               return;
             }
             selection.replace([item.id]);
-            openEditFor(item, itemType);
+            openEditFor(item, itemType, dateStr);
           }}
           className={cn(
             // In flow, not absolute: the wrapper's hover-expand height is `auto`,

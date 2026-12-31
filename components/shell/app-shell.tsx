@@ -789,7 +789,7 @@ export function AppShell() {
   // (lib/hovered-item), read at keypress time. Not store state: a store write
   // per row-hover re-rendered the whole shell tree (see lib/hovered-item.ts).
   const handleShortcutEdit = useCallback(() => {
-    const { id, type } = hoveredItem;
+    const { id, type, dateStr } = hoveredItem;
     if (!id || !type) return;
     const { tasks, habits } = usePlannerStore.getState();
     if (type === 'task') {
@@ -797,7 +797,7 @@ export function AppShell() {
       if (task) openEditFor(task, 'task');
     } else {
       const habit = habits.find((h) => h.id === id);
-      if (habit) openEditFor(habit, 'habit');
+      if (habit) openEditFor(habit, 'habit', dateStr);
     }
   }, []);
 
@@ -872,7 +872,7 @@ export function AppShell() {
       };
     }
     if (activeDialog?.type === 'edit-item') {
-      return { mode: 'edit', item: activeDialog.item };
+      return { mode: 'edit', item: activeDialog.item, stepDay: activeDialog.stepDay };
     }
     return null;
   }, [activeDialog]);

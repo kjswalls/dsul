@@ -42,7 +42,8 @@ export function isPhoneViewport(): boolean {
  */
 export function openPhonePage(href: string): boolean {
   if (!navigate || !isPhoneViewport()) return false;
-  if (window.location.pathname === href) return true;
+  // The path alone: a query (an item's ?day=) is the same page.
+  if (window.location.pathname === href.split('?')[0]) return true;
   navigate(href);
   return true;
 }

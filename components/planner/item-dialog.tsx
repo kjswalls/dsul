@@ -101,6 +101,7 @@ import { AgentStatus, ItemDetailSections } from '@/components/planner/item-detai
 import { ItemBoxAsks } from '@/components/planner/item-box-asks';
 import { StreakChip } from '@/components/planner/streak-chip';
 import { PausedChip } from '@/components/planner/paused-chip';
+import { itemPageHref } from '@/lib/step-day';
 import { HistoryChip } from '@/components/planner/item-history';
 import { RailHeader } from '@/components/ai/rail/rail-header';
 import { BoundComposer } from '@/components/ai/bound-composer';
@@ -315,7 +316,8 @@ export function InlineCreate({
 /** `type` is the registry name ('task', 'habit', or a custom slug like 'goal'). */
 export type ItemDialogState =
   | { mode: 'add'; type: string; bucket?: TimeBucket; date?: Date; title?: string }
-  | { mode: 'edit'; item: Item };
+  /** `stepDay`: the planner day a habit was opened from, when not today (lib/step-day.ts). */
+  | { mode: 'edit'; item: Item; stepDay?: string };
 
 interface ItemDialogProps {
   /** null = closed. Must be referentially stable per open (memoize upstream). */
@@ -1043,6 +1045,7 @@ function ItemDialogInner({
   }
   const open = !!state;
   const mode = last?.mode ?? 'add';
+  const stepDay = last?.mode === 'edit' ? last.stepDay : undefined;
   const inline = presentation === 'inline';
   // Inline IS a panel in every respect but its frame and its exits.
   const isPanel = presentation === 'panel' || inline;
@@ -3460,7 +3463,7 @@ function ItemDialogInner({
           className="text-muted-foreground size-7"
           onClick={() => {
             onOpenChange(false);
-            router.push(`/item/${editItem.id}`);
+            router.push(itemPageHref(editItem.id, stepDay));
           }}
         >
           <Maximize2 className="size-3.5" />
@@ -4335,6 +4338,7 @@ function ItemDialogInner({
               {withDetailSections && mode === 'edit' && editItem && (
                 <ItemDetailSections
                   item={editItem}
+                  stepDay={stepDay}
                   // The pinned conversation is drawn below the fold instead, so
                   // folding the details leaves the chat on screen.
                   conversation={foldable ? 'none' : conversation}
