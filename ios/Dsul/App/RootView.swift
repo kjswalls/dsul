@@ -495,6 +495,7 @@ struct RootView: View {
                              onAddOther: addToOtherTab)
                     .transition(.opacity)
             }
+            askChips
             askWaitLine
             if let fieldMode {
                 // No gap: the notice is tucked behind the field's top edge.
@@ -649,6 +650,19 @@ struct RootView: View {
 
     private func closePlus() {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { plusOpen = false }
+    }
+
+    /// Over Ask's field on a blank chat: two things to say (web Ask home's
+    /// chips). None until something answers, and none about one item.
+    @ViewBuilder private var askChips: some View {
+        if fieldMode == .ask, askWait == nil, planner.chatAvailable, !plusOpen,
+           ask.isEmpty, ask.focusTitle == nil, !ask.opening, ask.openError == nil {
+            AskOpenerChips { opener in
+                fieldFocused = false
+                ask.send(opener.prompt, planner: planner)
+            }
+            .transition(.opacity)
+        }
     }
 
     /// Over Ask's field: no answer, or an early question being held.

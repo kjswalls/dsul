@@ -1,10 +1,10 @@
 import DsulCore
 import SwiftUI
 
-/// Ask (mobile overhaul phase 5, mock #d-r2; R2-4 sends for real). At home:
-/// the AI's mark and a short greeting by the user's clock and first name
-/// (DsulCore `AskHome.greeting`, lib/ask-home.ts), with bar D's field asking
-/// "Ask about your day". Shown only while the planner says something answers
+/// Ask (mobile overhaul phase 5; R2-4 sends for real). A blank chat is the
+/// aurora tiles and a short greeting by the user's clock and first name
+/// (`AskBlank`, DsulCore `AskHome.greeting`), with two suggestions over bar
+/// D's field (`AskOpenerChips`, RootView's). Shown only while the planner says something answers
 /// chat (`chatAvailable`); with nothing to answer, there is no Ask tab at all.
 ///
 /// A question goes to POST /api/chat with the app's token (`AskThread`) and
@@ -31,7 +31,6 @@ struct AskView: View {
                             TimelineView(.everyMinute) { context in
                                 home(now: context.date)
                             }
-                            .padding(.top, 120)
                         } else {
                             if let title = thread.focusTitle {
                                 aboutLine(title)
@@ -80,7 +79,7 @@ struct AskView: View {
                 EmptyView()
             } title: {
                 // I4: the mark, "Ask", and where you are in grey.
-                TabTitle(name: "Ask", place: thread.focusTitle ?? (thread.isEmpty ? "New chat" : nil)) {
+                TabTitle(name: "Ask", place: thread.focusTitle) {
                     AskMark(ink: true)
                 }
                 .padding(.leading, 6)
@@ -121,16 +120,8 @@ struct AskView: View {
     private static let bottom = "ask.bottom"
 
     private func home(now: Date) -> some View {
-        VStack(spacing: 12) {
-            // Grey until something answers; the field says it is looking.
-            AskMark(lit: !planner.chatPending)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-            Text(greeting(now: now) + ".")
-                .font(.system(.title2, design: .serif))
-                .multilineTextAlignment(.center)
-        }
-        .accessibilityElement(children: .combine)
+        let name = planner.isLive ? auth.session?.displayName : nil
+        return AskBlank(greeting: AskHome.greeting(minutes: planner.minutesNow(now), displayName: name))
     }
 
     /// "About Dentist": the item this conversation is about.
@@ -150,14 +141,6 @@ struct AskView: View {
         .background(Capsule().fill(ShellColors.well))
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-    }
-
-    private func greeting(now: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: planner.timeZoneID) ?? .current
-        let parts = calendar.dateComponents([.hour, .minute], from: now)
-        let minutes = (parts.hour ?? 12) * 60 + (parts.minute ?? 0)
-        return AskHome.greeting(minutes: minutes, displayName: planner.isLive ? auth.session?.displayName : nil)
     }
 }
 

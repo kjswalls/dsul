@@ -486,10 +486,14 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
   missing field read as no on the phone (`PlannerPayload.chatAvailable`,
   `SamplePlanner.chatAvailable`, false until the first fetch): three tabs, no
   AI copy. The sample shows Ask.
-- **Ask home** (`Tabs/PlaceholderTabs.swift` `AskView`): the aurora mark
-  (`AskMark`, components/ai/ask-mark.tsx) and the greeting (DsulCore
-  `AskHome`, lib/ask-home.ts), the name from the access token's
-  user_metadata (`Session.displayName`). Bar D's field asks ("Ask about your
+- **Ask home** (`Tabs/PlaceholderTabs.swift` `AskView`): since
+  2026-12-31 a blank new chat, as the web's (`Tabs/AskBlank.swift`): the
+  aurora tiles (DsulCore `AskTiles`, components/ai/ask/ask-blank.tsx) over the
+  greeting (`AskHome`, lib/ask-home.ts; the name from the access token's
+  user_metadata, `Session.displayName`), and two suggestions over bar D's field
+  (`AskOpenerChips`; DsulCore `AskOpeners`, lib/ai-openers.ts). The web's
+  question hint and card have no iPhone side yet: the payload carries no
+  questions from the AI or an agent. Bar D's field asks ("Ask about your
   day"); its + is drawn off. The phone can't send yet (chat's routes take a
   browser session), so a question is shown, copied, and the web is a tap away.
   The change card (C2) waits for chat on the phone.

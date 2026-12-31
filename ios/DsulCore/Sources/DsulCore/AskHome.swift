@@ -1,9 +1,9 @@
 import Foundation
 
 // Port of lib/ask-home.ts's greeting: `dayPart`, `greetingName` and
-// `greeting` ("Morning, Kirby"), which Ask home says under the AI's mark. The
-// day's load and the line under the greeting are not ported: the phone's Ask
-// home says only the greeting (mobile overhaul phase 5).
+// `greeting` ("Morning, Kirby"), which a blank chat says under its tiles. What
+// waits on the user (`needsYou`) is not ported: the phone's payload carries no
+// questions from the AI or an agent yet.
 
 public enum AskHome {
     public enum DayPart: String, Sendable {
@@ -32,7 +32,7 @@ public enum AskHome {
     }
 
     /// "Morning, Kirby"; "Morning" with no name; "Hello" before the clock is
-    /// known. The caller adds the period Ask home's line carries.
+    /// known.
     public static func greeting(minutes: Int?, displayName: String?) -> String {
         let word: String
         if let minutes {
