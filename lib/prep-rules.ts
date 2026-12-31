@@ -6,12 +6,22 @@
  */
 
 /**
+ * How to read a title at all, for every prompt that works from one: prep, the
+ * breakdown (/api/ai/propose) and chat. Titles are typed in a hurry, and a
+ * model left to itself reads a stray word as software: "hang up trip map" came
+ * back as three steps for closing a map app (Kirby, 2026-12-31).
+ */
+export const TITLE_READING_RULE =
+  'Titles are short notes people jot to themselves, often a few words with the small ones left out. Read the whole phrase as an ordinary thing someone does in their day, at home, at work or out. Never assume an app, a website or a device unless the title or its notes point to one: "put up the calendar" is a calendar on a wall, not a setting on a screen.';
+
+/**
  * What the item means, decided before anything is written (Kirby's pick C,
  * 2026-10-23): a guess the person can't see wastes the whole card. Sure is
  * written as before; fairly sure is written with its reading on top, which the
  * card's "Not quite?" corrects; unsure or big asks first.
  */
 export const PREP_MEANING_RULES: readonly string[] = [
+  TITLE_READING_RULE,
   "Before you write anything for an item, decide what it means: what is wanted, and who or what each name in it is.",
   "Sure (only one sensible reading): write the card as below.",
   "Fairly sure (one reading is likely but another is plausible): write the card for the likely one, and add \"reading\": one short line on what you took it to mean, in the person's terms (\"text Sammy to sort out your license\"), and \"alternates\": up to three other likely meanings, a few words each (\"Sammy's a pet: get a pet license\"). Keep that card small: the first move, never a whole plan built on the guess.",

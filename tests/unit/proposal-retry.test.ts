@@ -16,6 +16,7 @@ const parent = {
   id: 'parent-1',
   title: 'Write the quarterly report',
   notes: 'due before the board meeting',
+  project: 'Work',
   status: 'pending',
   isScheduled: false,
   order: 0,
@@ -42,7 +43,7 @@ vi.mock('@/lib/planner-store', () => ({
       seasons: [],
       // plannerContext reads goals for milestoneItemIds — a proposal that
       // clears a date is a bulk date verb and must subtract milestones.
-      goals: [],
+      goals: [{ id: 'g1', name: 'Get promoted', state: 'active', milestoneIds: [], checkinIds: [], memberIds: ['parent-1'] }],
       userTimezone: 'UTC',
       // A LOADED planner: accept refuses before landing now (lib/planner-ready.ts isPlannerLoaded).
       userId: 'u1',
@@ -82,6 +83,7 @@ vi.mock('@/lib/ai-connection-store', () => ({
   useAIConnectionStore: { getState: () => ({ noteCallFailure: gate.noteCallFailure }) },
 }));
 
+import { useExtensionsStore } from '@/lib/extensions-store';
 import { useProposalStore } from '@/lib/proposal-store';
 import { capsFor, CONNECTED_MODEL, OPENCLAW_CHAT } from './helpers/ai-fixtures';
 
@@ -363,6 +365,22 @@ describe('breakdown', () => {
     expect(context).toContain('Write the quarterly report');
     expect(context).toContain('due before the board meeting');
     expect(context).not.toContain('Book the dentist');
+  });
+
+  it('sends what says what a short title means: project, goal, and what the AI was told', async () => {
+    const before = useExtensionsStore.getState();
+    useExtensionsStore.setState({ enabled: { goals: true, 'do-stuff': true }, configs: { 'do-stuff': { knows: 'Japan trip was in May' } } });
+    const bodies = mockPropose(draft('Four steps'), draft('Four steps'));
+    await useProposalStore.getState().request('breakdown', undefined, 'parent-1');
+    const context = bodies[0].itemContext as string;
+    expect(context).toContain('- project: Work');
+    expect(context).toContain('- goal: Get promoted');
+    expect(context).toContain('Japan trip was in May');
+
+    useExtensionsStore.setState({ enabled: { goals: false, 'do-stuff': false } });
+    await useProposalStore.getState().request('breakdown', undefined, 'parent-1');
+    expect(bodies[1].itemContext).not.toMatch(/Get promoted|Japan trip/);
+    useExtensionsStore.setState(before, true);
   });
 
   it('lists the steps it already has, so a second ask continues the list', async () => {

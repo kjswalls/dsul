@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ModelProviderId } from '@/lib/ai-types';
+import { TITLE_READING_RULE } from '@/lib/prep-rules';
 import { POST } from '@/app/api/ai/propose/route';
 import {
   AiDbError,
@@ -181,6 +182,24 @@ describe('POST /api/ai/propose → the connected model', () => {
     expect(system).not.toContain("The user's own instructions");
     expect(system.endsWith(JSON_ONLY)).toBe(true);
     expect(lastReq().messages[0].content).toMatch(/Break this into a few concrete steps\.$/);
+  });
+
+  it('has a breakdown settle what the title means before it writes a step', async () => {
+    adapter.completeText.mockResolvedValue(JSON.stringify({ meaning: 'Put a map on the wall', ...DRAFT }));
+    const res = await post({ mode: 'breakdown', itemContext: 'id: item-1' });
+    const [system] = lastReq().system;
+    expect(system).toContain(TITLE_READING_RULE);
+    expect(system.indexOf('"meaning"')).toBeLessThan(system.indexOf('"operations"'));
+    // Ours to steer the model with, never part of the answer.
+    expect(await res.json()).toEqual({ proposal: DRAFT });
+  });
+
+  it('says a breakdown with no steps is small enough, not that nothing should change', async () => {
+    adapter.completeText.mockResolvedValue('{"meaning":"Hang a map","summary":"","operations":[]}');
+    expect(await (await post({ mode: 'breakdown', itemContext: 'id: item-1' })).json()).toEqual({
+      proposal: null,
+      message: 'This one is small enough to just do.',
+    });
   });
 
   it('ignores provider, apiKey and model from the body', async () => {

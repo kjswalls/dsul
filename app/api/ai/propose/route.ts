@@ -27,6 +27,7 @@ import {
 } from '@/lib/ai-server/errors'
 import { getAdapter } from '@/lib/ai-server/providers'
 import { anySignal } from '@/lib/ai-server/stream'
+import { TITLE_READING_RULE } from '@/lib/prep-rules'
 
 /**
  * POST /api/ai/propose — turn a free-form ask into a planner diff.
@@ -106,6 +107,9 @@ Rules:
  * a week and must not invent; breakdown invents and must not touch anything
  * else. The size guidance is the load-bearing part — a fifteen-step decomposition
  * of a task someone is already avoiding is a fresh source of dread, not help.
+ *
+ * "meaning" comes first in the shape so the model settles what the title means
+ * before it writes a step. Nothing reads it: ProposalDraftSchema drops it.
  */
 const BREAKDOWN_PROMPT = `You are the planning assistant inside dsul, a daily planner for neurodivergent people.
 
@@ -115,12 +119,18 @@ Reply with a JSON object and nothing else — no prose before or after it, no ma
 
 The shape, exactly:
 {
+  "meaning": "what the person is setting out to do, in one plain line",
   "summary": "short headline, max ~8 words",
   "rationale": "one warm sentence explaining the thinking",
   "operations": [
     { "kind": "create", "itemType": "task", "title": "the step", "parentItemId": "<the id you were given>" }
   ]
 }
+
+First decide what the item means, and write that as "meaning". Every step must serve it.
+- ${TITLE_READING_RULE}
+- Use the project, the goal, the notes and the steps it already has as clues. Anything the person has said about what they meant beats your own reading of the title.
+- If two readings are still likely, take the more everyday one, and keep to first moves rather than a whole plan built on the guess.
 
 Rules:
 - EVERY operation must be a create with "parentItemId" set to the id you were given, copied exactly.
@@ -147,7 +157,7 @@ function jsonChatError(
 const ok = (body: unknown) => NextResponse.json(body, { headers: NO_STORE })
 
 /** The model's raw text, as the card's answer: a proposal, or a calm "nothing". */
-function proposalFrom(raw: string): NextResponse {
+function proposalFrom(raw: string, mode: 'plan' | 'breakdown'): NextResponse {
   const parsed = extractJsonObject(raw)
   if (!parsed) return ok({ proposal: null, message: 'No suggestion came back.' })
 
@@ -155,7 +165,13 @@ function proposalFrom(raw: string): NextResponse {
   if (!result.success || result.data.operations.length === 0) {
     // An empty or malformed draft is a normal outcome ("nothing to suggest"),
     // not an error the user should have to read about.
-    return ok({ proposal: null, message: 'Nothing worth changing right now.' })
+    // A breakdown's empty list is the prompt's "small enough to just do".
+    const { operations } = parsed as { operations?: unknown }
+    const small = mode === 'breakdown' && Array.isArray(operations) && operations.length === 0
+    return ok({
+      proposal: null,
+      message: small ? 'This one is small enough to just do.' : 'Nothing worth changing right now.',
+    })
   }
   return ok({ proposal: result.data })
 }
@@ -249,7 +265,7 @@ export async function POST(req: Request): Promise<Response> {
           { role: 'user', content: userTurn },
         ],
       })
-      return proposalFrom(raw)
+      return proposalFrom(raw, mode)
     } catch {
       if (timeout.aborted) {
         return jsonChatError(
@@ -296,7 +312,7 @@ export async function POST(req: Request): Promise<Response> {
       // tolerance beats brittleness here. extractJsonObject covers the rest.
       json: true,
     })
-    return proposalFrom(raw)
+    return proposalFrom(raw, mode)
   } catch (err) {
     const e = toProviderError(err, creds.provider, 'call')
     logProviderError('propose', creds.provider, e.kind, e.status)
