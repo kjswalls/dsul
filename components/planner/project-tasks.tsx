@@ -9,6 +9,7 @@ import { milestoneItemIds } from '@/lib/goals';
 import { isCancelled, isDoneOn } from '@/lib/verb-gates';
 import { canBulkClearProject, canBulkSetProject } from '@/lib/bulk-edit';
 import { ROUTINE_TODAY_NEXT } from '@/lib/organize-copy';
+import { ROW_META } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
 import { InlineAddRow } from '@/components/primitives/organizer-chips';
@@ -121,8 +122,8 @@ export function ProjectTasks({
 
   const meta = (item: Item) => {
     const day = startOf(item);
-    if (!day) return { text: '', numeric: false };
-    return { text: day === todayStr ? 'Today' : formatShort(day), numeric: day !== todayStr };
+    if (!day) return { text: '' };
+    return { text: day === todayStr ? 'Today' : formatShort(day) };
   };
 
   return (
@@ -155,7 +156,7 @@ export function ProjectTasks({
         ),
         badge: (item) =>
           item.id === nextId ? (
-            <span data-testid={`${testPrefix}-task-next`} className="text-muted-foreground shrink-0 text-2xs">
+            <span data-testid={`${testPrefix}-task-next`} className={cn(ROW_META, 'shrink-0')}>
               {ROUTINE_TODAY_NEXT}
             </span>
           ) : null,

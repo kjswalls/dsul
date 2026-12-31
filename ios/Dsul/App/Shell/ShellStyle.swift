@@ -266,4 +266,11 @@ extension View {
     func rowTitleFont(_ weight: Font.Weight = .regular) -> some View {
         modifier(RowTitleFont(weight: weight))
     }
+
+    /// The small words and figures on a row (a length, a day, "0 of 4"): one
+    /// face, size and grey, as the web's ROW_META (components/primitives/pills.tsx).
+    /// Color.secondary, not .secondary: inside a list header the bare style dims twice.
+    func rowMetaFont() -> some View {
+        font(.caption.monospacedDigit()).foregroundStyle(Color.secondary)
+    }
 }

@@ -130,7 +130,7 @@ struct WeekGroupLabel: View {
                 .textCase(.uppercase)
             if let countText {
                 Text(countText)
-                    .monospaced()
+                    .monospacedDigit()
                     .textCase(nil)
             }
             Spacer(minLength: 0)

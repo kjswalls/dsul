@@ -167,7 +167,7 @@ export function GoalPath({
             );
           },
           sub: (item) => milestoneSub(rowOf.get(item.id), todayStr),
-          meta: () => ({ text: '', numeric: false }),
+          meta: () => ({ text: '' }),
           metaWidth: 0,
           path: true,
           roomy: true,
@@ -254,8 +254,8 @@ export function GoalPath({
           ),
           meta: (item) => {
             const day = (item as { startDate?: string }).startDate;
-            if (!day) return { text: '', numeric: false };
-            return { text: day === todayStr ? 'Today' : formatShort(day), numeric: day !== todayStr };
+            if (!day) return { text: '' };
+            return { text: day === todayStr ? 'Today' : formatShort(day) };
           },
           roomy: true,
           done: finished,

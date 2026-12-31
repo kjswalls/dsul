@@ -258,8 +258,19 @@ export function StreakFlame({ streak, className }: { streak: number; className?:
 }
 
 /**
+ * The one type style for the small words and figures on a row: a length, a time,
+ * a count, "Next Pimsleur · 30m", a project's name (Kirby, 2026-12-30). The
+ * app's own face, one size, one grey; tabular figures keep digits in columns.
+ * Only the name after "Next" is a step heavier (Kirby's pick, 2026-12-31).
+ * Rows used to mix two faces, two sizes, two weights and two greys here. The
+ * Schedule grid's blocks and hours are the exception: they share the mono
+ * figures of the hour gutter.
+ */
+export const ROW_META = 'text-xs text-muted-foreground tabular-nums';
+
+/**
  * Quantitative / contextual metadata: duration, start time, habit progress,
- * streak count. Bare mono text, no chrome — right-aligned in a fixed slot by
+ * streak count. Bare ROW_META text, no chrome — right-aligned in a fixed slot by
  * the caller so digits form one hard rail down the list.
  */
 export function MetaText({
@@ -285,7 +296,7 @@ export function MetaText({
   tooltip?: { label: string; detail?: React.ReactNode };
 }) {
   const text = (
-    <span data-testid={testId} className={cn('font-num text-2xs text-muted-foreground', className)}>
+    <span data-testid={testId} className={cn(ROW_META, className)}>
       {children}
     </span>
   );
@@ -450,7 +461,8 @@ export function TagDot({
       />
       <span
         className={cn(
-          'truncate text-2xs font-medium text-muted-foreground',
+          'truncate',
+          ROW_META,
           onOpen && 'underline-offset-2 decoration-muted-foreground/40 group-hover/tag:text-foreground group-hover/tag:underline',
           nameClassName
         )}
@@ -575,14 +587,14 @@ export function DayDots({
 
   // Monthly recurs on a date, not a weekday, so there is nothing to plot. It
   // borrows the same fixed box and spends it on a word — "Monthly" sets to
-  // ~42px at text-2xs, comfortably inside 59px, so the rail is unaffected.
+  // ~46px at text-xs, comfortably inside 59px, so the rail is unaffected.
   if (frequency === 'monthly') {
     return (
       <span
         /* justify-, not text-center: callers switch this slot to a flex box at
            lg, where the bare text is an anonymous flex item that text-center
            can't reach. */
-        className={cn(DAY_DOTS_WIDTH, 'flex-shrink-0 justify-center text-2xs text-muted-foreground/70', className)}
+        className={cn(DAY_DOTS_WIDTH, ROW_META, 'flex-shrink-0 justify-center', className)}
       >
         Monthly
       </span>

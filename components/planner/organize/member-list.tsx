@@ -13,6 +13,7 @@ import { getItemTypeConfig, isCollectible, itemTypeName } from '@/lib/item-regis
 import { countLive, useLiveItemIds } from '@/lib/collections';
 import { inActiveSection, useEscapeRung } from './escape-ladder';
 import { MemberGrip, useMemberReorder } from './member-reorder';
+import { ROW_META } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 import { cadenceLabel } from '@/lib/cadence';
 import type { Item, Routine } from '@/lib/planner-types';
@@ -139,12 +140,8 @@ export function TypeGlyph({ item, className }: { item: Item; className?: string 
 }
 
 /**
- * The 64px meta column: WHEN, in as few characters as possible.
- *
- * `numeric` drives `font-num` and is deliberately not "always on". Tabular
- * figures exist to make digits line up in a column; running a word like
- * `Anytime` through them buys nothing and reads as instrumentation. A clock
- * time is numeric, a bucket name is not.
+ * The 64px meta column: WHEN, in as few characters as possible, a clock time
+ * and a bucket name in the same style (ROW_META).
  *
  * An unscheduled item says nothing rather than "unscheduled" — the column is
  * 64px, and most rows in a braindump-fed routine are unscheduled, so the word
@@ -156,12 +153,12 @@ function rowTip(item: Item): string {
   return [item.title, cadenceLabel(item as never), item.startTime ?? bucket].filter(Boolean).join(' · ');
 }
 
-export function memberMeta(item: Item): { text: string; numeric: boolean } {
-  if (item.startTime) return { text: item.startTime, numeric: true };
+export function memberMeta(item: Item): { text: string } {
+  if (item.startTime) return { text: item.startTime };
   if (item.timeBucket && item.timeBucket !== 'anytime') {
-    return { text: BUCKET_TEXT[item.timeBucket] ?? item.timeBucket, numeric: false };
+    return { text: BUCKET_TEXT[item.timeBucket] ?? item.timeBucket };
   }
-  return { text: '', numeric: false };
+  return { text: '' };
 }
 
 /**
@@ -190,7 +187,7 @@ export interface MemberRowParts {
   /** Replaces the type glyph — a milestone's checkbox, a check-in's repeat mark. */
   leading?: (item: Item) => ReactNode;
   /** Replaces the when-column — a milestone's date, a check-in's "last Sep 20". */
-  meta?: (item: Item) => { text: string; numeric: boolean };
+  meta?: (item: Item) => { text: string };
   /**
    * The meta column's width. 64px fits a clock time or a bucket; a list that
    * says CADENCE ("Mon, Wed, Fri · last Sep 21") and draws no week dots can
@@ -572,7 +569,7 @@ export function ItemMemberList({
                   {row?.sub ? (
                     <span className="flex min-w-0 flex-1 flex-col">
                       {title(item, done)}
-                      <span data-testid={`${testPrefix}-member-sub`} className="text-muted-foreground truncate text-2xs">
+                      <span data-testid={`${testPrefix}-member-sub`} className={cn(ROW_META, 'truncate')}>
                         {row.sub(item)}
                       </span>
                     </span>
@@ -585,11 +582,11 @@ export function ItemMemberList({
                     data-testid={`${testPrefix}-member-meta`}
                     data-meta-tip={row?.metaInTooltip ? '' : undefined}
                     className={cn(
-                      'text-muted-foreground shrink-0 truncate text-right text-2xs',
+                      ROW_META,
+                      'shrink-0 truncate text-right',
                       // In the tooltip from sm up, where the dots show; kept on a
                       // phone, where they are hidden and this is the only "when".
-                      row?.metaInTooltip && 'sm:hidden',
-                      meta.numeric && 'font-num'
+                      row?.metaInTooltip && 'sm:hidden'
                     )}
                     style={{ width: row?.metaWidth ?? 64 }}
                     title={meta.text || undefined}
@@ -1113,7 +1110,7 @@ export function RoutineMemberList({
                 >
                   {routine.name}
                 </span>
-                <span className="text-muted-foreground font-num w-[22px] shrink-0 text-right text-2xs">
+                <span className={cn(ROW_META, 'w-[22px] shrink-0 text-right')}>
                   {countLive(routine.itemIds, liveIds)}
                 </span>
                 <ControlRail>

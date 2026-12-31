@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import { ChevronRight, Moon } from 'lucide-react';
 import { CategoryIcon } from '@/lib/category-icons';
 import { accentColorForName } from '@/lib/accent-colors';
+import { ROW_META } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 
 /**
@@ -217,7 +218,7 @@ export function ObjectRow({
       {/* Fixed width and always rendered, including 0, so the numerals form a
           vertical rule down the list and the column never goes ragged as data
           loads. */}
-      <span className="text-muted-foreground font-num w-[22px] shrink-0 text-right text-2xs">
+      <span className={cn(ROW_META, 'w-[22px] shrink-0 text-right')}>
         {count}
       </span>
 
