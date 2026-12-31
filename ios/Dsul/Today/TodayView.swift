@@ -89,8 +89,12 @@ struct TodayView: View {
             .shellTopChrome(band: menuOpen ? .none : .clear, line: true) {
                 EmptyView()
             } title: {
-                TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope,
-                           menuOpen: $menuOpen)
+                HStack(spacing: 0) {
+                    TodayTitle(layout: $layout, scope: $scope, effectiveScope: effectiveScope,
+                               menuOpen: $menuOpen)
+                    // The trip's palm and its card (web's DayMessages key).
+                    AwayKey()
+                }
             } trailing: {
                 HStack(spacing: 0) {
                     DisplayKey(isLit: planner.display.activeCount > 0, action: openDisplay)
