@@ -2678,6 +2678,68 @@
 .m-field-chip [data-chip-in='word'] {
   animation: m-chip-word-in 0.18s ease-out;
 }
+/* The Commands chip beside it (components/sidebar/commands-key.tsx; Kirby,
+   2026-12-31), on the same curves. The / key at the resting field's end gives
+   way to it as the field opens: the chip grows out from a key's width (a grid
+   track, since a keyframe can't reach an auto width). Words in the field fold
+   it away. Where the two chips would not fit side by side (a 320px phone, or a
+   long day beside it) it is the / alone. */
+.mobile-ground [data-m-grow]:focus-within > [data-m-slash] {
+  display: none;
+}
+.mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-slash] {
+  animation: m-chip-word-in 0.18s ease-out;
+}
+[data-m-grow-mid]:has(> .m-cmd-fold) {
+  container-type: inline-size;
+}
+.m-cmd-fold {
+  display: grid;
+  grid-template-columns: 1fr;
+  flex: none;
+  transition:
+    grid-template-columns 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.18s ease-out,
+    visibility 0.32s;
+}
+.m-cmd-fold[data-away] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+.m-cmd-fold > .m-cmd-chip {
+  min-width: 0;
+  max-width: none;
+  gap: 0;
+  padding: 0;
+  justify-content: center;
+}
+.m-cmd-chip > :first-child {
+  margin-inline: 11px;
+}
+.m-cmd-chip .m-cmd-word {
+  display: grid;
+  grid-template-columns: 1fr;
+  animation:
+    m-chip-word-in 0.18s ease-out,
+    m-cmd-word-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.m-cmd-word > span {
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 12px;
+  margin-left: -5px;
+}
+@keyframes m-cmd-word-in {
+  from {
+    grid-template-columns: 0fr;
+  }
+}
+@container (max-width: 240px) {
+  .m-cmd-chip .m-cmd-word {
+    display: none;
+  }
+}
 @keyframes m-chip-spin-in {
   from {
     opacity: 0;
@@ -2696,11 +2758,20 @@
   .m-field-chip [data-chip-in] {
     animation: none;
   }
+  .m-cmd-fold,
+  .m-cmd-chip .m-cmd-word {
+    transition: none;
+    animation: none;
+  }
 }
 [data-reduce-motion='true'] .m-field-chip {
   transition: none;
 }
 [data-reduce-motion='true'] .m-field-chip [data-chip-in] {
+  animation: none;
+}
+[data-reduce-motion='true'] :is(.m-cmd-fold, .m-cmd-chip .m-cmd-word) {
+  transition: none;
   animation: none;
 }
 .m-field-chip,

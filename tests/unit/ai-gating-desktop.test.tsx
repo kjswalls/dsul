@@ -1221,7 +1221,7 @@ describe('what does not move with the gate', () => {
       seen.add(inputIn('dock').getAttribute('placeholder') ?? '');
       unmount();
     }
-    expect([...seen]).toEqual(['Add a task or search…']);
+    expect([...seen]).toEqual(['Type to add or search']);
   });
 
   it('heads the rituals group "Rituals", with or without chat', () => {

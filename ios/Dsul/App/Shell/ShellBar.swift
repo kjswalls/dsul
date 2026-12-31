@@ -223,7 +223,7 @@ struct ShellField: View {
 
     private var placeholder: String {
         switch mode {
-        case .capture: "Add to \(captureTo)"
+        case .capture: "Add to \(captureTo) or search"
         case .ask: finding ?? askPrompt
         }
     }

@@ -154,11 +154,11 @@ test.describe('Smoke: core daily loop', () => {
     const bar = omnibar(page);
     try {
       // The hint row renders only while the bar is EMPTY, so the hint is checked
-      // before anything is typed. `commands` sits in the same row, so its
+      // before anything is typed. `add` sits in the same row, so its
       // presence proves the row is up and an absent `? chat` is the gate.
       await bar.click();
       await expect(omnibarPanel(page)).toBeVisible();
-      await expect(omnibarPanel(page).getByText('commands', { exact: true })).toBeVisible();
+      await expect(omnibarPanel(page).getByText('add', { exact: true })).toBeVisible();
       await expect(omnibarPanel(page).getByText('? chat')).toHaveCount(0);
 
       await bar.fill(title);

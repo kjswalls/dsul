@@ -97,7 +97,7 @@ describe('the phone field adds where its label says', () => {
   for (const [how, add] of ways) {
     it(`"Add to Today" puts it on today, by ${how}`, () => {
       render(<MobileBottomDock />);
-      expect(input()).toHaveAttribute('placeholder', 'Add to Today');
+      expect(input()).toHaveAttribute('placeholder', 'Add to Today or search');
       type('Call the dentist');
       act(add);
       expect(place('Call the dentist')).toBe('today');
@@ -106,7 +106,7 @@ describe('the phone field adds where its label says', () => {
     it(`"Add to Braindump" puts it in the braindump, by ${how}`, () => {
       useMobileNavStore.setState({ braindumpOpen: true });
       render(<MobileBottomDock />);
-      expect(input()).toHaveAttribute('placeholder', 'Add to Braindump');
+      expect(input()).toHaveAttribute('placeholder', 'Add to Braindump or search');
       type('Call the dentist');
       act(add);
       expect(place('Call the dentist')).toBe('braindump');
@@ -120,7 +120,7 @@ describe('the phone field adds where its label says', () => {
       usePlannerStore.setState({ selectedDate: day });
       const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       render(<MobileBottomDock />);
-      expect(input()).toHaveAttribute('placeholder', `Add to ${days[day.getDay()]}`);
+      expect(input()).toHaveAttribute('placeholder', `Add to ${days[day.getDay()]} or search`);
       expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent(days[day.getDay()]);
       type('Pick up the cake');
       act(add);
