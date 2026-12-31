@@ -88,11 +88,11 @@ describe('the resting omnibar placeholder', () => {
     render(<Omnibar variant="dock" />);
 
     const placeholder = placeholderOf('dock');
-    expect(placeholder).toBe('Add a task or search…');
+    expect(placeholder).toBe('Type to add or search');
 
     // Capture still leads — the dock is the resting capture bar, and the phone
     // strikes its relay on exactly this verb.
-    expect(placeholder.toLowerCase().indexOf('add')).toBe(0);
+    expect(placeholder).toMatch(/^type to add/i);
     // …but it is not the only thing named. This is the regression the ticket
     // was: every mode but one invisible until focus.
     expect(placeholder).toMatch(/search/i);
@@ -118,7 +118,7 @@ describe('the resting omnibar placeholder', () => {
       unseed();
       unseed = null;
     }
-    expect([...seen]).toEqual(['Add a task or search…']);
+    expect([...seen]).toEqual(['Type to add or search']);
   });
 
   it('keeps the launcher a command surface, and offers to ask only when something answers', () => {
@@ -175,6 +175,6 @@ describe('the resting omnibar placeholder', () => {
 
     fireEvent.focus(input);
     expect(screen.getByText(/\? chat/)).toBeInTheDocument();
-    expect(input).toHaveAttribute('placeholder', 'Add a task or search…');
+    expect(input).toHaveAttribute('placeholder', 'Type to add or search');
   });
 });

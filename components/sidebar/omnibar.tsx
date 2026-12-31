@@ -52,6 +52,7 @@ import { toDateStr } from '@/lib/recurrence';
 import { CategoryIcon } from '@/lib/category-icons';
 import { RELAY } from '@/lib/relay-config';
 import { cn } from '@/lib/utils';
+import { CommandsChip, SlashKey } from '@/components/sidebar/commands-key';
 import { ButtonKey, buttonVariants } from '@/components/ui/button';
 import {
   findCommand,
@@ -474,6 +475,16 @@ export function Omnibar({
   // mode, and it must not send the literal '+' or '/' along with the text.
   const chatText =
     isQuestionMode || isAddMode || isCommandMode ? trimmed.slice(1).trim() : trimmed;
+
+  // Leaves with the first character. A layout with its own resting line
+  // (Notebook's "write a line…") keeps the page bare.
+  const showSlashKey = !isLauncher && !activeCommand && query === '' && (!!capsule || !placeholderOverride);
+  /** The / key and the Commands chip: type the `/`, or take a command back out. */
+  const toggleCommands = () => {
+    setQuery(isCommandMode ? '' : '/');
+    setOpen(true);
+    inputRef.current?.focus();
+  };
 
   /* ── argument mode ─────────────────────────────────────────────────── */
 
@@ -1807,9 +1818,12 @@ export function Omnibar({
                       <span className="flex items-center gap-1">
                         <Plus className="h-3 w-3" /> add
                       </span>
-                      <span className="flex items-center gap-1">
-                        <SlashSquare className="h-3 w-3" /> commands
-                      </span>
+                      {/* The field's own / key says it already. */}
+                      {!showSlashKey && (
+                        <span className="flex items-center gap-1">
+                          <SlashSquare className="h-3 w-3" /> commands
+                        </span>
+                      )}
                       {canChat && (
                         <span className="flex items-center gap-1">
                           <AskMark tone="ink" className="size-3" /> ? chat
@@ -1864,6 +1878,8 @@ export function Omnibar({
         <div
           className={cn(
             'relative isolate',
+            // What SlashKey's word measures.
+            !isLauncher && !capsule && '@container',
             isPage
               ? cn('order-2 shrink-0 px-[var(--m-inset,14px)] pt-2', pageTabsBelow ? 'pb-0' : 'pb-[max(12px,env(safe-area-inset-bottom))]')
               : isLauncher && 'order-1'
@@ -2227,47 +2243,23 @@ export function Omnibar({
                     ? 'Search'
                     : isLauncher
                     ? `${launcherDescription(canChat, answererName)}…`
-                    : placeholderOverride ?? // Dock leans capture: LEAD with the everyday action, then
-                      // name enough of the rest that the bar does not read as a
-                      // single-purpose add field. It used to say only "Add a
-                      // task…", which undersold the other modes at the one
-                      // moment the bar is being looked at and not used.
+                    : placeholderOverride ?? // Dock leans capture: lead with adding, then name search.
+                      // Commands are the / key at the field's end (SlashKey; Kirby,
+                      // 2026-12-31), not words here.
                       //
-                      // CONSTANT, whatever the AI gate says. The launcher's line
-                      // can wait for the gate (it is summoned, long after the
-                      // status has loaded); the resting dock is on screen from
-                      // the first paint, and a bar that rewrote its own words a
-                      // second after load would be the flicker the gate is
-                      // built to avoid. So it names chat nowhere: the hint row
-                      // below advertises `? chat` on focus, and only when chat
-                      // exists.
+                      // CONSTANT, whatever the AI gate says. The launcher's line can
+                      // wait for the gate (it is summoned, long after the status has
+                      // loaded); the resting dock is on screen from the first paint,
+                      // and a bar that rewrote its own words a second after load would
+                      // be the flicker the gate is built to avoid. So it names chat
+                      // nowhere: the hint row advertises `? chat` on focus, and only
+                      // when chat exists.
                       //
-                      // Deliberately NOT the launcher's line above. The split is
-                      // the point: the launcher opens as a command surface and so
-                      // leads with search and spells out "run a command"; the dock
-                      // rests as a capture bar and only widens from there. Commands
-                      // are the omission that pays for the width — they are the
-                      // launcher's headline, they live under ⌘K, and the hint row
-                      // below still advertises the + / command prefixes the
-                      // moment this bar is focused.
-                      //
-                      // Width is the other constraint. Measure with the app's OWN
-                      // ramp, not Tailwind's: this input is `text-sm`, and
-                      // app/globals.css redefines --text-sm to 12px (not 16, not
-                      // 14). At 12px Inter this string is roughly 120px (scaled
-                      // from the ~162px measured for the longer line it
-                      // replaced, "Add a task, search, or chat…").
-                      //
-                      // Desktop: SIDEBAR_MIN_WIDTH is 280px, less the dock's
-                      // px-[10px] well and the pill's px-[22px] = 216px of text
-                      // column. The phone passes its own placeholder (the capture
-                      // bar's "Get it out of your head"), so this line is
-                      // measured against the desktop only. A
-                      // longer line does not break the layout (a placeholder clips
-                      // rather than overflows) but it does get truncated mid-word,
-                      // which is worse copy than a shorter honest one. Measure
-                      // before lengthening.
-                      'Add a task or search…'
+                      // Width: the narrowest sidebar (SIDEBAR_MIN_WIDTH, 280px) leaves
+                      // 216px for this and the key, at the app's own 12px text-sm. A
+                      // longer line clips mid-word, so measure before lengthening.
+                      // The phone passes its own.
+                      'Type to add or search'
               }
               // The phone keyboard's return key reads "go" while marks are up,
               // since it runs the selection rather than picking a row.
@@ -2296,15 +2288,22 @@ export function Omnibar({
               className={cn(
                 '-mx-1 min-w-0 flex-1 self-stretch bg-transparent px-1 text-foreground outline-none',
                 capsule || isPage
-                  ? 'text-[16px] placeholder:text-muted-foreground'
+                  ? 'text-[16px] text-ellipsis placeholder:text-muted-foreground'
                   : 'text-sm placeholder:text-muted-foreground/70'
               )}
             />
+            {showSlashKey && (
+              <SlashKey phone={!!capsule} onPress={toggleCommands} />
+            )}
             {!isLauncher && capsule?.mid && (
               // Shown only while the field has the caret (app/globals.css,
               // [data-m-grow-mid]). A press here keeps the caret.
               <span data-m-grow-mid="" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
                 {capsule.mid}
+                <CommandsChip
+                  state={isCommandMode ? 'on' : activeCommand || query !== '' ? 'away' : 'idle'}
+                  onPress={toggleCommands}
+                />
               </span>
             )}
             {!isLauncher && capsule?.enterKey && (

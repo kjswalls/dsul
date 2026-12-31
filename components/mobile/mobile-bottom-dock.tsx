@@ -252,7 +252,7 @@ export function MobileBottomDock() {
                 panelOnType
                 addDetails={details}
                 onDetailsUsed={clearDetails}
-                placeholder={dest === 'braindump' ? 'Add to Braindump' : `Add to ${dayWord}`}
+                placeholder={`Add to ${dest === 'braindump' ? 'Braindump' : dayWord} or search`}
                 capsule={{
                   leading: <PlusKey open={plusOpen} onToggle={() => setPlusOpen((o) => !o)} />,
                   mid: <DestChip dest={dest} dayWord={dayWord} onFlip={() => setDestFlip((f) => !f)} />,

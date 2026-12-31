@@ -274,10 +274,10 @@ describe('the icon tabs', () => {
 describe('the capture bar', () => {
   it('is the dock omnibar, as the capsule, naming the tab it adds to', () => {
     render(<MobileBottomDock />);
-    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Today');
+    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Today or search');
     expect(document.querySelector('[data-omnibar-variant="dock"]')).not.toBeNull();
     act(() => useMobileNavStore.getState().setBraindumpOpen(true));
-    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Braindump');
+    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Braindump or search');
   });
 
   it('opens no panel on focus alone, only from the first letter (P1)', () => {
@@ -286,6 +286,24 @@ describe('the capture bar', () => {
     expect(screen.queryByTestId('omnibar-panel')).toBeNull();
     fireEvent.change(screen.getByTestId('omnibar-input'), { target: { value: 'd' } });
     expect(screen.getByTestId('omnibar-panel')).toBeInTheDocument();
+  });
+
+  it('opens commands from the / key, and takes them back out from the chip', () => {
+    render(<MobileBottomDock />);
+    const input = screen.getByTestId('omnibar-input') as HTMLInputElement;
+    const chip = () => screen.getByTestId('omnibar-commands-chip');
+    fireEvent.click(screen.getByTestId('omnibar-slash-key'));
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('/');
+    expect(screen.getByTestId('omnibar-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('omnibar-slash-key')).toBeNull();
+    expect(chip()).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(chip());
+    expect(input.value).toBe('');
+    expect(chip()).toHaveAttribute('aria-pressed', 'false');
+    // Ordinary words are never replaced: the chip is out of reach.
+    fireEvent.change(input, { target: { value: 'dentist' } });
+    expect(chip().parentElement).toHaveAttribute('inert');
   });
 
   it('adds to the tab it is on, and offers the other one under it', () => {
@@ -337,13 +355,13 @@ describe('the capture bar', () => {
     act(() => input.focus());
     const chip = screen.getByTestId('omnibar-dest-chip');
     expect(chip).toHaveTextContent('Today');
-    expect(input).toHaveAttribute('placeholder', 'Add to Today');
+    expect(input).toHaveAttribute('placeholder', 'Add to Today or search');
     // Nothing spins on mount; the flip spins the new glyph in (C4).
     expect(chip.querySelector('[data-chip-in]')).toBeNull();
     fireEvent.click(chip);
     expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent('Braindump');
     expect(screen.getByTestId('omnibar-dest-chip').querySelector('[data-chip-in="glyph"]')).not.toBeNull();
-    expect(input).toHaveAttribute('placeholder', 'Add to Braindump');
+    expect(input).toHaveAttribute('placeholder', 'Add to Braindump or search');
     // Letting go of the caret gives the field back to its tab.
     act(() => input.blur());
     expect(screen.getByTestId('omnibar-dest-chip')).toHaveTextContent('Today');
@@ -695,7 +713,7 @@ describe('the field, always there (Kirby, 2026-12-21)', () => {
     useMobileNavStore.setState({ braindumpOpen: true });
     render(<MobileBottomDock />);
     expect(screen.getByTestId('mobile-field-fold')).not.toHaveAttribute('inert');
-    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Braindump');
+    expect(screen.getByTestId('omnibar-input')).toHaveAttribute('placeholder', 'Add to Braindump or search');
   });
 
   it('takes a focus request from elsewhere', () => {
