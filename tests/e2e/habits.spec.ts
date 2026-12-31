@@ -82,6 +82,14 @@ test.describe('Habits', { tag: '@exclusive-habits' }, () => {
       await expect(page.getByTestId('step-day-label')).toHaveText('Yesterday');
       await expect(page.getByTestId('subtask-count')).toHaveText('0/1');
 
+      // The box beside the title ticks that day too, and only that day.
+      const box = page.getByTestId('item-rail-check');
+      await box.click();
+      await expect(box).toHaveAttribute('data-checked', 'true');
+      await expect
+        .poll(async () => (await fetchTestHabit(page, habitId))?.completedDates)
+        .toEqual([getDateStr(-1)]);
+
       // The full page keeps the day, and so does a reload of it.
       await page.getByTestId('item-dialog-open-page').click();
       await expect(page).toHaveURL(new RegExp(`/item/${habitId}\\?day=${getDateStr(-1)}$`));
@@ -95,6 +103,7 @@ test.describe('Habits', { tag: '@exclusive-habits' }, () => {
       await page.goto(`/item/${habitId}?day=${getDateStr(-1)}`);
       await expect(page.getByTestId('phone-item-page')).toBeVisible();
       await expect(page.getByTestId('step-day-label')).toHaveText('Yesterday');
+      await expect(page.getByTestId('item-rail-check')).toHaveAttribute('data-checked', 'true');
     } finally {
       await cleanupTestData(page, [], [habitId]);
     }

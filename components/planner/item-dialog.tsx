@@ -18,7 +18,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
-import { addDays, format, parseISO, startOfDay } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, parseISO, startOfDay } from 'date-fns';
 import {
   CalendarClock,
   ArrowUpRight,
@@ -3262,6 +3262,17 @@ function ItemDialogInner({
       occurrence: occurrenceOn(item, todayStr, todayStr, activationTz),
     };
   };
+  // A habit opened from another planner day ticks THAT day, the one its Steps
+  // show (lib/step-day.ts), as the iPhone's page does. Only the tick and its
+  // count: Skip today and the put-it-off verbs keep saying, and meaning, today.
+  const tickContext = (item: Item): VerbContext => {
+    const ctx = railVerbContext(item);
+    if (item.type !== 'habit' || !stepDay || stepDay === ctx.todayStr) return ctx;
+    const back = differenceInCalendarDays(parseISO(ctx.todayStr), parseISO(stepDay));
+    const date = addDays(ctx.date, -back);
+    const dateStr = toDateStr(date, activationTz);
+    return { ...ctx, date, dateStr, occurrence: occurrenceOn(item, dateStr, ctx.todayStr, activationTz) };
+  };
   // ── The row's controls, in the header ────────────────────────────────────
   // The same capsule, icons, order and gates as a row's hover cluster
   // (task-row.tsx), so the pane and the row never disagree about what can be
@@ -3293,12 +3304,14 @@ function ItemDialogInner({
   const paneDay =
     editItem && editItem.type !== 'habit' && editItem.startDate ? editItem.startDate.slice(0, 10) : undefined;
   const paneTarget = paneHabit?.timesPerDay && paneHabit.timesPerDay > 1 ? paneHabit.timesPerDay : 0;
-  const paneCountRaw = paneHabit ? ((paneHabit.dailyCounts ?? {})[paneToday] ?? 0) : 0;
-  const paneCount = paneHabit && paneHabit.completedDates.includes(paneToday) ? paneCountRaw || paneTarget || 1 : paneCountRaw;
+  const countDay = paneHabit ? tickContext(paneHabit) : null;
+  const paneCountRaw = paneHabit && countDay ? ((paneHabit.dailyCounts ?? {})[countDay.dateStr] ?? 0) : 0;
+  const paneCount = paneHabit && countDay && paneHabit.completedDates.includes(countDay.dateStr) ? paneCountRaw || paneTarget || 1 : paneCountRaw;
   const stepCount = (next: number) => {
     if (!paneHabit) return;
-    if (next >= paneTarget) toggleHabitStatus(paneHabit.id, 'done', paneTarget, new Date());
-    else toggleHabitStatus(paneHabit.id, 'pending', Math.max(0, next), new Date());
+    const { date } = tickContext(paneHabit);
+    if (next >= paneTarget) toggleHabitStatus(paneHabit.id, 'done', paneTarget, date);
+    else toggleHabitStatus(paneHabit.id, 'pending', Math.max(0, next), date);
   };
 
   // The "not now" verbs this item can take right now, in the order they are
@@ -3498,7 +3511,7 @@ function ItemDialogInner({
       });
   }
   // A counted habit's tick counts one at a time; taking one back is here.
-  if (editItem && paneTarget > 0 && occursToday && paneCount > 0)
+  if (editItem && paneTarget > 0 && countDay && countDay.occurrence !== 'absent' && paneCount > 0)
     menuVerbs.unshift({ id: 'stepper-dec', icon: Minus, label: 'Take one off', run: () => stepCount(paneCount - 1) });
   // Everything that is not a "not now" verb, then Delete, last and in red.
   // Reset streak is not here: it lives with the streak (StreakChip).
@@ -3900,10 +3913,10 @@ function ItemDialogInner({
         (i): i is TaskItem => i.type !== 'habit' && i.parentItemId === editItemId
       );
       if (steps.length > 0) {
-        // A habit's steps count today's ticks (lib/item-registry.ts `subtasksPerDay`).
+        // A habit's steps count one day's ticks (lib/item-registry.ts `subtasksPerDay`): the day its box ticks.
         const perDay = config.subtasksPerDay;
-        const today = toDateStr(new Date(), activationTz);
-        const done = steps.filter((st) => isSubtaskDone(st, perDay, today)).length;
+        const onDay = tickContext(editItem).dateStr;
+        const done = steps.filter((st) => isSubtaskDone(st, perDay, onDay)).length;
         railChips.push({ kind: 'steps', label: `${done}/${steps.length}` });
       }
     }
@@ -3917,9 +3930,18 @@ function ItemDialogInner({
   // The phone's item page wears the same box beside its title.
   const railCtx =
     (presentation === 'panel' || (inline && !!phonePage)) && mode === 'edit' && editItem
-      ? railVerbContext(editItem)
+      ? tickContext(editItem)
       : null;
   const railTick = railCtx && editItem && ITEM_VERBS.tick.eligible(editItem, railCtx) ? railCtx : null;
+  // The day the box ticks, said whenever it isn't today: by the Steps heading
+  // when the habit has steps, else under its title.
+  const tickDay = railTick && railTick.dateStr !== railTick.todayStr ? `For ${formatTargetDay(railTick.dateStr)}` : null;
+  /** The verb's label, naming the day in place of "today" when it is another. */
+  const tickLabel = (item: Item, ctx: VerbContext) => {
+    const label = ITEM_VERBS.tick.label(item, ctx);
+    return tickDay ? `${label.replace(/ today$/, '')}, ${tickDay.toLowerCase().slice(0, 3)}${tickDay.slice(3)}` : label;
+  };
+  const hasSteps = !!editItem && items.some((i) => i.type !== 'habit' && i.parentItemId === editItem.id);
   const railTarget = editItem?.type === 'habit' ? (editItem.timesPerDay ?? 1) : 1;
   const railCount =
     railTick && editItem?.type === 'habit' ? ((editItem.dailyCounts ?? {})[railTick.dateStr] ?? 0) : 0;
@@ -3936,13 +3958,13 @@ function ItemDialogInner({
         className={size}
         done={isDoneOn(editItem, railTick.dateStr)}
         partial={railTarget > 1 ? Math.min(railCount, railTarget) / railTarget : 0}
-        label={ITEM_VERBS.tick.label(editItem, railTick)}
+        label={tickLabel(editItem, railTick)}
         onToggle={() => {
           // Re-read and re-gate at click time (the verb's contract):
           // the render may be a frame behind the store, or behind midnight.
           const live = usePlannerStore.getState().items.find((i) => i.id === editItem.id);
           if (!live) return;
-          const ctx = railVerbContext(live);
+          const ctx = tickContext(live);
           if (ITEM_VERBS.tick.eligible(live, ctx)) ITEM_VERBS.tick.run(live, ctx);
         }}
       />
@@ -3963,7 +3985,7 @@ function ItemDialogInner({
           shimmer={folded}
           title={activeDraft.title}
           chips={[]}
-          hint={[activeDraft.container === 'none' ? null : activeDraft.container, ...railChips.map((c) => c.label)]
+          hint={[tickDay, activeDraft.container === 'none' ? null : activeDraft.container, ...railChips.map((c) => c.label)]
             .filter(Boolean)
             .join(' · ')}
           onExpand={(e) => {
@@ -4259,7 +4281,14 @@ function ItemDialogInner({
                 {railTick && !folded ? (
                   <div className="flex items-start gap-2.5">
                     <span className={cn('flex shrink-0 items-center', phonePage ? 'h-[27px]' : 'h-7')}>{tickBox}</span>
-                    <div className="min-w-0 flex-1">{titleInput}</div>
+                    <div className="min-w-0 flex-1">
+                      {titleInput}
+                      {tickDay && !hasSteps && (
+                        <p className="text-muted-foreground text-xs tabular-nums" data-testid="item-tick-day">
+                          {tickDay}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   titleInput
