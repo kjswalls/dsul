@@ -389,7 +389,7 @@ private func task(_ n: Int, _ title: String, parent: Int? = nil) -> Item {
 
     /// A custom parent's subtask is a task, as `addTask` makes it, never the
     /// parent's type, and takes none of the parent's fields: built as the
-    /// planner builds it, from the parent's id and the task count. The
+    /// planner builds it, from the parent's id and the siblings' order. The
     /// signature never sees the parent's type, so this holds by construction;
     /// the store's own answer is `subtask-under-custom` in
     /// `aNewSubtaskIsTheStoresTask`.
@@ -397,11 +397,11 @@ private func task(_ n: Int, _ title: String, parent: Int? = nil) -> Item {
         let errand = Item(id: uuid(5), type: "custom", customType: "errand", title: "Post office",
                           startDate: "2026-10-01", timeBucket: "morning", project: "Home", priority: "high")
         #expect(canAddSubtask(under: errand, caps: caps(errand.typeName)))
-        let child = subtaskItem(id: uuid(21), title: "Stamps", parent: errand.id, order: project([errand]).tasks.count)
+        let child = subtaskItem(id: uuid(21), title: "Stamps", parent: errand.id, order: nextSubtaskOrder([errand], parent: errand.id))
         #expect(child.type == "task" && child.customType == nil && child.typeName == "task")
         #expect(!child.isHabit)
         #expect(child.startDate == nil && child.timeBucket == nil && child.project == nil && child.priority == nil)
-        #expect(child.order == 1)
+        #expect(child.order == 0)
         #expect(isDeletedWith(child, parent: errand.id))
     }
 
@@ -415,12 +415,14 @@ private func task(_ n: Int, _ title: String, parent: Int? = nil) -> Item {
         #expect(!canAddSubtask(under: child, caps: caps(child.typeName)))
     }
 
-    /// A new subtask is never one of Today's tasks: the next one's `order`
-    /// counts the same rows.
-    @Test func itIsNotCountedInTheOrder() {
+    /// A new subtask goes after its siblings, however few tasks there are, and
+    /// is never one of Today's tasks.
+    @Test func itGoesAfterItsSiblings() {
         let parent = task(1, "Pack for Lisbon")
-        let first = subtaskItem(id: uuid(23), title: "Passport", parent: uuid(1), order: project([parent]).tasks.count)
-        #expect(first.order == 1)
+        let first = subtaskItem(id: uuid(23), title: "Passport", parent: uuid(1), order: 5)
+        #expect(nextSubtaskOrder([parent], parent: uuid(1)) == 0)
+        #expect(nextSubtaskOrder([parent, first], parent: uuid(1)) == 6)
+        #expect(nextSubtaskOrder([parent, first], parent: uuid(2)) == 0)
         #expect(project([parent, first]).tasks.count == 1)
     }
 }

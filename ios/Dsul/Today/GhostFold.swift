@@ -390,8 +390,7 @@ struct GhostRow: View {
                     GhostRiseTitle(title: item.title, index: index, lit: lit)
                     Spacer(minLength: 8)
                     Text(ghostWeekday(ghostDay(item)))
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(Color.secondary)
+                        .rowMetaFont()
                 }
                 .padding(.vertical, 11)
                 .contentShape(Rectangle())

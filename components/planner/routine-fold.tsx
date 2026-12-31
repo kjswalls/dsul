@@ -7,7 +7,7 @@ import { ContainerContextMenu } from '@/components/planner/container-context-men
 import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
 import { ItemTick, animateItemCheck } from '@/components/primitives/item-check';
-import { MetaText, RailTooltip, formatDuration, formatDurationLong } from '@/components/primitives/pills';
+import { MetaText, ROW_META, RailTooltip, formatDuration, formatDurationLong } from '@/components/primitives/pills';
 import { foldProgress, placeSubset } from '@/lib/routine-fold';
 import { FoldGrip, useFoldReorder } from '@/components/planner/fold-reorder';
 import { accentColorForName } from '@/lib/accent-colors';
@@ -190,8 +190,8 @@ export function RoutineFold({
               />
             </button>
             {!compact && !open && next && (
-              <span data-testid="routine-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
-                Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
+              <span data-testid="routine-fold-next" className={cn(ROW_META, 'min-w-0 truncate')}>
+                Next <span className="font-medium">{next.item.title}</span>
                 {nextMinutes ? ` · ${formatDuration(nextMinutes)}` : ''}
               </span>
             )}
@@ -200,7 +200,7 @@ export function RoutineFold({
           {quiet && (
             <span
               data-testid="routine-fold-count"
-              className="font-num ml-auto shrink-0 text-xs text-muted-foreground/70 tabular-nums"
+              className={cn(ROW_META, 'ml-auto shrink-0')}
             >
               {countText}
             </span>
@@ -235,7 +235,7 @@ export function RoutineFold({
                   className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
                   style={{ backgroundColor: color }}
                 />
-                <span className="hidden truncate text-2xs font-medium text-muted-foreground lg:@min-[540px]/canvas:block">
+                <span className={cn(ROW_META, 'hidden truncate lg:@min-[540px]/canvas:block')}>
                   Routine
                 </span>
               </span>

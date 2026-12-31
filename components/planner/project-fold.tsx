@@ -11,7 +11,7 @@ import { ContainerContextMenu } from '@/components/planner/container-context-men
 import { ProgressBox } from '@/components/planner/routine-fold';
 import { TaskRow } from '@/components/primitives/task-row';
 import { SkippedStepsRow } from '@/components/planner/skipped-shelf';
-import { MetaText, RailTooltip, formatDuration } from '@/components/primitives/pills';
+import { MetaText, ROW_META, RailTooltip, formatDuration } from '@/components/primitives/pills';
 import { CategoryIcon } from '@/lib/category-icons';
 import { blockCandidates, blockRoom, blockWhen, pickGhosts } from '@/lib/project-block';
 import { sameContainerName } from '@/lib/container-registry';
@@ -190,12 +190,12 @@ export function ProjectFold({
               />
             </button>
             {!compact && !quiet && !open && next && (
-              <span data-testid="project-fold-next" className="min-w-0 truncate text-xs text-muted-foreground/70">
-                Next <span className="font-medium text-muted-foreground">{next.item.title}</span>
+              <span data-testid="project-fold-next" className={cn(ROW_META, 'min-w-0 truncate')}>
+                Next <span className="font-medium">{next.item.title}</span>
               </span>
             )}
             {!quiet && !open && block && total === 0 && (
-              <span data-testid="project-fold-empty" className="min-w-0 truncate text-xs text-muted-foreground/70">
+              <span data-testid="project-fold-empty" className={cn(ROW_META, 'min-w-0 truncate')}>
                 empty
               </span>
             )}
@@ -208,7 +208,7 @@ export function ProjectFold({
           {quiet && !hours && (
             <span
               data-testid="project-fold-count"
-              className="font-num ml-auto shrink-0 text-xs text-muted-foreground/70 tabular-nums"
+              className={cn(ROW_META, 'ml-auto shrink-0')}
             >
               {countText}
             </span>

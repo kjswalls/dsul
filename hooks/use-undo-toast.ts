@@ -144,6 +144,22 @@ export function isToastWorthy(action: { label: string; receipt?: string; batch?:
  */
 let seenActionId: string | null = null;
 
+/** Entries whose Undo is already offered by what made them: they raise no row. */
+const saidElsewhere = new Set<string>();
+
+/**
+ * Run a write that says itself, with its own Undo, where it was made (the
+ * phone's drafted subtasks, components/planner/drafted-steps.tsx), so the strip
+ * doesn't say it a second time over the top.
+ */
+export function withoutUndoToast<T>(write: () => T): T {
+  const before = usePlannerStore.getState().actionLog[0]?.id;
+  const out = write();
+  const top = usePlannerStore.getState().actionLog[0]?.id;
+  if (top && top !== before) saidElsewhere.add(top);
+  return out;
+}
+
 export function useUndoToast() {
   const actionLog = usePlannerStore((state) => state.actionLog);
 
@@ -160,6 +176,7 @@ export function useUndoToast() {
 
     // Update our reference to the latest action
     seenActionId = latestAction.id;
+    if (saidElsewhere.delete(latestAction.id)) return;
 
     // A phone move (a swipe, the peek's menu, Pick a day) words its own line,
     // "Moved to Tomorrow", and always gets one, a skip included

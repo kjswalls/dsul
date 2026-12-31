@@ -678,6 +678,10 @@ Picked C (with D's quick round and E's memory).
   it took the item to mean) and `alternates` (up to three other meanings), kept small. Unsure or big
   and open: ask first. An email or message only when the item is about contacting someone; a name
   in the title is not enough.
+- **Titles are everyday notes** (`TITLE_READING_RULE`, first in that list, 2026-12-31): never read one as
+  software unless it points there ("hang up trip map" came back as steps for closing a map app). The
+  breakdown and chat prompts carry the same rule, and the breakdown writes its `meaning` before its
+  steps and is sent the item's project, goals and `knows`.
 - **The reading line** sits on top of the card ("I took this as: …"). "Not quite?" offers the
   alternates and a box; either writes "I meant: …" into the notes (`meantNote`), drops the pack and
   asks again (prep-packs-store's `reread`). The notes rule tells the model to trust those lines.

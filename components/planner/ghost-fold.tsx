@@ -662,7 +662,7 @@ function GhostRow({
           {/* Where the start time sits on a real row: the day it was for. */}
           <MetaText
             testId="ghost-day"
-            className="hidden w-[44px] text-right text-muted-foreground/70 md:inline"
+            className="hidden w-[44px] text-right opacity-60 md:inline"
             tooltip={{ label: 'Planned for', detail: formatTargetDay(day) }}
           >
             {ghostWeekday(day)}

@@ -14,6 +14,7 @@ import { openBulkAdd } from '@/lib/ui-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { getItemTypeConfig } from '@/lib/item-registry';
 import { addAt, addableTypes, openAdded, setHoveredSlot, useSlotComposer, type SlotTarget } from '@/lib/slot-add';
+import { ROW_META } from '@/components/primitives/pills';
 import { cn } from '@/lib/utils';
 
 /**
@@ -242,7 +243,7 @@ export function GridComposer({
         <span className="hidden @min-[220px]/composer:contents">
           <TypeChip type={type} onChange={setType} onOpenChange={onMenuOpenChange} />
         </span>
-        <span className="hidden flex-none font-num text-2xs text-muted-foreground @min-[300px]/composer:inline">
+        <span className={cn(ROW_META, 'hidden flex-none @min-[300px]/composer:inline')}>
           {timeLabel}
         </span>
       </div>

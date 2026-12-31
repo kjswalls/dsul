@@ -333,8 +333,7 @@ private struct SectionHeader: View {
                             .foregroundStyle(Color.secondary)
                         Spacer(minLength: 8)
                         Text(countText)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(Color.secondary)
+                            .rowMetaFont()
                             .fixedSize()
                     }
                     .padding(.vertical, ItemRow.titlePad)
