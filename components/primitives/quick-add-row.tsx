@@ -52,9 +52,10 @@ export const QuickAddRow = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<'
 /**
  * The boxed + at the row's start, and the empty checkbox it turns into while
  * the row is a draft. Still a button in both looks: a click adds with all the
- * details (or opens them), the same as ⇧↵.
+ * details (or opens them), the same as ⇧↵. `plain` leaves the + unboxed, for a
+ * list whose own rows are checkboxes (an item's subtasks, Kirby 2026-12-31).
  */
-export function QuickAddBox({ className, ...props }: ComponentPropsWithoutRef<'button'>) {
+export function QuickAddBox({ className, plain = false, ...props }: ComponentPropsWithoutRef<'button'> & { plain?: boolean }) {
   return (
     <button
       type="button"
@@ -70,9 +71,12 @@ export function QuickAddBox({ className, ...props }: ComponentPropsWithoutRef<'b
       {/* At rest: the light box from the mocks. */}
       <span
         aria-hidden
-        className="border-border bg-card group-hover/qabox:border-muted-foreground/50 group-hover/qabox:text-foreground absolute inset-0 grid place-items-center rounded-[5px] border transition-colors group-focus-within/qa:hidden"
+        className={cn(
+          'group-hover/qabox:text-foreground absolute inset-0 grid place-items-center rounded-[5px] transition-colors group-focus-within/qa:hidden',
+          !plain && 'border-border bg-card group-hover/qabox:border-muted-foreground/50 border'
+        )}
       >
-        <Plus className="size-3" />
+        <Plus className={plain ? 'size-3.5' : 'size-3'} />
       </span>
       {/* Drafting: the checkbox the new row will have. */}
       <span

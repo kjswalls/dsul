@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, Check, CircleAlert, X } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
 import { DraftSwipeRow } from '@/components/mobile/draft-swipe-row';
+import { DraftBox } from '@/components/primitives/draft-box';
 import { TuckedNotice, useLeaving, type TuckedNoticeProps } from '@/components/notices/tucked-notice';
 import { withoutUndoToast } from '@/hooks/use-undo-toast';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -380,11 +381,10 @@ export function DraftedSteps({
                     // The ::before is a thumb's reach round a small box.
                     className="relative flex h-5 shrink-0 items-center rounded-[5px] before:absolute before:-inset-x-2.5 before:-inset-y-2.5 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
                   >
-                    <span aria-hidden data-drafted-box="" className="size-4 rounded-[5px] border-[1.5px] border-dashed" />
+                    <DraftBox />
                   </button>
                   <StepField
                     value={title}
-                    first
                     phone
                     label={`Step ${i + 1}`}
                     onChange={(next) => edit(i, next)}
@@ -531,11 +531,10 @@ export function DraftedSteps({
             className="group/draft relative -mx-1.5 flex items-start gap-2.5 rounded-md px-1.5 py-[5px] focus-within:bg-accent hover:bg-accent"
           >
             <span className="flex h-5 shrink-0 items-center">
-              <span aria-hidden data-drafted-box="" className="size-4 rounded-[5px] border-[1.5px] border-dashed" />
+              <DraftBox />
             </span>
             <StepField
               value={title}
-              first={i === 0}
               label={`Step ${i + 1}`}
               onChange={(next) => edit(i, next)}
               onKeyDown={(e) => {
@@ -613,9 +612,9 @@ function DraftingRows() {
       {[0, 1, 2].map((i) => (
         <div key={i} data-subtask-line="" className="flex items-center gap-2.5 py-[5px]" aria-hidden>
           <span className="flex h-5 shrink-0 items-center">
-            <span className="size-4 rounded-[5px] border border-dashed border-muted-foreground/30" />
+            <DraftBox className="opacity-50" />
           </span>
-          <span className="h-2 flex-1 animate-pulse rounded-full bg-surface-2" style={{ maxWidth: `${80 - i * 15}%` }} />
+          <span className="h-2 flex-1 animate-pulse rounded-full bg-muted-foreground/15" style={{ maxWidth: `${80 - i * 15}%` }} />
         </div>
       ))}
     </div>
@@ -629,7 +628,6 @@ function DraftingRows() {
  */
 function StepField({
   value,
-  first,
   label,
   phone = false,
   onChange,
@@ -637,7 +635,6 @@ function StepField({
   onKeyDown,
 }: {
   value: string;
-  first: boolean;
   phone?: boolean;
   onBlur?: () => void;
   label: string;
@@ -665,7 +662,8 @@ function StepField({
         '-mx-1 block min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-1 py-0 text-sm leading-5 outline-none',
         // A swipe that starts on the words is the row's, not the field's.
         phone && 'touch-pan-y',
-        first ? 'text-foreground' : 'text-muted-foreground focus:text-foreground'
+        // A step softer than a kept row's words, until it is one.
+        'text-foreground/75 focus:text-foreground'
       )}
     />
   );
