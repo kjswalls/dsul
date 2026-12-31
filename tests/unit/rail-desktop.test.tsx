@@ -94,6 +94,8 @@ import {
   type AskView,
 } from '@/lib/rail-store';
 import { openEditFor, useUIStore } from '@/lib/ui-store';
+import { addDays } from 'date-fns';
+import { toDateStr } from '@/lib/recurrence';
 import { useSelectionStore } from '@/lib/selection-store';
 import { useSidebarStore } from '@/lib/sidebar-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -1264,6 +1266,41 @@ describe("the item's pinned conversation", () => {
       expect(ticked).toHaveAccessibleName('Mark not done');
       fireEvent.click(ticked);
       expect(usePlannerStore.getState().items.find((i) => i.id === 't1')?.status).toBe('pending');
+    });
+
+    it('ticks a habit on the planner day it was opened from, and says which day', () => {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const at = (n: number) => toDateStr(addDays(new Date(), n), tz);
+      const habit = {
+        type: 'habit',
+        id: 'h1',
+        title: 'Practice Spanish',
+        status: 'pending',
+        repeatFrequency: 'daily',
+        completedDates: [at(0)],
+        skippedDates: [],
+        dailyCounts: {},
+        streak: 1,
+        timeBucket: 'morning',
+      };
+      const toggleHabitStatus = vi.fn();
+      usePlannerStore.setState({ items: [habit], userTimezone: tz, toggleHabitStatus } as never);
+      renderShell();
+      act(() => void openEditFor(habit as never, 'habit', at(-1)));
+      const box = within(dialog()).getByTestId('item-rail-check');
+      // Done today, not the day it was opened from.
+      expect(box).toHaveAttribute('data-checked', 'false');
+      expect(box).toHaveAccessibleName(/^Done, for /);
+      expect(within(dialog()).getByTestId('item-tick-day')).toHaveTextContent(/^For /);
+      fireEvent.click(box);
+      expect(toggleHabitStatus).toHaveBeenCalledTimes(1);
+      const date = toggleHabitStatus.mock.calls[0].find((a: unknown) => a instanceof Date) as Date;
+      expect(toDateStr(date, tz)).toBe(at(-1));
+
+      // From today it is today's box, with no day named.
+      act(() => void openEditFor(habit as never, 'habit', at(0)));
+      expect(within(dialog()).getByTestId('item-rail-check')).toHaveAttribute('data-checked', 'true');
+      expect(within(dialog()).queryByTestId('item-tick-day')).toBeNull();
     });
 
     it('offers no check where the verb is not offered: a cancelled item', () => {
