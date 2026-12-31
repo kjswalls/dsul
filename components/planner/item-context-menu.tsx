@@ -274,6 +274,8 @@ interface MenuKit {
   SubContent: typeof ContextMenuSubContent;
   Separator: typeof ContextMenuSeparator;
   returnFocus: () => void;
+  /** The phone's ⋯: AI and Copy lay their rows out in the menu itself, no submenus. */
+  flat?: boolean;
 }
 const CONTEXT_KIT: MenuKit = {
   Item: ContextMenuItem,
@@ -291,11 +293,12 @@ const DROPDOWN_KIT = {
   Separator: DropdownMenuSeparator,
   returnFocus: () => {},
 } as unknown as MenuKit;
+const FLAT_DROPDOWN_KIT: MenuKit = { ...DROPDOWN_KIT, flat: true };
 const MenuKitContext = createContext<MenuKit>(CONTEXT_KIT);
 
-/** Draws the shared rows below with a dropdown's pieces (the item panel's ⋯). */
-export function DropdownRows({ children }: { children: ReactNode }) {
-  return <MenuKitContext.Provider value={DROPDOWN_KIT}>{children}</MenuKitContext.Provider>;
+/** Draws the shared rows below with a dropdown's pieces (the item panel's ⋯). `flat`: the phone's, one level deep. */
+export function DropdownRows({ flat = false, children }: { flat?: boolean; children: ReactNode }) {
+  return <MenuKitContext.Provider value={flat ? FLAT_DROPDOWN_KIT : DROPDOWN_KIT}>{children}</MenuKitContext.Provider>;
 }
 
 /** Row class for the menu's own rows — the Edit menu's, so the two read as one. */
@@ -329,7 +332,7 @@ function Row({
       data-testid={testId}
       onSelect={onSelect}
     >
-      <span className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
+      <span data-menu-icon="" className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
       <span className="flex-1 truncate">{label}</span>
       {detail && <span className="text-muted-foreground shrink-0">{detail}</span>}
     </Item>
@@ -565,13 +568,22 @@ function SingleBody({
 
 /** "Copy ▸": the item's link and its title. */
 export function CopyRows({ item }: { item: Item }) {
-  const { Sub, SubTrigger, SubContent } = useContext(MenuKitContext);
+  const { Sub, SubTrigger, SubContent, flat } = useContext(MenuKitContext);
   const copy = (text: string, what: string) => () => {
     void navigator.clipboard?.writeText(text).then(
       () => toast(`${what} copied`),
       () => toast.error(`Couldn’t copy the ${what.toLowerCase()}`)
     );
   };
+  const link = copy(`${window.location.origin}/item/${item.id}`, 'Link');
+  const title = copy(item.title, 'Title');
+  if (flat)
+    return (
+      <>
+        <Row icon={<Link2 className="size-3.5" />} label="Copy link" testId="item-menu-copy-link" onSelect={link} />
+        <Row icon={<Copy className="size-3.5" />} label="Copy title" testId="item-menu-copy-title" onSelect={title} />
+      </>
+    );
   return (
     <Sub>
       <SubTrigger className={cn(ROW, '[&>svg:last-child]:size-3.5')} data-testid="item-menu-copy">
@@ -581,8 +593,8 @@ export function CopyRows({ item }: { item: Item }) {
         <span className="flex-1">Copy</span>
       </SubTrigger>
       <SubContent className={PANEL} data-testid="item-menu-copy-content">
-        <Row icon={<Link2 className="size-3.5" />} label="Link" testId="item-menu-copy-link" onSelect={copy(`${window.location.origin}/item/${item.id}`, 'Link')} />
-        <Row icon={<Copy className="size-3.5" />} label="Title" testId="item-menu-copy-title" onSelect={copy(item.title, 'Title')} />
+        <Row icon={<Link2 className="size-3.5" />} label="Link" testId="item-menu-copy-link" onSelect={link} />
+        <Row icon={<Copy className="size-3.5" />} label="Title" testId="item-menu-copy-title" onSelect={title} />
       </SubContent>
     </Sub>
   );
@@ -621,7 +633,7 @@ const ASK_ICON: Record<ItemAskId, ReactNode> = {
  * not opened Ask yet.
  */
 export function AskSection({ item, todayStr, tz, page }: { item: Item; todayStr: string; tz: string; page: boolean }) {
-  const { Separator, returnFocus } = useContext(MenuKitContext);
+  const { Separator, returnFocus, flat } = useContext(MenuKitContext);
   const router = useRouter();
   const pathname = usePathname();
   const isMobile = useIsMobile();
@@ -715,7 +727,7 @@ export function AskSection({ item, todayStr, tz, page }: { item: Item; todayStr:
           }}
         />
       )}
-      {(asks.length > 0 || firstSteps) && (handOff || takeBack) && <Separator />}
+      {!flat && (asks.length > 0 || firstSteps) && (handOff || takeBack) && <Separator />}
       {handOff &&
         targets.map((t) => (
           <Row
@@ -750,7 +762,16 @@ export function AskSection({ item, todayStr, tz, page }: { item: Item; todayStr:
  * (container-context-menu.tsx), so all three read as one row.
  */
 export function AiSubmenu({ testId, children }: { testId: string; children: ReactNode }) {
-  const { Sub, SubTrigger, SubContent } = useContext(MenuKitContext);
+  const { Sub, SubTrigger, SubContent, Separator, flat } = useContext(MenuKitContext);
+  if (flat)
+    return (
+      <>
+        <Separator />
+        <div role="group" aria-label="AI" data-testid={testId}>
+          {children}
+        </div>
+      </>
+    );
   return (
     <Sub>
       <SubTrigger className={cn(ROW, '[&>svg:last-child]:size-3.5')} data-testid={testId}>

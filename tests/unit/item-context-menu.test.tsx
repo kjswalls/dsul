@@ -72,7 +72,8 @@ import { useSelectionStore } from '@/lib/selection-store';
 import { useUIStore } from '@/lib/ui-store';
 import { EXT_ORGANIZE, EXT_STREAKS } from '@/lib/extension-registry';
 import { disableExtensions, enableExtensions } from './support/extensions';
-import { ItemContextMenu, ItemMenuRow } from '@/components/planner/item-context-menu';
+import { AskSection, CopyRows, DropdownRows, ItemContextMenu, ItemMenuRow } from '@/components/planner/item-context-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import {
   clearChatState,
@@ -1232,6 +1233,31 @@ describe('the item menu\'s AI row', () => {
       ]);
       expect(within(content).getByTestId('item-menu-handoff')).toHaveTextContent(/^Hand off to OpenClaw$/);
       expect(within(content).queryByTestId('item-menu-takeback')).toBeNull();
+    });
+
+    it('lays AI and Copy out in the menu itself on the phone page, with nothing nested', () => {
+      unseed = seedAI(MODEL_AND_AGENT);
+      const item = usePlannerStore.getState().items.find((i) => i.id === 'once')!;
+      render(
+        <DropdownMenu open>
+          <DropdownMenuTrigger>More</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownRows flat>
+              <CopyRows item={item} />
+              <AskSection item={item} todayStr="2026-07-15" tz="UTC" page />
+            </DropdownRows>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      );
+      const menu = screen.getByRole('menu');
+      expect(rows(menu)).toEqual(['item-menu-copy-link', 'item-menu-copy-title', LINE, 'item-menu-ask']);
+      expect(within(menu).getByTestId('item-menu-copy-link')).toHaveTextContent(/^Copy link$/);
+      expect(within(menu).getByTestId('item-menu-copy-title')).toHaveTextContent(/^Copy title$/);
+      const asks = within(menu).getByRole('group', { name: 'AI' });
+      expect(rows(asks)).toEqual(['item-menu-ask-breakdown', 'item-menu-ask-start', 'item-menu-handoff']);
+      expect(menu.querySelector('[aria-haspopup]')).toBeNull();
+      fireEvent.click(within(asks).getByTestId('item-menu-handoff'));
+      expect(usePlannerStore.getState().items.find((i) => i.id === 'once')).toMatchObject({ assignee: expect.any(String) });
     });
 
     it('offers a row per agent: OpenClaw, then each connected app, and hands off to the one picked', () => {

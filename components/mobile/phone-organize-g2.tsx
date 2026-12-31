@@ -183,7 +183,7 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
           <MoreHorizontal className="size-[19px]" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[190px]">
+      <DropdownMenuContent align="end" className="m-menu">
         <DropdownMenuItem data-testid="organize-menu-new" onSelect={() => go(newPage)}>
           {ORGANIZE_TODAY_COPY.newAction}
           <Plus className="ml-auto size-3.5 text-muted-foreground" aria-hidden />

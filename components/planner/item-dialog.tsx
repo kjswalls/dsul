@@ -3535,7 +3535,7 @@ function ItemDialogInner({
               <span className="sr-only">More actions</span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuContent align="end" className={phonePage ? 'm-menu' : 'w-52'}>
             {menuVerbs.map((v) => (
               <DropdownMenuItem key={v.id} data-testid={`item-dialog-${v.id}`} onSelect={v.run}>
                 <v.icon className="size-3.5" />
@@ -3548,12 +3548,15 @@ function ItemDialogInner({
                 Attach a file
               </DropdownMenuItem>
             )}
-            {/* The right-click menu's own AI ▸ and Copy ▸, drawn as dropdown rows. */}
-            <DropdownRows>
+            {/* The right-click menu's own AI ▸ and Copy ▸, drawn as dropdown rows.
+                The phone's page lays both out flat (Kirby's Snug, 2026-12-31): a
+                submenu opens sideways over its own menu there. */}
+            <DropdownRows flat={!!phonePage}>
+              {phonePage && <CopyRows item={editItem} />}
               {!isPreview && (
                 <AskSection item={editItem} todayStr={paneToday} tz={activationTz} page={!!phonePage} />
               )}
-              <CopyRows item={editItem} />
+              {!phonePage && <CopyRows item={editItem} />}
             </DropdownRows>
             {!isPreview && (
               <>

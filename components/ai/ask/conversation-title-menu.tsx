@@ -220,7 +220,7 @@ export function ConversationTitleMenu({
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48" onCloseAutoFocus={menu.onCloseAutoFocus}>
+      <DropdownMenuContent align="start" className="m-menu w-48" onCloseAutoFocus={menu.onCloseAutoFocus}>
         <DropdownMenuItem
           data-testid="conversation-rename"
           onSelect={() => menu.after(() => setRenaming(true), { keepFocus: false })}
@@ -331,7 +331,7 @@ export function ItemConversationMenu({ id, fallbackFocus }: { id: string; fallba
           <ChevronDown className="size-3.5" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={menu.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className="m-menu w-52" onCloseAutoFocus={menu.onCloseAutoFocus}>
         <DropdownMenuItem data-testid="item-conversation-star" onSelect={() => void toggleStar(id, !starred)}>
           <Star aria-hidden />
           {starred ? 'Unstar' : 'Star'}
