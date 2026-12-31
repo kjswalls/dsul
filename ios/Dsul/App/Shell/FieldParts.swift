@@ -13,17 +13,22 @@ import SwiftUI
 struct FieldLayout: Layout {
     /// 0 at rest, 1 open.
     var progress: CGFloat
+    /// What spoken words need past one line (VoiceField.swift `HeardWords`).
+    var extra: CGFloat = 0
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(progress, extra) }
+        set {
+            progress = newValue.first
+            extra = newValue.second
+        }
     }
 
     private static let gap: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.replacingUnspecifiedDimensions(by: CGSize(width: 320, height: 0)).width,
-               height: Self.height(progress))
+               height: Self.height(progress) + extra * progress)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -52,7 +57,7 @@ struct FieldLayout: Layout {
         let x = Self.mix(restX, openX, progress)
         let width = Self.mix(max(0, restWidth), bounds.width - 2 * openX, progress)
         subviews[1].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + 2 * progress), anchor: .topLeading,
-                          proposal: ProposedViewSize(width: width, height: ShellMetrics.fieldHeight))
+                          proposal: ProposedViewSize(width: width, height: ShellMetrics.fieldHeight + extra * progress))
     }
 
     static func height(_ progress: CGFloat) -> CGFloat {
