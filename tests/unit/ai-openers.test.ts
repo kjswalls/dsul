@@ -145,7 +145,7 @@ describe('buildChatOpeners', () => {
         minutesNow: EVENING,
         includeStart: true,
       }).map((o) => o.label)
-    ).toEqual(['Plan tomorrow', "What's been sitting?", 'Review today', 'Help me start…']);
+    ).toEqual(['Plan tomorrow', "What's been sitting?", 'Help me start…']);
   });
 
   it.each([

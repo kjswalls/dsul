@@ -9,9 +9,9 @@ import { closeItemPanel } from '@/lib/ui-store';
  * it (a grid block's short card, components/ai/needs-you/block-ask.tsx).
  *
  * The inbox opens from whichever anchor is drawn: the Ask key's count, or,
- * with no Ask, the header pill. With neither on screen (Ask is open and the
- * key has gone, Zen, or a header row with no room for the key), Ask itself
- * shows them: its home, whose Needs you holds every question.
+ * with no Ask, the header pill, or, while Ask's blank page is up, the line over
+ * its box. With none on screen (Ask shows something else, Zen, or a header row
+ * with no room for the key), Ask's home comes up with them open.
  */
 export function openNeedsYou(itemId: string | null = null): void {
   const store = useNeedsYouStore.getState();
@@ -22,4 +22,5 @@ export function openNeedsYou(itemId: string | null = null): void {
   if (railModeNow() === 'item') closeItemPanel();
   leaveZen();
   useRailStore.getState().summon({ home: true });
+  store.openInbox(itemId);
 }

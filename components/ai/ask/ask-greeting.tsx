@@ -11,11 +11,11 @@ import { cn } from '@/lib/utils';
  * "Morning, Kirby." The greeting, in the serif, by the user's clock and the
  * first word of their display name (lib/ask-home.ts `greeting`).
  *
- *  - home      Ask home, 15px with a period, and no mark: the AI's mark
- *              (components/ai/ask-mark.tsx) leads the header one line above.
- *  - new-chat  a new chat's empty state, 24px, no period, under the AI's mark
- *              at 24px on a line of its own, centred
- *              (components/ai/ask/new-chat-empty.tsx).
+ *  - home      the setup column's and page's, 15px with a period, and no mark:
+ *              the AI's mark (components/ai/ask-mark.tsx) leads the header one
+ *              line above.
+ *  - new-chat  Ask's blank page (components/ai/ask/ask-blank.tsx), centred and
+ *              larger, no period. Its tiles stand in for the mark there.
  *
  * The clock is the grid's now-marker clock, aligned to the minute, so it turns
  * from morning to afternoon at noon on its own. `data-ask-greeting` lets a

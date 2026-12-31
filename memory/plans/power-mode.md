@@ -115,7 +115,9 @@ is still `blocked`, and Ask home's list leaves it out. A grid block tall
 enough for a third line shows "◐ OpenClaw: the question", and its first three
 choices given two more; a choice answers with the same Undo, and the question
 opens the inbox on that item (the item itself on the phone, which has no
-badge). Ask home's own Needs-you cards are unchanged.
+badge). Ask home's own Needs-you cards went on 2026-12-31, when Ask home became a blank new chat: one line over
+its box (`components/ai/ask/question-hint.tsx`) opens this same inbox, and with neither anchor on screen
+`openNeedsYou` brings Ask home up with it open.
 
 ### What build order 5 shipped
 

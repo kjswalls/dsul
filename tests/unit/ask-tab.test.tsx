@@ -585,7 +585,7 @@ describe('items push over Ask while the tab is mounted', () => {
 });
 
 /**
- * An item's conversation opened from a History row or an activity row while
+ * An item's conversation opened from a History row while
  * the planner is the look-only preview (lib/open-chat.ts openConversation).
  * The pushed view is an inline, autosaving editor, so it must never be seeded
  * from a cached row: it waits for the load, then edits the fresh one.
@@ -593,7 +593,6 @@ describe('items push over Ask while the tab is mounted', () => {
 describe("an item's conversation opened over the look-only preview", () => {
   const CACHED = { ...TASK, title: 'Book the dentist (cached)' } as TaskItem;
   const FRESH = { ...TASK, title: 'Book the dentist, Tuesday' } as TaskItem;
-  // Today's, so Ask home lists it under With AI activity too.
   const ROW = summary({ id: 'c-item', itemId: 'item-1', title: 'Dentist', lastMessageAt: new Date().toISOString() });
   const TOP = { kind: 'item', itemId: 'item-1', fallbackConversation: 'c-item', returnFocus: 'conv:c-item' };
 
@@ -619,7 +618,7 @@ describe("an item's conversation opened over the look-only preview", () => {
     fireEvent.click(screen.getByTestId(testId));
   }
 
-  it.each([['history-row'], ['ai-activity-row']])(
+  it.each([['history-row']])(
     'from a %s: reads as loading, never an editor on the cached row, then edits the fresh one',
     async (testId) => {
       await openFrom(testId);
@@ -637,7 +636,7 @@ describe("an item's conversation opened over the look-only preview", () => {
     }
   );
 
-  it.each([['history-row'], ['ai-activity-row']])(
+  it.each([['history-row']])(
     'from a %s: an item gone from the fresh rows gives way to its conversation',
     async (testId) => {
       await openFrom(testId);
@@ -864,109 +863,6 @@ describe('arriving on the tab', () => {
     await act(() => new Promise((r) => setTimeout(r, 0)));
     await waitFor(() => expect(document.activeElement).toBe(dockInput()));
     expect(phone()).toEqual([]);
-  });
-});
-
-describe('Back to Ask home', () => {
-  const WAITING = {
-    ...TASK,
-    id: 'item-2',
-    title: 'Pick a plumber',
-    assignee: 'openclaw',
-    aiStatus: 'blocked',
-    aiResult: 'Which one?',
-  } as unknown as TaskItem;
-  const WORKING = {
-    ...TASK,
-    id: 'item-3',
-    title: 'Draft the invite',
-    assignee: 'openclaw',
-    aiStatus: 'working',
-    aiStatusAt: new Date().toISOString(),
-  } as unknown as TaskItem;
-
-  /**
-   * Ask home's scroller shows y 100–300, and the opener sits below that, at
-   * y 400–430, until the scroller moves: the remounted home is back at its top.
-   */
-  function stubGeometry(opener: () => HTMLElement | null, grown: () => number = () => 0) {
-    return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const rect = (top: number, bottom: number) =>
-        ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top }) as DOMRect;
-      if (this.hasAttribute('data-ask-scroller')) return rect(100, 300);
-      if (this === opener()) {
-        const scrolled = (this.closest('[data-ask-scroller]') as HTMLElement | null)?.scrollTop ?? 0;
-        return rect(400 + grown() - scrolled, 430 + grown() - scrolled);
-      }
-      return rect(0, 0);
-    });
-  }
-
-  // A tap in WebKit focuses nothing, and jsdom's click does not either: the
-  // opener must take focus itself, or the push records no `returnFocus` and
-  // Back lands on the heading at the top.
-  it.each([
-    ['a Needs-you title', 'needs-you-title', WAITING],
-    ['an activity row', 'ai-activity-row', WORKING],
-  ])('hands focus back to %s that opened an item, scrolled into sight', async (_what, testId, item) => {
-    usePlannerStore.setState({ items: [TASK, item] });
-    renderShell();
-    const opener = () => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-    const geometry = stubGeometry(opener);
-    try {
-      expect(document.activeElement).toBe(document.body);
-      fireEvent.click(opener()!);
-      expect(phone()).toEqual([{ kind: 'item', itemId: item.id, returnFocus: expect.stringMatching(/:item-[23]$/) }]);
-
-      fireEvent.click(back());
-      expect(phone()).toEqual([]);
-      await waitFor(() => expect(document.activeElement).toBe(opener()));
-      const scroller = opener()!.closest('[data-ask-scroller]') as HTMLElement;
-      // 430 - 300: just enough to bring its foot into the box.
-      expect(scroller.scrollTop).toBe(130);
-    } finally {
-      geometry.mockRestore();
-    }
-  });
-
-  // The remounted home settles a moment after Back: a Needs-you card's
-  // question arrives and pushes every row under it down 33px.
-  it('keeps the opener in sight while the view beneath settles, and only while it has focus', async () => {
-    const RealRO = globalThis.ResizeObserver;
-    const fired: (() => void)[] = [];
-    globalThis.ResizeObserver = class {
-      constructor(cb: ResizeObserverCallback) {
-        fired.push(() => cb([], this as unknown as ResizeObserver));
-      }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver;
-    let grown = 0;
-    usePlannerStore.setState({ items: [TASK, WORKING] });
-    renderShell();
-    const opener = () => document.querySelector<HTMLElement>('[data-testid="ai-activity-row"]');
-    const geometry = stubGeometry(opener, () => grown);
-    try {
-      fireEvent.click(opener()!);
-      fireEvent.click(back());
-      await waitFor(() => expect(document.activeElement).toBe(opener()));
-      const scroller = opener()!.closest('[data-ask-scroller]') as HTMLElement;
-      await waitFor(() => expect(scroller.scrollTop).toBe(130));
-
-      grown = 33;
-      act(() => fired.forEach((fire) => fire()));
-      expect(scroller.scrollTop).toBe(163);
-
-      // Focus moved on: a later settle leaves the scroll alone.
-      act(() => opener()!.blur());
-      grown = 66;
-      act(() => fired.forEach((fire) => fire()));
-      expect(scroller.scrollTop).toBe(163);
-    } finally {
-      geometry.mockRestore();
-      globalThis.ResizeObserver = RealRO;
-    }
   });
 });
 

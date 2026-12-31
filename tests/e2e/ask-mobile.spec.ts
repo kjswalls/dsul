@@ -19,10 +19,8 @@ import {
  * same item opened from Today opens as its page, because the interceptor
  * lives exactly as long as the Ask tab is mounted.
  *
- * The item is opened from Needs you rather than from "With AI activity":
- * that list is capped at five rows across the account, and conversations
- * other specs save beside this one could push the row out of it. A blocked
- * item is the one thing here that only this test makes.
+ * The item is opened from its question: a blocked item is the one thing here
+ * that only this test makes.
  *
  * The swipe that pops a view stays in ask-tab.test.tsx: there is no e2e
  * touch helper, and the shell's swipe handler does not track a mouse.
@@ -77,14 +75,21 @@ test.describe('Ask on the phone @mobile', () => {
       await expect(tab.locator('[data-ask-history]')).toHaveCount(0);
       await expect(home).toBeVisible();
 
-      // 3. The item, from its Needs-you card: pushed inline over Ask, never a
-      //    drawer, with the dock's box now about the item (and, since OpenClaw
-      //    holds it with a question open, talking to OpenClaw). Three cards show
-      //    before "Show N more", and the account is shared.
-      const waiting = tab.locator(`[data-testid="needs-you-card"][data-item-id="${id}"]`);
-      const more = tab.getByTestId('needs-you-more');
-      if (await more.isVisible()) await more.click();
-      await waiting.getByTestId('needs-you-title').click();
+      // 3. The item, from the line about its question over the box: the sheet,
+      //    then its title. Pushed inline over Ask, never a drawer, with the
+      //    dock's box now about the item (and, since OpenClaw holds it with a
+      //    question open, talking to OpenClaw). The account is shared, so the
+      //    asker's card may open on another item's question: page to this one.
+      await page.getByTestId('question-hint').click();
+      const card = page.getByTestId('needs-you-inbox').locator('[data-testid="asker-card"][data-asker="openclaw"]');
+      const about = card.getByTestId('asker-card-item');
+      await expect(about).toBeVisible();
+      for (let i = 0; i < 20 && (await about.textContent()) !== title; i++) {
+        await card.getByRole('button', { name: 'Next question' }).click();
+      }
+      await expect(about).toHaveText(title);
+      await about.click();
+      await expect(page.getByTestId('needs-you-inbox')).toHaveCount(0);
       const inline = tab.getByTestId('ask-item');
       await expect(inline.getByTestId('item-dialog')).toBeVisible();
       await expect(inline.getByTestId('item-dialog-title-input')).toHaveValue(title);

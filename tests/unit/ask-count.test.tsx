@@ -182,9 +182,9 @@ describe('openNeedsYou', () => {
     expect(railModeNow()).toBe('hidden');
   });
 
-  it('opens Ask home when nothing drawn holds the inbox', () => {
+  it('opens Ask home, with the questions open over its box, when nothing drawn holds the inbox', () => {
     act(() => openNeedsYou('a'));
-    expect(useNeedsYouStore.getState().inbox.open).toBe(false);
+    expect(useNeedsYouStore.getState().inbox).toEqual({ open: true, focus: 'a' });
     expect(railModeNow()).toBe('ask');
   });
 });

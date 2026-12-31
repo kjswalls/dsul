@@ -85,8 +85,8 @@ test.describe('Ask in the right rail', () => {
       await askButton(page).click();
       const home = column.locator('[data-ask-home]');
       await expect(home).toBeVisible();
-      await expect(home.locator('[data-ask-greeting="home"]')).toHaveText(
-        /^(Morning|Afternoon|Evening)(, \S+)?\.$/
+      await expect(home.locator('[data-ask-greeting]')).toHaveText(
+        /^(Morning|Afternoon|Evening)(, \S+)?$/
       );
       await expect(column.locator('[data-ask-heading]')).toHaveText('Ask');
       await expect(askButton(page)).toBeHidden();

@@ -10,7 +10,7 @@ import { useMinuteClock, useNowMinutes } from '@/lib/use-now-minutes';
 
 /**
  * Today as the openers see it (lib/ai-openers.ts `OpenerContext`), on the
- * minute clock: Ask home's chips and load line, and a new chat's chips, all
+ * minute clock: Ask home's chips and a new chat's chips, all
  * read the one day, so no two surfaces in the rail disagree about what today
  * holds.
  *

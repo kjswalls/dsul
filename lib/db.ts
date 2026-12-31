@@ -1084,8 +1084,8 @@ export interface AgentStateRow {
 
 /**
  * The agent columns of every item whose agent state was ever stamped, and
- * nothing else: the one narrow read that keeps Ask home's "Needs you" and
- * "With AI activity" honest without realtime (hooks/use-agent-freshness.ts;
+ * nothing else: the one narrow read that keeps the questions waiting
+ * on the user honest without realtime (hooks/use-agent-freshness.ts;
  * planner-store `mergeAgentStates` folds it in). An agent writes these from
  * outside the browser, and nothing else refetches them for the rest of the
  * session.

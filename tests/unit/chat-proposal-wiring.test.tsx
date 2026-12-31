@@ -240,7 +240,7 @@ describe('conversation openers', () => {
 describe('the empty state', () => {
   it('invites a question when a model answers, and never asks for a key', () => {
     renderChat();
-    expect(screen.getByText('How can I help?')).toBeInTheDocument();
+    expect(document.querySelector('[data-ask-blank]')).toBeInTheDocument();
     expect(screen.queryByText(/API key/i)).toBeNull();
     expect(screen.getByPlaceholderText('Ask anything…')).toBeInTheDocument();
   });
@@ -248,7 +248,7 @@ describe('the empty state', () => {
   it('names OpenClaw in the box when OpenClaw answers', () => {
     seed(OPENCLAW_CHAT);
     renderChat();
-    expect(screen.getByText('How can I help?')).toBeInTheDocument();
+    expect(document.querySelector('[data-ask-blank]')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Message OpenClaw…')).toBeInTheDocument();
   });
 });

@@ -4,9 +4,12 @@ import type { ChatOpener } from '@/lib/ai-openers';
 import { ChipLabel, quietChip } from '@/components/ai/quiet-chip';
 import { cn } from '@/lib/utils';
 
+/** On a blank page's foot: the first word 12px in from the box on the desktop, 16 on the phone, where the question hint starts. */
+export const BLANK_CHIPS = 'px-1 max-md:px-2';
+
 /**
  * Something to say instead of a blank box: the chips over Ask home's box (two)
- * and, later, a new chat's empty state (three and "Help me start…"). Which
+ * and a new chat's (the same two and "Help me start…"). Which
  * chips, and why they are not a static list, is lib/ai-openers.ts; what a tap
  * does is the surface's (`onPick`), since a send from Ask home starts a new
  * conversation and a prefill fills whichever box is on screen.
@@ -35,7 +38,8 @@ export function OpenerChips({
           type="button"
           data-opener={opener.id}
           onClick={() => onPick(opener)}
-          className={quietChip}
+          // The question hint's text size, on both screens (Kirby, 2026-12-31).
+          className={cn(quietChip, 'text-[12.5px] max-md:h-9')}
         >
           <ChipLabel>{opener.label}</ChipLabel>
         </button>

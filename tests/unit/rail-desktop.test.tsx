@@ -1818,7 +1818,7 @@ describe('the Ask button', () => {
   });
 
   // Ask's header row opens where the button was (railHeaderRowOffset), so
-  // History, "+" and ✕ open under the pointer that clicked it.
+  // History and ✕ open under the pointer that clicked it.
   it("does nothing with a double-click's second click on Ask's header, and keeps the box focused", async () => {
     const now = clock();
     try {
@@ -1829,7 +1829,6 @@ describe('the Ask button', () => {
       const header = within(askView()!.querySelector('[data-rail-header]') as HTMLElement);
       // The second click, on each thing in the row it can land on.
       mouseClick(header.getByTestId('ask-history'), 2);
-      mouseClick(header.getByTestId('ask-new-chat'), 2);
       mouseClick(header.getByTestId('rail-close'), 2);
       mouseClick(header.getByRole('heading', { name: 'Ask' }), 2);
       // A quick second click is its own click, just as soon.
@@ -2182,7 +2181,7 @@ describe('Ask home in the column', () => {
     aiStatus: 'blocked',
     aiResult: 'Which one?',
   } as Partial<TaskItem>);
-  const needsTitle = () => within(askView() as HTMLElement).getByTestId('needs-you-title');
+  const hint = () => within(askView() as HTMLElement).getByTestId('question-hint');
 
   it.each([
     [
@@ -2194,12 +2193,15 @@ describe('Ask home in the column', () => {
       },
     ],
     ['Escape', () => pressEscapeHere()],
-  ])('hands focus back to the Needs-you title an item was opened from (%s)', async (_how, leave) => {
+  ])("hands focus back to the question's line after its item was opened (%s)", async (_how, leave) => {
     usePlannerStore.setState({ items: [DENTIST, PLANTS, WAITING] } as never);
     renderShell();
-    needsTitle().focus();
-    fireEvent.click(needsTitle());
+    expect(hint()).toHaveTextContent('A question about “Pick a plumber”');
+    fireEvent.click(hint());
+    fireEvent.click(await screen.findByTestId('asker-card-item'));
     await timers();
+    // The questions do not stay up over the item they are about.
+    expect(screen.queryByTestId('needs-you-inbox')).toBeNull();
     expect(itemOpen()).toBe(true);
     expect(within(dialog()).getByDisplayValue('Pick a plumber')).toBeInTheDocument();
     // Ask went hidden under the item, taking the title with it (a browser
@@ -2209,40 +2211,7 @@ describe('Ask home in the column', () => {
     leave();
     await timers();
     expect(itemOpen()).toBe(false);
-    expect(document.activeElement).toBe(needsTitle());
-  });
-
-  it("opens an item's conversation from its activity row, on the Conversation", async () => {
-    renderShell();
-    await timers();
-    const at = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
-    listConversations(summary({ id: 'c9', itemId: 't1', title: 'dentist', lastMessageAt: at }));
-    const row = (askView() as HTMLElement).querySelector('[data-ask-focus="conv:c9"]') as HTMLElement;
-    expect(row).toHaveTextContent('Book the dentist');
-    const reveals: unknown[] = [];
-    const unsubscribe = useRailStore.subscribe((s) => void reveals.push(s.pendingReveal));
-    row.focus();
-    fireEvent.click(row);
-    await timers();
-    unsubscribe();
-
-    expect(itemOpen()).toBe(true);
-    expect(within(dialog()).getByDisplayValue('Book the dentist')).toBeInTheDocument();
-    // Asked for, then taken by the item's pinned conversation (it is the one
-    // that scrolls the rail body to itself once it has something to show).
-    expect(reveals).toContainEqual({ itemId: 't1' });
-    expect(useRailStore.getState().pendingReveal).toBeNull();
-    // An item, not a push over Ask: Back from it shows Ask home.
-    expect(useRailStore.getState().stacks.desktop).toEqual([]);
-    // Opened by keyboard: the item has focus, not <body> under a hidden Ask.
-    expect(document.activeElement).toBe(dialog());
-
-    const back = within(dialog()).getByTestId('rail-back');
-    back.focus();
-    fireEvent.click(back);
-    await timers();
-    expect(itemOpen()).toBe(false);
-    expect(document.activeElement).toBe(row);
+    expect(document.activeElement).toBe(hint());
   });
 
   it('opens an item from a History row by keyboard, and Back hands focus to that row', async () => {
@@ -2345,13 +2314,14 @@ describe('Ask home in the column', () => {
     }
   });
 
-  it('keeps an overlay up on Escape in a Needs-you answer with text: the field takes the press', async () => {
+  it('keeps an overlay up on Escape in an answer with text: the field takes the press', async () => {
     viewport.narrow = true;
     usePlannerStore.setState({ items: [DENTIST, PLANTS, WAITING] } as never);
     renderShell();
     act(() => useRailStore.getState().summon());
     await timers();
-    const field = within(askView() as HTMLElement).getByTestId('needs-you-answer') as HTMLInputElement;
+    fireEvent.click(hint());
+    const field = (await screen.findByTestId('asker-card-input')) as HTMLInputElement;
     act(() => field.focus());
     fireEvent.change(field, { target: { value: 'The cheaper one' } });
 
@@ -2370,11 +2340,8 @@ describe('<AskHome/>, a brand-new account', () => {
   it("holds the catch-up card, the greeting, today's chips and the box, and nothing else", async () => {
     render(<AskHome />);
     const home = document.querySelector('[data-ask-home]') as HTMLElement;
-    // Nothing to say yet about the day or the AI's work (ask-home-view.test.tsx
-    // has those), so only the greeting.
     expect(home.querySelector('[data-ask-greeting]')).not.toBeNull();
-    expect(within(home).queryByTestId('needs-you')).toBeNull();
-    expect(within(home).queryByTestId('ai-activity')).toBeNull();
+    expect(within(home).queryByTestId('question-hint')).toBeNull();
     expect(home.querySelector('[data-ask-composer] textarea')).not.toBeNull();
     expect(within(home).getByTestId('answerer-label')).toHaveTextContent('GPT-4o mini');
     expect(within(home).queryByTestId('proposal-card')).toBeNull();

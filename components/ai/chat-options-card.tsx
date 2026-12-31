@@ -1,9 +1,9 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { ArrowUp, ChevronDown, ChevronUp, SkipForward } from 'lucide-react';
+import { ChevronDown, ChevronUp, SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
+import { OWN_WORDS_FIELD, OwnWords, SendAnswer, optionKeyClass, optionRowClass } from '@/components/ai/option-rows';
 import { sendFrom } from '@/lib/open-chat';
 import type { ComposerBinding } from '@/lib/rail-store';
 import { composeAnswers, type OptionQuestion, type QuestionState } from '@/lib/chat-options';
@@ -91,7 +91,7 @@ export function ChatOptionsCard({
     <div
       data-testid="chat-options"
       data-live={live ? 'true' : 'false'}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5"
+      className="q-ground flex flex-col gap-2.5 rounded-[18px] border border-border px-3.5 py-3"
     >
       {multi && (
         <div className="flex items-center justify-between">
@@ -120,8 +120,8 @@ export function ChatOptionsCard({
           </span>
         </div>
       )}
-      {q.prompt && <p className="text-sm font-medium text-foreground">{q.prompt}</p>}
-      <ul className="flex flex-col gap-1" aria-label={q.prompt ?? 'Choices'}>
+      {q.prompt && <p className="px-1 text-sm font-medium text-foreground">{q.prompt}</p>}
+      <ul className="q-rows" aria-label={q.prompt ?? 'Choices'}>
         {q.choices.map((c, i) => {
           const on = chosen === c.value;
           return (
@@ -147,38 +147,33 @@ export function ChatOptionsCard({
         })}
       </ul>
       {typedAnswer && (
-        <p data-testid="chat-option-typed" className="rounded-lg bg-secondary px-2.5 py-1.5 text-sm text-foreground">
+        <p data-testid="chat-option-typed" className="rounded-lg bg-[var(--paper-3)] px-2.5 py-1.5 text-sm text-foreground">
           “{typedAnswer}”
         </p>
       )}
       {skipped && <p className="text-2xs text-muted-foreground">Skipped</p>}
       {live && q.allowFreeText && (
         <form
-          className="flex items-center gap-1.5"
           onSubmit={(e) => {
             e.preventDefault();
             submitTyped();
           }}
         >
-          <label htmlFor={inputId} className="sr-only">
-            Your own answer
-          </label>
-          <input
-            id={inputId}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder={q.freeTextPlaceholder ?? 'Or type your own…'}
-            data-testid="chat-option-input"
-            className="h-8 min-w-0 flex-1 rounded-[10px] bg-secondary px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
-          />
-          <button
-            type="submit"
-            aria-label="Use this answer"
-            disabled={!typed.trim() || sending}
-            className="grid size-7 place-items-center rounded-full text-muted-foreground hover:text-foreground disabled:opacity-40"
+          <OwnWords
+            send={<SendAnswer testId="chat-option-use" label="Use this answer" ready={!!typed.trim() && !sending} />}
           >
-            <ArrowUp className="size-3.5" aria-hidden />
-          </button>
+            <label htmlFor={inputId} className="sr-only">
+              Your own answer
+            </label>
+            <input
+              id={inputId}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder={q.freeTextPlaceholder ?? 'Or type your own…'}
+              data-testid="chat-option-input"
+              className={cn(OWN_WORDS_FIELD, '-mx-1 px-1 h-[38px] max-md:h-12')}
+            />
+          </OwnWords>
         </form>
       )}
       {live && multi && (

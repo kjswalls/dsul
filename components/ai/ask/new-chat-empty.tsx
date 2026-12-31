@@ -2,45 +2,23 @@
 
 import { useMemo } from 'react';
 import { Plus } from 'lucide-react';
-import { AskGreeting } from '@/components/ai/ask/ask-greeting';
-import { OpenerChips } from '@/components/ai/opener-chips';
+import { BLANK_CHIPS, OpenerChips } from '@/components/ai/opener-chips';
 import { buildChatOpeners, NEW_CHAT_OPENERS, type ChatOpener } from '@/lib/ai-openers';
 import { askNew, newChat } from '@/lib/open-chat';
 import { bindingKey, useRailStore, type AskSurface, type ComposerBinding } from '@/lib/rail-store';
 import { useOpenerContext } from '@/hooks/use-opener-context';
 
 /**
- * A new chat with nothing said yet: Claude's empty state (the Full Chat
- * page). Centred in the column, top to bottom: the AI's mark and the greeting in
- * serif (AskGreeting, Ask home's own, at its new-chat size), "How can I
- * help?", then the box (ConversationView's own, kept mounted in place so the
- * caret survives the first send), the model label, and four chips. The first
- * send swaps all of this for the transcript, and the box settles at the foot.
+ * The suggestions over a new chat's box: Ask home's two, then "Help me
+ * start…" (lib/ai-openers.ts, `NEW_CHAT_OPENERS` and `includeStart`), under
+ * the same blank page (ask-blank.tsx), so a new chat over a conversation and
+ * Ask's home read as one place. A sending chip starts its conversation titled
+ * with its label, not its long prompt (`askNew`); "Help me start…" (`mode:
+ * 'prefill'`) fills this draft's box instead, ahead of anything typed there
+ * already, and hands it the caret.
  *
  * A draft has no row until its first turn is saved, so a new chat left unsent
  * leaves nothing behind.
- */
-
-/** The mark, the greeting and the question, above the box. */
-export function NewChatEmpty() {
-  return (
-    <div
-      data-testid="new-chat-empty"
-      className="flex min-h-0 flex-1 flex-col items-center justify-end gap-1.5 px-6 pb-5 text-center"
-    >
-      <AskGreeting variant="new-chat" />
-      <p className="text-[15px] text-muted-foreground">How can I help?</p>
-    </div>
-  );
-}
-
-/**
- * The four chips under the centred box: three of today's openers, then "Help
- * me start…" (lib/ai-openers.ts, `NEW_CHAT_OPENERS` and `includeStart`), read
- * off the same day as Ask home's two. A sending chip starts its conversation
- * titled with its label, not its long prompt (`askNew`); "Help me start…"
- * (`mode: 'prefill'`) fills this draft's box instead, ahead of anything typed
- * there already, and hands it the caret.
  */
 export function NewChatChips({ binding, surface = 'desktop' }: { binding: ComposerBinding; surface?: AskSurface }) {
   const { ctx, minutesNow } = useOpenerContext();
@@ -67,7 +45,7 @@ export function NewChatChips({ binding, surface = 'desktop' }: { binding: Compos
     askNew(opener.prompt, { title: opener.label, isMobile: surface === 'phone' });
   };
 
-  return <OpenerChips openers={openers} onPick={choose} className="justify-center px-5 pt-3" />;
+  return <OpenerChips openers={openers} onPick={choose} className={BLANK_CHIPS} />;
 }
 
 /**

@@ -214,7 +214,7 @@ interface RailState {
   containerPanel: ContainerPanelRef | null;
   pendingFocus: FocusRequest | null;
   /**
-   * An item opened FOR its conversation (a History or activity row): its
+   * An item opened FOR its conversation (a History row): its
    * conversation section consumes this on mount and scrolls the rail body to
    * it. Every other open lands at the item's top.
    */
@@ -1074,8 +1074,8 @@ function askFocusKey(): string | undefined {
 }
 
 /**
- * An item opened while the phone's Ask tab is mounted (a Needs-you title, an
- * activity row, Back to the item a `?` was asked over, or any other opener)
+ * An item opened while the phone's Ask tab is mounted (a question's title, a
+ * History row, Back to the item a `?` was asked over, or any other opener)
  * is pushed over Ask, `{kind:'item'}`, rather than opening its page; Today
  * and Braindump, which never mount the tab, open the item as its page
  * (lib/phone-pages.ts).

@@ -8,8 +8,7 @@ const SETTLE_MS = 600;
  * desktop rail and the phone's Ask tab both call it after a Back's focus.
  *
  * The view beneath has just remounted, and its sections can still grow a
- * moment later (a Needs-you card's question arriving pushes every row under
- * it down), so it is held in sight while they settle: for SETTLE_MS, and only
+ * moment later (a list arriving pushes every row under it down), so it is held in sight while they settle: for SETTLE_MS, and only
  * while it still has focus, so anything the user moved to is left alone.
  */
 export function keepInView(el: HTMLElement): void {

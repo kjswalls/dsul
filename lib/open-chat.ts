@@ -329,8 +329,8 @@ export function usePhoneComposerBinding(): PhoneComposer {
 // ── Opening what Ask holds ───────────────────────────────────────────────────
 
 /**
- * An item opened from inside Ask (a Needs-you title, an activity row, an
- * item's conversation from History or an activity row): `openEditFor`, and
+ * An item opened from inside Ask (a question's title, an item's
+ * conversation from History): `openEditFor`, and
  * when focus was Ask's, the item takes it. Ask goes hidden and inert under
  * the item with the control that opened it, which would leave focus on
  * <body> and send the next Tab to the top of the document (rail-store's
