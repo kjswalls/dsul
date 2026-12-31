@@ -77,17 +77,20 @@ struct TitleMenu: View {
             }
         }
         // Room between the card's edge and its keys (Kirby, 2026-12-27):
-        // 8pt all round, the card's corners concentric with the keys'.
-        .padding(8)
+        // 8pt at the sides and foot, the card's corners concentric with the
+        // keys'; none above the title row (see the tray's top padding).
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(HeaderCard())
         .padding(4)
         .background(HeaderTray())
         .padding(.horizontal, ShellMetrics.bottomRowInset - 12)
-        // G2 (Kirby, 2026-12-30): the tray starts at the title line's own top
-        // rather than 12pt above it, so it floats about 16pt under the status
-        // bar instead of pinned to it. The title row drops 12pt as it opens.
-        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop))
+        // G2 (Kirby, 2026-12-30/31): the tray floats under the status bar,
+        // and the title row never moves as it opens: the card has no top pad
+        // (the keys hold their glyphs off the edge), so the tray lifts only
+        // its own 4pt rim.
+        .padding(.top, ShellMetrics.keysTopEdge(safeTop: safeTop) - 4)
         .ignoresSafeArea(edges: .top)
     }
 
