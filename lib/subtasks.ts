@@ -3,8 +3,8 @@
  *
  * A subtask is an ordinary item with `parentItemId`, so its place in the list is
  * the same `items.order` number every other list reads (lib/reorder.ts), and a
- * move writes it through `reorderItems`. A new subtask takes the next order
- * (`addTask`), so the list reads in the order they were added until the user
+ * move writes it through `reorderItems`. A new subtask takes the order after its
+ * siblings' (`nextSubtaskOrder`), so the list reads in the order they were added until the user
  * drags one. Rows with no order yet sort after the rest, in the order the store
  * holds them.
  */
@@ -19,6 +19,20 @@ export function sortSubtasks<T extends { order?: number }>(rows: readonly T[]): 
       return a.i - b.i;
     })
     .map(({ row }) => row);
+}
+
+/**
+ * The `order` a new subtask of `parentId` takes to land last: one past the
+ * highest a sibling holds, 0 for the first. Never the top-level tasks' next
+ * order (Kirby's planner, 2026-12-31: with only a few tasks that is lower than
+ * the siblings', and the new row landed among them). lib/item-intents.ts
+ * `nextSubtaskOrder` is the server's, and DsulCore's the iPhone's.
+ */
+export function nextSubtaskOrder(
+  items: readonly { order?: number; parentItemId?: string }[],
+  parentId: string
+): number {
+  return items.reduce((max, i) => (i.parentItemId === parentId ? Math.max(max, i.order ?? -1) : max), -1) + 1;
 }
 
 /**

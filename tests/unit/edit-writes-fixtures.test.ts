@@ -1449,10 +1449,9 @@ describe('edit writes shared with DsulCore', () => {
         continue;
       }
       expect(c.updates, c.name).toEqual({});
-      // The store's `tasks.length`: every task-like row that is not a subtask.
-      const order = [c.item, ...c.children].filter(
-        (i) => i.type !== 'habit' && !(i as { parentItemId?: string }).parentItemId,
-      ).length;
+      // One past its siblings' highest, 0 for the first.
+      const order =
+        Math.max(-1, ...c.children.filter((i) => (i as { parentItemId?: string }).parentItemId === c.item.id).map((i) => i.order ?? -1)) + 1;
       expect(c.created, c.name).toEqual({
         type: 'task',
         id: c.edit.id,

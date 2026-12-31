@@ -42,6 +42,7 @@ import {
   applyUnschedule,
   completedOn,
   nextHabitOrder,
+  nextSubtaskOrder,
   nextTaskOrder,
   writeContextFor,
   withStepDays,
@@ -1781,11 +1782,9 @@ async function demoteRoles(ctx: WriteContext): Promise<void> {
  * custom item, pending and unscheduled, with nothing of its parent's
  * inherited: the store's addTask with no bucket, as capture is.
  *
- * `order` is capture's (nextTaskOrder), the web's `tasks.length`, which a
- * subtask doesn't count itself in. A pasted list arrives as one add per line,
- * so its subtasks share that order and list in the order they were inserted
- * (load_planner sorts by order, then created_at); the web's addTasksBulk writes
- * base+i in one INSERT instead. Same list, either way.
+ * `order` puts it after its siblings (nextSubtaskOrder), as the store does. A
+ * pasted list arrives as one add per line, each after the one before; the
+ * web's addTasksBulk writes the same run in one INSERT.
  *
  * Idempotent by the phone's id, as capture is (addSubtaskRetry). And the parent
  * is read again once the child is in: one deleted on another device between
@@ -1798,7 +1797,7 @@ async function addSubtask(ctx: WriteContext, body: IntentBody<'addSubtask'>): Pr
   const refusal = subtaskRefusal(editShapeFromRow(row), config);
   if (refusal) return refused(refusal.code, refusal.status);
 
-  const order = await nextTaskOrder(client, userId);
+  const order = await nextSubtaskOrder(client, userId, id);
   const child: TaskItem = {
     type: 'task',
     id: body.id,

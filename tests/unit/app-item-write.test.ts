@@ -1587,8 +1587,8 @@ function rowFor(item: Item): Record<string, unknown> {
 }
 
 const selected = (q: Query) => String(called(q, 'select')[0]?.[0] ?? '');
-/** A head count, as nextTaskOrder asks it: `select('id', { count: 'exact', head: true })`. */
-const isCount = (q: Query) => (called(q, 'select')[0]?.[1] as { head?: boolean } | undefined)?.head === true;
+/** The read of a parent's last subtask, as nextSubtaskOrder asks it. */
+const isLastOrder = (q: Query) => selected(q) === 'order';
 /** What a refusal code answers: the row saying no to a well-formed body is a 409, anything else a 400. */
 const REFUSAL_STATUS: Record<string, number> = { nested: 409, not_dated: 409 };
 /** The ids the route stamped deleted_at on, by id: the cascade's parent_item_id updates aside. */
@@ -1604,19 +1604,19 @@ const deleteEvents = () =>
 describe('the web’s own edits, replayed through the route (edit-writes.json)', () => {
   /** What a delete's child read finds. */
   let children: { id: string; type: string }[];
-  /** What a new subtask's count finds: the store's `tasks.length` beside the case. */
-  let taskCount: number;
+  /** The highest order among the item's subtasks, none for the first. */
+  let lastOrders: { order: number }[];
   /** The item, which a new subtask's re-check finds still live. */
   let parentId: string;
 
   beforeEach(() => {
     children = [];
-    taskCount = 0;
+    lastOrders = [];
     parentId = ITEM;
     const base = respond;
     respond = (q) => {
       if (q.table !== 'items' || op(q) !== 'select') return base(q);
-      if (isCount(q)) return { data: null, error: null, count: taskCount };
+      if (isLastOrder(q)) return { data: lastOrders, error: null };
       if (selected(q) === 'id, type') return { data: children, error: null };
       if (selected(q) === 'id') return { data: { id: parentId }, error: null };
       return base(q);
@@ -1634,9 +1634,11 @@ describe('the web’s own edits, replayed through the route (edit-writes.json)',
       children = c.children
         .filter((ch) => (ch as { parentItemId?: string }).parentItemId === c.item.id && ch.type !== 'habit')
         .map((ch) => ({ id: ch.id, type: itemTypeName(ch) }));
-      taskCount = [c.item, ...c.children].filter(
-        (i) => i.type !== 'habit' && !(i as { parentItemId?: string }).parentItemId,
-      ).length;
+      lastOrders = c.children
+        .filter((ch) => (ch as { parentItemId?: string }).parentItemId === c.item.id)
+        .map((ch) => ({ order: ch.order ?? 0 }))
+        .sort((a, b) => b.order - a.order)
+        .slice(0, 1);
       parentId = c.item.id;
       // The project a project edit names, as the route reads it: the one the store filed under.
       if (c.edit.action === 'project' && typeof c.edit.projectId === 'string') {
@@ -1990,18 +1992,18 @@ describe('addSubtask', () => {
   const CHILD = '9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f';
   const ADD = { action: 'addSubtask', id: CHILD, title: 'Eggs' };
   const DUPLICATE = { code: '23505', message: 'duplicate key value violates unique constraint "items_pkey"' };
-  /** The count, the insert, the retry's read by id and the parent's re-check. */
-  let countResult: Result;
+  /** The last sibling, the insert, the retry's read by id and the parent's re-check. */
+  let siblingResult: Result;
   let insertResult: Result;
   let existing: Record<string, unknown> | null;
   let recheck: Result;
 
-  const countQuery = () => queries.find(isCount);
-  const recheckQuery = () => queries.find((q) => q.table === 'items' && op(q) === 'select' && selected(q) === 'id' && !isCount(q));
+  const siblingQuery = () => queries.find(isLastOrder);
+  const recheckQuery = () => queries.find((q) => q.table === 'items' && op(q) === 'select' && selected(q) === 'id');
 
   beforeEach(() => {
     row = ONE_OFF;
-    countResult = { data: null, error: null, count: 4 };
+    siblingResult = { data: [{ order: 3 }], error: null };
     insertResult = { data: null, error: null };
     existing = null;
     recheck = { data: { id: ITEM }, error: null };
@@ -2010,7 +2012,7 @@ describe('addSubtask', () => {
       if (q.table !== 'items') return base(q);
       if (op(q) === 'insert') return insertResult;
       if (op(q) !== 'select') return base(q);
-      if (isCount(q)) return countResult;
+      if (isLastOrder(q)) return siblingResult;
       if (selected(q) === 'id') return recheck;
       if (selected(q) === 'id, type, parent_item_id, deleted_at') return { data: existing, error: null };
       return base(q);
@@ -2065,16 +2067,17 @@ describe('addSubtask', () => {
     expect(writes('items', 'insert')[0]).toMatchObject({ type: 'task', parent_item_id: ITEM });
   });
 
-  it('counts `order` with capture’s own query, the store’s tasks.length', async () => {
+  it('goes after its last live sibling, and first when there is none', async () => {
     await write(ADD);
-    expect(countQuery()!.calls).toEqual([
-      ['select', ['id', { count: 'exact', head: true }]],
+    expect(siblingQuery()!.calls).toEqual([
+      ['select', ['order']],
       ['eq', ['user_id', USER]],
-      ['neq', ['type', 'habit']],
-      ['is', ['parent_item_id', null]],
+      ['eq', ['parent_item_id', ITEM]],
       ['is', ['deleted_at', null]],
+      ['order', ['order', { ascending: false, nullsFirst: false }]],
+      ['limit', [1]],
     ]);
-    countResult = { data: null, error: null, count: null };
+    siblingResult = { data: [], error: null };
     await write(ADD);
     expect(writes('items', 'insert').map((r) => r.order)).toEqual([4, 0]);
   });
@@ -2103,9 +2106,9 @@ describe('addSubtask', () => {
     expect(queries.map((q) => q.table)).toEqual(['items']);
   });
 
-  it('500s a count that fails, before anything is inserted', async () => {
+  it('500s a sibling read that fails, before anything is inserted', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    countResult = { data: null, error: { code: 'XX000', message: 'internal error' }, count: null };
+    siblingResult = { data: null, error: { code: 'XX000', message: 'internal error' } };
     const res = await write(ADD);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'failed' });
