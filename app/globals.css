@@ -2204,7 +2204,10 @@
   transition: background-color 0.2s, box-shadow 0.2s;
 }
 .m-head-tray[data-open] {
-  margin: -12px -12px 0;
+  /* G2 (Kirby, 2026-12-30): no lift at the top, so the open tray floats about
+     16px under the status bar instead of pinned to it; the title row drops
+     12px as it opens. */
+  margin: 0 -12px;
   padding: 4px 4px 0;
   background-color: color-mix(in oklab, var(--m-plate) 82%, transparent);
   backdrop-filter: blur(14px) saturate(1.3);
