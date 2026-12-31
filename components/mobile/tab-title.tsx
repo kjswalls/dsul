@@ -18,7 +18,8 @@ export function TabTitle({
   slot = false,
 }: {
   icon?: ReactNode;
-  name: string;
+  /** The words, or the item page's type switch standing in for them. */
+  name: ReactNode;
   place?: ReactNode;
   slot?: boolean;
 }) {

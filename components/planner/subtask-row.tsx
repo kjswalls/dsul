@@ -90,6 +90,7 @@ export function SubtaskRow({
             dragging ? 'bg-accent opacity-50' : 'hover:bg-accent'
           )}
           data-testid="subtask-row"
+          data-subtask-line=""
           data-subtask-id={child.id}
           data-subtask-open={canMove ? '' : undefined}
           // Ticked or unticked, it slides to its new place (hooks/use-sink-hold.ts).
@@ -136,6 +137,7 @@ export function SubtaskRow({
             <button
               type="button"
               onClick={onDelete}
+              data-subtask-delete=""
               aria-label={`Delete subtask ${child.title}`}
               className="text-muted-foreground hover:text-destructive opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             >

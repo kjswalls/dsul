@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 
 /**
  * The phone shell's frame while a soft keyboard is up (components/shell/mobile-shell.tsx).
@@ -83,7 +83,7 @@ export const FIELD_SETTLE_MS = 400;
 
 const REST: KeyboardFrame = { height: null, keyboard: false };
 
-const isField = (t: EventTarget | null): t is HTMLElement =>
+const isAnyField = (t: EventTarget | null): t is HTMLElement =>
   t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable);
 
 /** A field whose focus raises the soft keyboard (a select or a checkbox does not). */
@@ -97,12 +97,19 @@ const opensKeyboard = (t: EventTarget | null): t is HTMLElement =>
 
 /** How far a field is lifted for the frame WebKit decides whether to scroll it into view. */
 export const DODGE_PX = 2000;
-export function useKeyboardFrame(): KeyboardFrame {
+/**
+ * `within`: only a field inside it moves the frame (a phone page's foot, whose
+ * other fields sit in its scroller, where the browser's own scroll brings a
+ * focused one into view and must not be undone).
+ */
+export function useKeyboardFrame(within?: RefObject<HTMLElement | null>): KeyboardFrame {
   const [frame, setFrame] = useState<KeyboardFrame>(REST);
 
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
+    const isField = (t: EventTarget | null): t is HTMLElement =>
+      isAnyField(t) && (!within || !!within.current?.contains(t));
     let lastKeyboard = 0;
     let up = false;
     let guessing = false;
@@ -119,7 +126,7 @@ export function useKeyboardFrame(): KeyboardFrame {
         restWidth = window.innerWidth;
         restHeight = 0;
       }
-      if (up || isField(document.activeElement)) return;
+      if (up || isAnyField(document.activeElement)) return;
       restHeight = Math.max(restHeight, window.innerHeight, vv.height * vv.scale);
     };
     const set = (next: KeyboardFrame) =>
@@ -134,6 +141,8 @@ export function useKeyboardFrame(): KeyboardFrame {
       return base - vv.height * vv.scale;
     };
     const pin = () => {
+      // Another field's keyboard: that scroll is the browser showing it.
+      if (within && isAnyField(document.activeElement) && !isField(document.activeElement)) return;
       if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
     };
     const stopGuess = () => {
@@ -262,7 +271,7 @@ export function useKeyboardFrame(): KeyboardFrame {
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
     };
-  }, []);
+  }, [within]);
 
   return frame;
 }

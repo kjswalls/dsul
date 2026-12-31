@@ -784,7 +784,7 @@ describe('the item panel', () => {
     expect(reorderItems).not.toHaveBeenCalled();
   });
 
-  it('holds a ticked subtask in place, then sinks it into the done list and opens the fold', () => {
+  it('holds a ticked subtask in place, then folds it into the count without opening it', () => {
     vi.useFakeTimers();
     try {
       seed();
@@ -808,21 +808,29 @@ describe('the item panel', () => {
       act(() => {
         vi.advanceTimersByTime(SINK_HOLD_MS + 10);
       });
-      const fold = screen.getByTestId('subtask-done-fold');
-      expect(fold).toHaveAttribute('aria-expanded', 'true');
-      expect(fold).toHaveTextContent('1 done');
-      expect(screen.getAllByTestId('subtask-title').map((el) => el.textContent)).toEqual(['Second', 'First']);
+      // The count is the fold (D1). It stays shut: the finished ones sit above
+      // the open ones, and opening would push those down from under the finger.
+      const fold = () => screen.getByTestId('subtask-done-fold');
+      const titles = () => screen.getAllByTestId('subtask-title').map((el) => el.textContent);
+      expect(fold()).toHaveAttribute('aria-expanded', 'false');
+      expect(fold()).toHaveTextContent('1/2');
+      expect(fold()).toHaveAccessibleName('1 of 2 done, show finished');
+      expect(titles()).toEqual(['Second']);
 
-      // Unticked in the fold that opened for it: the fold stays, the row with it.
+      // Open: finished over open, and Add subtask last of all.
+      fireEvent.click(fold());
+      expect(fold()).toHaveAttribute('aria-expanded', 'true');
+      expect(titles()).toEqual(['First', 'Second']);
+      expect(screen.getByTestId('subtask-list').lastElementChild).toBe(screen.getByTestId('subtask-add'));
+
+      // Unticked in the fold: it stays open while the row waits out its hold.
       fireEvent.click(screen.getByRole('button', { name: 'Mark not done' }));
-      expect(screen.getByTestId('subtask-done-fold')).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getAllByTestId('subtask-title').map((el) => el.textContent)).toEqual(['Second', 'First']);
-      fireEvent.click(screen.getAllByRole('button', { name: 'Mark done' })[1]);
+      expect(titles()).toEqual(['First', 'Second']);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Mark done' })[0]);
 
-      // Folded away by hand, it stays folded.
-      fireEvent.click(fold);
-      expect(screen.getByTestId('subtask-done-fold')).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.getAllByTestId('subtask-title').map((el) => el.textContent)).toEqual(['Second']);
+      fireEvent.click(fold());
+      expect(fold()).toHaveAttribute('aria-expanded', 'false');
+      expect(titles()).toEqual(['Second']);
     } finally {
       vi.useRealTimers();
     }
