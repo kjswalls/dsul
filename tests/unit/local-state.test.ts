@@ -942,6 +942,10 @@ describe('nothing persists per-user state outside the registry', () => {
       // device on purpose, nothing about anyone; temporary, it goes with the
       // trace.
       'components/mobile/kb-trace.tsx',
+      // `dsul.kbtry` ('1'..'4'): which attribute trial this browser's Ask box
+      // wears (Kirby, 2026-12-31, the tap shake). A switch, per device on
+      // purpose, nothing about anyone; temporary.
+      'lib/kb-try.ts',
     ].sort());
   });
 
