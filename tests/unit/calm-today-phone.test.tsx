@@ -190,13 +190,14 @@ describe('quiet rows on the phone', () => {
   it('a routine fold is its name, Next with its length, and a quiet count', () => {
     mount(<DayList />);
     expect(screen.getByTestId('routine-fold-count').textContent).toBe('0 of 4');
-    // The count and Next wear one style, with no second face or weight (ROW_META).
+    // The count and Next wear one style (ROW_META); only the next step's name is heavier.
     for (const id of ['routine-fold-count', 'routine-fold-next']) {
       const el = screen.getByTestId(id);
       for (const c of ROW_META.split(' ')) expect(el).toHaveClass(c);
       expect(el).not.toHaveClass('font-num');
-      expect(el.children).toHaveLength(0);
     }
+    const heavier = screen.getByTestId('routine-fold-next').querySelectorAll('span');
+    expect([...heavier].map((e) => [e.textContent, e.className])).toEqual([['Pimsleur', 'font-medium']]);
     expect(screen.getByTestId('routine-fold-next').textContent).toBe('Next Pimsleur · 30m');
     expect(screen.queryByTestId('routine-fold-left')).toBeNull();
     expect(screen.queryByTestId('routine-fold-usual')).toBeNull();

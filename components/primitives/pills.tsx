@@ -261,6 +261,7 @@ export function StreakFlame({ streak, className }: { streak: number; className?:
  * The one type style for the small words and figures on a row: a length, a time,
  * a count, "Next Pimsleur · 30m", a project's name (Kirby, 2026-12-30). The
  * app's own face, one size, one grey; tabular figures keep digits in columns.
+ * Only the name after "Next" is a step heavier (Kirby's pick, 2026-12-31).
  * Rows used to mix two faces, two sizes, two weights and two greys here. The
  * Schedule grid's blocks and hours are the exception: they share the mono
  * figures of the hour gutter.

@@ -191,7 +191,7 @@ export function RoutineFold({
             </button>
             {!compact && !open && next && (
               <span data-testid="routine-fold-next" className={cn(ROW_META, 'min-w-0 truncate')}>
-                Next {next.item.title}
+                Next <span className="font-medium">{next.item.title}</span>
                 {nextMinutes ? ` · ${formatDuration(nextMinutes)}` : ''}
               </span>
             )}

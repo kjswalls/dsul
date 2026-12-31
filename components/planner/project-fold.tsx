@@ -191,7 +191,7 @@ export function ProjectFold({
             </button>
             {!compact && !quiet && !open && next && (
               <span data-testid="project-fold-next" className={cn(ROW_META, 'min-w-0 truncate')}>
-                Next {next.item.title}
+                Next <span className="font-medium">{next.item.title}</span>
               </span>
             )}
             {!quiet && !open && block && total === 0 && (
