@@ -214,11 +214,27 @@ struct ShellField: View {
     /// Ask's hint: about your day, or an item's page's "Ask about this".
     var askPrompt: String = "Ask about your day"
 
-    /// Ask's mic (2026-12-16): shown while the field is empty or listening.
+    /// Ask's mic (2026-12-16): shown while the field is empty, listening, or
+    /// holding what was said.
     @State private var dictation = Dictation()
+    /// (2026-12-31) The words in the field were spoken: it stays open on
+    /// them after the listening stops, until they are sent or edited.
+    @State private var spoke = false
+    @State private var heardHeight: CGFloat = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var open: Bool { focused.wrappedValue }
+    private var listening: Bool { dictation.listening }
+    /// Open with no caret in it: speaking, or what was just said.
+    private var voiceOpen: Bool { mode == .ask && (listening || (spoke && hasWords)) }
+    private var open: Bool { focused.wrappedValue || voiceOpen }
+    /// The spoken words, wrapped, in the text field's place. With the caret
+    /// and nothing listening the field shows its own.
+    private var showsHeard: Bool { voiceOpen && (listening || !focused.wrappedValue) }
+    private var heardExtra: CGFloat {
+        showsHeard && !text.isEmpty ? max(0, heardHeight - ShellMetrics.fieldHeight) : 0
+    }
     private var captureTo: String { toToday ? dayWord : "Braindump" }
 
     private var placeholder: String {
@@ -229,7 +245,35 @@ struct ShellField: View {
     }
 
     var body: some View {
-        FieldLayout(progress: open ? 1 : 0) {
+        layout
+            .onDisappear { dictation.cancel() }
+            // Another tab's field is not the one being spoken to.
+            .onChange(of: mode) {
+                dictation.cancel()
+                spoke = false
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { dictation.stop() }
+            }
+            .onChange(of: focused.wrappedValue) { _, now in
+                if !now, !listening { spoke = false }
+            }
+            .onChange(of: text) { _, now in
+                dictation.edited(now)
+                if now.isEmpty, !listening { spoke = false }
+            }
+            .alert("dsul can’t hear you", isPresented: $dictation.refused) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                Button("Not now", role: .cancel) {}
+            } message: {
+                Text("Turn on Microphone and Speech Recognition for dsul in Settings.")
+            }
+    }
+
+    private var layout: some View {
+        FieldLayout(progress: open ? 1 : 0, extra: heardExtra) {
             leftKey
             input
             // A ZStack each, so the layout always has its four parts.
@@ -243,17 +287,23 @@ struct ShellField: View {
         .animation(reduceMotion ? nil : ShellMetrics.fieldCurve, value: open)
         .animation(.snappy(duration: 0.2), value: text.isEmpty)
         .animation(.snappy(duration: 0.2), value: streaming)
-        .animation(.snappy(duration: 0.2), value: dictation.listening)
-        .onDisappear { dictation.stop() }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: listening)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: heardExtra)
     }
 
     /// (2026-12-26) The + opens its menu over the field (PlusMenu.swift)
     /// and turns into a × while it is open.
     private var leftKey: some View {
-        PlusKey(open: plusOpen, enabled: mode == .capture || attachEnabled,
-                finding: mode == .ask && finding != nil, label: leftKeyLabel, action: onLeftKey)
-            .accessibilityHint(mode == .capture ? "Sets a time, a project or a repeat for the next add"
-                                                : "Adds a picture, an item or a project to your question")
+        PlusKey(open: plusOpen || listening, enabled: mode == .capture || attachEnabled || listening,
+                finding: mode == .ask && finding != nil && !listening, label: leftKeyLabel) {
+            // While it listens the same key, turned to a ×, drops what was said.
+            guard listening else { return onLeftKey() }
+            spoke = false
+            dictation.discard()
+        }
+        .accessibilityHint(listening ? ""
+                           : mode == .capture ? "Sets a time, a project or a repeat for the next add"
+                                              : "Adds a picture, an item or a project to your question")
     }
 
     private var input: some View {
@@ -261,11 +311,19 @@ struct ShellField: View {
             .font(.callout)
             .focused(focused)
             .submitLabel(submitLabel)
-            .onSubmit {
-                dictation.stop()
-                onSubmit()
+            .onSubmit(submit)
+            // Drawn by `HeardWords` meanwhile; still the field, for its
+            // caret, its keyboard and VoiceOver.
+            .foregroundStyle(showsHeard && !text.isEmpty ? Color.clear : Color.primary)
+            .tint(showsHeard ? Color.clear : nil)
+            .frame(height: ShellMetrics.fieldHeight)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                if showsHeard, !text.isEmpty {
+                    HeardWords(text: text, base: dictation.base, heard: dictation.heard, listening: listening)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heardHeight = $0 }
+                }
             }
-            .frame(maxHeight: .infinity)
             // The whole line takes the tap, not the words' height alone;
             // behind the field, so placing the caret stays the system's.
             .background {
@@ -278,7 +336,10 @@ struct ShellField: View {
 
     /// The open field's chip: where it adds, or who answers.
     @ViewBuilder private var chip: some View {
-        if open {
+        if listening {
+            VoiceBars(feed: dictation.feed)
+                .transition(reduceMotion ? .identity : .flatten)
+        } else if open {
             switch mode {
             case .capture:
                 DestChip(toToday: toToday, dayWord: dayWord, action: onFlipDest)
@@ -294,20 +355,36 @@ struct ShellField: View {
 
     /// Stop while a reply comes, the mic on an empty Ask, else ↵: always in
     /// the open field, waiting for words; at rest only once there are some.
+    /// While you speak, and on what you said, the mic and ↵ side by side: ↵
+    /// sends without stopping first.
     @ViewBuilder private var rightKey: some View {
         if streaming {
             StopKey(action: onStop)
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
-        } else if mode == .ask, text.isEmpty || dictation.listening {
-            MicKey(listening: dictation.listening) {
-                dictation.toggle(base: text) { text = $0 }
+        } else {
+            HStack(spacing: 6) {
+                if mode == .ask, !held, text.isEmpty || voiceOpen {
+                    MicKey(listening: listening, more: hasWords) {
+                        if listening { return dictation.stop() }
+                        spoke = true
+                        dictation.start(into: $text)
+                    }
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+                if mode == .ask ? !text.isEmpty || listening : open || !text.isEmpty, !held {
+                    // A scale, never a fade: the ring is lime.
+                    EnterKey(label: mode == .ask ? "Ask" : "Add", ready: hasWords, action: submit)
+                        .transition(reduceMotion ? .identity : .scale(scale: 0.8))
+                }
             }
-            .transition(.scale(scale: 0.8).combined(with: .opacity))
-        } else if open || !text.isEmpty, !held {
-            // A scale, never a fade: the ring is lime.
-            EnterKey(label: mode == .ask ? "Ask" : "Add", ready: hasWords, action: onSubmit)
-                .transition(reduceMotion ? .identity : .scale(scale: 0.8))
         }
+    }
+
+    /// What was heard so far is what goes: nothing late may land after it.
+    private func submit() {
+        dictation.cancel()
+        spoke = false
+        onSubmit()
     }
 
     private var hasWords: Bool {
@@ -317,7 +394,7 @@ struct ShellField: View {
     private var leftKeyLabel: String {
         switch mode {
         case .capture: plusOpen ? "Close add options" : "Add options"
-        case .ask: plusOpen ? "Close" : "Add to your question"
+        case .ask: listening ? "Drop what you said" : plusOpen ? "Close" : "Add to your question"
         }
     }
 
