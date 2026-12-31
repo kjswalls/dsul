@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowUp, Mic, Plus, Square, X } from 'lucide-react';
 import { useDictation } from '@/hooks/use-dictation';
 import { HeardWords, VoiceBars } from './voice-field';
@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils';
 import { MAX_CHAT_IMAGES, imageDataUrl, type ChatImage } from '@/lib/chat-images';
 import { ITEM_FILE_LIMITS, REFUSAL_COPY, fileBadge, isThumbable, sizeLabel } from '@/lib/item-files';
 import { useItemFilesStore } from '@/lib/item-files-store';
+import { kbTryAttrs, readKbTry } from '@/lib/kb-try';
 import { ATTACH_COPY, readChatImage } from './chat-image-attach';
 
 /** Auto-grow ceiling, past which the field scrolls instead of pushing further. */
@@ -523,6 +524,8 @@ export function ChatComposer({
     }
   };
 
+  // Ask's tap shake on the phone, attributes on trial (lib/kb-try.ts).
+  const kbTry = kbTryAttrs(useSyncExternalStore(noSubscribe, readKbTry, () => 0));
   // A textbox that suggests, as GitHub's comment box does: it stays a textbox
   // (role combobox on a multi-line field is not one a reader expects), and
   // the list it controls and the option in hand are named while it is open.
@@ -709,6 +712,7 @@ export function ChatComposer({
             {...comboProps}
             placeholder={placeholder}
             rows={1}
+            {...kbTry}
             data-testid="chat-dock-input"
             data-m-grow-text=""
             aria-label={`Message ${displayName}`}
@@ -1098,3 +1102,5 @@ function MentionList({
     </ul>
   );
 }
+
+const noSubscribe = () => () => {};
