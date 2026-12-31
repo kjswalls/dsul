@@ -175,7 +175,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
           data-open={menuOpen ? '' : undefined}
         >
           <div className="m-head-card">
-            <div className="flex items-center gap-1">
+            <div data-notes-row="" className="flex items-center gap-1">
               <button
                 ref={titleRef}
                 type="button"
