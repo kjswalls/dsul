@@ -1,7 +1,6 @@
 import AVFoundation
 import DsulCore
 import Speech
-import Synchronization
 import SwiftUI
 
 /// Ask's mic (Kirby, 2026-12-16: "the Ask input on mobile has a mic
@@ -228,51 +227,51 @@ final class Dictation {
 
 /// Between the microphone's thread and the rest: passes the audio to the
 /// recognizer run of the moment, and keeps the bars it measured for the view.
-final class VoiceFeed: Sendable {
-    private struct State {
-        var meter = VoiceMeter()
-        /// When the first audio came, for the bars' scroll.
-        var began: Date?
-        var request: SFSpeechAudioBufferRecognitionRequest?
-    }
-
-    private let state = Mutex(State())
+///
+/// `@unchecked`: a speech request isn't Sendable, and Apple means it to be fed
+/// from the audio thread. Everything here is touched only under `lock`.
+final class VoiceFeed: @unchecked Sendable {
+    private let lock = NSLock()
+    private var meter = VoiceMeter()
+    /// When the first audio came, for the bars' scroll.
+    private var began: Date?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
 
     /// The bars so far and when the first began; nil before any audio.
     var bars: (heights: [Float], began: Date)? {
-        state.withLock { state in
-            guard let began = state.began else { return nil }
-            return (heights: state.meter.bars, began: began)
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let began else { return nil }
+        return (heights: meter.bars, began: began)
     }
 
     func reset() {
-        state.withLock { state in
-            state.meter = VoiceMeter()
-            state.began = nil
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        meter = VoiceMeter()
+        began = nil
     }
 
     func send(to request: SFSpeechAudioBufferRecognitionRequest) {
-        nonisolated(unsafe) let request = request
-        state.withLock { $0.request = request }
+        lock.lock()
+        defer { lock.unlock() }
+        self.request = request
     }
 
     func endAudio() {
-        state.withLock { state in
-            state.request?.endAudio()
-            state.request = nil
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        request?.endAudio()
+        request = nil
     }
 
     func hear(_ buffer: AVAudioPCMBuffer) {
-        nonisolated(unsafe) let buffer = buffer
-        state.withLock { state in
-            state.request?.append(buffer)
-            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-            if state.began == nil { state.began = .now }
-            state.meter.hear(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)),
-                             sampleRate: buffer.format.sampleRate)
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        request?.append(buffer)
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+        if began == nil { began = .now }
+        meter.hear(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)),
+                   sampleRate: buffer.format.sampleRate)
     }
 }
