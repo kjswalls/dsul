@@ -2406,14 +2406,14 @@
 .mobile-ground [data-m-grow] {
   padding-block: var(--m-field-pad);
 }
-.mobile-ground [data-m-grow]:not(:focus-within) {
+.mobile-ground [data-m-grow]:not(:focus-within, [data-m-live]) {
   align-items: flex-end;
 }
 /* Folding back (hooks/use-keyboard-frame.ts marks it): the words go from the
    top line to beside the +, which no transition can carry, so they are out of
    sight for the move and fade in as the field lands. Never on the way up: the
    caret is lime and lime never fades. */
-.mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-grow-text] {
+.mobile-ground [data-m-grow][data-m-settle]:not(:focus-within, [data-m-live]) > [data-m-grow-text] {
   animation: m-grow-settle var(--m-kb-dur) ease-in both;
 }
 @keyframes m-grow-settle {
@@ -2426,11 +2426,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-grow-text] {
+  .mobile-ground [data-m-grow][data-m-settle]:not(:focus-within, [data-m-live]) > [data-m-grow-text] {
     animation: none;
   }
 }
-[data-reduce-motion='true'] .mobile-ground [data-m-grow][data-m-settle]:not(:focus-within) > [data-m-grow-text] {
+[data-reduce-motion='true'] .mobile-ground [data-m-grow][data-m-settle]:not(:focus-within, [data-m-live]) > [data-m-grow-text] {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2444,17 +2444,17 @@
 .mobile-ground [data-m-grow] [data-m-grow-mid] {
   display: none;
 }
-.mobile-ground [data-m-grow]:focus-within {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) {
   align-content: space-between;
   align-items: center;
 }
-.mobile-ground [data-m-grow='fixed']:focus-within {
+.mobile-ground [data-m-grow='fixed']:is(:focus-within, [data-m-live]) {
   height: var(--m-field-open-h);
 }
-.mobile-ground [data-m-grow='auto']:focus-within {
+.mobile-ground [data-m-grow='auto']:is(:focus-within, [data-m-live]) {
   min-height: var(--m-field-open-h);
 }
-.mobile-ground [data-m-grow]:focus-within > [data-m-grow-text] {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) > [data-m-grow-text] {
   order: -1;
   flex: 1 0 100%;
   align-self: auto;
@@ -2462,14 +2462,14 @@
   margin-block: 0;
   padding-inline: calc(var(--m-field-pad) + 2px);
 }
-.mobile-ground [data-m-grow]:focus-within [data-m-grow-mid] {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) [data-m-grow-mid] {
   display: flex;
   flex: 1 1 0;
   min-width: 0;
   align-items: center;
   gap: 8px;
 }
-.mobile-ground [data-m-grow]:focus-within > [data-m-grow-end] {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) > [data-m-grow-end] {
   margin-left: auto;
 }
 /* "Frost, lined up" (Kirby, 2026-12-25): the open field is frosted glass,
@@ -2482,7 +2482,7 @@
   --m-frost-hi: rgb(255 255 255 / 0.12);
   --m-frost-rim: rgb(255 255 255 / 0.14);
 }
-.mobile-ground [data-m-grow]:focus-within {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) {
   border-radius: var(--m-field-open-radius);
   background-color: var(--m-frost-face);
   -webkit-backdrop-filter: blur(14px) saturate(1.5);
@@ -2492,13 +2492,13 @@
     inset 0 0 0 0.5px var(--m-frost-rim),
     0 8px 26px rgb(0 0 0 / 12%);
 }
-.dark .mobile-ground [data-m-grow]:focus-within {
+.dark .mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) {
   box-shadow:
     inset 0 1px 0 var(--m-frost-hi),
     inset 0 0 0 0.5px var(--m-frost-rim),
     0 8px 26px rgb(0 0 0 / 40%);
 }
-.mobile-ground [data-m-grow]:focus-within :is([data-m-key], .m-field-chip) {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) :is([data-m-key], .m-field-chip) {
   height: var(--m-field-key);
   margin: 0;
   border-radius: var(--m-field-key-radius);
@@ -2509,7 +2509,7 @@
     inset 0 0 0 0.5px var(--m-frost-rim);
   translate: none;
 }
-.mobile-ground [data-m-grow]:focus-within [data-m-key][aria-pressed='true']:not([data-plus-key]) {
+.mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) [data-m-key][aria-pressed='true']:not([data-plus-key], .m-voice-key) {
   background-color: var(--foreground);
 }
 /* A + key with its menu open (K2, Kirby 2026-12-26): only the glyph changes,
@@ -2517,7 +2517,7 @@
 .mobile-ground [data-plus-key] svg {
   transition: transform 0.32s cubic-bezier(0.3, 1.45, 0.5, 1);
 }
-.mobile-ground [data-plus-key][aria-pressed='true'] svg {
+.mobile-ground [data-plus-key]:is([aria-pressed='true'], [data-turned]) svg {
   transform: rotate(45deg);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2558,8 +2558,81 @@
 .mobile-ground [data-m-enter]:is([data-idle], :disabled) {
   color: var(--muted-foreground);
 }
-.mobile-ground [data-m-grow]:not(:focus-within) [data-m-enter][data-idle] {
+.mobile-ground [data-m-grow]:not(:focus-within, [data-m-live]) [data-m-enter][data-idle] {
   display: none;
+}
+/* Speaking to Ask (Kirby's pick "Bars", 2026-12-31; components/ai/
+   voice-field.tsx). [data-m-live] opens the field with no caret in it, the
+   same two rows, while it listens and until what was said is sent or put
+   down. The words fade in letter by letter in grey over the textarea (whose
+   own copy is clear meanwhile) and turn to ink when the listening stops. The
+   mic and the stop square swap in place; the ↵ grows in, never fades, since
+   its ring is lime. */
+.m-heard {
+  position: absolute;
+  top: var(--m-field-pad);
+  /* The textarea's own box: it sits 4px out on each side (-mx-1). */
+  inset-inline: calc(var(--m-field-pad) - 4px);
+  max-height: 120px;
+  padding-inline: calc(var(--m-field-pad) + 2px);
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+.m-heard-word {
+  color: var(--muted-foreground);
+}
+.m-heard-word i {
+  font-style: normal;
+  animation: m-heard-in 0.28s ease-out both;
+}
+@keyframes m-heard-in {
+  from {
+    opacity: 0;
+  }
+}
+[data-m-spoke] > [data-m-grow-text] {
+  animation: m-heard-ink 0.35s ease-out;
+}
+@keyframes m-heard-ink {
+  from {
+    color: var(--muted-foreground);
+  }
+}
+.m-voice-key > * {
+  grid-area: 1 / 1;
+  transition: transform 0.32s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+.m-voice-key[aria-pressed='true'] > :first-child,
+.m-voice-key[aria-pressed='false'] > :last-child {
+  transform: scale(0);
+}
+[data-m-live] > [data-m-enter] {
+  animation: m-key-in 0.3s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+@keyframes m-key-in {
+  from {
+    transform: scale(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-heard-word i,
+  [data-m-spoke] > [data-m-grow-text],
+  [data-m-live] > [data-m-enter] {
+    animation: none;
+  }
+  .m-voice-key > * {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] :is(.m-heard-word i, [data-m-spoke] > [data-m-grow-text], [data-m-live] > [data-m-enter]) {
+  animation: none;
+}
+[data-reduce-motion='true'] .m-voice-key > * {
+  transition: none;
 }
 /* The chip between the keys: where an add lands (Today, Braindump), or who
    answers on Ask. */

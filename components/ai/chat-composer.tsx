@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Mic, Plus, Square, X } from 'lucide-react';
 import { useDictation } from '@/hooks/use-dictation';
+import { HeardWords, VoiceBars } from './voice-field';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -246,7 +247,19 @@ export function ChatComposer({
   const hasText = input.trim().length > 0;
   // The phone's Ask field speaks too (Kirby, 2026-12-16). Desktop's mic stays
   // the disabled placeholder below until that box gets its own pass.
-  const dictation = useDictation(setInput);
+  const dictation = useDictation(setInput, (error) =>
+    toast.error(
+      error === 'network' ? 'Speech to text needs a connection.' : 'Can’t use the microphone. Check this site’s permissions.'
+    )
+  );
+  const { listening } = dictation;
+  // The words in the field were spoken: it stays open on them after the
+  // listening stops, until they are sent, cleared, or typed in and left.
+  const [spoke, setSpoke] = useState(false);
+  // The bars outlast the listening by the moment they take to shrink away.
+  const [barsUp, setBarsUp] = useState(false);
+  const barsGone = useCallback(() => setBarsUp(false), []);
+  const voiceOpen = listening || (spoke && hasText);
 
   // Auto-grow, measured while the field can be: a field with no box (hidden,
   // or an ancestor display:none) reads scrollHeight 0, and writing that down
@@ -263,7 +276,9 @@ export function ChatComposer({
       return;
     }
     ta.style.height = Math.min(ta.scrollHeight, MAX_HEIGHT_PX) + 'px';
-  }, [input, awake, variant]);
+    // Spoken words land at the end, with no caret to bring it into view.
+    if (listening) ta.scrollTop = ta.scrollHeight;
+  }, [input, awake, variant, listening]);
 
   // Pictures (lib/chat-images.ts): the panel's attach button or a paste, only
   // while the connected model answers, and sent with the next message only.
@@ -394,6 +409,7 @@ export function ChatComposer({
     const text = input.trim();
     if (isLoading) return;
     dictation.cancel();
+    setSpoke(false);
     if (toItem && itemId) {
       if (!text && attached.length === 0) return;
       // Taken before the message is stamped, so the files' cards sit just above it.
@@ -582,6 +598,8 @@ export function ChatComposer({
           // Grows as it takes the caret, who answers shown inside it then
           // (app/globals.css, Kirby 2026-12-21).
           data-m-grow="auto"
+          data-m-live={voiceOpen ? '' : undefined}
+          data-m-spoke={voiceOpen && !listening ? '' : undefined}
           className={cn(
             'relative flex min-h-[var(--m-field-h,46px)] w-full items-center gap-2 rounded-[var(--m-field-radius,16px)] bg-[var(--paper-3)] p-[var(--m-field-pad,7px)]',
             'shadow-[0_1px_2px_rgb(0_0_0/6%),0_4px_14px_rgb(0_0_0/7%)] dark:shadow-[0_1px_2px_rgb(0_0_0/40%),0_6px_18px_rgb(0_0_0/35%)]'
@@ -622,17 +640,23 @@ export function ChatComposer({
             data-testid="chat-attach"
             data-m-key=""
             data-plus-key=""
-            aria-label="Add a picture, an item or a project"
-            aria-haspopup="menu"
-            aria-expanded={plusOpen}
-            aria-pressed={plusOpen}
+            // While it listens the same key, turned to a ×, drops what was said.
+            data-turned={listening ? '' : undefined}
+            aria-label={listening ? 'Drop what you said' : 'Add a picture, an item or a project'}
+            aria-haspopup={listening ? undefined : 'menu'}
+            aria-expanded={listening ? undefined : plusOpen}
+            aria-pressed={listening ? undefined : plusOpen}
             disabled={isLoading}
             // Keep the caret (and the keyboard) where it is.
             onPointerDown={(e) => e.preventDefault()}
-            onClick={() => setPlusOpen((o) => !o)}
+            onClick={() => {
+              if (!listening) return setPlusOpen((o) => !o);
+              dictation.discard();
+              setSpoke(false);
+            }}
             className="flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground disabled:text-muted-foreground"
           >
-            {finding ? (
+            {finding && !listening ? (
               <AskMark lit={false} data-ask-mark-hop="" className="size-[15px]" />
             ) : (
               <Plus className="size-[18px]" strokeWidth={2} aria-hidden />
@@ -668,12 +692,18 @@ export function ChatComposer({
             ref={textareaRef}
             value={input}
             onChange={(e) => {
+              // Typing takes over: nothing heard may land on top of it.
+              dictation.cancel();
+              if (!e.target.value.trim()) setSpoke(false);
               setInput(e.target.value);
               setHighlight(0);
               readCaret(e.target);
             }}
             onSelect={(e) => readCaret(e.currentTarget)}
-            onBlur={() => setCaret(null)}
+            onBlur={() => {
+              setCaret(null);
+              if (!listening) setSpoke(false);
+            }}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
             {...comboProps}
@@ -691,10 +721,19 @@ export function ChatComposer({
             // dark:bg-input/30, which compiles to `&:is(.dark *)` and outranks a
             // plain bg-transparent on specificity — leaving a lighter rounded-md
             // rectangle floating inside the pill in dark mode.
-            className="my-[6px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
+            className={cn(
+              'my-[6px] max-h-[120px] min-h-[22px] -mx-1 flex-1 resize-none border-0 bg-transparent px-1 py-0 text-[16px] leading-[22px] shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
+              // HeardWords draws the words meanwhile.
+              listening && 'text-transparent caret-transparent'
+            )}
             disabled={isLoading}
           />
-          {(fieldMeta || held) && (
+          {listening && <HeardWords heard={dictation.heard} />}
+          {barsUp ? (
+            <span data-m-grow-mid="" className="h-[var(--m-field-key,36px)]">
+              <VoiceBars live={listening} heardAt={dictation.heardAt} onRest={barsGone} />
+            </span>
+          ) : (fieldMeta || held) && (
             // Shown only while the field has the caret (app/globals.css). A
             // press here keeps the caret, so the field stays open under it.
             <span
@@ -728,50 +767,54 @@ export function ChatComposer({
             >
               <Square className="size-3 fill-current" />
             </Button>
-          ) : held ? null : hasText && !dictation.listening ? (
-            <button
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleSend}
-              disabled={isLoading}
-              aria-label="Send"
-              data-testid="chat-send"
-              data-m-grow-end=""
-              data-m-enter=""
-              // Desktop's raised keycap (.key-main) as the fallback; the
-              // phone field redraws it as the omnibar's ↵: a frosted key
-              // with a lime ring ([data-m-enter] in globals.css).
-              className="key key-main mb-0.5 flex h-[calc(var(--m-field-key,36px)-2px)] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
-            >
-              <span aria-hidden>↵</span>
-            </button>
-          ) : (
-            dictation.supported && (
-              // Speak instead of typing: a plain grey key like +, inked while
-              // it listens (a tap then stops). What is heard lands in the
-              // field after anything typed, and waits for ↵ like typing.
-              <button
-                type="button"
-                data-testid="chat-mic"
-                data-m-grow-end=""
-                data-m-key=""
-                aria-label={dictation.listening ? 'Stop listening' : 'Speak your question'}
-                aria-pressed={dictation.listening}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => (dictation.listening ? dictation.stop() : dictation.start(input))}
-                className={cn(
-                  'flex size-[var(--m-field-key,36px)] flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)]',
-                  dictation.listening ? 'bg-foreground text-background' : 'bg-surface-3 text-foreground'
-                )}
-              >
-                {dictation.listening ? (
-                  <Square className="size-3 fill-current" aria-hidden />
-                ) : (
+          ) : held ? null : (
+            <>
+              {dictation.supported && (!hasText || voiceOpen) && (
+                // Speak instead of typing. While it listens the mic is a stop
+                // square, which keeps the words to edit or add to; × drops
+                // them and ↵ sends them as they are.
+                <button
+                  type="button"
+                  data-testid="chat-mic"
+                  data-m-grow-end=""
+                  data-m-key=""
+                  aria-label={listening ? 'Stop listening' : hasText ? 'Keep speaking' : 'Speak your question'}
+                  aria-pressed={listening}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    if (listening) return dictation.stop();
+                    setPlusOpen(false);
+                    setSpoke(true);
+                    setBarsUp(true);
+                    dictation.start(input);
+                  }}
+                  className="m-voice-key grid size-[var(--m-field-key,36px)] flex-none place-items-center rounded-[var(--m-field-key-radius,9px)] bg-surface-3 text-foreground"
+                >
                   <Mic className="size-[18px]" strokeWidth={2} aria-hidden />
-                )}
-              </button>
-            )
+                  <Square className="size-3 fill-current" aria-hidden />
+                </button>
+              )}
+              {(hasText || listening) && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleSend}
+                  disabled={!hasText}
+                  aria-label="Send"
+                  data-testid="chat-send"
+                  data-m-grow-end={voiceOpen ? undefined : ''}
+                  data-m-enter=""
+                  data-idle={hasText ? undefined : ''}
+                  // Desktop's raised keycap (.key-main) as the fallback; the
+                  // phone field redraws it as the omnibar's ↵: a frosted key
+                  // with a lime ring ([data-m-enter] in globals.css).
+                  className="key key-main mb-0.5 flex h-[calc(var(--m-field-key,36px)-2px)] w-10 flex-none items-center justify-center rounded-[var(--m-field-key-radius,9px)] bg-surface-2 text-[15px] font-semibold text-foreground"
+                >
+                  <span aria-hidden>↵</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

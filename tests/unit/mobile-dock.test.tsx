@@ -561,11 +561,28 @@ describe('the chat composer in the dock', () => {
         FakeRecognition.last!.onresult!({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'move gym to Friday' } }] });
       });
       expect(input().value).toBe('move gym to Friday');
-      // Still listening, so the key stays the stop key rather than ↵.
-      expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+      // Open while it listens, with ↵ beside the stop key: no need to stop first.
+      const field = document.querySelector('[data-chat-dock-field]')!;
+      expect(field).toHaveAttribute('data-m-live');
+      expect(screen.getByTestId('chat-heard')).toHaveTextContent('move gym to Friday');
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
 
+      // Stop keeps the words, open to fix or add to.
       fireEvent.click(screen.getByRole('button', { name: 'Stop listening' }));
+      expect(input().value).toBe('move gym to Friday');
+      expect(screen.queryByTestId('chat-heard')).toBeNull();
+      expect(field).toHaveAttribute('data-m-live');
       expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+
+      // More speech goes after them, and × drops only that.
+      fireEvent.click(screen.getByRole('button', { name: 'Keep speaking' }));
+      act(() => {
+        FakeRecognition.last!.onresult!({ results: [{ isFinal: false, 0: { transcript: 'or not' } }] });
+      });
+      expect(input().value).toBe('move gym to Friday or not');
+      fireEvent.click(screen.getByRole('button', { name: 'Drop what you said' }));
+      expect(input().value).toBe('move gym to Friday');
+      expect(field).not.toHaveAttribute('data-m-live');
     } finally {
       delete w.webkitSpeechRecognition;
     }
