@@ -2664,6 +2664,39 @@
   animation: none;
 }
 
+/* The phone's small menus: every ⋯, and a conversation title's ⌄ (Kirby's Snug,
+   2026-12-31, mock mobile-overhaul/more-menu-r2). One size for all of them: 38px
+   rows, as tall as the item page's subtask rows, on the shared glass. The class
+   does nothing at desktop width, where the same menus keep their own sizes. */
+@media (max-width: 767px) {
+  .m-menu {
+    width: max-content;
+    min-width: 200px;
+    max-width: calc(100vw - 24px);
+    padding: 5px;
+    border-radius: 14px;
+  }
+  .m-menu [role='menuitem'] {
+    min-height: 38px;
+    gap: 11px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 15px;
+  }
+  .m-menu [data-menu-icon],
+  .m-menu [role='menuitem'] svg {
+    width: 18px;
+    height: 18px;
+  }
+  .m-menu [role='menuitem'] svg.ml-auto {
+    width: 16px;
+    height: 16px;
+  }
+  .m-menu [role='separator'] {
+    margin-block: 3px;
+  }
+}
+
 /* The Today / Braindump chip's flip (C4, Kirby 2026-12-26;
    components/mobile/mobile-bottom-dock.tsx DestChip): the new glyph spins in
    with a small overshoot, the word fades in, the width eases to fit. */

@@ -93,7 +93,7 @@ export function PhoneContainerPage({ kind, id }: { kind: ContainerKind; id: stri
           <MoreHorizontal className="size-[19px]" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="m-menu">
         {routine && (
           <DropdownMenuItem
             data-testid="phone-page-pause"

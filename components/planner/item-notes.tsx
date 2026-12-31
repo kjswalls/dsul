@@ -124,6 +124,7 @@ export function NoteMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
+        className="m-menu"
         onCloseAutoFocus={(e) => {
           if (!steered.current) return;
           steered.current = false;
