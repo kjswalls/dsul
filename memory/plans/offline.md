@@ -96,6 +96,12 @@ Known gaps: an offer not read yet is lost with a reload. A device whose clock ru
   restarted; a stalled request with nothing kept yet did wait for ever, though which wait it was on the phone is not known). So
   the network's answer never waits on the cache, activation waits on nothing of ours, every request is given up on and
   dropped, and after 25s with nothing to show the worker answers with a page that says so and offers "Try again".
+- **An old copy of the page after a deploy** (2026-12-31, Kirby: reopening the phone's browser sometimes showed a blank page
+  until a refresh). A dropped tab is opened again from the browser's own HTTP cache, `must-revalidate` or not. Once the new
+  worker has dropped the old build's files, that HTML names files that are 404. WebKit never asks the worker for such a
+  load, so the page saves itself: one that cannot start reloads once (`lib/boot-recovery.ts`). Chromium does ask, and the
+  worker sends page loads `no-cache`. Reproduced and checked in WebKitGTK: load a build, deploy another, let its worker
+  activate, go back with the page cache off.
 - **Moves inside the app** (2026-12-23, Kirby: moving between pages was slow offline): Next asks for the next page's payload
   (`RSC: 1`) and loads the whole app again when that fails, so each tap was a cold start, and on a stalled connection it
   hung. The worker keeps those payloads too (the planner, the detail kinds, Settings and its panes, the ledger), under the

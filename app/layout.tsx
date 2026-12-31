@@ -10,12 +10,14 @@ import { FaviconSync } from '@/components/providers/favicon-sync'
 import { SoundCues } from '@/components/providers/sound-cues'
 import { RecipeHost } from '@/components/recipes/recipe-host'
 import { ModHost } from '@/components/mods/mod-host'
+import { BootMark } from '@/components/providers/boot-mark'
 import { ThemeInjector } from '@/components/providers/theme-injector'
 import { PlannerKeeper } from '@/components/shell/planner-keeper'
 import { PhoneDensityStamp } from '@/components/mobile/phone-density-stamp'
 import { PhonePageNavigator } from '@/components/shell/phone-page-navigator'
 import { USER_THEME_PREPAINT } from '@/lib/user-themes/prepaint'
 import { PHONE_DENSITY_PREPAINT, SIDEBAR_PREPAINT } from '@/lib/shell-prepaint'
+import { BOOT_RECOVERY } from '@/lib/boot-recovery'
 import { AppNotices } from '@/components/notices/app-notices'
 import { ICON_REV } from '@/lib/app-icons'
 import './globals.css'
@@ -113,6 +115,9 @@ export default function RootLayout({
         {/* The macOS desktop app's window-drag band; 0px tall everywhere else. FIRST in
             <body>, always: see .titlebar-drag in globals.css. */}
         <div aria-hidden className="titlebar-drag" />
+        {/* A page that cannot start (an old copy naming files a deploy removed) reloads
+            itself once. First of the scripts, to hear the failures. See lib/boot-recovery.ts. */}
+        <script dangerouslySetInnerHTML={{ __html: BOOT_RECOVERY }} />
         {/* One-time key migration — anchor-* → dsul-* (the Anchor→dsul rename).
             MUST stay above the palette script and ahead of all hydration: an
             unstamped browser is an ORPHANED browser to lib/local-state.ts, so
@@ -176,6 +181,7 @@ export default function RootLayout({
             the document and repainted every colour in one frame, which reads as
             a page reload. lib/theme-transition.ts + the `data-theme-changing`
             rule in globals.css grant a short, colour-only transition instead. */}
+        <BootMark />
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <SupabaseProvider>
             {/* Route-level, not shell-level, because its whole job is to notice

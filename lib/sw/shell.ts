@@ -11,6 +11,11 @@
  *   for that precache. A page kept beside chunks it does not match opens blank.
  * - **The network always goes first.** The kept page answers when there is no
  *   network, when the server fails, or after `PAGE_ANSWER_MS`.
+ * - **A page load it is asked for always asks the server.** Chromium reopens a
+ *   page from its own cache unasked (`cache: 'force-cache'`), and
+ *   `fetch(request)` honours that: after a deploy, a page naming files that are
+ *   gone. So a load is sent `no-cache`. WebKit reopens one without asking this
+ *   worker at all; there the page saves itself (lib/boot-recovery.ts).
  * - **A move inside the app is kept too.** Next asks for the next page's payload
  *   and, when that fails, loads the whole app again, so with no network every tap
  *   was a cold start. The payload is as public as the page and answers after
@@ -193,13 +198,13 @@ export function createShell(deps: ShellDeps) {
   const race = async (
     request: Request,
     copy: Promise<Response | undefined>,
-    opts: { wait?: number; giveUp: () => Response; answered?: (res: Response) => void }
+    opts: { wait?: number; cache?: RequestCache; giveUp: () => Response; answered?: (res: Response) => void }
   ): Promise<Response> => {
     const stop = new AbortController();
     const timers: ReturnType<typeof setTimeout>[] = [];
     const after = (ms: number) => new Promise<void>((resolve) => timers.push(setTimeout(resolve, ms)));
     let answered = false;
-    const live = deps.fetch(request, { signal: stop.signal }).then(
+    const live = deps.fetch(request, { signal: stop.signal, ...(opts.cache && { cache: opts.cache }) }).then(
       async (res) => {
         answered = true;
         opts.answered?.(res);
@@ -240,6 +245,7 @@ export function createShell(deps: ShellDeps) {
       : kept('/').then((res) => res && Response.redirect(new URL('/', deps.origin).href, 302));
     return race(request, copy, {
       wait: page ? PAGE_ANSWER_MS : undefined,
+      cache: 'no-cache',
       giveUp: () => new Response(SLOW_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
       answered: (res) => {
         if (res.status < 500) later?.(keep());

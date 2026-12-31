@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { markBooted } from '@/lib/boot-recovery'
 import './globals.css'
 
 /**
@@ -18,6 +19,8 @@ export default function GlobalError({
   reset: () => void
 }) {
   useEffect(() => {
+    // This page is the answer: nothing should reload it away (lib/boot-recovery.ts).
+    markBooted()
     console.error('[app] layout failed:', error)
   }, [error])
 
