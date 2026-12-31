@@ -9,11 +9,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { SheetBar, SheetBody } from '@/components/mobile/sheet-parts';
+import { VacationKeepList } from '@/components/planner/vacation-keep-list';
 import { VacationPass, type PassPart } from '@/components/planner/vacation-pass';
 import { Button, ButtonKey } from '@/components/ui/button';
 import { DECK_DIALOG } from '@/components/ui/deck-dialog';
 import { Drawer, DrawerContent, DrawerDescription } from '@/components/ui/drawer';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
@@ -24,10 +24,9 @@ import {
   beeminderHeld,
   defaultKeep,
   endVacation,
-  keepChoices,
-  keepNames,
   startVacation,
 } from '@/lib/away-actions';
+import { keepNames, sameKeep } from '@/lib/away-keep';
 import { toDateStr } from '@/lib/recurrence';
 import { prefersReducedMotion } from '@/lib/zen-transition';
 
@@ -44,7 +43,7 @@ const TEAR_MS = 520;
  *
  * Before a trip it starts one; on a trip it counts the days and ends it. The
  * keep list it starts with is the month's every-day habits (suggestKeeps), and
- * anything added in the app while away keeps going on its own (planner-store's
+ * anything added in the app while away doesn't pause either (planner-store's
  * persistNewItem), which is why the list says so instead of asking.
  */
 export function VacationDialog({
@@ -111,7 +110,6 @@ export function VacationDialog({
   }, [tearing, open]);
 
   const trip = done ? done.trip : activeTrip(periods, todayStr);
-  const choices = useMemo(() => keepChoices(items), [items]);
   const names = keepNames(keep, items, routines);
   const staked = useMemo(() => beeminderHeld(keep, items, routines), [keep, items, routines]);
   // A trip that is under way keeps its first day; only its end can move.
@@ -123,12 +121,8 @@ export function VacationDialog({
     !!trip &&
     (trip.startsOn !== startsOn ||
       trip.endsOn !== endsOn ||
-      JSON.stringify(trip.keep.itemIds) !== JSON.stringify(keep.itemIds) ||
-      JSON.stringify(trip.keep.routineIds) !== JSON.stringify(keep.routineIds));
+      !sameKeep(trip.keep, keep));
   const onTrip = !!trip && startsOn <= todayStr;
-
-  const toggle = (field: 'itemIds' | 'routineIds', id: string, on: boolean) =>
-    setKeep((k) => ({ ...k, [field]: on ? [...k[field], id] : k[field].filter((x) => x !== id) }));
 
   const ref = useRef<HTMLDivElement>(null);
   const startKeyRef = useRef<HTMLButtonElement>(null);
@@ -186,41 +180,11 @@ export function VacationDialog({
       }}
       keepLabel={
         <>
-          <span className="truncate">{names[0] ?? 'Nothing'}</span>
+          <span className="truncate">{names[0] ?? 'None'}</span>
           {names.length > 1 && <span className="shrink-0">+{names.length - 1}</span>}
         </>
       }
-      keepList={
-        <div className="px-2 pb-3" data-testid="vacation-keep-picker">
-          <div className="max-h-60 overflow-y-auto overscroll-contain">
-            {routines.map((r) => (
-              <KeepRow
-                key={`r:${r.id}`}
-                id={`keep-r-${r.id}`}
-                label={r.name}
-                hint="Routine"
-                checked={keep.routineIds.includes(r.id)}
-                onChange={(on) => toggle('routineIds', r.id, on)}
-              />
-            ))}
-            {choices.map((i) => (
-              <KeepRow
-                key={i.id}
-                id={`keep-${i.id}`}
-                label={i.title}
-                checked={keep.itemIds.includes(i.id)}
-                onChange={(on) => toggle('itemIds', i.id, on)}
-              />
-            ))}
-            {choices.length === 0 && routines.length === 0 && (
-              <p className="px-2 text-sm text-muted-foreground">No habits yet. Everything rests.</p>
-            )}
-          </div>
-          <p className="px-2 pt-2 text-xs text-muted-foreground">
-            Everything else rests, then comes back gently. Anything you add while you’re away keeps going.
-          </p>
-        </div>
-      }
+      keepList={<VacationKeepList items={items} routines={routines} keep={keep} onKeep={setKeep} />}
       torn={tearing}
     />
   );
@@ -292,27 +256,5 @@ export function VacationDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function KeepRow({
-  id,
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label htmlFor={id} className="hover-wash flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 md:min-h-8">
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
-      <span className="min-w-0 flex-1 truncate font-content text-sm text-foreground">{label}</span>
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-    </label>
   );
 }

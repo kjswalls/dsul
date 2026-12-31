@@ -7,6 +7,7 @@ import { EXT_BEEMINDER } from './extension-registry';
 import { goalForTitle } from './stakes/goal-map';
 import { isRecurring, toDateStr } from './recurrence';
 import { currentAway, isDayBound, isKeptOn, suggestKeeps, upcomingAway, type AwayKeep, type AwayPeriod } from './away';
+import { keepNames } from './away-keep';
 import { shortAwayDay } from './away-dates';
 import type { Item, Routine } from './planner-types';
 
@@ -36,22 +37,6 @@ export function activeTrip(periods: readonly AwayPeriod[], todayStr: string): Aw
 /** The keep list a new trip starts with: what you have done every day this month. */
 export function defaultKeep(items: readonly Item[], todayStr: string): AwayKeep {
   return { itemIds: suggestKeeps(items, todayStr), routineIds: [], projectIds: [] };
-}
-
-/** The habits and routines the keep picker offers, in the order it shows them. */
-export function keepChoices(items: readonly Item[]): Item[] {
-  return items
-    .filter((i) => isRecurring(i as Item & { repeatFrequency?: string }) && !(i as KeepItem).parentItemId)
-    .filter((i) => i.status !== 'cancelled' && !(i as { archivedAt?: string }).archivedAt)
-    .sort((a, b) => a.title.localeCompare(b.title));
-}
-
-/** Names of what keeps going, as a sentence's subject: "Take meds and Water the plants". */
-export function keepNames(keep: AwayKeep, items: readonly Item[], routines: readonly Routine[]): string[] {
-  const names: string[] = [];
-  for (const r of routines) if (keep.routineIds.includes(r.id)) names.push(r.name);
-  for (const i of items) if (keep.itemIds.includes(i.id) && isRecurring(i as Item & { repeatFrequency?: string })) names.push(i.title);
-  return names;
 }
 
 function joinNames(names: string[]): string {

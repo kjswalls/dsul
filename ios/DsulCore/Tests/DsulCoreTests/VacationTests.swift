@@ -35,6 +35,45 @@ import Testing
         #expect(keepChoices([meds, gym, step, task]).map(\.title) == ["Gym", "Meds"])
     }
 
+    /// tests/unit/away-keep.test.ts, on the same shape.
+    @Test func theListFoldsHabitsUnderTheirRoutineAndProject() {
+        func inProject(_ title: String, _ project: String?) -> Item {
+            var item = habit(title)
+            item.project = project
+            return item
+        }
+        let a = habit("a"), b = inProject("b", "Home"), c = inProject("c", "work")
+        let d = habit("d"), e = inProject("e", "Work")
+        let items = [d, c, b, a, e]
+        let hidden = UUID()
+        let routines = [Routine(id: "am", name: "am", itemIds: [b.id, a.id, hidden]),
+                        Routine(id: "pm", name: "pm", itemIds: [b.id])]
+        let (groups, loose) = keepGroups(items, routines: routines)
+        #expect(groups.map(\.name) == ["am", "pm", "Home", "work"])
+        #expect(groups.map { $0.items.map(\.title) } == [["b", "a"], ["b"], ["b"], ["c", "e"]])
+        #expect(loose.map(\.title) == ["d"])
+
+        var keep = AwayKeep()
+        keep.set(groups[0], to: true, routines: routines)
+        #expect(keep.routineIds == ["am"])
+        #expect(keep.itemIds.isEmpty)
+        #expect(groups.map { keep.state(of: $0, routines: routines).box } == [.on, .on, .on, .off])
+        #expect(keep.names(items, routines: routines) == ["am"])
+
+        // Unticked under the routine: the rest of it stays, unseen members too.
+        keep.set(b.id, to: false, routines: routines)
+        #expect(keep.routineIds.isEmpty)
+        #expect(Set(keep.itemIds) == [a.id, hidden])
+        #expect(keep.state(of: groups[0], routines: routines).box == .some)
+        #expect(keep.state(of: groups[0], routines: routines).kept == 1)
+
+        keep.set(groups[0], to: false, routines: routines)
+        #expect(keep.itemIds.isEmpty)
+        keep.set(groups[3], to: true, routines: routines)
+        #expect(Set(keep.itemIds) == [c.id, e.id])
+        #expect(keep.names(items, routines: routines) == ["work"])
+    }
+
     @Test func theWriteSendsOnlyWhatItHas() throws {
         let id = UUID(uuidString: "0D000000-0000-4000-8000-000000000003")!
         let encoder = JSONEncoder()

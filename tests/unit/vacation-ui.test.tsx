@@ -167,6 +167,32 @@ describe('the vacation card', () => {
     fireEvent.click(screen.getByLabelText('Gym'));
     expect(screen.getByTestId('vacation-keeps').textContent).toBe('Take meds+1');
   });
+
+  it('folds habits under their routine or project, and trades a ticked routine for the rest when one is unticked', () => {
+    const inProject = { ...habit('run', 'Run'), project: 'Health' } as Item;
+    usePlannerStore.setState({
+      items: [habit('meds', 'Take meds', every), habit('gym', 'Gym'), habit('read', 'Read'), inProject],
+      routines: [{ id: 'm', name: 'Morning', itemIds: ['gym', 'read'] }] as never,
+    });
+    render(<VacationDialog open editKeep onOpenChange={() => {}} />);
+    // Listed once, under what holds it.
+    expect(screen.queryByLabelText('Gym')).toBeNull();
+    expect(screen.queryByLabelText('Run')).toBeNull();
+    expect(screen.getByLabelText('Take meds')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Morning'));
+    expect(screen.getByTestId('vacation-keeps').textContent).toBe('Morning+1');
+    fireEvent.click(screen.getByRole('button', { name: /in Morning/ }));
+    expect(screen.getByLabelText('Gym').dataset.state).toBe('checked');
+    fireEvent.click(screen.getByLabelText('Gym'));
+    expect(screen.getByLabelText('Read').dataset.state).toBe('checked');
+    expect(screen.getByRole('checkbox', { name: 'Morning' }).dataset.state).toBe('indeterminate');
+    expect(screen.getByRole('button', { name: /in Morning, 1 of 2/ })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Health'));
+    start();
+    const { keep } = useAwayStore.getState().periods[0];
+    expect(keep.routineIds).toEqual([]);
+    expect([...keep.itemIds].sort()).toEqual(['meds', 'read', 'run']);
+  });
 });
 
 describe('the line beside the date', () => {
