@@ -40,15 +40,17 @@ struct ItemFoot: View {
     private var hasField: Bool { planner.chatAvailable }
 
     /// How far the foot reaches up from the page's bottom edge.
-    static func height(hasField: Bool, typing: Bool) -> CGFloat {
-        typing ? ShellMetrics.fieldAboveKeyboard + ShellMetrics.fieldOpenHeight + ShellMetrics.fieldToTabs + 36
-            : ShellMetrics.footHeight(hasField: hasField)
+    static func height(hasField: Bool, hasMoves: Bool, typing: Bool) -> CGFloat {
+        if typing { return ShellMetrics.fieldAboveKeyboard + ShellMetrics.fieldOpenHeight + ShellMetrics.fieldToTabs + 36 }
+        if hasMoves { return ShellMetrics.footHeight(hasField: hasField) }
+        // An item that takes no move: the field alone, or nothing at all.
+        return hasField ? ShellMetrics.tabsBottom + ShellMetrics.fieldHeight : 0
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if !typing {
-                ShellBackdrop(height: ShellMetrics.footHeight(hasField: hasField)
+            if !typing && (hasField || !keys.isEmpty) {
+                ShellBackdrop(height: Self.height(hasField: hasField, hasMoves: !keys.isEmpty, typing: false)
                                 + ShellMetrics.trayHeight - ShellMetrics.footHeight(hasField: true))
                     .transition(.opacity)
             }
@@ -94,7 +96,7 @@ struct ItemFoot: View {
                 notices
                 if hasField { field }
             }
-            if !typing {
+            if !typing && !keys.isEmpty {
                 ItemMovesRow(keys: keys, namesShown: $namesShown, onMove: onMove)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
@@ -258,8 +260,9 @@ struct ItemFoot: View {
 ///
 /// Icons alone, so the name comes from the finger (N1): a press shows it in a
 /// bubble over the key at once, sliding along the row reads the others,
-/// lifting does the move and sliding off the row cancels. A move the item
-/// can't take says why, and does nothing. The names also show under the icons
+/// lifting does the move and sliding off the row cancels. Only the moves this
+/// kind of item takes are here (`footKeyModels`); one that is off for now says
+/// why, and does nothing. The names also show under the icons
 /// for a moment on the first few item pages opened on this phone.
 struct ItemMovesRow: View {
     let keys: [FootKey]
@@ -284,6 +287,8 @@ struct ItemMovesRow: View {
     /// How far above and below the row a finger may stray before the press is off.
     static let reachUp: CGFloat = 50
     static let reachDown: CGFloat = 30
+    /// How far to either side of a key still counts as on it: few keys leave wide gaps.
+    static let reachSide: CGFloat = 60
 
     private var over: FootKey? { finger.flatMap(key(at:)) }
     private var here: FootKey? { keys.first(where: \.here) }
@@ -296,7 +301,7 @@ struct ItemMovesRow: View {
             ForEach(Array(keys.enumerated()), id: \.element.id) { index, key in
                 keyView(key, plated: plated == key.id, lit: key.here || over?.id == key.id)
                     .frame(maxWidth: .infinity)
-                    .overlay(alignment: index == keys.count - 1 && !key.enabled ? .topTrailing : .top) {
+                    .overlay(alignment: keys.count > 1 && index == keys.count - 1 && !key.enabled ? .topTrailing : .top) {
                         if said == key.id {
                             bubble(key.saying)
                                 .alignmentGuide(.top) { $0[.bottom] + 8 }
@@ -394,12 +399,13 @@ struct ItemMovesRow: View {
     }
 
     /// The key under `point`: the row is equal slots after 12pt of padding,
-    /// and nothing once the finger is off it.
+    /// and nothing once the finger is off it or far from any key.
     static func slot(at point: CGPoint, in size: CGSize, count: Int) -> Int? {
         guard count > 0, size.width > 24, point.y >= -reachUp, point.y <= size.height + reachDown,
               point.x >= 0, point.x <= size.width else { return nil }
-        let index = Int(((point.x - 12) / ((size.width - 24) / CGFloat(count))).rounded(.down))
-        return min(max(index, 0), count - 1)
+        let width = (size.width - 24) / CGFloat(count)
+        let index = min(max(Int(((point.x - 12) / width).rounded(.down)), 0), count - 1)
+        return abs(point.x - 12 - width * (CGFloat(index) + 0.5)) <= reachSide ? index : nil
     }
 
     private func tap(_ key: FootKey) {

@@ -41,27 +41,43 @@ import Testing
         #expect(planner.organizeRequest == nil)
     }
 
-    @Test func aOneOffsFootKeysAreTheFourMovesAllOn() throws {
+    @Test func aOneOffsFootKeysAreTheThreeCarries() throws {
         let planner = makePlanner()
         let roadmap = try named(planner, "Draft Q4 roadmap")
         let keys = planner.footKeyModels(for: roadmap, on: planner.today)
-        #expect(keys.map(\.id) == [FootKeys.braindump, FootKeys.tomorrow, FootKeys.pickDay, FootKeys.skip])
-        #expect(keys.map(\.word) == ["Braindump", "Tomorrow", "Pick a day", "Skip"])
-        #expect(keys.prefix(3).allSatisfy { $0.enabled })
-        // Today is no key's place; Skip says why it can't be taken.
+        #expect(keys.map(\.id) == [FootKeys.braindump, FootKeys.tomorrow, FootKeys.pickDay])
+        #expect(keys.map(\.word) == ["Braindump", "Tomorrow", "Pick a day"])
+        #expect(keys.allSatisfy { $0.enabled })
+        // Today is no key's place.
         #expect(!keys.contains { $0.here })
-        #expect(!keys[3].enabled)
-        #expect(keys[3].saying == "Skip is for repeating tasks")
+
+        // Finished, its keys stay where they were, off.
+        var done = roadmap
+        done.status = "completed"
+        let after = planner.footKeyModels(for: done, on: planner.today)
+        #expect(after.map(\.id) == keys.map(\.id))
+        #expect(!after.contains { $0.enabled })
+
+        // Inside a project block no move applies: no keys.
+        var blocked = roadmap
+        blocked.inProjectBlock = true
+        #expect(planner.footKeyModels(for: blocked, on: planner.today).isEmpty)
     }
 
-    /// A habit comes back on its own: Skip is on, the carries are off.
+    /// A habit comes back on its own: Skip is its only key, and stays, off, once
+    /// the day is done.
     @Test func aHabitsFootKeysOfferSkipAlone() throws {
         let planner = makePlanner()
         let journal = try named(planner, "Journal")
         let keys = planner.footKeyModels(for: journal, on: planner.today)
-        #expect(keys.count == 4)
-        #expect(keys.map(\.enabled) == [false, false, false, true])
-        #expect(FootKeys.move(keys[3].id) == .skip)
+        #expect(keys.map(\.id) == [FootKeys.skip])
+        #expect(keys.map(\.enabled) == [true])
+
+        var done = journal
+        done.completedDates.append(planner.today.description)
+        let after = planner.footKeyModels(for: done, on: planner.today)
+        #expect(after.map(\.id) == [FootKeys.skip])
+        #expect(after.map(\.saying) == ["Nothing to skip today"])
     }
 
     /// The plate follows the item: Tomorrow, Braindump, then Tomorrow from a
@@ -95,6 +111,9 @@ import Testing
         #expect(ItemMovesRow.slot(at: CGPoint(x: 340, y: 60), in: size, count: 4) == 3)
         #expect(ItemMovesRow.slot(at: CGPoint(x: 130, y: -51), in: size, count: 4) == nil)
         #expect(ItemMovesRow.slot(at: CGPoint(x: 130, y: 69), in: size, count: 4) == nil)
+        // A lone key sits in the middle, and the empty row beside it is no key.
+        #expect(ItemMovesRow.slot(at: CGPoint(x: 172, y: 10), in: size, count: 1) == 0)
+        #expect(ItemMovesRow.slot(at: CGPoint(x: 40, y: 10), in: size, count: 1) == nil)
     }
 
     @Test func thePagesMoreMenuHoldsWhatTheFootKeysDont() {

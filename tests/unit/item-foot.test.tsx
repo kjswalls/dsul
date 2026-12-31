@@ -41,11 +41,12 @@ let unseed = () => {};
 function show(item: Item) {
   usePlannerStore.setState({ items: [item] });
   const view = render(<ItemMoves item={item} />);
-  const row = screen.getByTestId('phone-foot-keys');
+  const row = screen.queryByTestId('phone-foot-keys');
+  if (!row) return view;
   row.getBoundingClientRect = () => ({ top: 700, bottom: 744, left: 0, right: 390, width: 390, height: 44 }) as DOMRect;
   ['braindump', 'tomorrow', 'pick', 'skip'].forEach((id, i) => {
-    screen.getByTestId(`phone-foot-${id}`).getBoundingClientRect = () =>
-      ({ top: 700, left: 20 + i * 90, width: 56, height: 38 }) as DOMRect;
+    const key = screen.queryByTestId(`phone-foot-${id}`);
+    if (key) key.getBoundingClientRect = () => ({ top: 700, left: 20 + i * 90, width: 56, height: 38 }) as DOMRect;
   });
   return view;
 }
@@ -106,14 +107,33 @@ describe('the item page’s moves', () => {
     expect(usePickDayStore.getState()).toMatchObject({ itemId: 'item-1' });
   });
 
+  const DAILY = { repeatFrequency: 'daily' };
+  const HABIT = { type: 'habit', status: 'pending', startDate: undefined, streak: 0, ...DAILY };
+  it.each([
+    ['a task for today', {}, ['braindump', 'tomorrow', 'pick']],
+    ['a task with no day', { startDate: undefined }, ['braindump', 'tomorrow', 'pick']],
+    ['a finished task', { status: 'completed' }, ['braindump', 'tomorrow', 'pick']],
+    ['a repeating task', DAILY, ['pick', 'skip']],
+    ['a repeating task done today', { ...DAILY, completedDates: [day(0)] }, ['pick', 'skip']],
+    ['a habit', HABIT, ['skip']],
+    ['a habit skipped today', { ...HABIT, skippedDates: [day(0)] }, ['skip']],
+    ['a task in a project block', { inProjectBlock: true }, []],
+    ['a task in a project block next week', { inProjectBlock: true, startDate: day(6) }, []],
+  ])('draws only the moves that apply: %s', (_, over, ids) => {
+    show(task(over));
+    const drawn = [...document.querySelectorAll('[data-move]')].map((k) => k.getAttribute('data-move'));
+    expect(drawn).toEqual(ids);
+    if (!ids.length) expect(screen.queryByTestId('phone-foot-keys')).toBeNull();
+  });
+
   it('says why a move is off, and does not do it', () => {
-    show(task());
+    show(task({ ...DAILY, completedDates: [day(0)] }));
     expect(screen.getByRole('button', { name: 'Skip' })).toHaveAttribute('aria-disabled', 'true');
     press('Down', X.skip);
-    expect(name()).toBe('Skip is for repeating tasks');
+    expect(name()).toBe('Nothing to skip today');
     press('Up', X.skip);
     // Kept up a moment, so a quick tap can be read.
-    expect(name()).toBe('Skip is for repeating tasks');
+    expect(name()).toBe('Nothing to skip today');
   });
 
   it.each([
