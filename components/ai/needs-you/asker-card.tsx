@@ -44,11 +44,13 @@ export function AskerHead({
   return (
     <div className="flex items-center gap-2 max-md:h-11 max-md:pr-12 max-md:pl-1.5">
       {avatar}
-      <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground max-md:text-[14px] max-md:leading-5">
-        <span className="font-medium text-foreground">{label}</span>
+      {/* A row, not one cut line: a long title is cut inside its own button, so
+          all of the button that is there to press is on screen. */}
+      <p className="flex min-w-0 flex-1 whitespace-pre text-xs text-muted-foreground max-md:text-[14px] max-md:leading-5">
+        <span className="max-w-[60%] shrink-0 truncate font-medium text-foreground">{label}</span>
         {title !== undefined && (
           <>
-            {' · about '}
+            <span className="shrink-0">{' · about '}</span>
             <button
               type="button"
               data-testid={titleTestId}
@@ -59,7 +61,7 @@ export function AskerHead({
                 document.querySelector<HTMLElement>('[data-ask-focus="needs-you"]')?.focus({ preventScroll: true });
                 onTitle();
               }}
-              className="rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="min-w-0 truncate rounded-sm text-left text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {title}
             </button>
