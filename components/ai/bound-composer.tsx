@@ -2,12 +2,13 @@
 
 import { createContext, useContext, useEffect, useRef } from 'react';
 import { ChatComposer } from '@/components/ai/chat-composer';
-import { useItemAgent } from '@/lib/agent-question';
+import { useBoxAnswersAgent, useItemAgent } from '@/lib/agent-question';
 import { useAICapabilities, useAIConnectionStore } from '@/lib/ai-connection-store';
 import { modelName } from '@/lib/ai-model-names';
 import { chatAssistantLabel } from '@/lib/chat-utils';
 import { bindingKey, useRailStore, type AskSurface, type ComposerBinding } from '@/lib/rail-store';
 import { chooseChatTarget } from '@/lib/chat-target';
+import { useDraftRedo } from '@/lib/drafted-steps-redo';
 import type { AskWaitStep } from '@/lib/ask-wait';
 import { cn } from '@/lib/utils';
 
@@ -87,6 +88,12 @@ export function BoundComposer({
   const awake = useContext(ComposerAwakeContext);
   // While an agent holds the item, the box's own who chip says who it talks to.
   const itemAgent = useItemAgent(binding.kind === 'item' ? binding.itemId : null);
+  // Drafted subtasks are up: the phone's field says what to change about them,
+  // unless it is an agent's to answer.
+  const itemId = binding.kind === 'item' ? binding.itemId : null;
+  const toAgent = useBoxAnswersAgent(itemId) !== null;
+  const offered = useDraftRedo(variant === 'dock' ? itemId : null);
+  const redo = toAgent ? null : offered;
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -126,7 +133,8 @@ export function BoundComposer({
         value={text}
         onValueChange={(next) => useRailStore.getState().setDraft(key, next)}
         awake={awake}
-        placeholder={placeholder}
+        placeholder={redo ? 'Say what to change' : placeholder}
+        onSubmit={redo}
         waiting={waiting}
         fieldMeta={labelInField ? <AnswererLabel switchable={binding.kind === 'home'} /> : undefined}
       />

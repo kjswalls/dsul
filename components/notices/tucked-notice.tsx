@@ -48,6 +48,8 @@ export type TuckedNoticeProps = {
   onDismiss: () => void;
   /** A tap anywhere on it closes it (a tip). */
   tapCloses?: boolean;
+  /** A question that is answered with its own buttons: no flick, no ✕. */
+  fixed?: boolean;
   /** Put focus on the last action as it appears (the undo row's `focusUndo`). */
   focusAction?: boolean;
   /** With no foot to tuck behind: a small card of its own. */
@@ -76,6 +78,7 @@ export function TuckedNotice({
   onExpire,
   onDismiss,
   tapCloses,
+  fixed,
   focusAction,
   loose,
   leaving,
@@ -143,7 +146,7 @@ export function TuckedNotice({
         if (e.pointerType === 'mouse') setHovered(true);
       }}
       onPointerDown={(e) => {
-        if (!e.isPrimary || e.button > 0) return;
+        if (fixed || !e.isPrimary || e.button > 0) return;
         press.current = { id: e.pointerId, y: e.clientY };
         setPressed(true);
       }}
@@ -204,7 +207,7 @@ export function TuckedNotice({
           {chord}
         </span>
       )}
-      {!tapCloses && (
+      {!tapCloses && !fixed && (
         <button
           type="button"
           aria-label="Dismiss"

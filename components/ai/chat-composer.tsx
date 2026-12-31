@@ -96,6 +96,12 @@ interface ChatComposerProps {
    * An edit takes it back.
    */
   waiting?: AskWaitStep | null;
+  /**
+   * Takes a message instead of sending it: the field under an item with drafted
+   * subtasks up says what to change about them (lib/drafted-steps-redo.ts).
+   * One with a picture is still sent.
+   */
+  onSubmit?: ((text: string) => void) | null;
 }
 
 /**
@@ -140,6 +146,7 @@ export function ChatComposer({
   placeholder: placeholderOverride,
   fieldMeta,
   waiting = null,
+  onSubmit = null,
 }: ChatComposerProps) {
   const threadId = useConversationsStore((s) => boundThreadId(s, binding));
   // Busy from the moment a send starts (before an item's conversation is even
@@ -417,6 +424,12 @@ export function ChatComposer({
       return;
     }
     setInput('');
+    if (onSubmit && pictures.length === 0) {
+      // The answer is on the page: the keyboard goes, to show it.
+      textareaRef.current?.blur();
+      onSubmit(text);
+      return;
+    }
     const images = canAttach ? pictures.map((p) => p.image) : [];
     setPictures([]);
     void sendFrom(binding, text, { surface, ...(images.length ? { images } : {}) });

@@ -478,7 +478,7 @@ function SubtasksSection({
         )}
         {openRows.map(renderRow)}
         {/* What the AI drafted: rows not kept yet, after the kept ones. */}
-        <DraftedSteps item={item} head={draftHead} />
+        <DraftedSteps item={item} head={draftHead} phone={isMobile} />
         <QuickAddRow
           // rounded-md: the subtask rows' own corners (subtask-row.tsx).
           className="-mx-1.5 gap-[9px] rounded-md px-1.5 py-[5px]"
