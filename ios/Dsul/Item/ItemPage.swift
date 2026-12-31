@@ -7,12 +7,12 @@ import SwiftUI
 /// or a project's page, or a subtask on another item's page. The web's is
 /// app/item/[id] (the rail's item panel in a page frame).
 ///
-/// It is the item sheet's page (`ItemDetail`, `asPage`): the kind chip, the
+/// It is the item sheet's page (`ItemDetail`, `asPage`): the
 /// serif title with its box, the property chips (a container chip's menu leads
 /// with Open), the notes, the subtasks and their add row, every edit the sheet
-/// makes. The K5 back key and ⋯ sit at the top, and the V2 foot keys
-/// (Tomorrow, Braindump, Pick a day, Skip) at the foot, where bar D steps
-/// aside (RootView). Attachments are not drawn: the phone's payload carries
+/// makes. The top line says the type, and the name once the title has scrolled
+/// under it; the foot (`ItemFoot`, Kirby's F3 and N1) asks about the item over
+/// its four moves, where bar D steps aside (RootView). Attachments are not drawn: the phone's payload carries
 /// none yet.
 struct ItemPageView: View {
     let id: UUID
@@ -32,34 +32,9 @@ struct ItemPageView: View {
     }
 }
 
-/// The item page's kind chip ("Task"): a gray square and the type's noun, as
-/// the desktop panel's chip. Read-only on the phone, which can't change an
-/// item's type.
-struct KindChip: View {
-    let label: String
-    let spoken: String
-
-    @ScaledMetric(relativeTo: .subheadline) private var mark: CGFloat = 8
-
-    var body: some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Color.secondary)
-                .frame(width: mark, height: mark)
-            Text(label)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.primary)
-                .lineLimit(1)
-        }
-        .chipBackground()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(spoken))
-    }
-}
-
 /// The item sheet's chrome or the item page's: in the sheet, the verb bar
 /// under the scroll and Close / ⋯ in the toolbar; on a page, the K5 top keys
-/// (`pageChrome`) and the V2 foot keys over the page's bottom edge, the page
+/// (`pageChrome`) and the foot over the page's bottom edge, the page
 /// scrolling under them.
 struct SheetOrPageChrome<SheetBar: View, SheetToolbar: ToolbarContent, PageTrailing: View,
                          PageFoot: View>: ViewModifier {
@@ -68,6 +43,8 @@ struct SheetOrPageChrome<SheetBar: View, SheetToolbar: ToolbarContent, PageTrail
     /// The page's top line (P1): the type's noun and symbol.
     var line: PageLine? = nil
     let focused: Bool
+    /// How far the page's foot reaches up over it.
+    let footHeight: CGFloat
     @ViewBuilder let sheetBar: () -> SheetBar
     @ToolbarContentBuilder let sheetToolbar: () -> SheetToolbar
     @ViewBuilder let pageTrailing: () -> PageTrailing
@@ -76,12 +53,11 @@ struct SheetOrPageChrome<SheetBar: View, SheetToolbar: ToolbarContent, PageTrail
     func body(content: Content) -> some View {
         if asPage {
             content
-                // The last row clears the keys; the page scrolls under them.
-                .contentMargins(.bottom, focused ? 0 : FootKeyRow.height + FootKeyRow.inset + 12,
+                // The last row clears the foot; the page scrolls under them.
+                .contentMargins(.bottom, focused ? 0 : footHeight + 8,
                                 for: .scrollContent)
                 .overlay(alignment: .bottom) {
                     pageFoot()
-                        .ignoresSafeArea(.container, edges: .bottom)
                 }
                 .pageChrome(line: line, trailing: pageTrailing)
         } else {

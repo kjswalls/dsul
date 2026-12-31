@@ -300,7 +300,7 @@ enum StreakPopoverStyle: Hashable, Sendable {
 enum ItemSheetModel {
     // MARK: The item's page (mobile overhaul phase 4)
 
-    /// The verbs the V2 foot keys hold (Tomorrow, Braindump, Pick a day,
+    /// The verbs the page's foot holds (Tomorrow, Braindump, Pick a day,
     /// Skip), and the tick, which is the title's box.
     static let footVerbs: Set<SheetVerb> = [.tick, .nextDay, .braindump, .skip, .unskip]
 

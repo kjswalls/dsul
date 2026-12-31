@@ -1,6 +1,5 @@
 import Combine
 import DsulCore
-import PhotosUI
 import SwiftUI
 
 /// The phone shell (mobile overhaul phase 1; bar picks 2026-12-21): bar D's
@@ -30,7 +29,8 @@ import SwiftUI
 /// on the stack of the tab on screen (Today's and Organize's paths live
 /// here, so a page from anywhere lands on the right one:
 /// `SamplePlanner.pageRequest`). Ask still opens an item's sheet.
-/// An item's page has its own foot keys, so bar D and its tray step aside
+/// An item's page has its own foot (`ItemFoot`: a field about the item over
+/// its moves), so bar D and its tray step aside
 /// while one is on top; a container's page keeps the bar (mock #d-r18, P1).
 ///
 /// (Mobile overhaul phase 6) A new account first meets the F2 tour over all
@@ -66,7 +66,6 @@ struct RootView: View {
     @State private var ask = AskThread()
     /// (R3) Ask's + : the photo picker, the camera, and the choice between.
     @State private var photosOpen = false
-    @State private var photoPicks: [PhotosPickerItem] = []
     @State private var cameraOpen = false
     /// (2026-12-26) The field's + menu (PlusMenu.swift), and what it set for
     /// the next add on Today or Braindump (P2).
@@ -132,8 +131,8 @@ struct RootView: View {
         fieldDayWord(planner.selectedDay, today: planner.today)
     }
 
-    /// (Phase 4) An item's page is on top of the tab on screen: its foot
-    /// keys take the bar's place.
+    /// (Phase 4) An item's page is on top of the tab on screen: its own
+    /// foot takes the bar's place.
     private var itemPageOnTop: Bool {
         let top: OrganizeRoute?
         switch tab {
@@ -283,14 +282,6 @@ struct RootView: View {
             ask = AskThread()
             askHeld = false
         }
-        // (R2-4) An item page's "Ask about this": Ask, about that item.
-        .onChange(of: planner.askRequest) { _, request in
-            guard let request else { return }
-            planner.askRequest = nil
-            guard planner.chatAvailable, let item = planner.item(request) else { return }
-            ask.focus(on: item.id, title: item.title, api: planner.chatAPI)
-            tab = .ask
-        }
         // A page another tab asked Organize to show: Organize shows it, over
         // its list.
         .onChange(of: planner.organizeRequest, initial: true) { _, request in
@@ -326,23 +317,7 @@ struct RootView: View {
         }
         // (R3) Ask's pictures: picked or taken, shrunk and encoded here, and
         // waiting above the field for the next question.
-        .photosPicker(isPresented: $photosOpen, selection: $photoPicks,
-                      maxSelectionCount: max(1, ChatImageLimits.count - ask.attachments.count),
-                      matching: .images)
-        .onChange(of: photoPicks) { _, picks in
-            guard !picks.isEmpty else { return }
-            photoPicks = []
-            let thread = ask
-            Task {
-                for jpeg in await AskPictureEncoder.load(picks) { thread.attach(jpeg) }
-            }
-        }
-        .fullScreenCover(isPresented: $cameraOpen) {
-            CameraPicker { image in
-                if let jpeg = AskPictureEncoder.jpeg(from: image) { ask.attach(jpeg) }
-            }
-            .ignoresSafeArea()
-        }
+        .askPictures(ask, photosOpen: $photosOpen, cameraOpen: $cameraOpen)
         .sheet(item: $planner.activeSheet) { sheet in
             PlannerSheetContent(sheet: sheet)
                 .environment(planner)

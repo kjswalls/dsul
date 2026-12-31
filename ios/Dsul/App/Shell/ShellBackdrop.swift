@@ -9,6 +9,9 @@ import SwiftUI
 ///
 /// Never takes a touch, and VoiceOver never meets it.
 struct ShellBackdrop: View {
+    /// Bar D's tray, or less under a foot with no field (`ItemFoot`).
+    var height: CGFloat = ShellMetrics.trayHeight
+
     var body: some View {
         ZStack(alignment: .bottom) {
             tray
@@ -23,8 +26,9 @@ struct ShellBackdrop: View {
         Rectangle()
             .fill(.ultraThinMaterial)
             .overlay(ShellColors.paper.opacity(0.55))
-            .frame(height: ShellMetrics.trayHeight)
-            .mask(Self.riseMask(solid: ShellMetrics.traySolid))
+            .frame(height: height)
+            // Clear over the same last 28pt whatever the height.
+            .mask(Self.riseMask(solid: 1 - ShellMetrics.trayHeight * (1 - ShellMetrics.traySolid) / height))
     }
 
     /// Opaque from the bottom up to `solid` of the height, then fading to

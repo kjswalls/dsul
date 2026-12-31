@@ -6,9 +6,8 @@ import UIKit
 // (`shellTopChrome`): the K5 back key at the top left, the ⋯ key at the top
 // right, content from 118pt, and the system bar hidden. A swipe from the left
 // edge goes back, as on any pushed page (`PopGestureHook`, since hiding the
-// system bar turns that swipe off). An item's page ends in its foot moves
-// (`FootKeyRow`, bare on frost, folding to the middle as the page scrolls),
-// with the page scrolling under them. The web's pages are app/item/[id] and app/<kind>/[id], drawn by
+// system bar turns that swipe off). An item's page ends in its own foot
+// (Item/ItemFoot.swift), with the page scrolling under it. The web's pages are app/item/[id] and app/<kind>/[id], drawn by
 // components/ai/rail/*-head.tsx in a page frame.
 
 /// An item's or a container's top line (Kirby's P1, 2026-12-29; web
@@ -134,144 +133,6 @@ struct FrostShapeBackground<S: Shape>: View {
             shape.stroke(ShellColors.hairline, lineWidth: 0.5)
         }
     }
-}
-
-/// One foot move: an icon over a word (RowMovesModel's `FootKeyModel`).
-typealias FootKey = FootKeyModel
-
-/// The item page's foot moves, bare on frost (Kirby's F2, 2026-12-19,
-/// replacing the V2 frosted keys; web components/mobile/phone-page.tsx
-/// PhoneFootKeys): four moves, icon over word, spread across the width with no
-/// key faces, under a hairline, on the shell's frosted tray. `folded` (the
-/// page scrolled down, `FoldsFootKeys`) drops the words and gathers the icons
-/// into a small row in the middle, as the tab row folds. A press lights the
-/// tab plate behind the move.
-struct FootKeyRow: View {
-    let keys: [FootKey]
-    var folded = false
-    let onTap: (FootKey) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// The row's height open: icon, word and their padding.
-    static let height: CGFloat = 52
-    /// And folded, icons alone.
-    static let foldedHeight: CGFloat = 40
-    /// The folded row's width, centred.
-    static let foldedWidth: CGFloat = 200
-    /// From the screen's bottom edge, and its sides.
-    static let inset: CGFloat = ShellMetrics.bottomRowInset
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(keys, id: \.id) { key in
-                Button {
-                    onTap(key)
-                } label: {
-                    VStack(spacing: folded ? 0 : 4) {
-                        Image(systemName: key.systemImage)
-                            .font(.system(size: 17, weight: .medium))
-                        if !folded {
-                            Text(key.word)
-                                .font(.caption2.weight(.medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .transition(.opacity)
-                        }
-                    }
-                    .foregroundStyle(key.enabled ? Color.primary : Color.secondary.opacity(0.6))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: folded ? Self.foldedHeight : Self.height)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(FootPlateStyle())
-                .disabled(!key.enabled)
-                .accessibilityLabel(Text(key.word))
-                .accessibilityShowsLargeContentViewer {
-                    Label(key.word, systemImage: key.systemImage)
-                }
-            }
-        }
-        .frame(maxWidth: folded ? Self.foldedWidth : .infinity)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(ShellColors.hairline)
-                .frame(height: 0.5)
-                .padding(.horizontal, 12)
-                .offset(y: -6)
-                .opacity(folded ? 0 : 1)
-        }
-        // The row is a fixed height; its words stop growing where they'd spill.
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .padding(.horizontal, Self.inset)
-        .padding(.bottom, Self.inset)
-        .frame(maxWidth: .infinity)
-        .background(alignment: .bottom) {
-            // The tab bar's frost, rising from the screen's edge and fading
-            // out 28pt above the row.
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(ShellColors.paper.opacity(0.55))
-                .padding(.top, -28)
-                .mask(LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.6),
-                    .init(color: .clear, location: 1),
-                ], startPoint: .bottom, endPoint: .top))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.34), value: folded)
-    }
-}
-
-/// A foot move's press: the tab plate behind it, the icon never fading.
-private struct FootPlateStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(ShellColors.well)
-                    .opacity(configuration.isPressed ? 1 : 0)
-            }
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-/// Folds the item page's foot moves as its scroll view moves (web's
-/// useFootFold, the thresholds the tab bar's scroll fold used): down a few points
-/// folds; up a little, back near the top, or at the very end opens.
-struct FoldsFootKeys: ViewModifier {
-    @Binding var folded: Bool
-
-    private struct Spot: Equatable {
-        var y: CGFloat
-        var atEnd: Bool
-    }
-
-    func body(content: Content) -> some View {
-        content.onScrollGeometryChange(for: Spot.self) { g in
-            let y = g.contentOffset.y + g.contentInsets.top
-            let end = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height
-            return Spot(y: y, atEnd: y >= end - 4)
-        } action: { old, new in
-            let next: Bool
-            if new.y < 12 || new.atEnd {
-                next = false
-            } else if new.y - old.y > 4 {
-                next = true
-            } else if old.y - new.y > 8 {
-                next = false
-            } else {
-                return
-            }
-            if next != folded { folded = next }
-        }
-    }
-}
-
-extension View {
-    func foldsFootKeys(_ folded: Binding<Bool>) -> some View { modifier(FoldsFootKeys(folded: folded)) }
 }
 
 /// Hiding the system bar (the K5 keys stand in for it) turns off the stack's
