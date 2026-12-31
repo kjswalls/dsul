@@ -120,6 +120,12 @@ describe('answering', () => {
     expect((await shell.answer(nav('/'))).status).toBe(200);
   });
 
+  it('asks the server for every page load, never the browser’s own cache', async () => {
+    await make().answer(nav('/'));
+    await make().answer(nav('/settings'));
+    expect(net.mock.calls.filter(([input]) => typeof input !== 'string').map(([, init]) => init?.cache)).toEqual(['no-cache', 'no-cache']);
+  });
+
   it('gives a slow network its time, then opens the kept page', async () => {
     const shell = make();
     await shell.keep();
