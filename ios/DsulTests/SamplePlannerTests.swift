@@ -809,7 +809,7 @@ import Testing
         #expect(try tile("Autumn").accent.token == "var(--accent-1)")
         #expect(try tile("Run a half marathon").symbol == "target")
         #expect(try tile("Morning routine").spokenLabel
-            == "Morning routine, routine, Next: Journal, 15 min, 2 of 3 done")
+            == "Morning routine, routine, Journal, 2 of 3 done")
         #expect(all.filter { $0.kind == .project }.allSatisfy { $0.accent.source == .name })
 
         // The track's Projects stop keeps both groups to projects.
