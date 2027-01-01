@@ -107,8 +107,8 @@ describe('the item page’s moves', () => {
     expect(usePickDayStore.getState()).toMatchObject({ itemId: 'item-1' });
   });
 
-  const DAILY = { repeatFrequency: 'daily' };
-  const WEEKLY = { repeatFrequency: 'custom', repeatDays: [new Date(`${day(0)}T12:00:00Z`).getUTCDay()] };
+  const DAILY = { timeBucket: 'anytime', repeatFrequency: 'daily' };
+  const WEEKLY = { timeBucket: 'anytime', repeatFrequency: 'custom', repeatDays: [new Date(`${day(0)}T12:00:00Z`).getUTCDay()] };
   const HABIT = { type: 'habit', status: 'pending', startDate: undefined, streak: 0, ...DAILY };
   it.each([
     ['a task for today', {}, ['braindump', 'tomorrow', 'pick']],
