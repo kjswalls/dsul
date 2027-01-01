@@ -1786,3 +1786,25 @@ fresh sample each time.
 - CI (`.github/workflows/ios.yml`) builds with signing off on GitHub's
   `xcode-27` runner. The iOS checks aren't required yet, so for a PR touching
   `ios/`, merge only once the iOS workflow is green.
+
+## TestFlight
+
+`.github/workflows/testflight.yml` archives the app and uploads it to TestFlight. Run it by
+hand from main (Actions, TestFlight, Run workflow). Signing is Xcode's automatic cloud
+signing with an App Store Connect API key, so no certificate or profile is stored anywhere.
+
+Set up once:
+
+1. In App Store Connect, under Apps, add a new iOS app: name dsul, bundle ID `app.dsul.ios`
+   (register it under Certificates, Identifiers & Profiles first if it isn't listed, with
+   Sign in with Apple and Push Notifications on), and any SKU.
+2. Under Users and Access, Integrations, App Store Connect API, make a Team Key with the
+   Admin role. Note the Issuer ID and the Key ID, and download the .p8 (it downloads once).
+3. In GitHub, Settings, Environments, make an environment named `testflight`, limited to
+   the main branch, with secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the .p8
+   file's whole text).
+
+Each run's build number is 100 plus the run number. Once a build finishes processing
+(about 15 minutes after the upload), add yourself under TestFlight, Internal Testing,
+and install it with the TestFlight app. Internal testers need no review; external
+testers need Apple's beta review once per version.

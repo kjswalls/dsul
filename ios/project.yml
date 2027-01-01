@@ -26,13 +26,19 @@ targets:
       properties:
         CFBundleDisplayName: dsul
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        # The build number, from the build setting below, so the TestFlight
+        # workflow's CURRENT_PROJECT_VERSION override reaches the bundle.
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         CADisableMinimumFrameDurationOnPhone: true
+        # TestFlight and the App Store ask about encryption on every upload
+        # unless the app answers here. dsul uses only the system's HTTPS, which
+        # is exempt, so the answer is no and uploads need no form.
+        ITSAppUsesNonExemptEncryption: false
         # (R3) Ask's "Take a photo". Picking from the library needs no ask.
         NSCameraUsageDescription: Take a photo to ask the AI about it. It is sent with that one question and never kept.
         # Ask's mic (2026-12-16): Apple's recognizer, on the phone where it can be.
@@ -81,6 +87,7 @@ targets:
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Lime
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
   DsulTests:
     type: bundle.unit-test
     platform: iOS
