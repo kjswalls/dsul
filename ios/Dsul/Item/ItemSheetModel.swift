@@ -1564,7 +1564,7 @@ enum ItemSheetModel {
 
     /// The lines under the Remind sheet's fields, signed in only (the
     /// sample's reminders never fire, design Q9 a), in this order:
-    /// - Habit reminders off on the web (`remindersEnabled` false; unknown,
+    /// - Habit reminders off (`remindersEnabled` false; unknown,
     ///   from an older server or a database behind on its migrations, says
     ///   nothing);
     /// - notifications off for dsul in this iPhone's Settings;
@@ -1613,11 +1613,14 @@ enum ItemSheetModel {
     /// Turns the reminder off, the web's ("No reminder").
     static let noReminder = "No reminder"
 
-    /// Habit reminders are off. The switch lives on the web alone (Settings,
-    /// Rituals, Habit reminders), so the line says where; the phone can't
-    /// turn it on.
+    /// Habit reminders are off. The phone's Settings has the switch
+    /// (Reminders), and the sheet offers it in one tap (`turnOnReminders`).
     static let remindersOffLine =
-        "Habit reminders are off in dsul's settings on the web, under Rituals, so this won't fire."
+        "Habit reminders are off, so this won't ring. Turn them on here or in Settings, under Reminders."
+
+    /// The Remind sheet's button under `remindersOffLine`: turns Habit
+    /// reminders on and asks for permission to notify, once.
+    static let turnOnReminders = "Turn on reminders"
 
     /// This iPhone won't let dsul notify (denied in Settings → Notifications).
     static let notificationsOffLine =
