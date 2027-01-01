@@ -60,8 +60,10 @@ struct AwayLine {
             let running = planner.items.filter {
                 isDayBound($0) && $0.status != "cancelled" && isKeptOn($0, now, routines: planner.routines)
             }.count
-            let head = now.endsOn.flatMap { DayString($0) }.map { "Away until \(Self.day($0))" } ?? "Away"
-            text = running > 0 ? "\(head) · \(running) still running" : head
+            // Kirby's words (2027-01-01): "On vacation · 5 items not paused".
+            let head = now.endsOn.flatMap { DayString($0) }.map { "On vacation until \(Self.day($0))" } ?? "On vacation"
+            let kept = running == 1 ? "1 item not paused" : "\(running) items not paused"
+            text = running > 0 ? "\(head) · \(kept)" : head
             away = true
         } else if let next = upcomingAway(planner.awayPeriods, today: today), let first = DayString(next.startsOn) {
             text = "Vacation from \(Self.day(first))"
