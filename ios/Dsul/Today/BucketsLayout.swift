@@ -214,29 +214,29 @@ struct BucketsLayout: View {
     /// 2027-01-01), the part it is now over a short lime rule.
     private func track(nowPart: DayBucket?) -> some View {
         KindTabs(items: BucketsPage.order.map {
-                      IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
-                  },
-                  selection: Binding(get: { page ?? .all }, set: { page = $0 }),
-                  nowID: nowPart.map { BucketsPage.part($0) },
-                  label: "Part of the day",
-                  onPick: { prefersAll = $0 == .all },
-                  drop: IconTrackDrop(
-                      // A drawer row held over a part's stop jumps to that
-                      // part, so the drop can land on its page.
-                      hover: { target in
-                          drag.noteDropUpdate()
-                          guard page != target else { return }
-                          withAnimation(reduceMotion ? nil : .snappy) { page = target }
-                      },
-                      // Dropped on the stop itself: filed in that part.
-                      land: { target, id in
-                          let bucket: DayBucket?
-                          if case .part(let part) = target { bucket = part } else { bucket = nil }
-                          withAnimation(reduceMotion ? nil : .snappy) {
-                              page = target
-                              planner.placeOnDay(id, bucket: bucket)
-                          }
-                      }))
+                     IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
+                 },
+                 selection: Binding(get: { page ?? .all }, set: { page = $0 }),
+                 label: "Part of the day",
+                 nowID: nowPart.map { BucketsPage.part($0) },
+                 onPick: { prefersAll = $0 == .all },
+                 drop: IconTrackDrop(
+                     // A drawer row held over a part's stop jumps to that
+                     // part, so the drop can land on its page.
+                     hover: { target in
+                         drag.noteDropUpdate()
+                         guard page != target else { return }
+                         withAnimation(reduceMotion ? nil : .snappy) { page = target }
+                     },
+                     // Dropped on the stop itself: filed in that part.
+                     land: { target, id in
+                         let bucket: DayBucket?
+                         if case .part(let part) = target { bucket = part } else { bucket = nil }
+                         withAnimation(reduceMotion ? nil : .snappy) {
+                             page = target
+                             planner.placeOnDay(id, bucket: bucket)
+                         }
+                     }))
             .padding(.horizontal, ShellMetrics.bottomRowInset)
             .frame(height: Self.trackRow)
     }
