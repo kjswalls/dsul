@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 
 // RelayField (the braindump's empty-state backdrop) reads prefers-reduced-motion.
@@ -72,6 +72,8 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useViewStore } from '@/lib/view-store';
 import { useDragStore } from '@/lib/drag-store';
 import { useSelectionStore } from '@/lib/selection-store';
+import { addDays } from '@/lib/away';
+import { useAwayStore } from '@/lib/away-store';
 import { EMPTY_VIEW_FILTERS } from '@/lib/filters';
 import type { Item } from '@/lib/planner-types';
 
@@ -336,5 +338,28 @@ describe('braindump: habits set aside here', () => {
     seedParked({ ...parked, pausedUntil: '2999-01-01' } as Item);
     renderBraindump();
     expect(screen.getByTestId('braindump').querySelector('[data-item-id="h"]')).toBeNull();
+  });
+});
+
+describe('braindump: "From vacation"', () => {
+  const day = (n: number) => addDays(new Date().toISOString().slice(0, 10), n);
+  const trip = { id: 't', startsOn: day(-9), endsOn: day(-2), keep: {}, returns: {}, fromTrip: { z: day(-3) }, settledAt: 'x' };
+  beforeEach(() => useAwayStore.setState({ periods: [trip] as never }));
+  afterEach(() => useAwayStore.setState({ periods: [] }));
+
+  it('lifts what came due on the trip out of the list, under a heading that folds', () => {
+    renderBraindump();
+    const section = screen.getByTestId('braindump-from-vacation');
+    expect(section.querySelector('[data-item-id="z"]')).toBeTruthy();
+    expect(screen.getByTestId('item-was-due').textContent).toMatch(/^was [A-Z][a-z]{2} \d+$/);
+    expect(screen.getAllByText('Zebra')).toHaveLength(1);
+    fireEvent.click(document.querySelector('[data-group-heading="From vacation"]')!);
+    expect(screen.queryByText('Zebra')).toBeNull();
+  });
+
+  it('is narrowed by Display like the rest of the list', () => {
+    useViewStore.setState({ braindumpFilters: { ...EMPTY_VIEW_FILTERS, priorities: ['high'] } });
+    renderBraindump();
+    expect(screen.queryByTestId('braindump-from-vacation')).toBeNull();
   });
 });

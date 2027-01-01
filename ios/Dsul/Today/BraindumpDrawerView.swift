@@ -27,6 +27,8 @@ struct BraindumpDrawerView: View {
     @Environment(\.shellSafeTop) private var safeTop
     /// The finished rows' fold, shut each time the page is made.
     @State private var showsDone = false
+    /// The "From vacation" heading's fold: open, since it is news.
+    @State private var showsVacation = true
 
     static let stripHeight: CGFloat = 54
     static let emptyCopy = "Nothing waiting. Anything you type with nowhere to go lands here."
@@ -154,10 +156,16 @@ struct BraindumpDrawerView: View {
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
         } else {
-            let open = rows.filter { !planner.isDone($0) }
+            // What the last trip moved here sits under its own heading, by the
+            // day each was due (web's `FromVacationSection`).
+            let days = vacationTasks(planner.awayPeriods, today: planner.today) ?? [:]
+            let waiting = rows.filter { !planner.isDone($0) }
+            let open = waiting.filter { days[$0.id] == nil }
+            let vacation = waiting.filter { days[$0.id] != nil }
+                .sorted { (days[$0.id] ?? "") < (days[$1.id] ?? "") }
             let done = rows.filter { planner.isDone($0) }
             List {
-                if open.isEmpty {
+                if waiting.isEmpty {
                     Text(Self.emptyCopy)
                         .font(.subheadline)
                         .foregroundStyle(Color.secondary)
@@ -166,6 +174,15 @@ struct BraindumpDrawerView: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
                 }
                 ForEach(open) { row($0, done: false) }
+                if !vacation.isEmpty {
+                    DrawerVacationHeading(count: vacation.count, open: $showsVacation)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: open.isEmpty ? 0 : 12, leading: 6, bottom: 0, trailing: 6))
+                    if showsVacation {
+                        ForEach(vacation) { row($0, done: false, was: days[$0.id]) }
+                    }
+                }
                 if !done.isEmpty {
                     DrawerDoneFold(count: done.count, open: $showsDone)
                         .listRowSeparator(.hidden)
@@ -216,10 +233,10 @@ struct BraindumpDrawerView: View {
 
     /// One row: a tap opens it, a sideways swipe sorts it, a still hold peeks
     /// it, and a hold that moves drags it onto the day.
-    private func row(_ item: SampleItem, done: Bool) -> some View {
+    private func row(_ item: SampleItem, done: Bool, was: String? = nil) -> some View {
         // A tap, not a Button: the long press that lifts the row for the
         // drag stays the system's alone.
-        DrawerRow(item: item, done: done, onTick: { tick(item.id) })
+        DrawerRow(item: item, done: done, was: was.flatMap(Self.monthDay), onTick: { tick(item.id) })
             .onTapGesture { planner.open(item.id, day: .selected) }
             // Braindump has no day of its own, so its moves count from today.
             .rowMoves(item, day: planner.today, surface: ShellColors.paper)
@@ -236,6 +253,11 @@ struct BraindumpDrawerView: View {
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+    }
+
+    /// A stored day as "Dec 31".
+    private static func monthDay(_ day: String) -> String? {
+        DayString(String(day.prefix(10)))?.localDate().formatted(.dateTime.month(.abbreviated).day())
     }
 
     /// The strip's pull: down goes back to Today, up opens the page again.
@@ -271,6 +293,8 @@ struct BraindumpDrawerView: View {
 private struct DrawerRow: View {
     var item: SampleItem
     var done: Bool
+    /// The day a vacation task was due, said as "was Dec 31".
+    var was: String? = nil
     var onTick: () -> Void
 
     var body: some View {
@@ -286,15 +310,54 @@ private struct DrawerRow: View {
                 .foregroundStyle(done ? Color.secondary : Color.primary)
                 .lineLimit(2)
             Spacer(minLength: 8)
+            if let was {
+                Text("was " + was)
+                    .rowMetaFont()
+                    .fixedSize()
+            }
         }
         // Hit over the row's full height, laid out as before.
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(item.title))
+        .accessibilityLabel(Text(item.title + (was.map { ", was due " + $0 } ?? "")))
         .accessibilityValue(Text(done ? "Done" : ""))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details. Hold to drag onto the day.")
+    }
+}
+
+/// "From vacation 2 ⌄": the heading over what came due while you were away
+/// (web's `FromVacationSection`, components/sidebar/braindump.tsx).
+private struct DrawerVacationHeading: View {
+    var count: Int
+    @Binding var open: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy) { open.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "beach.umbrella")
+                    .font(.caption.weight(.medium))
+                    .accessibilityHidden(true)
+                Text("From vacation").fontWeight(.medium)
+                Text("\(count)").monospacedDigit()
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
+            .padding(.leading, 5)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle(verticalBleed: 0))
+        .accessibilityValue(Text(open ? "Expanded" : "Collapsed"))
     }
 }
 

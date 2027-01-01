@@ -10,6 +10,7 @@ import {
   suggestKeeps,
   tripTasks,
   upcomingAway,
+  vacationTasks,
   addDays,
   EMPTY_KEEP,
   type AwayPeriod,
@@ -182,5 +183,24 @@ describe('tripTasks', () => {
     const kept = task({ id: 'kept', startDate: '2026-10-14' } as Partial<Item>);
     const p = trip({ keep: { ...EMPTY_KEEP, itemIds: ['kept'] } });
     expect(tripTasks([inside, before, onEnd, done, kept, habit()], p, undefined).map((i) => i.id)).toEqual(['in']);
+  });
+});
+
+describe('vacationTasks: the braindump\'s "From vacation" heading', () => {
+  const trip = (endsOn: string | undefined, fromTrip: Record<string, string>, settledAt: string | undefined = 'x') =>
+    ({ id: 't', startsOn: '2026-09-01', endsOn, keep: {}, returns: {}, fromTrip, settledAt }) as unknown as AwayPeriod;
+  const today = '2026-10-11';
+
+  it('shows for two weeks after the trip, once its tasks have moved', () => {
+    expect(vacationTasks([], today)).toBeNull();
+    expect(vacationTasks([trip('2026-09-27', { a: '2026-09-20' })], today)).toEqual({ a: '2026-09-20' });
+    expect(vacationTasks([trip('2026-09-26', { a: '2026-09-20' })], today)).toBeNull();
+    expect(vacationTasks([{ ...trip('2026-10-01', { a: '2026-09-20' }), settledAt: undefined }], today)).toBeNull();
+    expect(vacationTasks([trip(undefined, { a: '2026-09-20' })], today)).toBeNull();
+  });
+
+  it('takes the newest trip that moved anything', () => {
+    const trips = [trip('2026-10-01', { a: '2026-09-20' }), trip('2026-10-09', { b: '2026-10-08' }), trip('2026-10-10', {})];
+    expect(vacationTasks(trips, today)).toEqual({ b: '2026-10-08' });
   });
 });

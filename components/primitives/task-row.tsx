@@ -92,7 +92,8 @@ interface TaskRowProps {
   date?: Date;
   /**
    * The braindump's own trailing control, at the row's right edge after the
-   * hover capsule: Do stuff's lane chip (components/sidebar/do-stuff.tsx).
+   * hover capsule: Do stuff's lane chip (components/sidebar/do-stuff.tsx), or the
+   * day a vacation task was due (braindump.tsx).
    * Drawn only in the braindump, where the quiet rail is gated off and the
    * edge is free.
    */

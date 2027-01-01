@@ -16,13 +16,13 @@ import { NoticeSlot } from '@/components/notices/notice-slot';
 import { DisplayMenu, type DisplayMenuHandle } from '@/components/primitives/display-menu';
 import { DisplayChips } from '@/components/mobile/display-chips';
 import { DisplayShelf } from '@/components/primitives/display-shelf';
-import { RailTooltip } from '@/components/primitives/pills';
+import { RailTooltip, ROW_META } from '@/components/primitives/pills';
 import { KeyCap } from '@/components/planner/organize/primitives';
 import { useShortcutKeys } from '@/lib/keyboard-shortcuts-store';
 import { formatKeys } from '@/lib/commands/keys';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
-import { addDays } from '@/lib/away';
+import { vacationTasks } from '@/lib/away';
 import { formatAwayDay } from '@/lib/away-dates';
 import { PlannerSkeleton } from '@/components/primitives/planner-skeleton';
 import {
@@ -309,51 +309,36 @@ export function LandingRow({ title, reveal, testId = 'braindump-landing' }: { ti
 }
 
 /**
- * "From the trip": vacation mode's receipt, under the rows it moved. Open by
- * default (it is news on the first day back), grouped under the day each task
- * was due, "Was Oct 14", since the row itself has no slot to spend on a date.
+ * "From vacation": the tasks a trip moved here, under the list's own kind of
+ * folding heading (Kirby, 2027-01-01; a box pinned below the list before
+ * that). Open by default: it is news on the first day back. Each row ends with
+ * the day it was due.
  */
-function FromTripSection({ rows, days }: { rows: RowItem[]; days: Readonly<Record<string, string>> }) {
-  const [open, setOpen] = useState(true);
+function FromVacationSection({ rows, days }: { rows: RowItem[]; days: Readonly<Record<string, string>> }) {
   if (rows.length === 0) return null;
-  const byDay = new Map<string, RowItem[]>();
-  for (const row of [...rows].sort((a, b) => (days[a.item.id] ?? '').localeCompare(days[b.item.id] ?? ''))) {
-    const day = days[row.item.id] ?? '';
-    byDay.set(day, [...(byDay.get(day) ?? []), row]);
-  }
   return (
-    <div data-testid="braindump-from-trip" className="mx-[10px] mb-2 shrink-0 rounded-[10px] bg-surface-2">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left hover-wash"
-      >
-        <Palmtree className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="font-content text-content text-muted-foreground">From the trip</span>
-        <span className="ml-auto text-xs tabular-nums text-muted-foreground">{rows.length}</span>
-        <ChevronRight
-          className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
-        />
-      </button>
-      {/* Plain overflow-y-auto, never <ScrollArea>, which drops max-h. */}
-      {open && (
-        <div className="max-h-[40vh] overflow-y-auto px-[6px] pb-2">
-          {[...byDay.entries()].map(([day, dayRows]) => (
-            <div key={day}>
-              {day && (
-                <p className="text-muted-foreground px-2 pt-2 pb-0.5 text-[10.5px] font-medium tracking-wider uppercase">
-                  Was {formatAwayDay(day).replace(/^\w+, /, '')}
-                </p>
-              )}
-              {dayRows.map((row) => (
-                <TaskRow key={row.item.id} row={row} context="braindump" />
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <GroupSection
+      groupKey="from-vacation"
+      label="From vacation"
+      icon={<Palmtree className="mr-0.5 size-3.5 shrink-0 text-foreground/70" />}
+      count={rows.length}
+      className="pt-5 first:pt-1"
+    >
+      <div data-testid="braindump-from-vacation">
+        {rows.map((row) => (
+          <TaskRow
+            key={row.item.id}
+            row={row}
+            context="braindump"
+            trailing={
+              <span data-testid="item-was-due" className={cn(ROW_META, 'shrink-0 whitespace-nowrap')}>
+                was {formatAwayDay(days[row.item.id]).replace(/^\w+, /, '')}
+              </span>
+            }
+          />
+        ))}
+      </div>
+    </GroupSection>
   );
 }
 
@@ -555,26 +540,27 @@ export function Braindump({
   );
 
   /**
-   * "From the trip": the tasks vacation mode moved here on your first day back
-   * (away-store's settle), in their own section for two weeks, under the day
-   * each was due. Lifted out of the working list rather than shown twice, and
-   * still counted in it: they are open braindump items like any other, which
-   * is where they go once the two weeks are up.
+   * "From vacation": the tasks vacation mode moved here on your first day back
+   * (away-store's settle), under their own heading for two weeks. Lifted out
+   * of the working list rather than shown twice, narrowed by Display like the
+   * rest, and still counted in it: they are open braindump items like any
+   * other, which is where they go once the two weeks are up.
    */
-  const fromTrip = useMemo(() => {
+  const vacationDays = useMemo(() => {
     const tz = userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const todayStr = toDateStr(new Date(), tz);
-    const trip = away
-      .filter((p) => p.settledAt && p.endsOn && p.endsOn >= addDays(todayStr, -14))
-      .filter((p) => Object.keys(p.fromTrip).length > 0)
-      .sort((a, b) => (b.endsOn ?? '').localeCompare(a.endsOn ?? ''))[0];
-    if (!trip) return { days: {} as Readonly<Record<string, string>>, rows: [] as RowItem[] };
-    return { days: trip.fromTrip, rows: base.filter((r) => r.item.id in trip.fromTrip) };
-  }, [away, base, userTimezone]);
-  const fromTripIds = useMemo(() => new Set(fromTrip.rows.map((r) => r.item.id)), [fromTrip]);
+    return vacationTasks(away, toDateStr(new Date(), tz)) ?? {};
+  }, [away, userTimezone]);
+  const vacationRows = useMemo(
+    () =>
+      memberRows
+        .filter((r) => r.item.id in vacationDays)
+        .sort((a, b) => vacationDays[a.item.id].localeCompare(vacationDays[b.item.id])),
+    [memberRows, vacationDays]
+  );
+  const vacationIds = useMemo(() => new Set(vacationRows.map((r) => r.item.id)), [vacationRows]);
   const rows = useMemo(
-    () => (fromTripIds.size === 0 ? memberRows : memberRows.filter((r) => !fromTripIds.has(r.item.id))),
-    [memberRows, fromTripIds]
+    () => (vacationIds.size === 0 ? memberRows : memberRows.filter((r) => !vacationIds.has(r.item.id))),
+    [memberRows, vacationIds]
   );
 
   /**
@@ -671,9 +657,9 @@ export function Braindump({
         : t
     );
     return braindumpRows(landed, habits, suppressedIds, braindumpFilters, goalMemberIds, [...inList, ...arriving]).rows.filter(
-      (r) => !fromTripIds.has(r.item.id)
+      (r) => !vacationIds.has(r.item.id)
     );
-  }, [landingIds, rows, tasks, habits, suppressedIds, braindumpFilters, goalMemberIds, fromTripIds, groupPaused, pausingRows, inList]);
+  }, [landingIds, rows, tasks, habits, suppressedIds, braindumpFilters, goalMemberIds, vacationIds, groupPaused, pausingRows, inList]);
   const landingShown = incomingIds.size > 0 && shownRows.some((r) => incomingIds.has(r.item.id));
 
   /**
@@ -721,7 +707,10 @@ export function Braindump({
     () => base.filter((r) => !parkedIds.has(r.item.id) && !isRowCompletedOn(r, null)).length,
     [base, parkedIds]
   );
-  const openShown = useMemo(() => waiting.filter((r) => !isRowCompletedOn(r, null)).length, [waiting]);
+  const openShown = useMemo(
+    () => [...waiting, ...vacationRows].filter((r) => !isRowCompletedOn(r, null)).length,
+    [waiting, vacationRows]
+  );
   const narrowed = narrowingClauseCount(braindumpFilters, goalMemberIds) > 0;
   // "0 undated" beside the empty state's own line reads flat, so an empty,
   // unfiltered list keeps the word. A filter that leaves nothing still counts
@@ -798,13 +787,20 @@ export function Braindump({
   // out of whatever group they were in. Asked of the sink's own answer, so a
   // row just ticked holds its place for a beat before it goes.
   const foldDone = drawer && isMobile;
-  const { openRows, doneRows } = useMemo(() => {
-    if (!foldDone) return { openRows: shownRows, doneRows: [] as RowItem[] };
-    const open: RowItem[] = [];
-    const done: RowItem[] = [];
-    for (const r of shownRows) (completedAs(r, null) ? done : open).push(r);
-    return { openRows: open, doneRows: orderRows(done, braindumpSortBy, null, completedAs) };
-  }, [foldDone, shownRows, completedAs, braindumpSortBy]);
+  const { openRows, shownVacationRows, doneRows } = useMemo(() => {
+    const isDone = (r: RowItem) => completedAs(r, null);
+    const isOpen = (r: RowItem) => !isDone(r);
+    const vacationOpen = vacationRows.filter(isOpen);
+    const vacationDone = vacationRows.filter(isDone);
+    if (!foldDone) {
+      return { openRows: shownRows, shownVacationRows: [...vacationOpen, ...vacationDone], doneRows: [] as RowItem[] };
+    }
+    return {
+      openRows: shownRows.filter(isOpen),
+      shownVacationRows: vacationOpen,
+      doneRows: orderRows([...shownRows.filter(isDone), ...vacationDone], braindumpSortBy, null, completedAs),
+    };
+  }, [foldDone, shownRows, vacationRows, completedAs, braindumpSortBy]);
   const grouped: RowGroup<RowItem>[] = useMemo(() => {
     // 'type' is the braindump's own value and has no canvas counterpart — the
     // canvas answers "what is in here" with the Type FILTER instead. Everything
@@ -1095,7 +1091,7 @@ export function Braindump({
           // than jumping from the foot when the load lands.
           // On the phone's Braindump page the list is the page: it always
           // fills it, so it can bounce however short it is (below).
-          ((visible && shownRows.length === 0) || (drawer && isMobile)) && 'flex-1',
+          ((visible && shownRows.length === 0 && vacationRows.length === 0) || (drawer && isMobile)) && 'flex-1',
           // The whole list lights only when what is landing will be hidden by
           // the Display filters, so there is no row slot to show instead.
           incomingIds.size > 0 && !landingShown && 'drop-armed'
@@ -1145,6 +1141,8 @@ export function Braindump({
             )
           )}
 
+          {visible && <FromVacationSection rows={shownVacationRows} days={vacationDays} />}
+
           {visible && !doingStuff && pausedGroup && (
             <GroupSection
               key="paused"
@@ -1166,13 +1164,13 @@ export function Braindump({
             </GroupSection>
           )}
 
-          {visible && openRows.length === 0 && drawer && isMobile && (
+          {visible && openRows.length === 0 && shownVacationRows.length === 0 && drawer && isMobile && (
             <p data-testid="braindump-empty" className="px-1.5 pt-2 text-[15px] leading-snug text-muted-foreground">
               {BRAINDUMP_DRAWER_EMPTY}
             </p>
           )}
           {visible && !doingStuff && doneRows.length > 0 && <DoneFold count={doneRows.length}>{doneRows.map(renderRow)}</DoneFold>}
-          {visible && shownRows.length === 0 && !pausedGroup && !(drawer && isMobile) && (
+          {visible && shownRows.length === 0 && vacationRows.length === 0 && !pausedGroup && !(drawer && isMobile) && (
             <div className="relative flex min-h-[220px] flex-col items-center justify-center gap-2 py-12 text-center">
               {RELAY.emptyState && (
                 // pitch matches the dock capsule (20) — tile size derives from it.
@@ -1200,13 +1198,6 @@ export function Braindump({
             </div>
           )}
         </div>
-      </div>
-
-      {/* Inert with the list body while previewing. `contents`, so the wrapper
-          joins no layout: the strip stays the section's own flex child, and
-          its settle frame key sits on its root, which has a box. */}
-      <div inert={previewing} className="contents">
-        <FromTripSection rows={fromTrip.rows} days={fromTrip.days} />
       </div>
 
       {/* Quick-add — a floating card at the section foot, peer of the header. */}

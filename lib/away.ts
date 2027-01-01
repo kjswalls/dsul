@@ -217,7 +217,7 @@ export function suggestKeeps(items: readonly Item[], todayStr: string): string[]
 /**
  * The tasks that came due while you were away and still want doing: pending
  * one-shots dated inside the trip and not kept. On return they move to the
- * braindump under "From the trip" instead of piling onto the first day back.
+ * braindump under "From vacation" instead of piling onto the first day back.
  */
 export function tripTasks(
   items: readonly Item[],
@@ -235,6 +235,20 @@ export function tripTasks(
     if (d < start || d >= end) return false;
     return !isKeptOn(i as Item & { projectId?: string; parentItemId?: string }, period, routines);
   });
+}
+
+/**
+ * The braindump's "From vacation" heading: the tasks the last trip moved there
+ * (item id → the day each was due), for two weeks after it ended. Null once
+ * there is none to show. The newest trip only, so two close together never
+ * make two headings.
+ */
+export function vacationTasks(periods: readonly AwayPeriod[], todayStr: string): Readonly<Record<string, string>> | null {
+  const since = addDays(todayStr, -14);
+  const trip = periods
+    .filter((p) => p.settledAt && p.endsOn && day(p.endsOn) >= since && Object.keys(p.fromTrip).length > 0)
+    .sort((a, b) => (b.endsOn ?? '').localeCompare(a.endsOn ?? ''))[0];
+  return trip ? trip.fromTrip : null;
 }
 
 // ── Calendar arithmetic (local: container-schedule.ts imports active.ts) ────

@@ -111,6 +111,20 @@ public func suggestKeeps(_ items: [Item], today: DayString) -> [UUID] {
     }.map(\.id)
 }
 
+/// lib/away.ts `vacationTasks`: what Braindump's "From vacation" heading
+/// holds, the tasks the last trip moved there (item id to the day each was
+/// due), for two weeks after it ended. Nil once there is none to show.
+public func vacationTasks(_ away: [AwayPeriod], today: DayString) -> [UUID: String]? {
+    let since = today.adding(days: -14).description
+    return away
+        .filter { trip in
+            guard let settled = trip.settledAt, !settled.isEmpty, let endsOn = trip.endsOn else { return false }
+            return awayDay(endsOn) >= since && !trip.fromTrip.isEmpty
+        }
+        .max { ($0.endsOn ?? "") < ($1.endsOn ?? "") }?
+        .fromTrip
+}
+
 /// POST /api/app/vacation's body (lib/app-vacation.ts `VacationWriteSchema`):
 /// the one trip started, scheduled or changed, or ended. A nil key is not
 /// sent. `timeZone` is the zone the phone read today in, which the server uses
