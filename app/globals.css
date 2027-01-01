@@ -1915,7 +1915,7 @@
   padding-inline: 10px 8px;
   border-radius: 8px 0 0 8px;
 }
-.mobile-ground [data-shelf-chip] > :last-child {
+.mobile-ground [data-shelf-chip] > :last-child:not(:first-child) {
   width: var(--m-chip-h);
   border-radius: 0 8px 8px 0;
 }

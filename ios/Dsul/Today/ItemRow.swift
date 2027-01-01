@@ -33,6 +33,9 @@ struct ItemRow: View {
     /// row's length (`quietLength`). Time, steps and streak are spoken but no
     /// longer drawn.
     var meta: String? = nil
+    /// The day a repeating item's turn came from, when it was moved here: "Fri"
+    /// (`SamplePlanner.cameFrom`), said as "from Fri" after the title.
+    var cameFrom: String? = nil
     var onToggle: () -> Void
     var onOpen: () -> Void
 
@@ -113,6 +116,11 @@ struct ItemRow: View {
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
+                    if let cameFrom {
+                        Text("from " + cameFrom)
+                            .rowMetaFont()
+                            .fixedSize()
+                    }
                     // (Calm Today) One quiet mark at most: the next row's
                     // length, or a folded routine's "0 of 4". No time, no
                     // dashes, no flame: the item's page has them.
@@ -134,7 +142,8 @@ struct ItemRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(PlannerFormat.rowLabel(item, isNow: isNow, streaksEnabled: streaksEnabled,
-                                                                 steps: steps)))
+                                                                 steps: steps)
+            + (cameFrom.map { ", moved from " + $0 } ?? "")))
         .accessibilityValue(Text(done ? "Done" : ""))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details")

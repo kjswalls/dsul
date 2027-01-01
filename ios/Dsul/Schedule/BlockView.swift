@@ -221,8 +221,8 @@ private struct BlockPane: View {
             ViewThatFits(in: .vertical) {
                 VStack(alignment: .leading, spacing: 1) {
                     measured(titleLine.frame(minHeight: lineHeight))
-                    Text(block.rangeText(timeFormat))
-                        .font(.caption2.monospaced())
+                    Text("\(Text(block.rangeText(timeFormat)).monospaced())\(Text(block.cameFrom.map { " \u{00B7} from " + $0 } ?? ""))")
+                        .font(.caption2)
                         .foregroundStyle(metaStyle)
                         .lineLimit(1)
                 }

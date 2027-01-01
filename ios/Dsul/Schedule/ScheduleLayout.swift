@@ -42,6 +42,9 @@ struct ScheduleBlock: Identifiable, Hashable, Sendable {
     /// riding the task pipeline, and not skipped. Nil on a habit's block,
     /// which has no check on the web either (day-schedule.tsx `isTask`).
     let tickLabel: String?
+    /// The day this turn was moved from ("Thu"), after the times as the web's
+    /// block says it (day-schedule.tsx `block-moved-from`); nil when it wasn't.
+    var cameFrom: String? = nil
 
     var id: UUID { item.id }
 
@@ -96,6 +99,7 @@ struct ScheduleBlock: Identifiable, Hashable, Sendable {
             parts.append(time)
         }
         if let project { parts.append(project) }
+        if let cameFrom { parts.append("moved from " + cameFrom) }
         return parts.joined(separator: ", ")
     }
 
@@ -226,7 +230,7 @@ extension SamplePlanner {
                 : nil
             return ScheduleBlock(item: drawn, startMin: entry.startMin, duration: entry.duration,
                                  plan: plans.plan(for: drawn.id), done: isDone(drawn, on: day), skipped: skipped,
-                                 tickLabel: tickLabel)
+                                 tickLabel: tickLabel, cameFrom: cameFrom(drawn, on: day))
         }
         return DaySchedule(day: day, blocks: blocks, untimed: deriveUntimedRows(derived), fieldWidth: fieldWidth)
     }

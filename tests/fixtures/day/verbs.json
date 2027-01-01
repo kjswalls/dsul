@@ -48,7 +48,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -120,7 +120,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -190,7 +190,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -261,7 +261,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -333,7 +333,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -406,7 +406,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -476,7 +476,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -549,7 +549,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -624,7 +624,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -693,7 +693,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -761,7 +761,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -832,7 +832,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -901,7 +901,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -971,7 +971,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1042,7 +1042,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1114,7 +1114,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1186,7 +1186,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1257,7 +1257,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1328,7 +1328,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1398,7 +1398,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1469,7 +1469,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1537,7 +1537,7 @@
         },
         "reschedule": {
           "eligible": false,
-          "label": "Schedule"
+          "label": "Reschedule"
         },
         "braindump": {
           "eligible": false,
@@ -1555,6 +1555,829 @@
       "eligible": [
         "tick",
         "pause",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, due today, tomorrow free",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ]
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": true,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": true,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "pause",
+        "nextDay",
+        "reschedule",
+        "delete"
+      ]
+    },
+    {
+      "name": "habit on two days running: tomorrow is taken",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5,
+          6
+        ]
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": false,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": true,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "pause",
+        "reschedule",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, moved here from Thursday",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2026-10-01": "2026-10-02"
+        }
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": true,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": true,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "pause",
+        "nextDay",
+        "reschedule",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, moved away today is absent",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-03"
+        }
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "absent",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": false,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": false,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": false,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": false,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "pause",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, moved away today, occurrence unknown",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-03"
+        }
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": null,
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": false,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": false,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": false,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": false,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "pause",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, paused",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ],
+        "pausedAt": "2026-09-20T15:00:00Z"
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": false,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": true,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": false,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": false,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "resume",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly task still in the braindump",
+      "item": {
+        "type": "task",
+        "id": "00000000-0000-4000-8000-000000000262",
+        "title": "water plants",
+        "status": "pending",
+        "isScheduled": true,
+        "order": 0,
+        "repeatFrequency": "custom",
+        "startDate": "2026-09-01",
+        "repeatDays": [
+          5
+        ]
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": true,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": true,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "pause",
+        "nextDay",
+        "reschedule",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, on the day it was moved to",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-03"
+        }
+      },
+      "dateStr": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": true,
+          "label": "Move to next day",
+          "detail": "Sun, Oct 4",
+          "target": "2026-10-04"
+        },
+        "reschedule": {
+          "eligible": true,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "pause",
+        "nextDay",
+        "reschedule",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, done today",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [
+          "2026-10-02"
+        ],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ]
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "done",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Undo today"
+        },
+        "skip": {
+          "eligible": false,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": false,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": false,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "pause",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly habit, a past open day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-00000000025e",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          3
+        ]
+      },
+      "dateStr": "2026-09-30",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "open",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": false,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": false,
+          "label": "Move to today",
+          "detail": "Fri, Oct 2",
+          "target": "2026-10-02"
+        },
+        "reschedule": {
+          "eligible": false,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "pause",
+        "delete"
+      ]
+    },
+    {
+      "name": "weekly task, due today, tomorrow free",
+      "item": {
+        "type": "task",
+        "id": "00000000-0000-4000-8000-000000000262",
+        "title": "water plants",
+        "status": "pending",
+        "isScheduled": true,
+        "order": 0,
+        "repeatFrequency": "custom",
+        "startDate": "2026-09-01",
+        "timeBucket": "morning",
+        "repeatDays": [
+          5
+        ]
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occurrence": "due",
+      "streaksEnabled": true,
+      "milestoneIds": [],
+      "verbs": {
+        "tick": {
+          "eligible": true,
+          "label": "Done today"
+        },
+        "skip": {
+          "eligible": true,
+          "label": "Skip today"
+        },
+        "unskip": {
+          "eligible": false,
+          "label": "Unskip today"
+        },
+        "pause": {
+          "eligible": true,
+          "label": "Pause"
+        },
+        "resume": {
+          "eligible": false,
+          "label": "Resume"
+        },
+        "nextDay": {
+          "eligible": true,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
+        },
+        "reschedule": {
+          "eligible": true,
+          "label": "Reschedule"
+        },
+        "braindump": {
+          "eligible": false,
+          "label": "Move to Braindump"
+        },
+        "resetStreak": {
+          "eligible": false,
+          "label": "Reset streak"
+        },
+        "delete": {
+          "eligible": true,
+          "label": "Delete"
+        }
+      },
+      "eligible": [
+        "tick",
+        "skip",
+        "pause",
+        "nextDay",
+        "reschedule",
         "delete"
       ]
     },
@@ -1600,12 +2423,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -1625,7 +2448,6 @@
         "tick",
         "skip",
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -1674,12 +2496,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -1698,7 +2520,6 @@
       "eligible": [
         "tick",
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -1747,12 +2568,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -1771,7 +2592,6 @@
       "eligible": [
         "unskip",
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -1822,7 +2642,7 @@
           "target": "2026-10-02"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -1841,7 +2661,6 @@
       "eligible": [
         "tick",
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -1887,12 +2706,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to next day",
-          "detail": "Tue, Oct 6",
-          "target": "2026-10-06"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -1910,7 +2729,6 @@
       },
       "eligible": [
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -1960,12 +2778,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -1983,7 +2801,6 @@
       },
       "eligible": [
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -2097,9 +2914,9 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
           "eligible": false,
@@ -2167,12 +2984,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -2192,7 +3009,6 @@
         "tick",
         "skip",
         "resume",
-        "reschedule",
         "delete"
       ]
     },
@@ -2239,9 +3055,9 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
           "eligible": false,
@@ -3788,10 +4604,10 @@
           "label": "Resume"
         },
         "nextDay": {
-          "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "eligible": true,
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
           "eligible": true,
@@ -3814,6 +4630,7 @@
         "tick",
         "skip",
         "pause",
+        "nextDay",
         "reschedule",
         "delete"
       ]
@@ -3864,12 +4681,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -3888,7 +4705,6 @@
       "eligible": [
         "tick",
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -3938,12 +4754,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to tomorrow",
+          "detail": "Sat, Oct 3",
+          "target": "2026-10-03"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -3962,7 +4778,6 @@
       "eligible": [
         "unskip",
         "pause",
-        "reschedule",
         "delete"
       ]
     },
@@ -4009,12 +4824,12 @@
         },
         "nextDay": {
           "eligible": false,
-          "label": "Move to today",
-          "detail": "Fri, Oct 2",
-          "target": "2026-10-02"
+          "label": "Move to next day",
+          "detail": "Sun, Oct 4",
+          "target": "2026-10-04"
         },
         "reschedule": {
-          "eligible": true,
+          "eligible": false,
           "label": "Reschedule"
         },
         "braindump": {
@@ -4032,7 +4847,6 @@
       },
       "eligible": [
         "pause",
-        "reschedule",
         "delete"
       ]
     }

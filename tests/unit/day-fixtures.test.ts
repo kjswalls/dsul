@@ -1247,6 +1247,8 @@ function buildVerbs(): { cases: VerbsCase[] } {
     }
   };
   const stretch = (over: Record<string, unknown> = {}) => habit(601, 'stretch', over);
+  const gym = (over: Record<string, unknown> = {}) =>
+    habit(606, 'gym', { repeatFrequency: 'custom', repeatDays: [5], ...over });
   const counted = (over: Record<string, unknown> = {}) => habit(602, 'water x3', { timesPerDay: 3, ...over });
   const journal = (over: Record<string, unknown>) => habit(604, 'journal', over);
   const daily = (over: Record<string, unknown> = {}) =>
@@ -1287,6 +1289,18 @@ function buildVerbs(): { cases: VerbsCase[] } {
       make('habit with repeat none is one-shot', habit(605, 'once', { repeatFrequency: 'none' })),
       make('habit with repeat none, done', habit(605, 'once', { repeatFrequency: 'none', completedDates: [T] })),
       make('habit with no repeat frequency is one-shot', habit(605, 'once', { repeatFrequency: undefined })),
+      // One occurrence of a repeating item moves, and the series stays.
+      make('weekly habit, due today, tomorrow free', gym()),
+      make('habit on two days running: tomorrow is taken', gym({ repeatDays: [5, 6] })),
+      make('weekly habit, moved here from Thursday', gym({ repeatDays: [4], movedDates: { '2026-10-01': T } })),
+      make('weekly habit, moved away today is absent', gym({ movedDates: { [T]: SAT } })),
+      make('weekly habit, moved away today, occurrence unknown', gym({ movedDates: { [T]: SAT } }), { occurrence: 'unknown' }),
+      make('weekly habit, paused', gym({ pausedAt: PAUSED })),
+      make('weekly task still in the braindump', daily({ repeatFrequency: 'custom', repeatDays: [5], timeBucket: undefined })),
+      make('weekly habit, on the day it was moved to', gym({ movedDates: { [T]: SAT } }), { dateStr: SAT }),
+      make('weekly habit, done today', gym({ completedDates: [T] })),
+      make('weekly habit, a past open day', gym({ repeatDays: [3] }), { dateStr: WED }),
+      make('weekly task, due today, tomorrow free', daily({ repeatFrequency: 'custom', repeatDays: [5] })),
       // Recurring tasks.
       make('recurring task, due today', daily()),
       make('recurring task, done today', daily({ completedDates: [T] })),

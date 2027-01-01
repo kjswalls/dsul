@@ -10,8 +10,11 @@ import { openEditFor } from '@/lib/ui-store';
 import { useSelectionStore, rangeIds } from '@/lib/selection-store';
 import { isRowSkippedOn, type SortableRow } from '@/lib/sort-rows';
 import { foldedItemIds } from '@/lib/routine-fold';
-import type { Routine, Season } from '@/lib/planner-types';
-import type { PausedOnDay } from '@/lib/day-items';
+import type { Item, Routine, Season } from '@/lib/planner-types';
+import type { MovedOffDay, PausedOnDay } from '@/lib/day-items';
+import { canMoveDayTo } from '@/lib/day-moves';
+import { toDateStr } from '@/lib/recurrence';
+import { dayWord, formatTargetDay } from '@/lib/row-moves';
 import { ContainerContextMenu } from '@/components/planner/container-context-menu';
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
@@ -38,14 +41,18 @@ import { cn } from '@/lib/utils';
  * Display's Show skipped (on by default) draws all of this; off, a skipped
  * occurrence never reaches a view (lib/day-items.ts), fold members included.
  *
- * Under it, the day's PAUSED line (Kirby's pick A, 2026-12-11, widened
+ * Under it, the day's MOVED line: each repeating item's occurrence that was put
+ * on another day, as "Gym → Sat". It follows Show skipped: both say what left
+ * the day.
+ *
+ * Under that, the day's PAUSED line (Kirby's pick A, 2026-12-11, widened
  * 2026-12-13): everything paused that would have landed on this day
  * (DayItems' `paused`), each a chip of the same shape, a moon and its name | a
  * play key that resumes it. An item paused on its own is its own chip; a
  * paused routine or an off season is one chip for all it holds, whose members
  * are drawn nowhere else. Resting, not gone: pausing never means hunting for
  * it in Organize. Display's Show paused draws the line (on by default). The
- * two lines share one hairline, Skipped first.
+ * lines share one hairline, Skipped first.
  *
  * A skip fades the row out and its chip up here, with one gentle wash
  * (lib/skip-travel.ts), which finds the shelf by `data-skip-shelf`, a new line
@@ -60,12 +67,15 @@ import { cn } from '@/lib/utils';
  */
 export function SkippedShelf({
   rows,
+  moved = [],
   paused,
   dateStr,
   date,
   className,
 }: {
   rows: RowItem[];
+  /** What was moved off this day (DayItems' `moved`). */
+  moved?: readonly MovedOffDay[];
   /** The day's Paused line; absent draws none. */
   paused?: PausedOnDay;
   dateStr: string;
@@ -76,7 +86,7 @@ export function SkippedShelf({
   const phone = useIsMobile();
   const phoneOpen = useViewStore((s) => s.phoneShelfOpen);
   const setPhoneOpen = useViewStore((s) => s.setPhoneShelfOpen);
-  if (rows.length === 0 && pausedCount === 0) return null;
+  if (rows.length === 0 && moved.length === 0 && pausedCount === 0) return null;
   const folded = phone && !phoneOpen;
   const Chevron = folded ? ChevronRight : ChevronDown;
   return (
@@ -101,7 +111,9 @@ export function SkippedShelf({
             {/* Two spans, so a skip can fade up its own count (lib/skip-travel.ts). */}
             <span data-shelf-summary>
               {rows.length > 0 && <span data-shelf-count="skipped">{rows.length} skipped</span>}
-              {rows.length > 0 && pausedCount > 0 && ' · '}
+              {rows.length > 0 && moved.length > 0 && ' · '}
+              {moved.length > 0 && <span data-shelf-count="moved">{moved.length} moved</span>}
+              {rows.length + moved.length > 0 && pausedCount > 0 && ' · '}
               {pausedCount > 0 && <span data-shelf-count="paused">{pausedCount} paused</span>}
             </span>
             <Chevron aria-hidden className="size-3.5" strokeWidth={1.75} />
@@ -115,6 +127,16 @@ export function SkippedShelf({
           </span>
           {rows.map((row) => (
             <SkippedChip key={row.item.id} row={row} dateStr={dateStr} date={date} />
+          ))}
+        </div>
+      )}
+      {!folded && moved.length > 0 && (
+        <div data-testid="moved-shelf" data-shelf-line={`moved:${dateStr}`} className="flex flex-wrap items-center gap-1.5">
+          <span data-shelf-label data-shelf-cap className="text-muted-foreground/80 mr-1 w-12 shrink-0 text-(length:--text-xs)">
+            Moved
+          </span>
+          {moved.map((m) => (
+            <MovedChip key={m.item.id} moved={m} dateStr={dateStr} />
           ))}
         </div>
       )}
@@ -314,6 +336,69 @@ export function SkippedChip({ row, dateStr, date }: { row: RowItem; dateStr: str
         >
           <CornerUpLeft className="size-2.5" aria-hidden />
         </button>
+      </span>
+    </ItemContextMenu>
+  );
+}
+
+/**
+ * One occurrence done on another day instead (Kirby's pick A, 2027-01-01):
+ * "Gym → Sat" on the day it left. The title opens the item, and the corner arrow
+ * puts it back. The arrow goes once it can't: the occurrence is done, or this
+ * day has gone by (lib/day-moves.ts). Keyed as the row it was, so the planner's
+ * motion finds it (lib/skip-travel.ts).
+ */
+function MovedChip({ moved, dateStr }: { moved: MovedOffDay; dateStr: string }) {
+  const { item, itemType, to } = moved;
+  const moveItemDay = usePlannerStore((s) => s.moveItemDay);
+  const tz = usePlannerStore((s) => s.userTimezone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const selected = useSelectionStore((s) => s.selectedIds.has(item.id));
+  const back = canMoveDayTo({ type: itemType, ...item } as Item, dateStr, null, toDateStr(new Date(), tz));
+  const [y, m, d] = to.split('-').map(Number);
+  return (
+    // Its verbs act on the day it is done on now, not the one it left.
+    <ItemContextMenu item={item} date={new Date(y, m - 1, d, 12)}>
+      <span
+        data-testid="moved-chip"
+        data-item-id={item.id}
+        data-item-kind={itemType}
+        data-settle-key={`${dateStr}|${item.id}`}
+        data-row-variant="moved"
+        data-shelf-chip=""
+        className={cn(
+          'inline-flex h-[22px] min-w-0 max-w-full items-stretch rounded-[5px] text-(length:--text-xs)',
+          selected ? 'bg-[var(--row-selected)]' : 'bg-secondary'
+        )}
+      >
+        <button
+          type="button"
+          onClick={(e) => openRow(e, { itemType, item } as RowItem, to)}
+          title={`Moved to ${formatTargetDay(to)}`}
+          className={cn(
+            'text-muted-foreground hover:text-foreground hover-wash focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 pl-2 focus-visible:ring-2 focus-visible:outline-none',
+            back ? 'rounded-l-[5px] pr-1.5' : 'rounded-[5px] pr-2'
+          )}
+        >
+          <span data-row-title="muted" data-chip-name className="max-w-[190px] truncate">
+            {item.title}
+          </span>
+          <span aria-hidden>→</span>
+          <span className="sr-only">moved to</span>
+          <span className="shrink-0">{dayWord(to, dateStr)}</span>
+        </button>
+        {back && (
+          <button
+            type="button"
+            title="Put back"
+            aria-label={`Put ${item.title} back on ${formatTargetDay(dateStr)}`}
+            data-testid="moved-back-button"
+            data-preview-ok="tap"
+            onClick={() => moveItemDay(item.id, dateStr, null)}
+            className="text-muted-foreground/80 hover:text-foreground hover-wash border-muted-foreground/25 focus-visible:ring-ring inline-grid w-[22px] shrink-0 place-items-center rounded-r-[5px] border-l focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <CornerUpLeft className="size-2.5" aria-hidden />
+          </button>
+        )}
       </span>
     </ItemContextMenu>
   );

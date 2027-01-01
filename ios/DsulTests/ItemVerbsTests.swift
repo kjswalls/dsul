@@ -179,10 +179,9 @@ import Testing
         #expect(body?["date"] as? String == "2026-10-05")
     }
 
-    /// A series takes Reschedule (lib/row-moves.ts `canReschedule`) but not
-    /// Tomorrow: the picked day becomes its start. The sheet keeps the bar for
-    /// the day's verbs and puts Reschedule behind ⋯, with Delete last.
-    @Test func rescheduleMovesASeriesStartAndWaitsBehindMore() async throws {
+    /// Something on every day has no free day to move to: no Tomorrow and no
+    /// Reschedule. Its Date chip still sets the series' start (`takesDate`).
+    @Test func theDateChipMovesASeriesStart() async throws {
         let server = FakeServer()
         await server.on(plannerRoute, .status(200, PlannerJSON.payload(extra: [PlannerJSON.plantsJSON])))
         await server.on(itemRoute(PlannerJSON.plants), .status(200, ok))
@@ -190,10 +189,11 @@ import Testing
         let plants = try #require(planner.item(PlannerJSON.plants))
         let ctx = planner.verbContext(for: plants, day: .selected)
         let offered = planner.offeredVerbs(for: plants, day: .selected)
-        #expect(offered == [.tick, .skip, .pause, .reschedule, .delete])
+        #expect(offered == [.tick, .skip, .pause, .delete])
         let verbs = ItemSheetModel.verbs(plants, ctx, offered: offered)
         #expect(verbs.bar == [.tick, .skip, .pause])
-        #expect(verbs.menu == [.pauseUntil, .reschedule, .delete])
+        #expect(verbs.menu == [.pauseUntil, .delete])
+        #expect(planner.takesDate(plants, on: planner.today))
 
         planner.move(PlannerJSON.plants, to: "2026-10-05")
         let moved = planner.item(PlannerJSON.plants)
@@ -205,6 +205,54 @@ import Testing
         let body = await sentBody(server, PlannerJSON.plants)
         #expect(body?["action"] as? String == "move")
         #expect(body?["date"] as? String == "2026-10-05")
+    }
+
+    /// Tomorrow on a weekly task (Kirby, 2027-01-01): just this one goes, as its own
+    /// write, and a put-back says so with a null.
+    @Test func aRepeatingItemMovesJustThatTurn() async throws {
+        let weekly = PlannerJSON.plantsJSON.replacingOccurrences(
+            of: "\"repeatFrequency\":\"daily\"", with: "\"repeatFrequency\":\"custom\",\"repeatDays\":[4]")
+        let server = FakeServer()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload(extra: [weekly])))
+        await server.on(itemRoute(PlannerJSON.plants), .status(200, ok))
+        let planner = await loaded(server)
+        let plants = try #require(planner.item(PlannerJSON.plants))
+        #expect(planner.offeredVerbs(for: plants, day: .selected)
+            == [.tick, .skip, .pause, .nextDay, .reschedule, .delete])
+
+        // Its own next Thursday is taken; tomorrow is free.
+        #expect(planner.carry(PlannerJSON.plants, to: "2026-10-08", on: planner.today) == nil)
+        #expect(planner.carry(PlannerJSON.plants, to: "2026-10-02", on: planner.today)
+            == .turn(from: "2026-10-01", was: "2026-10-01", to: "2026-10-02"))
+        let moved = try #require(planner.item(PlannerJSON.plants))
+        #expect(moved.startDate == "2026-09-01")
+        #expect(moved.movedDates == ["2026-10-01": "2026-10-02"])
+        #expect(!planner.offeredVerbs(for: moved, day: .selected).contains(.skip))
+        await drain(planner)
+
+        let body = await sentBody(server, PlannerJSON.plants)
+        #expect(body?["action"] as? String == "moveDay")
+        #expect(body?["from"] as? String == "2026-10-01")
+        #expect(body?["to"] as? String == "2026-10-02")
+        #expect(body?["madeOn"] as? String == PlannerJSON.today)
+
+        #expect(planner.moveTurn(PlannerJSON.plants, from: "2026-10-01", to: nil))
+        await drain(planner)
+        let last = await server.requests.last { $0.route == itemRoute(PlannerJSON.plants) }
+        #expect(bodyJSON(last)?["to"] is NSNull)
+    }
+
+    /// A server older than `moveDay` offers no Tomorrow on a repeating item.
+    @Test func anOlderServerMovesNoTurn() async throws {
+        let weekly = PlannerJSON.plantsJSON.replacingOccurrences(
+            of: "\"repeatFrequency\":\"daily\"", with: "\"repeatFrequency\":\"custom\",\"repeatDays\":[4]")
+        let server = FakeServer()
+        await server.on(plannerRoute, .status(200, PlannerJSON.payload(writes: ["complete", "schedule", "skip", "move"],
+                                                                       extra: [weekly])))
+        let planner = await loaded(server)
+        let plants = try #require(planner.item(PlannerJSON.plants))
+        #expect(planner.offeredVerbs(for: plants, day: .selected) == [.tick, .skip])
+        #expect(planner.carry(PlannerJSON.plants, to: "2026-10-02", on: planner.today) == nil)
     }
 
     // MARK: Move to Braindump (Week and blocks PR 3)

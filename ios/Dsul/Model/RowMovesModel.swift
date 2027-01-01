@@ -6,8 +6,8 @@ import Foundation
 // drawer row dropped on the day. Every move is a write this planner already
 // makes, behind the gate the item sheet asks (`offers`, the port of
 // lib/item-verbs.ts's gates plus the server's own): Back to Braindump is
-// `unschedule`, Tomorrow is `move` to `nextDayOf`, Skip today is `skip`, Pick a
-// day is `move` to the day picked, Delete is `deleteItem`. Done is not a move:
+// `unschedule`, Tomorrow is `carry` to `nextDayOf`, Skip today is `skip`, Pick a
+// day is `carry` to the day picked (a repeating item moves just that one), Delete is `deleteItem`. Done is not a move:
 // it stays the row's box, as on the desktop.
 
 /// Where the braindump drawer is (`SamplePlanner.drawer`).
@@ -29,8 +29,8 @@ enum RowMove: Hashable, Sendable, CaseIterable {
     case today
     /// Tomorrow (or "Next day", "Today": `nextDayOf`, as the sheet's bar).
     case nextDay
-    /// Skip today: a habit's or a series' left swipe, which has no Tomorrow
-    /// (it comes back on its own).
+    /// Skip today: a habit's or a series' left swipe (it comes back on its own);
+    /// its Tomorrow and Pick a day move just that one.
     case skip
     /// Pick a day: the day picker, then `move`.
     case pickDay
@@ -155,15 +155,23 @@ extension SamplePlanner {
     // MARK: The item page's foot keys
 
     /// Does the foot's Pick a day move `item`? Where it carries (a one-off,
-    /// one waiting in Braindump too), as a peek offers it; a series' Reschedule stays behind ⋯.
+    /// one waiting in Braindump too), and on a repeating item whose turn can move, as a peek offers it.
     func footPicksDay(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
-        return carries(item, ctx) && offers(.reschedule, item, ctx)
+        return (movesOneTurn(item) || carries(item, ctx)) && offers(.reschedule, item, ctx)
+    }
+
+    /// Does the foot's Tomorrow, tomorrow itself whatever day the page is on, move `item`?
+    private func goesToTomorrow(_ item: SampleItem, _ ctx: VerbContext) -> Bool {
+        guard movesOneTurn(item) else { return carries(item, ctx) }
+        let tomorrow = today.adding(days: 1).description
+        guard offers(.reschedule, item, ctx), let turn = occurrenceToMove(item, ctx) else { return false }
+        return turn.on != tomorrow && turn.allows(tomorrow)
     }
 
     /// The item page's moves for `item` on `day`, only those its kind takes
     /// (Kirby 2026-12-30; lib/phone-moves.ts `itemMoves`): the three carries for
-    /// a one-off, Skip alone for a habit or a series, none inside a project
-    /// block. That is asked of the item as if it were still open, so ticking or
+    /// a one-off, Skip for a habit or a series, with Tomorrow and Pick a day while
+    /// that day's turn can move, none inside a project block. That is asked of the item as if it were still open, so ticking or
     /// skipping it dims its keys in place rather than taking them away. In one
     /// order (Braindump, Tomorrow, Pick a day, Skip, Kirby 2026-12-19: the
     /// swipes' order), each enabled only where its move writes now (the gates the
@@ -189,14 +197,14 @@ extension SamplePlanner {
         unfinished.completedDates = []
         unfinished.skippedDates = []
         let openCtx = verbContext(for: unfinished, on: day)
-        let takes = [offers(.braindump, unfinished, openCtx), carries(unfinished, openCtx), footPicksDay(unfinished, openCtx),
+        let takes = [offers(.braindump, unfinished, openCtx), goesToTomorrow(unfinished, openCtx), footPicksDay(unfinished, openCtx),
                      isSkippable(unfinished) && !unfinished.isSubtask]
         guard takes.contains(true) else { return [] }
         let keys = [
             FootKeyModel(id: FootKeys.braindump, word: "Braindump", systemImage: Self.moveSymbol(.braindump),
                          enabled: offers(.braindump, item, ctx), here: place == .braindump),
             FootKeyModel(id: FootKeys.tomorrow, word: "Tomorrow", systemImage: Self.moveSymbol(.nextDay),
-                         enabled: carries(item, ctx), here: place == .tomorrow),
+                         enabled: goesToTomorrow(item, ctx), here: place == .tomorrow),
             FootKeyModel(id: FootKeys.pickDay, word: "Pick a day", systemImage: Self.moveSymbol(.pickDay),
                          enabled: footPicksDay(item, ctx), here: place == .pick),
             skipKey,
@@ -209,10 +217,8 @@ extension SamplePlanner {
     /// itself, so one planned for next week comes back to tomorrow rather than
     /// going a day further out, as a row's carry would take it. With its Undo.
     func moveToTomorrow(_ id: UUID, day: DayString) {
-        guard let item = item(id), carries(item, verbContext(for: item, on: day)) else { return }
-        let target = today.adding(days: 1).description
-        move(id, to: target)
-        offerUndo(.carried(to: target), before: item)
+        guard let item = item(id), goesToTomorrow(item, verbContext(for: item, on: day)) else { return }
+        if let done = carry(id, to: today.adding(days: 1).description, on: day) { offerUndo(done, before: item) }
     }
 
     // MARK: Swipes and peeks
@@ -220,18 +226,19 @@ extension SamplePlanner {
     /// A row's sorting swipe on `day` (mock #d-r17, G4): right is Back to
     /// Braindump where the item takes it, or Today for a row waiting there;
     /// left is Tomorrow, and pulled
-    /// further, Pick a day, for a one-off that carries; an item that doesn't
-    /// carry (a habit, a series) swipes left to Skip today instead, with no
-    /// pull further (a series' new start day stays behind the sheet's ⋯).
+    /// further, Pick a day, for a one-off that carries; a habit or a series
+    /// swipes left to Skip today instead, and further to Pick a day while
+    /// that turn can move (lib/phone-moves.ts `swipeSidesFor`).
     func swipeMoves(for item: SampleItem, on day: DayString) -> SwipeMoves {
         let ctx = verbContext(for: item, on: day)
         let right: RowMove? = offers(.braindump, item, ctx) ? .braindump : offersToday(item, ctx) ? .today : nil
-        if carries(item, ctx) {
+        if carries(item, ctx) && !movesOneTurn(item) {
             return SwipeMoves(right: right, left: .nextDay,
                               farLeft: offers(.reschedule, item, ctx) ? .pickDay : nil)
         }
         let skips = offersSkip(item, ctx, on: day)
-        return SwipeMoves(right: right, left: skips ? .skip : nil, farLeft: nil)
+        return SwipeMoves(right: right, left: skips ? .skip : nil,
+                          farLeft: footPicksDay(item, ctx) ? .pickDay : nil)
     }
 
     /// Does Today move `item`? One waiting in Braindump, with no day of its
@@ -254,20 +261,17 @@ extension SamplePlanner {
     }
 
     /// A row's peek on `day` (mock #d-r19), after Open: Today for a Braindump
-    /// row, then Tomorrow (or Skip today where it doesn't carry), Back to Braindump, Pick a day, Delete,
+    /// row, then Tomorrow, Skip today (anything that repeats), Back to Braindump, Pick a day, Delete,
     /// each only where it writes.
     func peekMoves(for item: SampleItem, on day: DayString) -> [RowMove] {
         let ctx = verbContext(for: item, on: day)
         var moves: [RowMove] = []
         let carries = self.carries(item, ctx)
         if offersToday(item, ctx) { moves.append(.today) }
-        if carries {
-            moves.append(.nextDay)
-        } else if offersSkip(item, ctx, on: day) {
-            moves.append(.skip)
-        }
+        if carries { moves.append(.nextDay) }
+        if !carries || movesOneTurn(item), offersSkip(item, ctx, on: day) { moves.append(.skip) }
         if offers(.braindump, item, ctx) { moves.append(.braindump) }
-        if carries && offers(.reschedule, item, ctx) { moves.append(.pickDay) }
+        if footPicksDay(item, ctx) { moves.append(.pickDay) }
         if offers(.delete, item, ctx) { moves.append(.delete) }
         return moves
     }
@@ -324,9 +328,8 @@ extension SamplePlanner {
             if undoable { offerUndo(.carried(to: today.description), before: item) }
         case .nextDay:
             guard carries(item, ctx) else { return }
-            let target = nextDayOf(item, ctx)
-            self.move(id, to: target)
-            if undoable { offerUndo(.carried(to: target), before: item) }
+            let done = carry(id, to: nextDayOf(item, ctx), on: day)
+            if undoable, let done { offerUndo(done, before: item) }
         case .skip:
             skip(id, on: day)
             if undoable { offerUndo(.skipped(on: day.description), before: item) }
@@ -339,13 +342,45 @@ extension SamplePlanner {
         }
     }
 
-    /// The Pick a day sheet's move to `day`, with Undo when a swipe opened it.
-    func pickDay(_ id: UUID, to day: DayString) {
+    /// The Pick a day sheet's move to `day` of the row drawn on `from` (the selected
+    /// day unless said), with Undo when a swipe opened it.
+    func pickDay(_ id: UUID, to day: DayString, from: DayString? = nil) {
         let before = item(id)
         let undoable = pickDayFromSwipe
         pickDayFromSwipe = false
-        move(id, to: day.description)
-        if undoable, let before { offerUndo(.carried(to: day.description), before: before) }
+        let done = carry(id, to: day.description, on: from ?? selectedDay)
+        if undoable, let before, let done { offerUndo(done, before: before) }
+    }
+
+    // MARK: One turn of a repeating item
+
+    /// The note under a picker that moves one turn of `id`; nil for an item whose
+    /// own date moves.
+    func turnNote(_ id: UUID) -> String? {
+        return item(id).map(movesOneTurn) == true ? ItemSheetModel.justThisOne : nil
+    }
+
+    /// Why the turn of `id` drawn on `day` can't go to `target`, in the picker's
+    /// words; nil when it can, and for an item whose own date moves.
+    func turnRefusal(_ id: UUID, to target: DayString, on day: DayString) -> String? {
+        guard let item = item(id), movesOneTurn(item) else { return nil }
+        guard let turn = occurrenceToMove(item, verbContext(for: item, on: day)) else { return "Can\u{2019}t move this one" }
+        let date = target.description
+        if date == turn.on { return "Already on " + formatTargetDay(date) }
+        if turn.allows(date) { return nil }
+        return date < today.description ? "That day has gone by" : "Already has " + item.title
+    }
+
+    /// Where the picker opens: the first day from `from` the turn can go to, within
+    /// the month; `from` itself for an item whose own date moves.
+    func firstFreeDay(_ id: UUID, from: DayString, on day: DayString) -> DayString {
+        let start = turnNote(id) == nil ? from : max(from, today)
+        return (0..<31).lazy.map { start.adding(days: $0) }.first { self.turnRefusal(id, to: $0, on: day) == nil } ?? start
+    }
+
+    /// The day the turn of `item` on `day` was moved from ("Fri"), or nil.
+    func cameFrom(_ item: SampleItem, on day: DayString) -> String? {
+        return movedFrom(item, on: day.description).map { dayWord($0, beside: day.description) }
     }
 
     // MARK: Undo (mobile overhaul R2-1)
@@ -391,6 +426,8 @@ extension SamplePlanner {
                 unskip(before.id, on: day)
             case .unschedule:
                 unschedule(before.id, on: today)
+            case .moveDay(let from, let to):
+                moveTurn(before.id, from: from, to: to)
             }
         }
     }

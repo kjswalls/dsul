@@ -107,15 +107,19 @@ describe('the item page’s moves', () => {
     expect(usePickDayStore.getState()).toMatchObject({ itemId: 'item-1' });
   });
 
-  const DAILY = { repeatFrequency: 'daily' };
+  const DAILY = { timeBucket: 'anytime', repeatFrequency: 'daily' };
+  const WEEKLY = { timeBucket: 'anytime', repeatFrequency: 'custom', repeatDays: [new Date(`${day(0)}T12:00:00Z`).getUTCDay()] };
   const HABIT = { type: 'habit', status: 'pending', startDate: undefined, streak: 0, ...DAILY };
   it.each([
     ['a task for today', {}, ['braindump', 'tomorrow', 'pick']],
     ['a task with no day', { startDate: undefined }, ['braindump', 'tomorrow', 'pick']],
     ['a finished task', { status: 'completed' }, ['braindump', 'tomorrow', 'pick']],
-    ['a repeating task', DAILY, ['pick', 'skip']],
-    ['a repeating task done today', { ...DAILY, completedDates: [day(0)] }, ['pick', 'skip']],
-    ['a habit', HABIT, ['skip']],
+    // On every day there is nowhere to move it.
+    ['a daily task', DAILY, ['skip']],
+    ['a daily habit', HABIT, ['skip']],
+    ['a weekly task', WEEKLY, ['tomorrow', 'pick', 'skip']],
+    ['a weekly task done today', { ...WEEKLY, completedDates: [day(0)] }, ['tomorrow', 'pick', 'skip']],
+    ['a weekly habit', { ...HABIT, ...WEEKLY, startDate: undefined }, ['tomorrow', 'pick', 'skip']],
     ['a habit skipped today', { ...HABIT, skippedDates: [day(0)] }, ['skip']],
     ['a task in a project block', { inProjectBlock: true }, []],
     ['a task in a project block next week', { inProjectBlock: true, startDate: day(6) }, []],

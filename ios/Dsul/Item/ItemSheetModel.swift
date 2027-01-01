@@ -307,7 +307,7 @@ enum ItemSheetModel {
     /// The page's ⋯: what the sheet's bar and ⋯ hold that the foot keys and
     /// the title's box don't (Resume, Pause, Pause until), then Delete last.
     /// Reschedule stays where the foot's Pick a day can't stand in for it
-    /// (a series, whose new start day the picker sets; `footPicksDay` false).
+    /// (`footPicksDay` false).
     static func pageMenu(_ verbs: SheetVerbs, footPicksDay: Bool) -> [SheetVerb] {
         var out: [SheetVerb] = []
         for verb in verbs.bar + verbs.menu where verb != .delete {
@@ -336,8 +336,8 @@ enum ItemSheetModel {
     /// - a one-off task-like item: the tick, Tomorrow, Reschedule;
     /// - a recurring task-like item: the tick, Skip or Unskip, Pause.
     /// ⋯ holds whatever of Pause, Pause until and Reschedule the bar doesn't:
-    /// a series' Reschedule (lib/row-moves.ts `canReschedule`) moves its start,
-    /// so it waits there rather than beside the day's verbs. Then Move to
+    /// a repeating item's Reschedule moves just that turn, and waits there rather
+    /// than beside the day's verbs (the page's foot holds it, `footPicksDay`). Then Move to
     /// Braindump where it is offered (a dated one-off task the braindump
     /// doesn't list yet; never the bar's), after Reschedule as the web
     /// declares it. Then Delete, last, in every case it is offered (paused
@@ -797,8 +797,13 @@ enum ItemSheetModel {
     /// picked, else "Reschedule", which moves it there.
     static func rescheduleWords(_ item: SampleItem, _ ctx: VerbContext) -> DayPickWords {
         let title = barLabel(.reschedule, item, ctx)
-        return DayPickWords(title: title, confirmVerb: title == "Reschedule" ? "Move to" : "Schedule for", note: nil)
+        return DayPickWords(title: title, confirmVerb: title == "Reschedule" ? "Move to" : "Schedule for",
+                            note: movesOneTurn(item) ? justThisOne : nil)
     }
+
+    /// What moving one turn of a repeating item says under its picker, the web's
+    /// (components/primitives/move-calendar.tsx).
+    static let justThisOne = "Just this one. The rest stay put."
 
     // MARK: The date
 

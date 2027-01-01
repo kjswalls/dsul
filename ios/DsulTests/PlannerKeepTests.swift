@@ -564,6 +564,8 @@ private final class Disk {
             #"{"capture":{"id":"ID","title":"Milk"}}"#,
             #"{"skip":{"date":"2026-10-01","id":"ID","skipped":true}}"#,
             #"{"move":{"date":"2026-10-02","id":"ID"}}"#,
+            #"{"moveDay":{"from":"2026-10-01","id":"ID","madeOn":"2026-10-01","timeZone":"UTC","to":"2026-10-03"}}"#,
+            #"{"moveDay":{"from":"2026-10-01","id":"ID","madeOn":"2026-10-01","timeZone":"UTC"}}"#,
             #"{"pause":{"id":"ID","paused":true,"pausedUntil":"2026-10-09","timeZone":"UTC"}}"#,
             #"{"edit":{"_1":{"title":{"_0":"Bread"}},"id":"ID"}}"#,
             #"{"edit":{"_1":{"notes":{}},"id":"ID"}}"#,

@@ -266,7 +266,7 @@ enum PlannerJSON {
     /// Every item write the server takes (lib/app-api.ts `ITEM_WRITES`), in
     /// its order, but `snooze` (a notification's, which no sheet verb asks
     /// for). `unschedule` is Move to Braindump (Week and blocks PR 3).
-    static let allWrites = ["complete", "schedule", "skip", "move", "pause", "title", "notes", "delete",
+    static let allWrites = ["complete", "schedule", "skip", "move", "moveDay", "pause", "title", "notes", "delete",
                             "addSubtask", "resetStreak", "priority", "timesPerDay", "reminder", "time", "repeat",
                             "project", "collect", "unschedule", "letGo"]
 
@@ -1389,6 +1389,7 @@ final class DragFlag {
             .capture(id: id, title: "Buy milk"),
             .skip(id: id, date: "2026-10-01", skipped: true),
             .move(id: id, date: "2026-10-02"),
+            .moveDay(id: id, from: "2026-10-01", to: nil, madeOn: "2026-10-01", timeZone: "UTC"),
             .pause(id: id, paused: true, pausedUntil: nil, timeZone: "UTC"),
             .edit(id: id, .title("Big shop")),
             .edit(id: id, .notes(nil)),

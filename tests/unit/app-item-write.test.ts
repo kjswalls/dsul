@@ -877,6 +877,23 @@ describe('moveDay: one occurrence of a repeating item', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('takes a move that waited on the phone past midnight, as of the day it was made', async () => {
+    const WED = '2026-09-30';
+    const stored = { ...GYM, repeat_days: [3] };
+    row = stored;
+    expect((await write({ action: 'moveDay', from: WED, to: SUNDAY })).status).toBe(409);
+    row = stored;
+    expect((await write({ action: 'moveDay', from: WED, to: SUNDAY, madeOn: WED })).status).toBe(200);
+    expect(rpc.mock.calls).toEqual([moveRpc(WED, SUNDAY)]);
+    // Only for so long, and a day still to come is not a day it was made on.
+    rpc.mockClear();
+    row = stored;
+    expect((await write({ action: 'moveDay', from: '2026-08-26', to: SUNDAY, madeOn: '2026-08-26' })).status).toBe(409);
+    row = stored;
+    expect((await write({ action: 'moveDay', from: WED, to: SUNDAY, madeOn: SUNDAY })).status).toBe(409);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('refuses a body with a stray key', async () => {
     expect((await write({ action: 'moveDay', from: DATE, to: SUNDAY, date: DATE })).status).toBe(400);
   });

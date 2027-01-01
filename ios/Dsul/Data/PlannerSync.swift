@@ -173,6 +173,10 @@ final class PlannerSync {
         case skip(id: UUID, date: String, skipped: Bool)
         /// The day to carry the item to.
         case move(id: UUID, date: String)
+        /// One turn of a repeating item, the one the repeat gave `from`, to `to`; nil
+        /// puts it back. `madeOn` is the phone's day when it was made, which the
+        /// server judges it by however late it lands. `timeZone` as on a pause.
+        case moveDay(id: UUID, from: String, to: String?, madeOn: String, timeZone: String?)
         /// `pausedUntil` is the exclusive resume day, with `paused` only; nil
         /// is no end. `timeZone` is the zone the phone read today in, which the
         /// server uses only when the account stores none.
@@ -263,7 +267,7 @@ final class PlannerSync {
                 return (ContainerRef(kind: .routine, id: routineId), .moveMember(item: item, after: after))
             case .holdRoutine(let seasonId, let routineId, let hold):
                 return (ContainerRef(kind: .season, id: seasonId), .holdRoutine(routineId: routineId, hold: hold))
-            case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .addSubtask, .resetStreak,
+            case .complete, .schedule, .capture, .skip, .move, .moveDay, .pause, .edit, .delete, .addSubtask, .resetStreak,
                  .unschedule, .letGo, .collect, .snooze, .container, .createContainer, .addHabit, .createItem, .goal:
                 return nil
             }
@@ -297,7 +301,7 @@ final class PlannerSync {
             case .snooze:
                 return []
             case .complete(let id, _, _, _), .schedule(let id, _, _), .capture(let id, _), .skip(let id, _, _),
-                 .move(let id, _), .pause(let id, _, _, _), .edit(let id, _), .addSubtask(let id, _, _),
+                 .move(let id, _), .moveDay(let id, _, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .addSubtask(let id, _, _),
                  .resetStreak(let id), .unschedule(let id), .letGo(let id), .goal(let id, _, _, _):
                 return [.item(id)]
             case .createItem(let body):
@@ -330,7 +334,7 @@ final class PlannerSync {
             case .addHabit(let routineId, _):
                 // 404 for a routine the user doesn't hold live.
                 return [.container(ContainerRef(kind: .routine, id: routineId))]
-            case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .resetStreak, .unschedule,
+            case .complete, .schedule, .capture, .skip, .move, .moveDay, .pause, .edit, .delete, .resetStreak, .unschedule,
                  .letGo, .snooze, .container, .createContainer, .createItem, .goal:
                 return []
             }
@@ -906,6 +910,8 @@ final class PlannerSync {
             try await api.skip(id: id, date: date, skipped: skipped)
         case .move(let id, let date):
             try await api.move(id: id, date: date)
+        case .moveDay(let id, let from, let to, let madeOn, let timeZone):
+            try await api.moveDay(id: id, from: from, to: to, madeOn: madeOn, timeZone: timeZone)
         case .pause(let id, let paused, let pausedUntil, let timeZone):
             try await api.pause(id: id, paused: paused, pausedUntil: pausedUntil, timeZone: timeZone)
         case .edit(let id, let edit):
@@ -1501,7 +1507,7 @@ final class PlannerSync {
                 // (R2-2) A 200 says the habit is in the routine, last.
                 member = true
                 anchor = nil
-            case .complete, .schedule, .capture, .skip, .move, .pause, .edit, .delete, .addSubtask, .resetStreak,
+            case .complete, .schedule, .capture, .skip, .move, .moveDay, .pause, .edit, .delete, .addSubtask, .resetStreak,
                  .unschedule, .letGo, .snooze, .container, .createContainer, .holdRoutine, .createItem, .goal:
                 // No other write names a membership.
                 continue
@@ -1673,6 +1679,8 @@ final class PlannerSync {
             return skipping(item, on: date, skipped: skipped)
         case .move(_, let date):
             return moving(item, to: date)
+        case .moveDay(_, let from, let to, _, _):
+            return movingDay(item, from: from, to: to)
         case .pause(_, let paused, let pausedUntil, let zone):
             let readIn = zone ?? timeZone
             let day = toDateStr(sentAt, timeZone: readIn)?.description ?? today

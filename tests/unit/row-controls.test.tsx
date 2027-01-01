@@ -25,6 +25,7 @@ vi.mock('@/lib/db', () => ({
   restoreItem: vi.fn(async () => {}),
   setItemCompletion: vi.fn(async () => {}),
   setItemSkip: vi.fn(async () => {}),
+  setItemMove: vi.fn(async () => {}),
   createProject: vi.fn(async () => {}),
   updateProject: vi.fn(async () => {}),
   deleteProject: vi.fn(async () => {}),
@@ -110,6 +111,8 @@ const fixtures = (): Item[] => [
     dailyCounts: {},
     repeatFrequency: 'daily',
   } as Item,
+  // Tuesdays (today) and Fridays.
+  task('weekly', { repeatFrequency: 'custom', repeatDays: [2, 5], startDate: '2026-07-01', startTime: '10:00', duration: 60 }),
 ];
 
 beforeEach(() => {
@@ -174,7 +177,7 @@ describe('day row: who gets the controls', () => {
     expect(braindumpBtn()).not.toBeNull();
   });
 
-  it('a recurring task gets neither — Skip today is its answer', () => {
+  it('a daily task gets neither: Skip today is its answer', () => {
     renderRow('daily');
     expect(tomorrowBtn()).toBeNull();
     expect(braindumpBtn()).toBeNull();
@@ -244,13 +247,13 @@ describe('reschedule: pick any day', () => {
     fireEvent.click(within(popover).getByRole('button', { name }));
   };
 
-  it('one-off and recurring open tasks get it; the rest are refused', () => {
-    for (const id of ['one-off', 'daily']) {
+  it('a one-off and a task with a free day get it; the rest are refused', () => {
+    for (const id of ['one-off', 'weekly']) {
       renderRow(id);
       expect(rescheduleBtn()).not.toBeNull();
       cleanup();
     }
-    for (const id of ['done', 'cancelled', 'in-block', 'habit']) {
+    for (const id of ['done', 'cancelled', 'in-block', 'habit', 'daily']) {
       renderRow(id);
       expect(rescheduleBtn()).toBeNull();
       cleanup();
@@ -266,11 +269,25 @@ describe('reschedule: pick any day', () => {
     expect(screen.queryByTestId('item-reschedule-popover')).toBeNull();
   });
 
-  it('moves a recurring series start to the picked day', () => {
-    renderRow('daily');
-    pick(/July 20/);
-    expect(taskById('daily').startDate).toBe('2026-07-20');
-    expect(taskById('daily').repeatFrequency).toBe('daily');
+  it('moves just the one occurrence of a repeating task, and only to a free day', () => {
+    renderRow('weekly');
+    fireEvent.click(rescheduleBtn()!);
+    const popover = screen.getByTestId('item-reschedule-popover');
+    // Its own Friday, and a day gone by.
+    expect(within(popover).getByRole('button', { name: /July 17/ })).toBeDisabled();
+    expect(within(popover).getByRole('button', { name: /July 13/ })).toBeDisabled();
+    expect(within(popover).getByTestId('move-taken-key').textContent).toBe('Already has weekly');
+    fireEvent.click(within(popover).getByRole('button', { name: /July 20/ }));
+    expect(taskById('weekly').movedDates).toEqual({ [TODAY]: '2026-07-20' });
+    expect(taskById('weekly').startDate).toBe('2026-07-01');
+    expect(screen.queryByTestId('item-reschedule-popover')).toBeNull();
+  });
+
+  it('carries the one occurrence to tomorrow', () => {
+    renderRow('weekly');
+    fireEvent.click(tomorrowBtn()!);
+    expect(taskById('weekly').movedDates).toEqual({ [TODAY]: TOMORROW });
+    expect(taskById('weekly').startDate).toBe('2026-07-01');
   });
 
   it('a braindump row keeps Schedule and Delete in one capsule, like the planner rows', () => {
@@ -469,13 +486,14 @@ describe('schedule block controls', () => {
     expect(screen.getByTestId('block-controls')).toBeInTheDocument();
   });
 
-  it('a recurring block offers Reschedule alone (the carries would rewrite the series)', () => {
-    render(<LiveBlock id="daily" />);
+  it('a repeating block moves its one occurrence, never to the braindump', () => {
+    render(<LiveBlock id="weekly" />);
     hover();
     const controls = screen.getByTestId('block-controls');
     expect(within(controls).getByTestId('item-reschedule-button')).toBeInTheDocument();
-    expect(within(controls).queryByTestId('item-tomorrow-button')).toBeNull();
     expect(within(controls).queryByTestId('item-unschedule-button')).toBeNull();
+    fireEvent.click(within(controls).getByTestId('item-tomorrow-button'));
+    expect(taskById('weekly').movedDates).toEqual({ [TODAY]: TOMORROW });
   });
 
   it.each(['done', 'in-block'])('%s renders no empty capsule', (id) => {

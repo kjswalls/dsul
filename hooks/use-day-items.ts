@@ -6,7 +6,7 @@ import { usePlannerStore } from '@/lib/planner-store';
 import { useAwayStore } from '@/lib/away-store';
 import { useViewStore } from '@/lib/view-store';
 import { toDateStr } from '@/lib/recurrence';
-import { pausedOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
+import { movedOff, pausedOn, deriveDayItems, type DayItems, type DayItemsInput } from '@/lib/day-items';
 import { inactiveItemIdsOn } from '@/lib/active';
 import { useGoalFilterIds } from '@/lib/extension-gates';
 
@@ -106,7 +106,9 @@ export function useDayItemsForDates(dates: Date[]): DayItems[] {
           // in the right column rather than blanking or filling all seven.
           inactiveItemIds: inactiveItemIdsOn(items, dateStr, ctx),
         };
-        const day = deriveDayItems(input);
+        const moved = movedOff(input);
+        const derived = deriveDayItems(input);
+        const day = moved ? { ...derived, moved } : derived;
         // Paused things never sit among the day's rows. With Display's Show
         // paused on (the default, Kirby 2026-12-13) they gather on the day's
         // Paused line; off, they are hidden everywhere.

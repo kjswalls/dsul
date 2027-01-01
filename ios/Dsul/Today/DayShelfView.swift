@@ -2,11 +2,11 @@ import DsulCore
 import SwiftUI
 
 /// (Calm Today) The day's foot, after the web's skipped-shelf.tsx: a hairline,
-/// then "Skipped" and its chips, then "Paused" and its chips, each line
-/// wrapping. A chip is compact (27pt, 13pt words at the default text size,
+/// then "Skipped" and its chips, "Moved" and its chips ("Gym → Sat"), then "Paused"
+/// and its chips, each line wrapping. A chip is compact (27pt, 13pt words at the default text size,
 /// both following the phone's Text Size): the title opens the item
-/// (or a paused routine's or season's page), a small key on its right unskips
-/// or resumes. The key is always shown, so the phone needs no hover. Neutral
+/// (or a paused routine's or season's page), a small key on its right unskips,
+/// puts back or resumes. The key is always shown, so the phone needs no hover. Neutral
 /// inks only: lime is never spent on a decision already made.
 ///
 /// On the phone both lines start folded into one counted line (Kirby's
@@ -27,6 +27,7 @@ struct DayShelfView: View {
 
     private var summary: String {
         [shelf.skipped.isEmpty ? nil : "\(shelf.skipped.count) skipped",
+         shelf.moved.isEmpty ? nil : "\(shelf.moved.count) moved",
          shelf.paused.isEmpty ? nil : "\(shelf.paused.count) paused"]
             .compactMap { $0 }
             .joined(separator: " · ")
@@ -52,6 +53,9 @@ struct DayShelfView: View {
                 .accessibilityValue(Text(open ? "Open" : "Folded"))
                 if open && !shelf.skipped.isEmpty {
                     line(DayShelf.skippedLabel, chips: shelf.skipped, mark: "forward.end")
+                }
+                if open && !shelf.moved.isEmpty {
+                    line(DayShelf.movedLabel, chips: shelf.moved, mark: "calendar")
                 }
                 if open && !shelf.paused.isEmpty {
                     line(DayShelf.pausedLabel, chips: shelf.paused, mark: "moon")
@@ -116,6 +120,12 @@ private struct ShelfChipView: View {
                         .font(.caption)
                         .foregroundStyle(Color.primary.opacity(0.8))
                         .lineLimit(1)
+                    if let went = chip.went {
+                        Text("\u{2192} " + went)
+                            .font(.caption)
+                            .foregroundStyle(Color.secondary)
+                            .fixedSize()
+                    }
                 }
                 .padding(.leading, 10)
                 .padding(.trailing, chip.canAct ? 8 : 10)
@@ -131,7 +141,7 @@ private struct ShelfChipView: View {
                     .fill(Color(.separator))
                     .frame(width: 1 / 3, height: height * 0.55)
                 Button(action: onKey) {
-                    Image(systemName: chip.keyWord == DayShelf.unskipWord ? "arrow.uturn.backward" : "play.fill")
+                    Image(systemName: chip.keyWord == DayShelf.resumeWord ? "play.fill" : "arrow.uturn.backward")
                         .font(.caption2.weight(.bold))
                         .imageScale(.small)
                         .foregroundStyle(Color.secondary)
@@ -147,7 +157,7 @@ private struct ShelfChipView: View {
         }
         .background(Capsule().fill(Color(.tertiarySystemFill)))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(chip.title), \(spokenState)"))
+        .accessibilityLabel(Text("\(chip.title), \(spokenState)" + (chip.went.map { " to " + $0 } ?? "")))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens details")
         .accessibilityAction { onOpen() }

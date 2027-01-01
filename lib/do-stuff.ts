@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import { create } from 'zustand';
 import { usePlannerStore } from './planner-store';
-import { ITEM_VERBS, occurrenceOn, type VerbContext } from './item-verbs';
+import { ITEM_VERBS, occurrenceOn, occurrenceToMove, type VerbContext } from './item-verbs';
 import { milestoneItemIds } from './goals';
 import { toDateStr } from './recurrence';
 import { isRowCompletedOn, type SortableRow } from './sort-rows';
@@ -550,7 +550,13 @@ export function makeItSo(plan: {
   for (const [id, day] of all) {
     const item = fresh(id);
     if (!item) continue;
-    if (!ITEM_VERBS.reschedule.eligible(item, todayContext(item))) continue;
+    const ctx = todayContext(item);
+    if (!ITEM_VERBS.reschedule.eligible(item, ctx)) continue;
+    // A repeating item's turn moves alone, never with the bulk carry's dates.
+    if (occurrenceToMove(item, ctx)) {
+      ITEM_VERBS.reschedule.run(item, ctx, day);
+      continue;
+    }
     byDay.set(day, [...(byDay.get(day) ?? []), id]);
   }
   for (const [day, ids] of byDay) planner().moveTasksToDate(ids, day);

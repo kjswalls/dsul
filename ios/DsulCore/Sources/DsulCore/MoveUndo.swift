@@ -8,7 +8,7 @@ import Foundation
 // history, which the iPhone has no copy of. So the inverse is worked out here
 // from the item as it was before the move, and every step is a write the
 // phone already sends (POST /api/app/items/:id `move`, `schedule`, `time`,
-// `skip`, `unschedule`), behind the same rebase rules as any other write (PlannerSync). The
+// `skip`, `unschedule`, `moveDay`), behind the same rebase rules as any other write (PlannerSync). The
 // moves it inverts are VerbWrites.swift's `moving`, `unscheduling` and
 // `skipping` (lib/planner-store.ts moveTaskToDate, unscheduleTask,
 // setItemSkipped); keep the three in step.
@@ -21,6 +21,9 @@ public enum SortingMoveDone: Hashable, Sendable {
     case carried(to: String)
     /// Skip today on `date` (`skipping`).
     case skipped(on: String)
+    /// One turn of a repeating item, the one the repeat gave `from`, off the day
+    /// it was on (`was`) to another (`movingDay`).
+    case turn(from: String, was: String, to: String)
 }
 
 /// One write of an Undo, in order.
@@ -36,6 +39,8 @@ public enum MoveUndoStep: Hashable, Sendable {
     case unskip(date: String)
     /// `unschedule`: off every day again, back in Braindump.
     case unschedule
+    /// `moveDay`: the turn of `from` back on the day it was on; nil is its own.
+    case moveDay(from: String, to: String?)
 }
 
 /// The writes that undo `move`, worked out from `before`, the item as it was
@@ -56,6 +61,8 @@ public func moveUndoSteps(_ move: SortingMoveDone, before: Item) -> [MoveUndoSte
     switch move {
     case .skipped(let date):
         return [.unskip(date: date)]
+    case .turn(let from, let was, _):
+        return [.moveDay(from: from, to: was == from ? nil : was)]
     case .carried:
         guard !before.isHabit else { return nil }
         if let date = nonEmptyDate(before.startDate) { return [.move(date: date)] }
@@ -98,7 +105,7 @@ public enum MoveUndoCopy {
         switch move {
         case .braindump:
             return "Back in Braindump"
-        case .carried(let date):
+        case .carried(let date), .turn(_, _, let date):
             guard let day = DayString(date) else { return "Moved" }
             if day == today { return "Moved to Today" }
             if day == today.adding(days: 1) { return "Moved to Tomorrow" }

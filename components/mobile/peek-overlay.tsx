@@ -23,7 +23,7 @@ import { formatDuration } from '@/components/primitives/pills';
 import { usePeekStore, usePickDayStore, type PeekTarget } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { ITEM_VERBS, isDoneOn, isSkippedOn, occurrenceOn } from '@/lib/item-verbs';
-import { canBraindump, canPickDay, canToday, canTomorrow, moveWords, phoneVerbContext, runPhoneMove } from '@/lib/phone-moves';
+import { canBraindump, canPickDay, canSkipDay, canToday, canTomorrow, moveWords, phoneVerbContext, runPhoneMove } from '@/lib/phone-moves';
 import { openEditFor } from '@/lib/ui-store';
 import { openContainer } from '@/lib/open-container';
 import { setGateOn } from '@/lib/gate-toggle';
@@ -679,7 +679,8 @@ function ItemPeek({ target }: { target: Extract<PeekTarget, { kind: 'item' }> })
   if (canTomorrow(item, ctx)) {
     // Re-gated in the write, which leaves the Undo line above bar D.
     keys.push({ id: 'tomorrow', label: words.tomorrow, icon: ArrowRight, run: () => runPhoneMove('tomorrow', target.id, target.dateStr) });
-  } else if (ITEM_VERBS.skip.eligible(item, ctx)) {
+  }
+  if (canSkipDay(item, ctx)) {
     keys.push({ id: 'skip', label: words.skip, icon: Ban, run: () => runPhoneMove('skip', target.id, target.dateStr) });
   }
   if (canBraindump(item, ctx)) {

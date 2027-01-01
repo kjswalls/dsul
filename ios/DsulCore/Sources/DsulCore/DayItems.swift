@@ -393,3 +393,30 @@ public func pausedOn(
     }
     return out.count > 0 ? out : nil
 }
+
+/// lib/day-items.ts `movedOff`: what was moved off this day and would otherwise
+/// have had a row on it, with the day it went to, for the day's Moved line. Asked
+/// of the real pipeline, as `pausedOn`: the day is derived again for just those
+/// items with the move lifted. Display's filters are the caller's.
+public func movedOff(
+    items: [Item],
+    projects: [Project],
+    date: DayString,
+    timeZone: String,
+    inactive: Set<UUID>
+) -> [(item: Item, to: String)] {
+    let day = date.description
+    var left: [UUID: (item: Item, to: String)] = [:]
+    let lifted = items.compactMap { item -> Item? in
+        guard item.movedDates[day] != nil, let to = movedTo(item, day) else { return nil }
+        left[item.id] = (item, to)
+        var back = item
+        back.movedDates = [:]
+        return back
+    }
+    guard !lifted.isEmpty else { return [] }
+    let split = project(lifted)
+    return flattenDayRows(deriveDayItems(tasks: split.tasks, habits: split.habits, projects: projects, date: date,
+                                         timeZone: timeZone, showCompletedTasks: true, inactive: inactive))
+        .compactMap { left[$0.id] }
+}

@@ -2,18 +2,18 @@
 
 import { useRef } from 'react';
 import { CalendarDays } from 'lucide-react';
-import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { MoveCalendar } from '@/components/primitives/move-calendar';
 import { RowControl } from '@/components/primitives/row-control';
-import { parseDay } from '@/lib/collections';
+import type { OccurrenceMove } from '@/lib/row-moves';
 
 /**
  * "Put it on a day I choose" — the open-ended sibling of the next-day carry: a
  * RowControl that opens a calendar. One component for every surface that
  * offers it (day rows, schedule blocks, braindump rows, console member rows),
  * so the picker can't drift between them. WHICH items may take it is the
- * `canReschedule` (lib/row-moves.ts): the next-day verb's gate with the day left
- * open, plus recurring tasks; callers ask that, this only renders.
+ * `reschedule` verb's gate (lib/item-verbs.ts); callers ask that, this only
+ * renders. A repeating item passes `move`, its one occurrence.
  *
  * Controlled, because every host reveals its controls on hover: the host keeps
  * the capsule pinned visible while `open`, or the trigger would fade out from
@@ -29,7 +29,9 @@ export function RescheduleControl({
   value,
   todayStr,
   onPick,
-  label = value ? 'Reschedule' : 'Schedule',
+  move,
+  title,
+  label = value || move ? 'Reschedule' : 'Schedule',
   testId,
   popoverTestId,
 }: {
@@ -41,6 +43,10 @@ export function RescheduleControl({
    *  read here: every row would otherwise subscribe to the store for it. */
   todayStr: string;
   onPick: (dateStr: string) => void;
+  /** The one occurrence that moves, for a repeating item. */
+  move?: OccurrenceMove | null;
+  /** The item's title, named under the days that already have it. */
+  title?: string;
   label?: string;
   testId?: string;
   popoverTestId?: string;
@@ -70,16 +76,13 @@ export function RescheduleControl({
           if (anchorRef.current?.contains(e.target as Node)) e.preventDefault();
         }}
       >
-        <Calendar
-          mode="single"
-          selected={parseDay(value)}
-          defaultMonth={parseDay(value) ?? parseDay(todayStr)}
-          onSelect={(date) => {
-            if (!date) return;
-            const y = date.getFullYear();
-            const m = String(date.getMonth() + 1).padStart(2, '0');
-            const d = String(date.getDate()).padStart(2, '0');
-            onPick(`${y}-${m}-${d}`);
+        <MoveCalendar
+          value={value}
+          todayStr={todayStr}
+          move={move}
+          title={title}
+          onPick={(day) => {
+            onPick(day);
             onOpenChange(false);
           }}
           initialFocus

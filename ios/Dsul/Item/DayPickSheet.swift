@@ -37,16 +37,24 @@ struct DayPickSheet: View {
     /// The days a tap picks outright, over the calendar (Today, Tomorrow and
     /// Next week on Pick a day, as phone web's pick-day-sheet.tsx).
     let quick: [QuickDay]
+    /// Why a day can't be picked ("Already has Gym"), said on the confirm button in
+    /// place of the day; nil takes it.
+    let refusal: (DayString) -> String?
     let onPick: (DayString) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Date
+    /// A day went through: the sheet is on its way out, and what the pick left
+    /// behind is no reason to refuse it.
+    @State private var sent = false
 
     init(words: DayPickWords, initial: DayString, earliest: DayString?, quick: [QuickDay] = [],
+         refusal: @escaping (DayString) -> String? = { _ in nil },
          onPick: @escaping (DayString) -> Void) {
         self.words = words
         self.earliest = earliest
         self.quick = quick
+        self.refusal = refusal
         self.onPick = onPick
         let start = earliest.map { Swift.max(initial, $0) } ?? initial
         _picked = State(initialValue: start.localDate())
@@ -79,17 +87,17 @@ struct DayPickSheet: View {
             }
             .safeAreaBar(edge: .bottom) {
                 Button {
-                    onPick(pickedDay)
-                    dismiss()
+                    pick(pickedDay)
                 } label: {
-                    Text(words.confirmVerb + " " + formatTargetDay(pickedDay.description))
+                    Text(reason(pickedDay) ?? words.confirmVerb + " " + formatTargetDay(pickedDay.description))
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color(.systemBackground))
+                        .foregroundStyle(reason(pickedDay) == nil ? Color(.systemBackground) : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(Capsule().fill(Color.primary))
+                        .background(Capsule().fill(reason(pickedDay) == nil ? Color.primary : Color(.tertiarySystemFill)))
                         .contentShape(Capsule())
                 }
+                .disabled(reason(pickedDay) != nil)
                 .buttonStyle(PressScaleStyle(scale: 0.97))
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -106,16 +114,26 @@ struct DayPickSheet: View {
         .presentationDetents([.large])
     }
 
+    private func reason(_ day: DayString) -> String? {
+        return sent ? nil : refusal(day)
+    }
+
+    private func pick(_ day: DayString) {
+        guard !sent else { return }
+        sent = true
+        onPick(day)
+        dismiss()
+    }
+
     private var quickKeys: some View {
         HStack(spacing: 8) {
             ForEach(quick) { key in
                 Button {
-                    onPick(key.day)
-                    dismiss()
+                    pick(key.day)
                 } label: {
                     Text(key.word)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(reason(key.day) == nil ? Color.primary : Color.secondary.opacity(0.6))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -124,7 +142,8 @@ struct DayPickSheet: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
-                .accessibilityHint(formatTargetDay(key.day.description))
+                .disabled(reason(key.day) != nil)
+                .accessibilityHint(reason(key.day) ?? formatTargetDay(key.day.description))
             }
         }
         .padding(.top, 4)

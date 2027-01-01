@@ -7,6 +7,7 @@ import Foundation
 //   `toggleHabitStatus('skipped' | 'pending')` and moves a task-like item's
 //   `skippedDates` alone;
 // - `moving`: `moveTaskToDate`;
+// - `movingDay`: `moveItemDay`, one turn of a repeating item;
 // - `pausing`: `setItemPaused`, as the patch `resolvePauseWrite` (Active.swift)
 //   resolves, which is the rule the server applies to the same request;
 // - `unscheduling` (Week and blocks PR 3): `unscheduleTask`, Move to
@@ -78,6 +79,16 @@ public func moving(_ item: Item, to dateStr: String) -> Item {
     var next = item
     next.startDate = dateStr
     next.timeBucket = item.timeBucket ?? "anytime"
+    return next
+}
+
+/// The item with its turn of `from` done on `to` instead (nil, or `from`: back on
+/// its own day), lib/day-moves.ts's write in the store's `moveItemDay`. Nothing else
+/// about it changes: the series, its time and its ticks stay. Whether the day is free
+/// is the caller's to ask (`canMoveDayTo`).
+public func movingDay(_ item: Item, from: String, to: String?) -> Item {
+    var next = item
+    next.movedDates[from] = to == from ? nil : to
     return next
 }
 

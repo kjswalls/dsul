@@ -54,6 +54,7 @@ import {
 } from './item-intents';
 import { withChangedAt } from './item-created';
 import { getItemTypeConfig, isCheckinEligible, isCollectible, isMilestoneEligible } from './item-registry';
+import { addDaysStr } from './container-schedule';
 import { firstRepeatDayFrom, toDateStr } from './recurrence';
 import {
   editPatch,
@@ -236,6 +237,8 @@ const ItemWriteActions = z.discriminatedUnion('action', [
       from: DateStrSchema,
       /** The day to do it on; null puts it back on its own. */
       to: DateStrSchema.nullable(),
+      /** The phone's day when the move was made, for one that waited offline past midnight. */
+      madeOn: DateStrSchema.optional(),
       /** The device's zone, used only when the account has no usable one stored. */
       timeZone: z.string().max(100).optional(),
     })
@@ -1434,7 +1437,7 @@ async function dispatchItemWrite(ctx: WriteContext, body: ItemWrite, opts: AppWr
       case 'move':
         return await move(ctx, body);
       case 'moveDay':
-        return answer(await applyMoveDay(ctx, body, await todayFor(ctx, body.timeZone)));
+        return answer(await applyMoveDay(ctx, body, madeOn(body.madeOn, await todayFor(ctx, body.timeZone))));
       case 'pause':
         return await pause(ctx, body);
       case 'title':
@@ -1649,6 +1652,18 @@ async function move(ctx: WriteContext, body: IntentBody<'move'>): Promise<Respon
 /** Today where the person is: a move may not land before it. */
 async function todayFor(ctx: WriteContext, deviceZone: string | undefined): Promise<string> {
   return toDateStr(new Date(), await pauseZone(ctx.client, ctx.userId, deviceZone));
+}
+
+/** How long a move may wait on a phone with no signal and still count as made on its own day. */
+const WAITED_DAYS = 30;
+
+/**
+ * The day a move is judged against: the one it was made on, when it waited on
+ * the phone past midnight, else today. Thursday's gym moved to Saturday on
+ * Thursday evening stands when the phone is back online on Friday.
+ */
+function madeOn(day: string | undefined, todayStr: string): string {
+  return day && day < todayStr && day >= addDaysStr(todayStr, -WAITED_DAYS) ? day : todayStr;
 }
 
 /**

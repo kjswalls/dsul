@@ -146,7 +146,7 @@ struct BucketsLayout: View {
                                 case .part(let bucket):
                                     PartPage(bucket: bucket, items: buckets[bucket] ?? [], nowMin: nowMin,
                                              nowPart: nowPart, next: next,
-                                             shelf: Self.partShelf(shelf, skipped: (filed[bucket] ?? []).map(\.id)),
+                                             shelf: Self.partShelf(shelf, bucket, skipped: (filed[bucket] ?? []).map(\.id)),
                                              showsFold: openedOn == item, dayDone: dayDone,
                                              showsDoneRows: $showsDoneRows) { next in
                                         if let next { pick(.part(next)) } else { openTomorrow() }
@@ -195,14 +195,14 @@ struct BucketsLayout: View {
         .onChange(of: planner.today) { _, _ in open() }
     }
 
-    /// A part's page's foot: the day's Skipped chips from that part alone,
-    /// and no Paused line (All holds it).
-    static func partShelf(_ shelf: DayShelf, skipped ids: [UUID]) -> DayShelf {
+    /// A part's page's foot: the day's Skipped and Moved chips from that
+    /// part alone, and no Paused line (All holds it).
+    static func partShelf(_ shelf: DayShelf, _ part: DayBucket, skipped ids: [UUID]) -> DayShelf {
         let mine = Set(ids)
         return DayShelf(skipped: shelf.skipped.filter { chip in
             if case .skipped(let id) = chip.kind { return mine.contains(id) }
             return false
-        }, paused: [])
+        }, moved: shelf.moved.filter { $0.part == part }, paused: [])
     }
 
     /// The tabs' row: 38pt, and 6pt above and below.
@@ -434,6 +434,7 @@ private struct PartRow: View {
                 streaksEnabled: planner.settings.streaksEnabled,
                 steps: planner.stepProgress(of: item, on: planner.selectedDay),
                 meta: meta,
+                cameFrom: planner.cameFrom(item, on: planner.selectedDay),
                 onToggle: {
                     withAnimation(.snappy) { planner.toggle(item.id) }
                 },

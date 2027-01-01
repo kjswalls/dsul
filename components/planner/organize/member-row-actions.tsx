@@ -15,7 +15,8 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react';
-import { Calendar } from '@/components/ui/calendar';
+import { MoveCalendar } from '@/components/primitives/move-calendar';
+import type { OccurrenceMove } from '@/lib/row-moves';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,11 +31,11 @@ import { RowControl, RowControlDivider, RowControlGroup } from '@/components/pri
 import { RescheduleControl } from '@/components/primitives/reschedule-control';
 import { usePlannerStore } from '@/lib/planner-store';
 import { useUIStore } from '@/lib/ui-store';
-import { useToday, parseDay } from '@/lib/collections';
+import { useToday } from '@/lib/collections';
 import { milestoneItemIds } from '@/lib/goals';
 import { toDateStr } from '@/lib/recurrence';
 import { useBraindumpArrows } from '@/hooks/use-braindump-arrows';
-import { ITEM_VERBS, type VerbContext, type VerbId } from '@/lib/item-verbs';
+import { ITEM_VERBS, occurrenceToMove, type VerbContext, type VerbId } from '@/lib/item-verbs';
 import { addDaysStr, weekStartOf, type OccurrenceState } from '@/lib/container-schedule';
 import { ItemContextMenu, ItemMenuRow } from '@/components/planner/item-context-menu';
 import { cn } from '@/lib/utils';
@@ -146,6 +147,8 @@ export interface Verbs {
   pause?: () => void;
   resume?: () => void;
   nextDay?: { label: string; detail: string; run: () => void };
+  /** Today's turn of a repeating item, which is all Reschedule moves of it. */
+  turn?: OccurrenceMove | null;
   reschedule?: (dateStr: string) => void;
   braindump?: () => void;
   remove: () => void;
@@ -195,6 +198,8 @@ export function useVerbs(
   const perDay = (id: VerbId) => sameDay(() => ITEM_VERBS[id].run(item, now()));
   const anyDay = (id: VerbId) => () => ITEM_VERBS[id].run(item, ctx);
 
+  // A repeating item's put-off verbs move today's turn alone.
+  const turn = occurrenceToMove(item, ctx);
   const verbs: Verbs = { remove: () => onRemove?.(item.id), del: anyDay('delete') };
   // One checkbox, three meanings: a skipped day's box undoes the skip.
   if (can('unskip')) verbs.tick = { label: ITEM_VERBS.unskip.label(item, ctx), run: perDay('unskip') };
@@ -207,10 +212,16 @@ export function useVerbs(
     verbs.nextDay = {
       label: ITEM_VERBS.nextDay.label(item, ctx),
       detail: ITEM_VERBS.nextDay.detail!(item, ctx)!,
-      run: anyDay('nextDay'),
+      run: turn ? perDay('nextDay') : anyDay('nextDay'),
     };
   }
-  if (can('reschedule')) verbs.reschedule = (dateStr) => ITEM_VERBS.reschedule.run(item, ctx, dateStr);
+  if (can('reschedule')) {
+    verbs.turn = turn;
+    verbs.reschedule = (dateStr) =>
+      turn
+        ? sameDay(() => ITEM_VERBS.reschedule.run(item, now(), dateStr))()
+        : ITEM_VERBS.reschedule.run(item, ctx, dateStr);
+  }
   if (can('braindump')) verbs.braindump = anyDay('braindump');
   return verbs;
 }
@@ -268,6 +279,8 @@ function MemberCapsule({
             onOpenChange={setPicking}
             todayStr={todayStr}
             value={(item as { startDate?: string }).startDate}
+            move={v.turn}
+            title={item.title}
             onPick={v.reschedule}
             label="Reschedule"
             testId="member-reschedule"
@@ -337,13 +350,13 @@ function MemberMenu({
           <DropdownMenuSub>
             <DropdownMenuSubTrigger data-testid="member-menu-reschedule">
               <CalendarDays className="size-3.5" />
-              {(item as { startDate?: string }).startDate ? 'Reschedule' : 'Schedule'}
+              {v.turn || (item as { startDate?: string }).startDate ? 'Reschedule' : 'Schedule'}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="p-0">
               <div className="p-1">
-                <DropdownMenuItem onSelect={() => v.reschedule!(todayStr)}>Today</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => v.reschedule!(addDaysStr(todayStr, 1))}>Tomorrow</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => v.reschedule!(nextWeek)}>Next week</DropdownMenuItem>
+                <DropdownMenuItem disabled={!!v.turn} onSelect={() => v.reschedule!(todayStr)}>Today</DropdownMenuItem>
+                <DropdownMenuItem disabled={!!v.turn && !v.turn.allows(addDaysStr(todayStr, 1))} onSelect={() => v.reschedule!(addDaysStr(todayStr, 1))}>Tomorrow</DropdownMenuItem>
+                <DropdownMenuItem disabled={!!v.turn && !v.turn.allows(nextWeek)} onSelect={() => v.reschedule!(nextWeek)}>Next week</DropdownMenuItem>
               </div>
               <DropdownMenuSeparator className="mx-0 my-0" />
               {/* The menu claims ArrowLeft (closes the submenu) and Tab (cancelled)
@@ -354,19 +367,16 @@ function MemberMenu({
                   if (e.key !== 'Escape') e.stopPropagation();
                 }}
               >
-              <Calendar
-                mode="single"
-                selected={parseDay((item as { startDate?: string }).startDate)}
-                defaultMonth={parseDay((item as { startDate?: string }).startDate) ?? parseDay(todayStr)}
-                onSelect={(date) => {
-                  if (!date) return;
-                  const y = date.getFullYear();
-                  const m = String(date.getMonth() + 1).padStart(2, '0');
-                  const d = String(date.getDate()).padStart(2, '0');
-                  v.reschedule!(`${y}-${m}-${d}`);
-                  setOpen(false);
-                }}
-              />
+                <MoveCalendar
+                  value={(item as { startDate?: string }).startDate}
+                  todayStr={todayStr}
+                  move={v.turn}
+                  title={item.title}
+                  onPick={(day) => {
+                    v.reschedule!(day);
+                    setOpen(false);
+                  }}
+                />
               </div>
             </DropdownMenuSubContent>
           </DropdownMenuSub>

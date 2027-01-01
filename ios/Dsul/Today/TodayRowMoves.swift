@@ -487,12 +487,15 @@ struct PickDaySheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        DayPickSheet(words: DayPickWords(title: "Pick a day", confirmVerb: "Move to", note: nil),
-                     initial: from, earliest: nil,
+        // `from` is the day after the row's own, where the picker opens.
+        let day = from.adding(days: -1)
+        DayPickSheet(words: DayPickWords(title: "Pick a day", confirmVerb: "Move to", note: planner.turnNote(id)),
+                     initial: planner.firstFreeDay(id, from: from, on: day), earliest: planner.turnNote(id) == nil ? nil : planner.today,
                      quick: [QuickDay(word: "Today", day: planner.today),
                              QuickDay(word: "Tomorrow", day: planner.today.adding(days: 1)),
-                             QuickDay(word: "Next week", day: planner.nextWeekStart)]) { day in
-            withAnimation(reduceMotion ? nil : .snappy) { planner.pickDay(id, to: day) }
+                             QuickDay(word: "Next week", day: planner.nextWeekStart)],
+                     refusal: { planner.turnRefusal(id, to: $0, on: day) }) { picked in
+            withAnimation(reduceMotion ? nil : .snappy) { planner.pickDay(id, to: picked, from: day) }
         }
     }
 }
