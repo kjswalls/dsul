@@ -2,12 +2,11 @@ import type { Goal, HabitItem, Item, Project, Routine, Season, Task } from './pl
 import type { DayItems } from './day-items';
 import { flattenDayRows } from './day-items';
 import { formatDay, isOpenLoopOn, isSeasonActiveOn, routineStandingOn } from './active';
-import { isGoalActive, goalProgress, nextMilestone } from './goals';
+import { isGoalActive, goalProgress } from './goals';
 import { isSkippedOnDate } from './recurrence';
 import { foldContainerName, CONTAINER_KINDS } from './container-registry';
 import { accentColorForName, projectColorToken } from './accent-colors';
 import { blockWhen, minutesOfClock } from './project-block';
-import { durationLabel } from './item-edit';
 import { formatCueTime } from './reminders/copy';
 import { toDateOnly } from './overdue';
 import type { TimeFormat } from './time-text';
@@ -16,8 +15,9 @@ import type { TimeFormat } from './time-text';
  * organize-today.ts: the phone's Organize page, G2 "Today first" (Kirby's
  * pick, 2026-12-15; handoffs/organize-g2.md). Every live container sorted
  * into two groups: what is MOVING TODAY (something of it is on today's day
- * list and still wants doing) and EVERYTHING ELSE, each row with a second line
- * and an optional trail. Pure: no React, no store, so the words live here once
+ * list and still wants doing) and EVERYTHING ELSE. On All a row is its name and
+ * its progress; a kind's own tab adds one short fact (Kirby's B1, 2027-01-01):
+ * what is next under a moving row, a count or a date beside a resting one. Pure: no React, no store, so the words live here once
  * and the iPhone's port (DsulCore) can cite it.
  *
  * Nothing here re-derives "does this want doing". The day list is the grid's
@@ -35,10 +35,12 @@ export interface OrganizeEntry {
   kind: OrganizeKind;
   id: string;
   name: string;
-  /** The second line, or undefined for a row of one line. */
+  /** What moves it today ("Pimsleur"), a second line on its kind's tab; never at rest. */
   sub?: string;
-  /** The right-hand value ("2 of 4", "3 today"), when it has one. */
+  /** Progress ("2 of 4", "3 today"), on the right on every tab. */
   trail?: string;
+  /** One short fact at rest ("3 open", "Until Mar 20"), where the trail would be, on its kind's tab only. */
+  fact?: string;
   /** The container's accent: its stored colour, else the one its name hashes to. */
   color: string;
   /** The stored glyph (a project's `emoji`, the others' `icon`), for CategoryIcon. */
@@ -79,7 +81,6 @@ export const ORGANIZE_TODAY_COPY = {
   newTitle: 'New',
   paused: 'Paused',
   doneToday: 'Done today',
-  nothingOpen: 'Nothing open',
   nothingInIt: 'Nothing in it yet',
   seasonOn: 'On',
   kindTrack: 'Show',
@@ -94,50 +95,32 @@ export const NEW_KIND_LINES: Readonly<Record<OrganizeKind, string>> = {
   season: 'A stretch of life that switches routines on',
 };
 
-const SEP = ' · ';
-
 const of = (done: number, total: number) => `${done} of ${total}`;
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "Next: Pimsleur · 30 min". */
-export function routineNextLine(title: string, duration: number | undefined): string {
-  return `Next: ${title}${duration ? `${SEP}${durationLabel(duration)}` : ''}`;
-}
-
-/** "7:00 am · 4 habits", "3 items": a routine with nothing due today. */
-export function routineRestLine(usual: string | undefined, members: readonly Item[]): string {
-  if (members.length === 0) return usual ? `${usual}${SEP}${ORGANIZE_TODAY_COPY.nothingInIt}` : ORGANIZE_TODAY_COPY.nothingInIt;
+/** "7:00 am", else "4 habits" or "3 items": a routine with nothing due today. */
+export function routineRestFact(usual: string | undefined, members: readonly Item[]): string {
+  if (members.length === 0) return ORGANIZE_TODAY_COPY.nothingInIt;
+  if (usual) return usual;
   const allHabits = members.every((i) => i.type === 'habit');
-  const count = allHabits ? plural(members.length, 'habit', 'habits') : plural(members.length, 'item', 'items');
-  return usual ? `${usual}${SEP}${count}` : count;
+  return allHabits ? plural(members.length, 'habit', 'habits') : plural(members.length, 'item', 'items');
 }
 
-/** "3 open", or "Nothing open". */
-export function projectRestLine(open: number): string {
-  return open === 0 ? ORGANIZE_TODAY_COPY.nothingOpen : `${open} open`;
+/** "3 open", or nothing to say. */
+export function projectRestFact(open: number): string | undefined {
+  return open === 0 ? undefined : `${open} open`;
 }
 
-/** "Apr 14 · Next: 10K on Dec 25", whichever halves exist. */
-export function goalRestLine(targetOn: string | undefined, next: Item | null): string | undefined {
-  const parts: string[] = [];
-  if (targetOn) parts.push(formatDay(targetOn));
-  if (next) {
-    const day = startDay(next);
-    parts.push(`${parts.length ? 'next' : 'Next'}: ${next.title}${day ? ` on ${formatDay(day)}` : ''}`);
-  }
-  return parts.length ? parts.join(SEP) : undefined;
-}
-
-/** "On until Mar 20", "On", or "Starts Jan 5" for one still ahead. */
-export function seasonLine(season: Season, todayStr: string): string {
+/** "Until Mar 20", "On", or "Starts Jan 5" for one still ahead. */
+export function seasonFact(season: Season, todayStr: string): string {
   const today = toDateOnly(todayStr);
   if (season.state === 'auto' && season.startsOn && today < toDateOnly(season.startsOn)) {
     return `Starts ${formatDay(season.startsOn)}`;
   }
-  if (season.state === 'auto' && season.endsOn) return `On until ${formatDay(season.endsOn)}`;
+  if (season.state === 'auto' && season.endsOn) return `Until ${formatDay(season.endsOn)}`;
   return ORGANIZE_TODAY_COPY.seasonOn;
 }
 
@@ -145,21 +128,12 @@ export function seasonLine(season: Season, todayStr: string): string {
 
 type DayRow = Task | HabitItem;
 
-function startDay(item: Item): string | undefined {
-  return 'startDate' in item && item.startDate ? toDateOnly(item.startDate) : undefined;
-}
-
 function isSubtask(item: Item): boolean {
   return !!(item as { parentItemId?: string }).parentItemId;
 }
 
 function timeOf(item: { startTime?: string }): number | undefined {
   return item.startTime ? minutesOfClock(item.startTime) : undefined;
-}
-
-/** A row's title with its time: "Wrap the presents · 2:00 pm". */
-function titleWithTime(item: DayRow, timeFormat: TimeFormat): string {
-  return item.startTime ? `${item.title}${SEP}${formatCueTime(item.startTime, timeFormat)}` : item.title;
 }
 
 /** Timed first by time, then untimed in their list order (the sort is stable). */
@@ -231,14 +205,14 @@ export function organizeToday(input: OrganizeTodayInput): OrganizeToday {
       const done = due.filter((r) => !openToday(r)).length;
       moving.push({
         ...head,
-        sub: routineNextLine(next.title, next.duration),
+        sub: next.title,
         trail: of(done, due.length),
         at: routine.usualTime ? minutesOfClock(routine.usualTime) : timeOf(next),
       });
     } else if (due.length > 0) {
-      rest.push({ ...head, sub: ORGANIZE_TODAY_COPY.doneToday });
+      rest.push({ ...head, fact: ORGANIZE_TODAY_COPY.doneToday });
     } else {
-      rest.push({ ...head, sub: routineRestLine(usual(routine.usualTime), members) });
+      rest.push({ ...head, fact: routineRestFact(usual(routine.usualTime), members) });
     }
   }
 
@@ -259,10 +233,10 @@ export function organizeToday(input: OrganizeTodayInput): OrganizeToday {
     const onList = rows.filter((r) => marks.has(r.id) && openToday(r)).sort(byTime);
     const first = onList[0];
     if (first) {
-      moving.push({ ...head, sub: titleWithTime(first, timeFormat), at: timeOf(first) });
+      moving.push({ ...head, sub: first.title, at: timeOf(first) });
     } else {
-      const target = goal.targetOn ? toDateOnly(goal.targetOn) : undefined;
-      rest.push({ ...head, sub: goalRestLine(target, nextMilestone(goal, itemsById)) });
+      // A goal with milestones says how far along it is; one with none, its date.
+      rest.push({ ...head, fact: goal.targetOn ? formatDay(toDateOnly(goal.targetOn)) : undefined });
     }
   }
 
@@ -304,14 +278,14 @@ export function organizeToday(input: OrganizeTodayInput): OrganizeToday {
     if (first) {
       moving.push({
         ...head,
-        sub: titleWithTime(first, timeFormat),
+        sub: first.title,
         trail: open.length > 1 ? `${open.length} today` : undefined,
         at: timeOf(first) ?? (blockIds.has(project.id) ? timeOf(project) : undefined),
       });
     } else if (blockIds.has(project.id)) {
       moving.push({ ...head, sub: `Block ${blockWhen(project)}`, at: timeOf(project) });
     } else {
-      rest.push({ ...head, sub: projectRestLine(openOneOffs.get(key) ?? 0) });
+      rest.push({ ...head, fact: projectRestFact(openOneOffs.get(key) ?? 0) });
     }
   }
 
@@ -327,7 +301,7 @@ export function organizeToday(input: OrganizeTodayInput): OrganizeToday {
       name: season.name,
       color: season.color ?? accentColorForName(season.name),
       glyph: season.icon,
-      sub: seasonLine(season, today),
+      fact: seasonFact(season, today),
     });
   }
 

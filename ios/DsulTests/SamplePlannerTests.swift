@@ -788,8 +788,7 @@ import Testing
         // (1:30 pm), Home (3:00 pm), Health (5:30 pm).
         #expect(page.moving.map(\.title) == ["Morning routine", "Writing", "Work", "dsul", "Home", "Health"])
         #expect(page.moving.map(\.subtitle) == [
-            "Next: Journal \u{00B7} 15 min", "Morning pages \u{00B7} 7:00 am", "Draft Q4 roadmap \u{00B7} 9:00 am",
-            "Review PRs \u{00B7} 1:30 pm", "Call the dentist \u{00B7} 3:00 pm", "Gym \u{00B7} 5:30 pm",
+            "Journal", "Morning pages", "Draft Q4 roadmap", "Review PRs", "Call the dentist", "Gym",
         ])
         // Meds and Stretch are ticked today and Journal isn't; Work has four
         // open today (Standup's "work" included), Home three.
@@ -797,7 +796,7 @@ import Testing
 
         // Everything else by kind, then name.
         #expect(page.rest.map(\.title) == ["Wind down", "Run a half marathon", "Autumn"])
-        #expect(page.rest.map(\.subtitle) == ["9:30 pm \u{00B7} Nothing in it yet", "Jan 29 \u{00B7} next: Run a 10K on Oct 11", "On"])
+        #expect(page.rest.map(\.fact) == ["Nothing in it yet", "Jan 29", "On"])
         #expect(page.rest.map(\.trailing) == [nil, "1 of 3", nil])
 
         let all = page.moving + page.rest

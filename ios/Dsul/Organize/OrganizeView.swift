@@ -2,9 +2,9 @@ import DsulCore
 import SwiftUI
 
 /// The Organize page, "G2 Today first" (handoffs/organize-g2.md, the
-/// owner's pick 2026-12-15): under the K5 keys (back, "Organize", ⋯), a kind
-/// track (All, Routines, Goals, Projects, Seasons, icons only, Today's
-/// `IconTrack`), then "Moving today" (containers with something on today's
+/// owner's pick 2026-12-15): under the top line (back, "Organize", ⋯), the
+/// kind tabs (All, Routines, Goals, Projects, Seasons, `KindTabs`) pinned on
+/// the tab bar's frost, then "Moving today" (containers with something on today's
 /// list) and "Everything else". Since calm Today (2026-12-15) it is a page,
 /// not a sheet-like tab root: the 4-squares key in bar D slides it in over
 /// the tab it was opened from, and its back key or a swipe in from the left
@@ -41,6 +41,12 @@ struct OrganizeView: View {
     /// Organize was opened from (RootView slides it out).
     var onBack: () -> Void = {}
 
+    /// The kind tabs are on the page.
+    private var tabsShow: Bool {
+        guard case .list(let page) = planner.organize else { return false }
+        return page.kinds.count > 1
+    }
+
     var body: some View {
         let creates = planner.organizeCreates
         NavigationStack(path: $path) {
@@ -61,17 +67,20 @@ struct OrganizeView: View {
                 // A refused write's sentence shows here too, as on Today.
                 .plannerBanner()
                 .navigationTitle("Organize")
-                .shellTopChrome {
+                // The list draws its own frost behind the line and the tabs.
+                .shellTopChrome(band: tabsShow ? .none : .fade, line: true) {
                     OrganizeBackKey(action: onBack)
+                        .environment(\.keysBare, true)
                 } title: {
-                    Text("Organize")
-                        .font(.headline)
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
+                    TabTitle(name: "Organize") {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.primary)
+                    }
                 } trailing: {
                     OrganizeMoreMenu(creates: creates, rows: planner.organizeMenu,
                                      onCreate: { creating = $0 }, onOpen: { path.append($0) })
+                        .environment(\.keysBare, true)
                 }
                 .navigationDestination(for: OrganizeRoute.self) { route in
                     OrganizeDestination(route: route, path: $path)
@@ -190,7 +199,7 @@ enum OrganizeTrackStop: Hashable {
 }
 
 /// The page itself: a spinner (or why the first fetch failed) until the
-/// planner has loaded, then the kind track, "Moving today", "Everything
+/// planner has loaded, then the kind tabs, "Moving today", "Everything
 /// else" and the quiet rows. Signed in, a pull refreshes it, as on Today.
 struct OrganizeList: View {
     /// The tab's stack.
@@ -204,54 +213,71 @@ struct OrganizeList: View {
     @State private var stop: OrganizeTrackStop = .all
 
     var body: some View {
-        List {
-            switch planner.organize {
-            case .loading, .failed:
-                // PlannerLoadingRow reads the error off the planner itself,
-                // the same `loadError` the model's `.failed` came from.
-                Section {
-                    PlannerLoadingRow(loadingText: OrganizeModel.loadingText, slowText: "Still fetching your planner\u{2026}")
-                }
-            case .list(let page):
-                let current: OrganizeTrackStop = page.kinds.contains { OrganizeTrackStop.kind($0) == stop } ? stop : .all
-                if !page.kinds.isEmpty {
-                    Section {
-                        IconTrack(items: trackItems(page.kinds), selection: Binding(
-                            get: { current }, set: { stop = $0 }), label: OrganizeModel.trackLabel)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    }
-                }
-                ForEach(page.groups(current.kind)) { group in
-                    Section {
-                        ForEach(group.rows) { row in
-                            OrganizeTodayLinkRow(row: row)
-                        }
-                    } header: {
+        ScrollViewReader { proxy in
+            List {
+                switch planner.organize {
+                case .loading, .failed:
+                    // PlannerLoadingRow reads the error off the planner itself,
+                    // the same `loadError` the model's `.failed` came from.
+                    PlannerLoadingRow(loadingText: OrganizeModel.loadingText,
+                                      slowText: "Still fetching your planner\u{2026}")
+                        .organizeRow(vertical: 12)
+                case .list(let page):
+                    let current = currentStop(page)
+                    ForEach(page.groups(current.kind)) { group in
+                        // A plain row, not a section header: a plain list pins
+                        // those, and rows would pass under its bare words.
                         OrganizeGroupHeader(group: group)
+                            .organizeRow()
+                            .id(group.id)
+                        ForEach(group.rows) { row in
+                            OrganizeTodayLinkRow(row: row, detail: current != .all)
+                                .organizeRow()
+                        }
                     }
-                }
-                if let nothingYet = page.nothingYet {
-                    Section {
+                    if let nothingYet = page.nothingYet {
                         OrganizeNoteRow(note: nothingYet)
+                            .organizeRow(vertical: 8)
                         let creates = planner.organizeCreates
                         if nothingYet.title == OrganizeModel.nothingYetTitle, !creates.isEmpty {
                             CreateMenuItems(edits: creates, onPick: onCreate)
                                 .font(.subheadline)
                                 .tint(Color.primary)
+                                .organizeRow(vertical: 8)
                         }
                     }
-                }
-                if let switchedOff = page.switchedOff {
-                    Section {
+                    if let switchedOff = page.switchedOff {
                         OrganizeNoteRow(note: switchedOff)
+                            .organizeRow(vertical: 8)
                     }
                 }
             }
+            .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)
+            .modifier(LiveRefresh(planner: planner))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if case .list(let page) = planner.organize, page.kinds.count > 1 {
+                    KindTabs(items: trackItems(page.kinds), selection: Binding(
+                        get: { currentStop(page) }, set: { stop = $0 }), label: OrganizeModel.trackLabel) { picked in
+                            // A pick starts its list at the top.
+                            if let first = page.groups(picked.kind).first {
+                                proxy.scrollTo(first.id, anchor: .top)
+                            }
+                        }
+                        .padding(.horizontal, ShellMetrics.bottomRowInset)
+                        // Up to 6pt under the top line's keys.
+                        .padding(.top, 6 - (ShellMetrics.contentTop - ShellMetrics.keysTop - ShellMetrics.keySize))
+                        // The first words start clear of the frost's tail.
+                        .padding(.bottom, 14)
+                        .background { HeadTray().padding(.bottom, -20) }
+                }
+            }
         }
-        .listStyle(.insetGrouped)
-        .modifier(LiveRefresh(planner: planner))
+    }
+
+    /// The tab shown: the picked one, or All once its kind has left the page.
+    private func currentStop(_ page: OrganizePage) -> OrganizeTrackStop {
+        return page.kinds.contains { OrganizeTrackStop.kind($0) == stop } ? stop : .all
     }
 
     /// All, then each kind on the page, with its plural and its glyph.
@@ -264,40 +290,78 @@ struct OrganizeList: View {
     }
 }
 
-/// A row on the page: the tile, the name in `.subheadline`, its second line
-/// in `.footnote`, the trail, and the chevron; it pushes the container's page.
+private extension View {
+    /// A row on the page: no box, no rule, 20pt in from the edges.
+    func organizeRow(vertical: CGFloat = 0) -> some View {
+        self
+            .listRowInsets(EdgeInsets(top: vertical, leading: 20, bottom: vertical, trailing: 20))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
+/// A container on the page (web `EntryRow`): its glyph in its accent, its
+/// name and its progress. With `detail` (a kind's own tab) also the second
+/// line, or where there is no progress the one fact it rests on. It pushes
+/// the container's page, with no chevron.
 private struct OrganizeTodayLinkRow: View {
     let row: OrganizeRow
+    var detail: Bool
+
+    @ScaledMetric(relativeTo: .subheadline) private var glyph: CGFloat = 18
 
     var body: some View {
+        let subtitle = detail ? row.subtitle : nil
+        let trailing = row.trailing ?? (detail ? row.fact : nil)
         NavigationLink(value: row.route) {
-            TileRow(symbol: row.symbol, color: row.accent.color, title: row.title, subtitle: row.subtitle,
-                    trailing: row.trailing, spokenLabel: row.spokenLabel, dense: true)
+            HStack(spacing: 12) {
+                Image(systemName: row.symbol)
+                    .font(.system(size: glyph * 0.9))
+                    .foregroundStyle(row.accent.color)
+                    .frame(width: glyph + 4)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.title)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.primary)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let trailing {
+                    Text(trailing)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(Color.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+            .frame(minHeight: subtitle == nil ? 44 : 52)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(row.spokenLabel))
         }
+        .navigationLinkIndicatorVisibility(.hidden)
         .accessibilityHint(Text(row.hint))
     }
 }
 
-/// "Moving today" and its count, "Everything else" and its count, in
-/// `.caption`, sentence case, the title `.primary` and the count
-/// `.secondary`. One header element to VoiceOver.
+/// "Moving today", "Everything else", in secondary `.footnote`. The count is
+/// VoiceOver's alone.
 private struct OrganizeGroupHeader: View {
     var group: OrganizeGroup
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(group.title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.primary)
-            Spacer(minLength: 8)
-            Text(group.count)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(Color.secondary)
-        }
-        .textCase(nil)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(group.spokenLabel))
-        .accessibilityAddTraits(.isHeader)
+        Text(group.title)
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 18)
+            .padding(.bottom, 4)
+            .accessibilityLabel(Text(group.spokenLabel))
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

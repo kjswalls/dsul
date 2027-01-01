@@ -762,23 +762,26 @@ The owner's pick for both phones (shared folder `handoffs/organize-g2.md`,
 mock frames "G2 Today first" and "G2 with ⋯ open"); the phone web builds the
 same rules in `lib/organize-today.ts`, and DsulCore `OrganizeToday.swift`
 ports them (pinned by `OrganizeTodayTests`, and the page by `OrganizeTests`).
-- **The page.** Under the K5 keys (back, "Organize", ⋯): a kind track
-  (`IconTrack`: All, then Routines, Goals, Projects, Seasons, only kinds with
-  a row on the page), then "Moving today" and "Everything else", each a
-  section of `TileRow(dense:)` rows (name `.subheadline`, second line and
-  trail `.footnote`, heads `.caption`), each pushing `OrganizeRoute.container`.
+- **The page** (restyled 2027-01-01, Kirby's B then B1, both phones). Under
+  the top line (back, "Organize", ⋯): `KindTabs`, bare icons with the chosen
+  one named on a soft plate (All, then Routines, Goals, Projects, Seasons, only
+  kinds with a row on the page), pinned with the line on the tab bar's frost
+  (`HeadTray`, web `.m-head-tray`), then "Moving today" and "Everything else"
+  on a plain list: a glyph, a name and any progress, no box, chevron or count.
+  A kind's own tab adds one fact: what is next under a moving row, a count or
+  a date beside a resting one. Each row pushes `OrganizeRoute.container`.
   The summary cards and the footer are gone from the page; `SummaryCards`
   and `OrganizeModel.summary` stay (ShelfPageTests pins them) until a later
   clean-up.
 - **Moving today** is TODAY's day list as Today derives it
   (`organizeDayList`: `inactiveItemIdsOn` then `deriveDayItems`), less skips,
   with `isOpenLoopOn` as "still wants doing". A routine moves while a member
-  is due and open ("Next: Journal · 15 min", "2 of 3"); all done is "Done
+  is due and open ("Journal", "2 of 3"); all done is "Done
   today" in the rest. A project moves on an open member today or its block
   ("Block 6:30am–7:30am"), trail "N today" past one; at rest "N open" counts
   pending one-offs. An active goal moves on an open milestone or check-in
-  today; at rest "Jan 29 · next: Run a 10K on Oct 11", trail "1 of 3".
-  Seasons never move ("On until Mar 20", "On", "Starts Jan 5"). Paused or
+  today; at rest its trail "1 of 3", or its date with no milestones.
+  Seasons never move ("Until Mar 20", "On", "Starts Jan 5"). Paused or
   held routines, off seasons and ended goals are not listed.
 - **The ⋯ menu** is New… (O11's create rows as a submenu, the same name
   sheet), then `OrganizeModel.menu`: Paused with its count, Item types and

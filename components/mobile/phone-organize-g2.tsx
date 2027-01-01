@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { IconTrack, type IconTrackOption } from '@/components/mobile/icon-track';
+import { KindTabs, type KindTabOption } from '@/components/mobile/kind-tabs';
 import { PHONE_MORE_KEY, PhonePage } from '@/components/mobile/phone-page';
 import { OrganizeGlyph } from '@/components/mobile/tab-glyphs';
 import { SECTION_IDENTITY } from '@/components/planner/organize/console-rail';
@@ -146,8 +146,10 @@ const KIND_ICON: Record<OrganizeKind, LucideIcon> = {
 
 /**
  * Organize on the phone, G2 "Today first" (Kirby's pick, 2026-12-15;
- * handoffs/organize-g2.md): a kind track, then what is moving today, then
- * everything else. Each row opens its container's page. The ⋯ key holds New,
+ * handoffs/organize-g2.md): the kind tabs, pinned under the top line, then what
+ * is moving today, then everything else. Rows sit on the page with no box (his
+ * B1, 2027-01-01): on All an icon, a name and any progress, and a kind's own
+ * tab adds one short fact. Each row opens its container's page. The ⋯ key holds New,
  * Paused, Item types and Trash, each a page of its own (?new=1, ?section=).
  * The computer keeps its console.
  */
@@ -168,7 +170,7 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
   const movingShown = shown(moving);
   const restShown = shown(rest);
 
-  const options: IconTrackOption<TrackValue>[] = [
+  const options: KindTabOption<TrackValue>[] = [
     { value: 'all', label: ORGANIZE_TODAY_COPY.all, icon: List },
     ...present.map((k) => ({ value: k as TrackValue, label: kindLabelPlural(k), icon: KIND_ICON[k] })),
   ];
@@ -207,9 +209,20 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
   );
 
   const empty = !isLoading && moving.length === 0 && rest.length === 0;
+  const detail = kind !== 'all';
+  const bar =
+    !isLoading && present.length > 1 ? (
+      <KindTabs
+        label={ORGANIZE_TODAY_COPY.kindTrack}
+        options={options}
+        value={kind}
+        onChange={setPicked}
+        testIdPrefix="organize-kind-"
+      />
+    ) : undefined;
 
   return (
-    <PhonePage testId="organize-page" icon={<OrganizeGlyph />} title={ORGANIZE_TODAY_COPY.title} more={more} tabs>
+    <PhonePage testId="organize-page" icon={<OrganizeGlyph />} title={ORGANIZE_TODAY_COPY.title} more={more} bar={bar} tabs>
       {empty ? (
         <div data-testid="organize-empty" className="flex flex-col items-start gap-3 pt-2">
           <p className="text-sm text-muted-foreground">{ORGANIZE_TODAY_COPY.empty}</p>
@@ -224,20 +237,11 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
         </div>
       ) : isLoading ? null : (
         <div className="flex flex-col" data-testid="organize-g2">
-          {present.length > 1 && (
-            <IconTrack
-              label={ORGANIZE_TODAY_COPY.kindTrack}
-              options={options}
-              value={kind}
-              onChange={setPicked}
-              testIdPrefix="organize-kind-"
-            />
-          )}
           {movingShown.length > 0 && (
-            <EntryGroup testId="organize-moving" title={ORGANIZE_TODAY_COPY.moving} entries={movingShown} />
+            <EntryGroup testId="organize-moving" title={ORGANIZE_TODAY_COPY.moving} entries={movingShown} detail={detail} />
           )}
           {restShown.length > 0 && (
-            <EntryGroup testId="organize-rest" title={ORGANIZE_TODAY_COPY.rest} entries={restShown} />
+            <EntryGroup testId="organize-rest" title={ORGANIZE_TODAY_COPY.rest} entries={restShown} detail={detail} />
           )}
         </div>
       )}
@@ -245,17 +249,24 @@ export function PhoneOrganizeG2({ initialKind }: { initialKind?: OrganizeKind })
   );
 }
 
-function EntryGroup({ title, entries, testId }: { title: string; entries: OrganizeEntry[]; testId: string }) {
+function EntryGroup({
+  title,
+  entries,
+  testId,
+  detail,
+}: {
+  title: string;
+  entries: OrganizeEntry[];
+  testId: string;
+  detail: boolean;
+}) {
   return (
-    <section data-testid={testId} aria-label={title}>
-      <h2 className="mx-1 mt-5 mb-1.5 flex justify-between text-2xs font-medium text-muted-foreground">
-        <span>{title}</span>
-        <span className="tabular-nums">{entries.length}</span>
-      </h2>
-      <ul className="rounded-[16px] bg-[var(--paper-well)] px-3">
+    <section data-testid={testId} aria-label={title} className="mb-5">
+      <h2 className="mx-1 mb-1 text-xs text-muted-foreground">{title}</h2>
+      <ul>
         {entries.map((e) => (
-          <li key={`${e.kind}:${e.id}`} className="border-t-[0.5px] border-border first:border-t-0">
-            <EntryRow entry={e} />
+          <li key={`${e.kind}:${e.id}`}>
+            <EntryRow entry={e} detail={detail} />
           </li>
         ))}
       </ul>
@@ -264,63 +275,47 @@ function EntryGroup({ title, entries, testId }: { title: string; entries: Organi
 }
 
 /**
- * One container: its tile (accent wash, glyph at full strength on it, the
- * container page's look), its name, the second line, the trail, a chevron.
+ * One container: its glyph in its accent, its name, and its progress. With
+ * `detail` (a kind's own tab, and the New page) also the second line, or where
+ * there is no progress the one fact it rests on.
  */
 export function EntryRow({
   entry,
-  icon,
+  icon: Icon,
   onPress,
+  detail = true,
 }: {
-  entry: Pick<OrganizeEntry, 'kind' | 'id' | 'name' | 'sub' | 'trail' | 'color' | 'glyph'>;
+  entry: Pick<OrganizeEntry, 'kind' | 'id' | 'name' | 'sub' | 'trail' | 'fact' | 'color' | 'glyph'>;
   /** A fixed glyph in place of the container's own (the New page's kinds). */
   icon?: LucideIcon;
   onPress?: () => void;
+  detail?: boolean;
 }) {
+  const sub = detail ? entry.sub : undefined;
+  const trail = entry.trail ?? (detail ? entry.fact : undefined);
   return (
     <button
       type="button"
       data-testid="organize-row"
       data-kind={entry.kind}
       onClick={onPress ?? (() => openContainer({ kind: entry.kind, id: entry.id }))}
-      className="flex min-h-[48px] w-full items-center gap-2.5 py-[7px] text-left"
-    >
-      <ContainerTile color={entry.color} glyph={entry.glyph} name={entry.name} icon={icon} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium text-foreground">{entry.name}</span>
-        {entry.sub && <span className="truncate text-xs text-muted-foreground">{entry.sub}</span>}
-      </span>
-      {entry.trail && <span className="flex-none text-xs tabular-nums text-muted-foreground">{entry.trail}</span>}
-      <ChevronRight className="size-4 flex-none text-muted-foreground/60" aria-hidden />
-    </button>
-  );
-}
-
-/** A rounded square washed with the accent, the glyph over it at full strength (never faded through a parent). */
-export function ContainerTile({
-  color,
-  glyph,
-  name,
-  icon: Icon,
-  className,
-}: {
-  color: string;
-  glyph?: string;
-  name: string;
-  icon?: LucideIcon;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn('grid size-7 flex-none place-items-center rounded-[8px]', className)}
-      style={{ background: `color-mix(in oklab, ${color} 18%, transparent)`, color }}
-    >
-      {Icon ? (
-        <Icon className="size-[15px]" strokeWidth={1.9} />
-      ) : (
-        <CategoryIcon glyph={glyph} name={name} className="size-[15px] text-current" />
+      className={cn(
+        'flex w-full items-center gap-3 rounded-[12px] px-1 text-left active:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]',
+        sub ? 'min-h-[52px]' : 'min-h-[44px]'
       )}
-    </span>
+    >
+      <span aria-hidden className="grid size-[18px] flex-none place-items-center" style={{ color: entry.color }}>
+        {Icon ? (
+          <Icon className="size-[18px]" strokeWidth={1.75} />
+        ) : (
+          <CategoryIcon glyph={entry.glyph} name={entry.name} className="size-[18px] text-current" />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm text-foreground">{entry.name}</span>
+        {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
+      </span>
+      {trail && <span className="flex-none text-xs tabular-nums text-muted-foreground">{trail}</span>}
+    </button>
   );
 }
