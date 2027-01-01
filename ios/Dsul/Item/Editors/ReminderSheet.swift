@@ -19,7 +19,8 @@ import SwiftUI
 ///   stored. Return lowers the keyboard and leaves the sheet up; nothing is
 ///   sent until Done.
 /// - **The settings lines** (`reminderSettingsLines`), signed in only: Habit
-///   reminders off on the web, notifications off in this iPhone's Settings,
+///   reminders off (with Turn on reminders, which switches them on and asks
+///   for permission, when the server takes the switch), notifications off in this iPhone's Settings,
 ///   what can quiet this iPhone's cue or let it ring late, and the last call
 ///   this iPhone can't ring yet.
 /// - **Done** with a time set asks for permission to notify, the first time
@@ -119,6 +120,12 @@ struct ReminderSheet: View {
                             Text(line)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                        }
+                        if planner.settings.remindersEnabled == false && planner.takesSetting(.reminders(true)) {
+                            Button(ItemSheetModel.turnOnReminders) {
+                                planner.change(.reminders(true))
+                                Task { await NotificationHub.shared.askPermissionIfNeeded() }
+                            }
                         }
                     }
                 }

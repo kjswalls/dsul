@@ -1449,7 +1449,8 @@ import UIKit
         #expect(ItemSheetModel.reminderAnchorHint == EditCopy.reminderAnchorHint)
         #expect(ItemSheetModel.reminderNeedsDateNote == EditCopy.reminderNeedsDate)
         #expect(ItemSheetModel.remindersOffLine
-                == "Habit reminders are off in dsul's settings on the web, under Rituals, so this won't fire.")
+                == "Habit reminders are off, so this won't ring. Turn them on here or in Settings, under Reminders.")
+        #expect(ItemSheetModel.turnOnReminders == "Turn on reminders")
         #expect(ItemSheetModel.notificationsOffLine
                 == "Notifications for dsul are off in this iPhone's Settings, so this won't ring here.")
         #expect(ItemSheetModel.quietUntilOpenedLine
@@ -1466,7 +1467,8 @@ import UIKit
             ItemSheetModel.reminderTitle, ItemSheetModel.reminderTimeHeader, ItemSheetModel.reminderTimeLabel,
             ItemSheetModel.reminderAnchorHeader, ItemSheetModel.reminderAnchorPlaceholder,
             ItemSheetModel.reminderAnchorHint, ItemSheetModel.reminderNeedsDateNote, ItemSheetModel.noReminder,
-            ItemSheetModel.remindersOffLine, ItemSheetModel.notificationsOffLine, ItemSheetModel.quietUntilOpenedLine,
+            ItemSheetModel.remindersOffLine, ItemSheetModel.turnOnReminders, ItemSheetModel.notificationsOffLine,
+            ItemSheetModel.quietUntilOpenedLine,
             ItemSheetModel.ringsAfterElsewhereLine, ItemSheetModel.noLastCallLine, ItemSheetModel.discardTitle,
             ItemSheetModel.discardAction, ItemSheetModel.keepEditing, ItemSheetModel.seedSpoken,
         ]

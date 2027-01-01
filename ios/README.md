@@ -612,10 +612,11 @@ a delete, a reset or a chip.
      chip shows the same clock.
    - Signed in, with Time format set to 12-hour on the web and 24-Hour Time on
      in the phone's Settings (General → Date & Time): the wheel shows AM/PM.
-   - Signed in, with Habit reminders off on the web (Settings → Rituals) and a
-     pull to refresh: "Habit reminders are off in dsul's settings on the web,
-     under Rituals, so this won't fire." Turn it on and refresh: the line
-     goes. On the sample, neither line shows.
+   - Signed in, with Habit reminders off (Settings → Reminders): "Habit
+     reminders are off, so this won't ring. Turn them on here or in Settings,
+     under Reminders." and a Turn on reminders button. Tap it: the line and
+     the button go, and iOS asks to allow notifications the first time. On
+     the sample, neither line shows.
    - Signed in, with Habit reminders on: two lines, "Ticking early, a pause, a
      season, or a cue in the hour the clocks change can quiet this iPhone's
      cue until dsul next opens." and "A habit ticked elsewhere may still ring
