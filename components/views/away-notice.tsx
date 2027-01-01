@@ -37,7 +37,9 @@ export function useAwayLine(): {
   let state: 'away' | 'upcoming' | 'easing';
   if (now) {
     const running = stillRunning(now, items, routines);
-    text = `${now.endsOn ? `Away until ${formatAwayDay(now.endsOn)}` : 'Away'}${running > 0 ? ` · ${running} still running` : ''}`;
+    // Kirby's words (2027-01-01): "On vacation · 5 items not paused · I'm back".
+    const kept = running === 1 ? '1 item not paused' : `${running} items not paused`;
+    text = `${now.endsOn ? `On vacation until ${formatAwayDay(now.endsOn)}` : 'On vacation'}${running > 0 ? ` · ${kept}` : ''}`;
     verb = { label: 'I’m back', run: endVacation };
     state = 'away';
   } else if (next) {
@@ -58,8 +60,8 @@ export function useAwayLine(): {
 
 
 /**
- * Vacation mode's one line, in the date capsule's popover (day-messages.tsx): "Away until Tue, Oct 20 · 2 still
- * running · I'm back".
+ * Vacation mode's one line, in the date capsule's popover (day-messages.tsx): "On vacation until Tue, Oct 20 · 2
+ * items not paused · I'm back".
  *
  * Like SeasonNotice it is a statement of where things are, never a warning:
  * muted, no count badge, no colour. Unlike it, it shows on every date and in

@@ -201,7 +201,7 @@ describe('the line beside the date', () => {
       periods: [{ id: 'p', startsOn: '2026-10-05', endsOn: '2026-10-20', keep: { ...EMPTY_KEEP, itemIds: ['meds'] }, returns: {}, fromTrip: {} }],
     });
     render(<AwayNotice />);
-    expect(screen.getByTestId('away-notice').textContent).toContain('Away until Tue, Oct 20 · 1 still running');
+    expect(screen.getByTestId('away-notice').textContent).toContain('On vacation until Tue, Oct 20 · 1 item not paused');
     fireEvent.click(screen.getByTestId('away-notice-verb'));
     expect(useAwayStore.getState().periods[0].endsOn).toBe(TODAY);
   });
