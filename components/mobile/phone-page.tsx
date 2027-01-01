@@ -44,6 +44,7 @@ export function PhonePage({
   moreRef,
   foot,
   tabs = false,
+  bar,
   testId,
   title,
   titleInBody = false,
@@ -75,6 +76,12 @@ export function PhonePage({
    * Kirby 2026-12-15) keeps the bar, so the other tabs are one tap away.
    */
   tabs?: boolean;
+  /**
+   * A row pinned under the top line (Organize's kind tabs). The line and the
+   * row then sit on the tab bar's frosted tray, turned over, instead of the
+   * page-coloured fade (Kirby, 2027-01-01).
+   */
+  bar?: ReactNode;
   testId?: string;
 }) {
   // The planner is kept hidden behind this page, its effects torn down, so what
@@ -110,16 +117,17 @@ export function PhonePage({
         // one curve (app/globals.css). A page with none is just the screen.
         height: foot ? (height ? `${height}px` : '100dvh') : undefined,
         ['--canvas' as string]: 'var(--background)',
-        // The fade ends where the line does, so it never sits on the title
-        // (and its lime box) at rest.
-        ...(titleInBody && { ['--m-page-head-h' as string]: 'calc(var(--m-keys-top) + var(--m-key))' }),
+        // The fade ends where the line does, so it never sits on the page's
+        // first row (or its title's lime box) at rest.
+        ['--m-page-head-h' as string]: 'calc(var(--m-keys-top) + var(--m-key))',
       }}
     >
       <div
         ref={scrollRef}
         data-phone-page-scroll=""
         className={cn(
-          'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-[var(--m-content-top)]',
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5',
+          bar ? 'pt-[calc(var(--m-keys-top)+var(--m-key)+72px)]' : 'pt-[var(--m-content-top)]',
           tabs
             ? 'pb-[calc(var(--m-bar-bottom)+env(safe-area-inset-bottom,0px)+88px)]'
             : foot
@@ -133,7 +141,7 @@ export function PhonePage({
       </div>
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
-        <span aria-hidden className="m-page-fade pointer-events-none" />
+        <span aria-hidden className={cn('pointer-events-none', bar ? 'm-page-tray' : 'm-page-fade')} />
         <div className="relative flex items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
           <div className="-mr-1.5 -ml-2.5 flex flex-none">
             <PhoneBackKey />
@@ -159,6 +167,7 @@ export function PhonePage({
             {more}
           </div>
         </div>
+        {bar && <div className="pointer-events-auto relative mt-1.5 px-5">{bar}</div>}
       </header>
 
       {tabs && <PhoneTabs floating />}

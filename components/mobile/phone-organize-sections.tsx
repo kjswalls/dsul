@@ -160,9 +160,9 @@ export function PhoneOrganizeNew() {
       icon={<OrganizeGlyph />}
       title={ORGANIZE_TODAY_COPY.newTitle}
     >
-      <ul className="rounded-[16px] bg-[var(--paper-well)] px-3">
+      <ul>
         {offered.map((k) => (
-          <li key={k} className="border-t-[0.5px] border-border first:border-t-0">
+          <li key={k}>
             <EntryRow
               entry={{
                 kind: k,

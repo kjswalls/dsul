@@ -2130,6 +2130,17 @@
   top: 0;
   height: calc(var(--m-page-head-h, var(--m-content-top)) + 28px);
 }
+/* The tab bar's tray (.m-tray) hung from the top, behind a page's line and the
+   row pinned under it (PhonePage `bar`): frost to the row's foot, gone 28px on. */
+.m-page-tray {
+  position: absolute;
+  inset: 0 0 -34px;
+  background-color: color-mix(in oklab, var(--background) 55%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-mask: linear-gradient(to bottom, #000 0 calc(100% - 28px), transparent);
+  mask: linear-gradient(to bottom, #000 0 calc(100% - 28px), transparent);
+}
 /* With Display chips under the title (Today's, Braindump's), the fade stays
    near solid down to the chips' foot and only then thins out over its last
    28px, so a row passing between the title and the chips never reads clearly

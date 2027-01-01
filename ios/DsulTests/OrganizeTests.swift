@@ -119,10 +119,9 @@ import Testing
         let page = try #require(list(OrganizeModel.content(everything)))
         #expect(page.moving.isEmpty)
         #expect(page.rest.map(\.title) == ["Morning routine", "Run a half", "Home", "Work", "Autumn", "Ski"])
-        #expect(page.rest.map(\.subtitle) == [
-            "7:00 am \u{00B7} 2 items", "Mar 15 \u{00B7} next: Read", "Nothing open", "2 open", "On",
-            "Starts Dec 1",
-        ])
+        #expect(page.rest.allSatisfy { $0.subtitle == nil })
+        #expect(page.rest.map(\.fact) == ["7:00 am", "Mar 15", nil, "2 open", "On", "Starts Dec 1"])
+        #expect(page.rest[3].spokenLabel == "Work, project, 2 open")
         #expect(page.rest.map(\.trailing) == [nil, "1 of 2", nil, nil, nil, nil])
         #expect(page.kinds == [.routine, .goal, .project, .season])
         #expect(page.groups(nil).map(\.title) == ["Everything else"])
@@ -138,8 +137,8 @@ import Testing
                             startTime: "14:00", timeBucket: "afternoon", project: "Home", isScheduled: true))
         let page = try #require(list(OrganizeModel.content(s)))
         #expect(page.moving.map(\.title) == ["Home"])
-        #expect(page.moving.first?.subtitle == "Ship it \u{00B7} 2:00 pm")
-        #expect(page.moving.first?.spokenLabel == "Home, project, Ship it, 2:00 pm")
+        #expect(page.moving.first?.subtitle == "Ship it")
+        #expect(page.moving.first?.spokenLabel == "Home, project, Ship it")
         #expect(page.groups(nil).map(\.title) == ["Moving today", "Everything else"])
         #expect(page.groups(.goal).map(\.title) == ["Everything else"])
         #expect(page.groups(.project).flatMap(\.rows).map(\.title) == ["Home", "Work"])
@@ -403,7 +402,7 @@ import Testing
         let page = try #require(list(OrganizeModel.content(everything)))
         var words = page.groups(nil).flatMap { group in
             [group.title, group.count, group.spokenLabel]
-                + group.rows.flatMap { [$0.title, $0.subtitle ?? "", $0.trailing ?? "", $0.spokenLabel] }
+                + group.rows.flatMap { [$0.title, $0.subtitle ?? "", $0.trailing ?? "", $0.fact ?? "", $0.spokenLabel] }
         }
         words += [OrganizeModel.switchedOff.spokenLabel, OrganizeModel.loadingText, OrganizeModel.nothingYetTitle,
                   OrganizeModel.allPausedTitle, OrganizeModel.allPausedDetail, OrganizeModel.newMenuTitle]

@@ -23,7 +23,7 @@ import Foundation
 // ContainerPageModel.swift says what each page shows). Since G2 "Today
 // first" (handoffs/organize-g2.md, 2026-12-15) the page is a kind track over
 // two groups, "Moving today" and "Everything else": which container goes
-// where, and its second line and trail, are DsulCore's `organizeToday`
+// where, and its words, are DsulCore's `organizeToday`
 // (OrganizeToday.swift, the port of lib/organize-today.ts) over today's day
 // list as Today derives it; this gives each row its tile and spoken words.
 // The ⋯ key's menu is New… (`ContainerEditModel.createEdits`) and the rows
@@ -89,6 +89,9 @@ struct OrganizeRow: Identifiable, Hashable, Sendable {
     /// (the web's `todayCount`), a holder's "on" or "off until Nov 1" on a
     /// routine's page; nil otherwise.
     let trailing: String?
+    /// On the Organize page: one short fact ("3 open"), drawn in the
+    /// trailing value's place on the row's own kind's tab, never on All.
+    var fact: String? = nil
     /// The whole row as one accessibility element: title, kind, then the
     /// subtitle's segments, then the trailing value in words.
     let spokenLabel: String
@@ -243,9 +246,13 @@ enum OrganizeModel {
         let looks = containerLooks(s)
         let rows: (OrganizeTodayRow) -> OrganizeRow = { r in
             let look = looks[r.id]
-            return OrganizeModel.row(r.kind, id: r.containerId, name: r.name, glyph: look?.glyph, color: look?.color,
-                       segments: r.sub.map { [$0] } ?? [], spoken: r.sub.map { [OrganizeModel.spokenBlock($0)] } ?? [],
-                       trailing: r.trail.map { (shown: $0, spoken: r.trailSpoken ?? $0) })
+            // VoiceOver hears the fact on All too: the calm is for the eye.
+            let spoken = [r.sub.map(OrganizeModel.spokenBlock), r.trail == nil ? r.fact : nil].compactMap { $0 }
+            var row = OrganizeModel.row(r.kind, id: r.containerId, name: r.name, glyph: look?.glyph,
+                                        color: look?.color, segments: r.sub.map { [$0] } ?? [], spoken: spoken,
+                                        trailing: r.trail.map { (shown: $0, spoken: r.trailSpoken ?? $0) })
+            row.fact = r.fact
+            return row
         }
         let moving = today.moving.map(rows)
         let rest = today.rest.map(rows)

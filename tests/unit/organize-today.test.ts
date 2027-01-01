@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  goalRestLine,
   organizeToday,
-  routineRestLine,
-  seasonLine,
+  routineRestFact,
+  seasonFact,
   type OrganizeTodayInput,
 } from '@/lib/organize-today';
 import { deriveDayItems } from '@/lib/day-items';
@@ -92,14 +91,15 @@ describe('organizeToday: routines', () => {
     const { moving, rest } = build({ items, routines: [routine('Chinese', ['a', 'b', 'c'])] });
     expect(rest).toEqual([]);
     expect(moving).toHaveLength(1);
-    expect(moving[0]).toMatchObject({ kind: 'routine', sub: 'Next: Pimsleur · 30 min', trail: '1 of 3' });
+    expect(moving[0]).toMatchObject({ kind: 'routine', sub: 'Pimsleur', trail: '1 of 3' });
   });
 
   it('all done today goes to Everything else as "Done today"', () => {
     const items = [habit({ id: 'a', completedDates: [TODAY] })];
     const { moving, rest } = build({ items, routines: [routine('R', ['a'])] });
     expect(moving).toEqual([]);
-    expect(rest[0].sub).toBe('Done today');
+    expect(rest[0]).toMatchObject({ fact: 'Done today' });
+    expect(rest[0].sub).toBeUndefined();
   });
 
   it('a skip is neither due nor done', () => {
@@ -108,13 +108,13 @@ describe('organizeToday: routines', () => {
     expect(moving[0].trail).toBe('0 of 1');
   });
 
-  it('not due today says its usual time and size', () => {
+  it('not due today says its usual time alone', () => {
     const items = [
       habit({ id: 'a', repeatFrequency: 'custom', repeatDays: [0] } as Partial<Item> & { id: string }),
       habit({ id: 'b', repeatFrequency: 'custom', repeatDays: [0] } as Partial<Item> & { id: string }),
     ];
     const { rest } = build({ items, routines: [routine('R', ['a', 'b'], { usualTime: '07:00' })] });
-    expect(rest[0].sub).toBe('7:00 am · 2 habits');
+    expect(rest[0].fact).toBe('7:00 am');
   });
 
   it('a paused routine is not listed', () => {
@@ -126,10 +126,11 @@ describe('organizeToday: routines', () => {
     expect([...moving, ...rest]).toEqual([]);
   });
 
-  it('routineRestLine words mixed members as items', () => {
-    expect(routineRestLine(undefined, [task({ id: 'x' }), habit({ id: 'y' })])).toBe('2 items');
-    expect(routineRestLine(undefined, [habit({ id: 'y' })])).toBe('1 habit');
-    expect(routineRestLine(undefined, [])).toBe('Nothing in it yet');
+  it('routineRestFact words mixed members as items, and an empty routine before its time', () => {
+    expect(routineRestFact(undefined, [task({ id: 'x' }), habit({ id: 'y' })])).toBe('2 items');
+    expect(routineRestFact(undefined, [habit({ id: 'y' })])).toBe('1 habit');
+    expect(routineRestFact(undefined, [])).toBe('Nothing in it yet');
+    expect(routineRestFact('7:00 am', [])).toBe('Nothing in it yet');
   });
 });
 
@@ -141,7 +142,7 @@ describe('organizeToday: projects', () => {
       task({ id: 't3', title: 'Later', project: 'Christmas', startDate: '2026-03-20' }),
     ];
     const { moving } = build({ items, projects: [project('Christmas')] });
-    expect(moving[0]).toMatchObject({ name: 'Christmas', sub: 'Wrap the presents · 2:00 pm', trail: '2 today' });
+    expect(moving[0]).toMatchObject({ name: 'Christmas', sub: 'Wrap the presents', trail: '2 today' });
   });
 
   it('a block landing today makes it moving', () => {
@@ -159,8 +160,8 @@ describe('organizeToday: projects', () => {
       habit({ id: 'h', project: 'Health', repeatFrequency: 'custom', repeatDays: [0] } as Partial<Item> & { id: string }),
     ];
     const { rest } = build({ items, projects: [project('Health'), project('Empty')] });
-    expect(rest.find((e) => e.name === 'Health')?.sub).toBe('2 open');
-    expect(rest.find((e) => e.name === 'Empty')?.sub).toBe('Nothing open');
+    expect(rest.find((e) => e.name === 'Health')?.fact).toBe('2 open');
+    expect(rest.find((e) => e.name === 'Empty')?.fact).toBeUndefined();
   });
 
   it('a done task on today does not make it moving', () => {
@@ -181,22 +182,20 @@ describe('organizeToday: goals', () => {
     expect(moving[0]).toMatchObject({ kind: 'goal', sub: 'Tempo run', trail: '1 of 3' });
   });
 
-  it('rest says target and next milestone; ended goals are not listed', () => {
+  it('rest says how far along, or its date with no milestones; ended goals are not listed', () => {
     const items = [task({ id: 'm', title: '10K', startDate: '2026-03-25' })];
     const { rest } = build({
       items,
       goals: [
         goal('Run', { milestoneIds: ['m'], targetOn: '2026-04-14' }),
+        goal('Trip', { targetOn: '2026-05-01' }),
         goal('Old', { state: 'achieved' }),
       ],
     });
-    expect(names(rest)).toEqual(['Run']);
-    expect(rest[0]).toMatchObject({ sub: 'Apr 14 · next: 10K on Mar 25', trail: '0 of 1' });
-  });
-
-  it('goalRestLine with only a milestone capitalises it, with neither says nothing', () => {
-    expect(goalRestLine(undefined, task({ id: 'm', title: 'Ship' }))).toBe('Next: Ship');
-    expect(goalRestLine(undefined, null)).toBeUndefined();
+    expect(names(rest)).toEqual(['Run', 'Trip']);
+    expect(rest[0]).toMatchObject({ trail: '0 of 1' });
+    expect(rest[1]).toMatchObject({ fact: 'May 1' });
+    expect(rest[1].trail).toBeUndefined();
   });
 });
 
@@ -211,15 +210,15 @@ describe('organizeToday: seasons and order', () => {
     ];
     const { moving, rest } = build({ items: [], seasons });
     expect(moving).toEqual([]);
-    expect(rest.map((e) => [e.name, e.sub])).toEqual([
+    expect(rest.map((e) => [e.name, e.fact])).toEqual([
       ['Always', 'On'],
       ['Summer', 'Starts Jun 1'],
-      ['Winter', 'On until Mar 20'],
+      ['Winter', 'Until Mar 20'],
     ]);
   });
 
-  it('seasonLine reads an always-on auto season as On', () => {
-    expect(seasonLine(season('S', { state: 'auto' }), TODAY)).toBe('On');
+  it('seasonFact reads an always-on auto season as On', () => {
+    expect(seasonFact(season('S', { state: 'auto' }), TODAY)).toBe('On');
   });
 
   it('moving is by time of day, untimed last; rest is by kind then name', () => {

@@ -4,8 +4,9 @@ import Foundation
 // (the owner's pick, 2026-12-15; the shared folder's handoffs/organize-g2.md,
 // mock frames "G2 Today first" and "G2 with ⋯ open"). Every live container
 // sorts into one of two groups, "Moving today" (it has something on TODAY's
-// day list) and "Everything else", each row with a second line and an
-// optional trail, and a kind track filters both. Keep in step: a change there
+// day list) and "Everything else", and a kind's own tab
+// filters both. On All a row is its name and its progress; its kind's tab
+// adds one short fact (Kirby's B1, 2027-01-01). Keep in step: a change there
 // without the same change here is drift, and the two phones say different
 // things about the same planner. Pinned by OrganizeTodayTests.
 //
@@ -40,9 +41,14 @@ public struct OrganizeTodayRow: Sendable, Hashable, Identifiable {
     public var containerId: String
     public var name: String
     public var group: OrganizeTodayGroup
-    /// The second line ("Next: Pimsleur · 30m", "3 open"), nil when nothing.
+    /// What moves it today ("Pimsleur"), a second line on its kind's tab;
+    /// nil at rest.
     public var sub: String?
-    /// The right-hand trail ("0 of 4", "1 of 3", "2 today"), nil when none.
+    /// One short fact at rest ("3 open", "Until Mar 20"), where the trail
+    /// would be, on its kind's tab only; nil when it has none.
+    public var fact: String?
+    /// Progress ("0 of 4", "1 of 3", "2 today"), on the right on every tab;
+    /// nil when none.
     public var trail: String?
     /// The trail as VoiceOver says it ("0 of 4 done", "1 of 3 milestones
     /// reached", "2 today"); nil with no trail.
@@ -52,13 +58,14 @@ public struct OrganizeTodayRow: Sendable, Hashable, Identifiable {
     /// untimed (last).
     public var minute: Int?
 
-    public init(kind: OrganizeKind, containerId: String, name: String, group: OrganizeTodayGroup, sub: String?,
-                trail: String? = nil, trailSpoken: String? = nil, minute: Int? = nil) {
+    public init(kind: OrganizeKind, containerId: String, name: String, group: OrganizeTodayGroup, sub: String? = nil,
+                fact: String? = nil, trail: String? = nil, trailSpoken: String? = nil, minute: Int? = nil) {
         self.kind = kind
         self.containerId = containerId
         self.name = name
         self.group = group
         self.sub = sub
+        self.fact = fact
         self.trail = trail
         self.trailSpoken = trailSpoken
         self.minute = minute
@@ -148,9 +155,6 @@ public func organizeDayList(items: [Item], projects: [Project], routines: [Routi
                           timeZone: timeZone, showCompletedTasks: showCompletedTasks, inactive: inactive)
 }
 
-/// The separator the second lines use.
-public let organizeTodaySeparator = " \u{00B7} "
-
 /// lib/organize-today.ts `organizeToday`: every listed container, sorted into
 /// its group with its words. "Moving today" by time of day (untimed last),
 /// then name; "Everything else" by kind (`organizeTrackOrder`), then name.
@@ -181,10 +185,6 @@ public func organizeToday(_ input: OrganizeTodayInput) -> OrganizeTodayList {
             return (order[a.id] ?? Int.max) < (order[b.id] ?? Int.max)
         }
     }
-    func titleWithTime(_ item: Item) -> String {
-        guard let time = item.startTime, !time.isEmpty else { return item.title }
-        return item.title + organizeTodaySeparator + formatCueTime(time, timeFormat: input.timeFormat)
-    }
 
     var out: [OrganizeTodayRow] = []
 
@@ -202,17 +202,17 @@ public func organizeToday(_ input: OrganizeTodayInput) -> OrganizeTodayList {
             if let next = due.first(where: wants) {
                 let done = due.filter { !wants($0) }.count
                 out.append(OrganizeTodayRow(kind: .routine, containerId: routine.id, name: routine.name,
-                                            group: .moving, sub: routineNextLine(next.title, next.duration),
+                                            group: .moving, sub: next.title,
                                             trail: "\(done) of \(due.count)",
                                             trailSpoken: "\(done) of \(due.count) done",
                                             minute: clockMinute(routine.usualTime) ?? clockMinute(next.startTime)))
             } else if !due.isEmpty {
                 out.append(OrganizeTodayRow(kind: .routine, containerId: routine.id, name: routine.name,
-                                            group: .rest, sub: OrganizeTodayCopy.doneToday))
+                                            group: .rest, fact: OrganizeTodayCopy.doneToday))
             } else {
                 let usual = routine.usualTime.flatMap { $0.isEmpty ? nil : formatCueTime($0, timeFormat: input.timeFormat) }
                 out.append(OrganizeTodayRow(kind: .routine, containerId: routine.id, name: routine.name,
-                                            group: .rest, sub: routineRestLine(usual: usual, members: members)))
+                                            group: .rest, fact: routineRestFact(usual: usual, members: members)))
             }
         }
     }
@@ -226,12 +226,12 @@ public func organizeToday(_ input: OrganizeTodayInput) -> OrganizeTodayList {
         let marks = Set(goal.milestoneIds + goal.checkinIds)
         if let first = byTime(rows.filter { marks.contains($0.id) && wants($0) }).first {
             out.append(OrganizeTodayRow(kind: .goal, containerId: goal.id, name: goal.name, group: .moving,
-                                        sub: titleWithTime(first), trail: trail, trailSpoken: trailSpoken,
+                                        sub: first.title, trail: trail, trailSpoken: trailSpoken,
                                         minute: clockMinute(first.startTime)))
         } else {
+            // One with milestones says how far along it is; one with none, its date.
             out.append(OrganizeTodayRow(kind: .goal, containerId: goal.id, name: goal.name, group: .rest,
-                                        sub: goalRestLine(targetOn: goal.targetOn,
-                                                          next: nextMilestone(goal, itemsById: byId)),
+                                        fact: goal.targetOn.flatMap { $0.isEmpty ? nil : formatDay($0) },
                                         trail: trail, trailSpoken: trailSpoken))
         }
     }
@@ -260,7 +260,7 @@ public func organizeToday(_ input: OrganizeTodayInput) -> OrganizeTodayList {
             if let first = openToday.first {
                 let trail = openToday.count > 1 ? "\(openToday.count) today" : nil
                 out.append(OrganizeTodayRow(kind: .project, containerId: project.id, name: project.name,
-                                            group: .moving, sub: titleWithTime(first), trail: trail,
+                                            group: .moving, sub: first.title, trail: trail,
                                             trailSpoken: trail,
                                             minute: clockMinute(first.startTime)
                                                 ?? (blockToday ? clockMinute(project.startTime) : nil)))
@@ -271,16 +271,16 @@ public func organizeToday(_ input: OrganizeTodayInput) -> OrganizeTodayList {
             } else {
                 let n = project.name.isEmpty ? 0 : (openOneOffs[k] ?? 0)
                 out.append(OrganizeTodayRow(kind: .project, containerId: project.id, name: project.name,
-                                            group: .rest, sub: projectRestLine(n)))
+                                            group: .rest, fact: projectRestFact(n)))
             }
         }
 
         // Seasons: never moving. An off season is on the Paused page or
         // over; one still ahead says when.
         for season in input.seasons {
-            guard let sub = seasonLine(season, today: today) else { continue }
+            guard let fact = seasonFact(season, today: today) else { continue }
             out.append(OrganizeTodayRow(kind: .season, containerId: season.id, name: season.name, group: .rest,
-                                        sub: sub))
+                                        fact: fact))
         }
     }
 
@@ -310,65 +310,39 @@ public enum OrganizeTodayCopy {
     public static let empty = "Nothing to organize yet."
     public static let newAction = "New\u{2026}"
     public static let doneToday = "Done today"
-    public static let nothingOpen = "Nothing open"
     public static let nothingInIt = "Nothing in it yet"
     public static let seasonOn = "On"
     public static let all = "All"
 }
 
-/// lib/organize-today.ts `routineNextLine`: "Next: Pimsleur · 30 min", the
-/// length in `durationLabel`'s words, only when it has one.
-public func routineNextLine(_ title: String, _ duration: Int?) -> String {
-    guard let duration, duration != 0 else { return "Next: " + title }
-    return "Next: " + title + organizeTodaySeparator + EditCopy.durationLabel(duration)
+/// lib/organize-today.ts `routineRestFact`: a routine with nothing due today:
+/// "Nothing in it yet" at none, else its usual time, else "4 habits" ("items"
+/// unless every member is a habit).
+public func routineRestFact(usual: String?, members: [Item]) -> String {
+    if members.isEmpty { return OrganizeTodayCopy.nothingInIt }
+    if let usual { return usual }
+    let n = members.count
+    let habits = members.allSatisfy(\.isHabit)
+    return "\(n) " + (habits ? (n == 1 ? "habit" : "habits") : (n == 1 ? "item" : "items"))
 }
 
-/// lib/organize-today.ts `routineRestLine`: a routine with nothing due today,
-/// "7:00 am · 4 habits" ("items" unless every member is a habit), or
-/// "Nothing in it yet" at none; the usual time first when it has one.
-public func routineRestLine(usual: String?, members: [Item]) -> String {
-    let count: String
-    if members.isEmpty {
-        count = OrganizeTodayCopy.nothingInIt
-    } else {
-        let n = members.count
-        let habits = members.allSatisfy(\.isHabit)
-        count = "\(n) " + (habits ? (n == 1 ? "habit" : "habits") : (n == 1 ? "item" : "items"))
-    }
-    guard let usual else { return count }
-    return usual + organizeTodaySeparator + count
+/// lib/organize-today.ts `projectRestFact`: "3 open", or nothing to say.
+public func projectRestFact(_ open: Int) -> String? {
+    return open == 0 ? nil : "\(open) open"
 }
 
-/// lib/organize-today.ts `projectRestLine`: "3 open", or "Nothing open".
-public func projectRestLine(_ open: Int) -> String {
-    return open == 0 ? OrganizeTodayCopy.nothingOpen : "\(open) open"
-}
-
-/// lib/organize-today.ts `goalRestLine`: "Apr 14 · next: 10K on Dec 25",
-/// whichever halves exist ("Next: …" when it stands alone); nil with neither.
-public func goalRestLine(targetOn: String?, next: Item?) -> String? {
-    var parts: [String] = []
-    if let target = targetOn, !target.isEmpty { parts.append(formatDay(target)) }
-    if let next {
-        var line = (parts.isEmpty ? "Next: " : "next: ") + next.title
-        if let day = next.startDate, !day.isEmpty { line += " on " + formatDay(day) }
-        parts.append(line)
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: organizeTodaySeparator)
-}
-
-/// lib/organize-today.ts `seasonLine`, with the listing rule folded in: nil
+/// lib/organize-today.ts `seasonFact`, with the listing rule folded in: nil
 /// for an off season (switched off, or an auto one past its last day), which
-/// is not listed; "Starts Jan 5" for an auto one still ahead; "On until Mar
+/// is not listed; "Starts Jan 5" for an auto one still ahead; "Until Mar
 /// 20" for an auto one with an end; else "On".
-public func seasonLine(_ season: Season, today: DayString) -> String? {
+public func seasonFact(_ season: Season, today: DayString) -> String? {
     let d = today.description
     if season.state == "paused" { return nil }
     if season.state == "auto", let starts = season.startsOn, !starts.isEmpty, d < toDateOnly(starts) {
         return "Starts " + formatDay(starts)
     }
     guard isSeasonActiveOn(season, on: today) else { return nil }
-    if season.state == "auto", let ends = season.endsOn, !ends.isEmpty { return "On until " + formatDay(ends) }
+    if season.state == "auto", let ends = season.endsOn, !ends.isEmpty { return "Until " + formatDay(ends) }
     return OrganizeTodayCopy.seasonOn
 }
 

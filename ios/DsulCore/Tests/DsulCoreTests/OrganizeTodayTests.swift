@@ -4,7 +4,7 @@ import Testing
 
 /// OrganizeToday.swift (lib/organize-today.ts): the phone's Organize page,
 /// "G2 Today first". Moving today is what is on TODAY's day list, the list
-/// Today draws; everything else is the rest, with its second line and trail.
+/// Today draws; everything else is the rest, with its one fact.
 @Suite struct OrganizeTodayTests {
     private let zone = "America/New_York"
     /// A Monday.
@@ -50,7 +50,7 @@ import Testing
         let chinese = Routine(id: "r", name: "Learn Chinese", itemIds: [id(1), id(2), id(3)])
         let r = try #require(row(page(items: items, routines: [chinese]), "Learn Chinese"))
         #expect(r.group == .moving)
-        #expect(r.sub == "Next: Pimsleur \u{00B7} 30 min")
+        #expect(r.sub == "Pimsleur")
         #expect(r.trail == "1 of 3")
         #expect(r.trailSpoken == "1 of 3 done")
     }
@@ -60,28 +60,29 @@ import Testing
         let chinese = Routine(id: "r", name: "Learn Chinese", itemIds: [id(1), id(2)])
         let r = try #require(row(page(items: items, routines: [chinese]), "Learn Chinese"))
         #expect(r.group == .rest)
-        #expect(r.sub == "Done today")
+        #expect(r.fact == "Done today")
+        #expect(r.sub == nil)
         #expect(r.trail == nil)
     }
 
     @Test func aSkippedMemberCountsOnNeitherSide() throws {
         let items = [habit(1, "Tones", done: true), habit(2, "Pimsleur", skipped: true)]
         let chinese = Routine(id: "r", name: "Learn Chinese", itemIds: [id(1), id(2)])
-        #expect(row(page(items: items, routines: [chinese]), "Learn Chinese")?.sub == "Done today")
+        #expect(row(page(items: items, routines: [chinese]), "Learn Chinese")?.fact == "Done today")
     }
 
-    @Test func aRoutineNotDueTodaySaysItsTimeAndSize() throws {
+    @Test func aRoutineNotDueTodaySaysItsTimeElseItsSize() throws {
         // Weekends only: nothing on a Monday.
         let items = [habit(1, "Long run", frequency: "weekends"), habit(2, "Stretch", frequency: "weekends")]
         let weekend = Routine(id: "r", name: "Weekend", usualTime: "07:00", itemIds: [id(1), id(2)])
         let r = try #require(row(page(items: items, routines: [weekend]), "Weekend"))
         #expect(r.group == .rest)
-        #expect(r.sub == "7:00 am \u{00B7} 2 habits")
+        #expect(r.fact == "7:00 am")
         let bare = Routine(id: "b", name: "Bare")
-        #expect(row(page(items: [], routines: [bare]), "Bare")?.sub == "Nothing in it yet")
+        #expect(row(page(items: [], routines: [bare]), "Bare")?.fact == "Nothing in it yet")
         let mixed = Routine(id: "m", name: "Mixed", itemIds: [id(1), id(9)])
         let withTask = items + [task(9, "Pack", on: "2026-12-20")]
-        #expect(row(page(items: withTask, routines: [mixed]), "Mixed")?.sub == "2 items")
+        #expect(row(page(items: withTask, routines: [mixed]), "Mixed")?.fact == "2 items")
     }
 
     @Test func aPausedOrHeldRoutineIsNotListed() {
@@ -104,7 +105,7 @@ import Testing
         let xmas = Project(id: "p", name: "Christmas")
         let r = try #require(row(page(items: items, projects: [xmas]), "Christmas"))
         #expect(r.group == .moving)
-        #expect(r.sub == "Wrap the presents \u{00B7} 2:00 pm")
+        #expect(r.sub == "Wrap the presents")
         #expect(r.trail == "2 today")
         #expect(r.minute == 14 * 60)
     }
@@ -134,8 +135,8 @@ import Testing
         let health = Project(id: "h", name: "Health")
         let r = try #require(row(page(items: items, projects: [health]), "Health"))
         #expect(r.group == .rest)
-        #expect(r.sub == "2 open")
-        #expect(row(page(items: [], projects: [Project(id: "e", name: "Empty")]), "Empty")?.sub == "Nothing open")
+        #expect(r.fact == "2 open")
+        #expect(row(page(items: [], projects: [Project(id: "e", name: "Empty")]), "Empty")?.fact == nil)
     }
 
     // MARK: Goals
@@ -151,21 +152,21 @@ import Testing
         let timed = items.map { $0.id == id(1) ? Item(id: id(1), type: "task", title: "Tempo run", status: "pending",
                                                          startDate: "2026-12-14", startTime: "18:00",
                                                          timeBucket: "evening") : $0 }
-        #expect(row(page(items: timed, goals: [goal]), "Run a half marathon")?.sub == "Tempo run \u{00B7} 6:00 pm")
+        #expect(row(page(items: timed, goals: [goal]), "Run a half marathon")?.minute == 18 * 60)
         #expect(r.trail == "1 of 2")
         #expect(r.trailSpoken == "1 of 2 milestones reached")
     }
 
-    @Test func aGoalAtRestSaysItsTargetAndNext() throws {
+    @Test func aGoalAtRestSaysItsProgressOrItsDate() throws {
         let items = [task(2, "10K", on: "2026-12-25")]
         let goal = Goal(id: "g", name: "Run", targetOn: "2027-04-14", milestoneIds: [id(2)])
         let r = try #require(row(page(items: items, goals: [goal]), "Run"))
         #expect(r.group == .rest)
-        #expect(r.sub == "Apr 14 \u{00B7} next: 10K on Dec 25")
+        #expect(r.sub == nil)
         #expect(r.trail == "0 of 1")
-        #expect(row(page(items: [], goals: [Goal(id: "b", name: "Bare")]), "Bare")?.sub == nil)
-        #expect(row(page(items: items, goals: [Goal(id: "u", name: "Undated", milestoneIds: [id(2)])]), "Undated")?.sub
-            == "Next: 10K on Dec 25")
+        #expect(row(page(items: [], goals: [Goal(id: "b", name: "Bare")]), "Bare")?.fact == nil)
+        #expect(row(page(items: [], goals: [Goal(id: "d", name: "Dated", targetOn: "2027-04-14")]), "Dated")?.fact
+            == "Apr 14")
         // An ended goal is not listed.
         #expect(row(page(items: [], goals: [Goal(id: "a", name: "Won", state: "achieved")]), "Won") == nil)
     }
@@ -185,9 +186,9 @@ import Testing
         let paused = Season(id: "p", name: "Paused", state: "paused")
         let list = page(items: [], seasons: [winter, spring, always, ended, paused])
         #expect(list.moving.isEmpty)
-        #expect(row(list, "Winter")?.sub == "On until Mar 20")
-        #expect(row(list, "Spring")?.sub == "Starts Mar 21")
-        #expect(row(list, "Always")?.sub == "On")
+        #expect(row(list, "Winter")?.fact == "Until Mar 20")
+        #expect(row(list, "Spring")?.fact == "Starts Mar 21")
+        #expect(row(list, "Always")?.fact == "On")
         #expect(row(list, "Autumn") == nil)
         #expect(row(list, "Paused") == nil)
     }
