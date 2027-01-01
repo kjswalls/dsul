@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askTileBand, askTileFace, askTileShades, askTileWeight, atRest, SHADE_STEPS } from '@/lib/ask-tiles';
+import { askTileBand, askTileFace, askTileQuietFace, askTileShades, askTileWeight, atRest, SHADE_STEPS } from '@/lib/ask-tiles';
 
 /**
  * The aurora tiles' movement. The same numbers are pinned on the iPhone
@@ -41,6 +41,20 @@ describe('the tiles on Ask', () => {
     expect(askTileFace(0.04)).toBeNull();
     expect(askTileFace(0.041)!.strength).toBeLessThan(0.006);
     expect(askTileFace(1)).toEqual({ size: 16, strength: 1 });
+  });
+
+  it('goes quiet under a keyboard: paler, and gone before the cut', () => {
+    for (const tile of band) {
+      expect(askTileQuietFace(tile, tile.v, 0, 240)).toEqual(askTileFace(tile.v));
+      const quiet = askTileQuietFace(tile, tile.v, 1, 240);
+      if (tile.cy >= 230) expect(quiet).toBeNull();
+      else if (tile.cy <= 140 && tile.v > 0.04) {
+        expect(quiet!.size).toBe(askTileFace(tile.v)!.size);
+        expect(quiet!.strength).toBeCloseTo(askTileFace(tile.v)!.strength * 0.55, 10);
+      }
+    }
+    const drawn = band.flatMap((tile) => askTileQuietFace(tile, tile.v, 1, 240) ?? []);
+    expect([drawn.length, Number(drawn.reduce((n, f) => n + f.strength, 0).toFixed(4))]).toEqual([77, 10.9647]);
   });
 
   it('runs from the page to the full colour', () => {

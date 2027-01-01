@@ -108,6 +108,22 @@ export function askTileFace(weight: number): { size: number; strength: number } 
   return { size: 5 + 11 * weight, strength: Math.min(1, weight * 1.15) * Math.min(1, over / 0.01) };
 }
 
+/** How much of their colour the tiles keep while the phone's keyboard is up (Kirby's "Soft", 2027-01-01). */
+export const QUIET_STRENGTH = 0.55;
+/** Over how much height above the page's cut edge they thin out, px. */
+const QUIET_FALL = 100;
+
+/**
+ * A tile as drawn while someone types under it: paler, and thinned to nothing
+ * before `edge`, where the keyboard cuts the page off, so no row is sliced.
+ * `quiet` runs from 0 (the page at rest) to 1.
+ */
+export function askTileQuietFace(tile: AskTile, weight: number, quiet: number, edge: number) {
+  const u = Math.min(1, Math.max(0, (tile.cy - (edge - QUIET_FALL)) / (QUIET_FALL - 10)));
+  const face = askTileFace(weight * (1 - quiet * u * u * (3 - 2 * u)));
+  return face && { size: face.size, strength: face.strength * (1 - quiet * (1 - QUIET_STRENGTH)) };
+}
+
 /** sRGB, each 0 to 1. */
 export type Rgb = readonly [number, number, number];
 

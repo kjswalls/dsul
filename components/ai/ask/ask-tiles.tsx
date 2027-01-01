@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import {
-  askTileFace,
+  askTileQuietFace,
   askTileShades,
   askTileWeight,
   atRest,
@@ -46,12 +46,16 @@ function readColours(el: Element, ctx: CanvasRenderingContext2D): { near: Rgb; f
  * from that same picture. The canvas stops while it is off screen or the tab
  * is hidden.
  *
+ * While the phone's keyboard is up (the shell's `data-keyboard`) they go quiet:
+ * paler, still moving, and thinned out before the foot cuts the page off. With
+ * movement off, the canvas draws that as one still picture.
+ *
  * Each tile is a solid mix of its colour with the page (`--ask-tiles-ground`),
  * never a lime at half opacity (CLAUDE.md, the lime accent). The two ends are
  * the look's own accent and its aurora partner (globals.css `--ask-icon-*`).
  */
 export function AskTiles({ field }: { field: AskTileField }) {
-  const still = !usePlannerStore((s) => s.animationsEnabled);
+  const animations = usePlannerStore((s) => s.animationsEnabled);
   const rootRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -60,9 +64,12 @@ export function AskTiles({ field }: { field: AskTileField }) {
     const root = rootRef.current;
     const svg = svgRef.current;
     const canvas = canvasRef.current;
-    if (!root || !svg || !canvas || still) return;
-    if (typeof IntersectionObserver === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!root || !svg || !canvas) return;
+    if (typeof IntersectionObserver === 'undefined' || typeof ResizeObserver === 'undefined') return;
+    const still = !animations || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ground = root.closest('.mobile-ground');
+    const scroller = root.closest('[data-m-under-head]');
+    if (still && !ground) return;
     const ctx = canvas.getContext('2d');
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     if (!ctx || !probe) return;
@@ -87,12 +94,21 @@ export function AskTiles({ field }: { field: AskTileField }) {
     let onScreen = false;
     let opened = 0;
     let painted = 0;
+    // The keyboard: on or off, how far into quiet they are, and the page's cut edge.
+    let typing = false;
+    let quiet = 0;
+    let edge = field.height;
+    const tiles = still ? atRest(field.tiles) : field.tiles;
 
+    const show = (drawn: boolean) => {
+      svg.style.visibility = drawn ? 'hidden' : '';
+      canvas.style.visibility = drawn ? 'visible' : 'hidden';
+    };
     const paint = (now: number) => {
-      const time = Math.max(0, (now - opened) / 1000);
+      const time = still ? 0 : Math.max(0, (now - opened) / 1000);
       ctx.clearRect(0, 0, field.width, field.height);
-      for (const tile of field.tiles) {
-        const face = askTileFace(askTileWeight(tile, time));
+      for (const tile of tiles) {
+        const face = askTileQuietFace(tile, askTileWeight(tile, time), quiet, edge);
         if (!face) continue;
         ctx.fillStyle = shades[tile.col][Math.round(face.strength * SHADE_STEPS)];
         ctx.beginPath();
@@ -103,15 +119,20 @@ export function AskTiles({ field }: { field: AskTileField }) {
     const loop = (now: number) => {
       // A few ms of slack, so a 60Hz screen lands on every second frame.
       if (now - painted >= FRAME_MS - 4) {
+        const step = Math.min(0.1, (now - painted) / 1000);
+        quiet += ((typing ? 1 : 0) - quiet) * (1 - Math.exp(-step * 9));
         painted = now;
         paint(now);
-        svg.style.visibility = 'hidden';
-        canvas.style.visibility = 'visible';
+        show(true);
       }
       frame = requestAnimationFrame(loop);
     };
     const start = () => {
-      if (!frame && onScreen && !document.hidden) frame = requestAnimationFrame(loop);
+      if (still) {
+        quiet = typing ? 1 : 0;
+        if (typing && onScreen) paint(0);
+        show(typing && onScreen);
+      } else if (!frame && onScreen && !document.hidden) frame = requestAnimationFrame(loop);
     };
     const stop = () => {
       cancelAnimationFrame(frame);
@@ -137,20 +158,40 @@ export function AskTiles({ field }: { field: AskTileField }) {
     let themeTimer: ReturnType<typeof setTimeout> | undefined;
     const theme = new MutationObserver(() => {
       clearTimeout(themeTimer);
-      themeTimer = setTimeout(() => onScreen && mix(), 30);
+      themeTimer = setTimeout(() => {
+        if (!onScreen) return;
+        mix();
+        if (still) start();
+      }, 30);
     });
     theme.observe(document.documentElement, { attributes: true, attributeFilter: THEME_ATTRIBUTES });
+
+    const readKeyboard = () => {
+      typing = ground?.hasAttribute('data-keyboard') ?? false;
+      if (still) start();
+    };
+    const keyboard = new MutationObserver(readKeyboard);
+    if (ground) keyboard.observe(ground, { attributes: true, attributeFilter: ['data-keyboard'] });
+    readKeyboard();
+    // The page shortens as the keyboard rises, and the tiles thin out to follow.
+    const cut = new ResizeObserver(() => {
+      if (!scroller) return;
+      edge = scroller.getBoundingClientRect().bottom - root.getBoundingClientRect().top;
+      if (still && typing) start();
+    });
+    if (ground && scroller) cut.observe(scroller);
 
     return () => {
       stop();
       seen.disconnect();
       theme.disconnect();
+      keyboard.disconnect();
+      cut.disconnect();
       clearTimeout(themeTimer);
       document.removeEventListener('visibilitychange', onVisibility);
-      svg.style.visibility = '';
-      canvas.style.visibility = 'hidden';
+      show(false);
     };
-  }, [field, still]);
+  }, [field, animations]);
 
   return (
     <div
