@@ -698,7 +698,9 @@ struct RootView: View {
     /// chips). None until something answers, and none about one item.
     @ViewBuilder private var askChips: some View {
         if fieldMode == .ask, askWait == nil, planner.chatAvailable, !plusOpen,
-           ask.isEmpty, ask.focusTitle == nil, !ask.opening, ask.openError == nil {
+           ask.isEmpty, ask.focusTitle == nil, !ask.opening, ask.openError == nil,
+           // Gone at the first letter, back when the keyboard is.
+           askText.isEmpty || !fieldFocused {
             AskOpenerChips { opener in
                 fieldFocused = false
                 ask.send(opener.prompt, planner: planner)

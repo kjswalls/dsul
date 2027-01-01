@@ -119,6 +119,22 @@ public enum AskTiles {
         return (5 + 11 * weight, min(1, weight * 1.15) * min(1, over / 0.01))
     }
 
+    /// How much of their colour the tiles keep while someone types.
+    public static let quietStrength = 0.55
+    /// Over how much height above the page's cut edge they thin out.
+    static let quietFall = 100.0
+
+    /// A tile as drawn while someone types under it: paler, and thinned to
+    /// nothing before `edge`, where the foot covers the page. `quiet` runs
+    /// from 0 (the page at rest) to 1.
+    public static func quietFace(_ tile: AskTile, weight: Double, quiet: Double,
+                                 edge: Double) -> (size: Double, strength: Double)? {
+        let u = min(1, max(0, (tile.cy - (edge - quietFall)) / (quietFall - 10)))
+        let thin: Double = 1 - quiet * u * u * (3 - 2 * u)
+        guard let drawn = face(weight * thin) else { return nil }
+        return (drawn.size, drawn.strength * (1 - quiet * (1 - quietStrength)))
+    }
+
     // MARK: Colours
 
     /// Steps from the page (0) to a tile's full colour.

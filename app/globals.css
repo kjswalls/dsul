@@ -8524,6 +8524,44 @@ body {
   }
 }
 
+/* ─── Ask under a keyboard ──────────────────────────────────────────────────
+   While the phone's keyboard is up, Ask's blank page goes quiet (Kirby,
+   2027-01-01): the question line slides down behind the box, the greeting
+   steps out, the foot draws no line across the tiles (which pale and thin out
+   by themselves, ask-tiles.tsx), and the suggestions go at the first letter,
+   keeping their place so nothing jumps. All of it is back when the keyboard is
+   gone. Words and lines only: no lime is faded here. */
+.mobile-ground .ask-hint {
+  transition:
+    margin-bottom 0.24s var(--ease-out-quart, ease-out),
+    visibility 0.24s;
+}
+.mobile-ground[data-keyboard] .ask-hint {
+  margin-bottom: -31px;
+  visibility: hidden;
+}
+.mobile-ground [data-ask-blank=''] [data-ask-greeting] {
+  transition: opacity 0.2s;
+}
+.mobile-ground[data-keyboard] [data-ask-blank=''] [data-ask-greeting] {
+  opacity: 0;
+}
+.mobile-ground[data-keyboard] [data-ask-home]:has([data-ask-tiles]) [data-ask-foot] {
+  border-color: transparent;
+}
+.mobile-ground[data-keyboard]:has([data-testid='chat-dock-input']:not(:placeholder-shown))
+  [data-testid='chat-openers'] {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-ground :is(.ask-hint, [data-ask-blank] [data-ask-greeting]) {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] .mobile-ground :is(.ask-hint, [data-ask-blank] [data-ask-greeting]) {
+  transition: none;
+}
+
 /* ─── The capture modal's deck (components/planner/item-dialog.tsx) ─────────
    A recessed strip along the add/edit modal's foot holding the chip field and
    the submit key, the way keys sit in a keyboard's well (Kirby's pick, the

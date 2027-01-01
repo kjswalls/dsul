@@ -77,6 +77,15 @@ import Testing
         #expect(full.size == 16 && full.strength == 1)
     }
 
+    @Test func theTilesGoQuietAsTheWebs() {
+        let tiles = AskTiles.phone
+        let strengths = tiles.compactMap { AskTiles.quietFace($0, weight: $0.v, quiet: 1, edge: 240)?.strength }
+        #expect(strengths.count == 77)
+        #expect(abs(strengths.reduce(0, +) - 10.9647) < 0.001)
+        let past = tiles.filter { $0.cy >= 230 && AskTiles.quietFace($0, weight: $0.v, quiet: 1, edge: 240) != nil }
+        #expect(past.isEmpty)
+    }
+
     @Test func theTilesAreMixedAsTheWebs() {
         let shades = AskTiles.shades(near: AskTileColour(red: 0.7, green: 0.9, blue: 0.3),
                                      far: AskTileColour(red: 0.16, green: 0.62, blue: 0.62),
