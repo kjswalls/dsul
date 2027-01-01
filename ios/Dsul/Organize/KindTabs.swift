@@ -1,15 +1,20 @@
 import SwiftUI
 
-/// Organize's kind tabs (Kirby's B, 2026-12-31; web
-/// components/mobile/kind-tabs.tsx): bare icons across the page, the one you
+/// Organize's kind tabs (Kirby's B, 2026-12-31) and Buckets' parts of the day
+/// (2027-01-01); web components/mobile/kind-tabs.tsx: bare icons across the page, the one you
 /// are on named on a soft plate that slides to the next.
 struct KindTabs<ID: Hashable>: View {
     var items: [IconTrackItem<ID>]
     @Binding var selection: ID
     /// What VoiceOver calls the tabs.
     var label: String
+    /// Where it is now (a part of the day): a short lime rule under its icon,
+    /// chosen or not.
+    var nowID: ID? = nil
     /// Called after a tap, with what it picked.
     var onPick: (ID) -> Void = { _ in }
+    /// Set where the tabs are drop targets (Buckets' parts), nil elsewhere.
+    var drop: IconTrackDrop<ID>? = nil
 
     @Namespace private var plateSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,7 +24,21 @@ struct KindTabs<ID: Hashable>: View {
         HStack(spacing: 0) {
             ForEach(items) { item in
                 if item.id != items.first?.id { Spacer(minLength: 0) }
-                tab(item)
+                if let drop {
+                    tab(item)
+                        .dropDestination(for: ItemRef.self) { (refs: [ItemRef], _: DropSession) in
+                            guard let ref = refs.first else { return }
+                            drop.land(item.id, ref.id)
+                        }
+                        .onDropSessionUpdated { session in
+                            switch session.phase {
+                            case .entering, .active: drop.hover(item.id)
+                            default: break
+                            }
+                        }
+                } else {
+                    tab(item)
+                }
             }
         }
         .frame(height: ShellMetrics.tabHeight)
@@ -32,6 +51,7 @@ struct KindTabs<ID: Hashable>: View {
 
     private func tab(_ item: IconTrackItem<ID>) -> some View {
         let selected = item.id == selection
+        let isNow = item.id == nowID
         return Button {
             if !selected { taps += 1 }
             withAnimation(reduceMotion ? nil : .snappy) { selection = item.id }
@@ -58,6 +78,14 @@ struct KindTabs<ID: Hashable>: View {
                         .matchedGeometryEffect(id: "plate", in: plateSpace)
                 }
             }
+            .overlay(alignment: .bottom) {
+                if isNow {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: 14, height: 2)
+                        .padding(.bottom, 3)
+                }
+            }
             // Drawn 38pt tall, hit over 44.
             .padding(.vertical, 3)
             .contentShape(Rectangle())
@@ -65,6 +93,7 @@ struct KindTabs<ID: Hashable>: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityLabel(item.title)
+        .accessibilityValue(isNow ? Text("Now") : Text(""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
             Label(item.title, systemImage: item.systemImage)

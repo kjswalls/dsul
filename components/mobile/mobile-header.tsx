@@ -144,6 +144,10 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   const tileDay = scope === 'week' ? week[0] : selectedDate;
   const tileToday = scope === 'week' ? week.some((d) => isToday(d)) : isToday(selectedDate);
 
+  // The parts of the day hang under the line, and the two sit on Organize's
+  // frost instead of the fade.
+  const parts = scope === 'day' && layout === 'buckets';
+
   // Braindump is a page of its own over Today, with its own top row.
   if (activeTab !== 'today' || braindumpOpen) return null;
 
@@ -162,7 +166,10 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
       // under its empty middle band is still a row; each control opts back in.
       className="m-head pointer-events-none absolute inset-x-0 top-0 z-30"
     >
-      <span aria-hidden className="m-head-fade pointer-events-none absolute inset-x-0 top-0" />
+      <span
+        aria-hidden
+        className={cn('pointer-events-none', parts ? 'm-page-tray' : 'm-head-fade absolute inset-x-0 top-0')}
+      />
 
       <div className="relative px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
         {/* The tray and the card: nothing at rest, so the keys and the chips
@@ -277,7 +284,9 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
         </div>
       </div>
 
-      {scope === 'day' && layout === 'buckets' && <HeaderPartTrack />}
+      {/* The open card would push the bare tabs down over the rows, so they
+          wait out of sight until it folds. */}
+      {parts && <HeaderPartTrack hidden={menuOpen} />}
     </header>
   );
 }
@@ -343,11 +352,18 @@ function swallowNextClick() {
 }
 
 /** S1 under the title, on Day × Buckets. */
-function HeaderPartTrack() {
+function HeaderPartTrack({ hidden }: { hidden: boolean }) {
   const { part, nowPart, pick } = usePhonePart();
   // Inside the header, so the frost band reaches under it too and the parts
   // scrolled up beside it blur rather than show through (Kirby, 2026-12-21).
-  return <PartTrack part={part} nowPart={nowPart} onPick={pick} className="relative px-[var(--m-key-gutter)] pt-2" />;
+  return (
+    <PartTrack
+      part={part}
+      nowPart={nowPart}
+      onPick={pick}
+      className={cn('relative px-[var(--m-key-gutter)] pt-2', hidden && 'invisible')}
+    />
+  );
 }
 
 /** The month's grow and fold, and where a pull settles. */

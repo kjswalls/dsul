@@ -346,7 +346,7 @@ key-face card, padded 8pt off its edges (Kirby 2026-12-27), whose top row is the
 their frost while it is out, `keysOnCard`), then the week strip (today's
 number lime, a deeper lime on Paper; the chosen day on the well; a swipe
 moves a week), one line of Day | Week, the layouts as icons alone
-(`IconTrack(showsNames: false)`) and the calendar key, and Back to today when
+(`IconTrack`) and the calendar key, and Back to today when
 off today. Round 8 (Kirby 2026-12-27): a month line over the strip (`MonthMath.title`, the name opens a
 six-week `MonthGrid` in place; a Today chip at its end while away), the strip pages with the finger
 and scrubs from the chosen day, a grabber pulls the month open, and the line's two tracks share the
@@ -363,11 +363,10 @@ computer only, so `buckets.hasWeek` is false and `WeekBuckets` is unreachable,
 kept until the phone's Week settles. Schedule still has no week form, so Week
 on Schedule draws Day, as before (W17).
 Buckets (`BucketsLayout`) is one part at a time: a horizontal paging scroll of
-five pages (All, then Anytime to Evening, the web's order) under an
-`IconTrack` pinned under the title (S1: the chosen part widens to its name,
-no counts; N3: the part it is now, DsulCore `currentBucket` from
-hooks/use-current-bucket.ts, wears a lime skirt, along the plate or under the
-icon). Each page reads the shell's insets once (a GeometryReader that keeps to
+five pages (All, then Anytime to Evening, the web's order) under
+Organize's `KindTabs` and `HeadTray` frost (2027-01-01: the chosen part shows
+its name on a soft plate, no counts; the part it is now, DsulCore
+`currentBucket` from hooks/use-current-bucket.ts, has a short lime rule). Each page reads the shell's insets once (a GeometryReader that keeps to
 the safe area while the pages inside ignore it) and pads itself by them and
 the track's row, so rows scroll under the keys,
 the track and bar D. A part's page is its heading and count, its rows with the

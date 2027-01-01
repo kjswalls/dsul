@@ -88,10 +88,9 @@ extension PlannerFormat {
 
 /// The Buckets layout on the phone (mobile overhaul spec, B3 + S1 + N3; mocks
 /// #d-r6 to #d-r9): one part of the day at a time, and a sideways swipe pages
-/// between them. The parts sit in an icon track pinned under the title: the
-/// one you look at widens to show its name, and the part it is now wears the
-/// lime skirt. All shows the whole day as one line of parts (B2), lime up to
-/// now. Today opens on the part it is now, other days on All, and once All
+/// between them. The parts are tabs pinned under the title: the one you look
+/// at shows its name, and the part it is now has a short lime rule. All shows
+/// the whole day as one line of parts (B2), lime up to now. Today opens on the part it is now, other days on All, and once All
 /// is picked it is remembered. The rule that files each item is DsulCore's
 /// `bucketDayRows`, the port of lib/day-items.ts; rows tick, open, swipe and
 /// peek as on List (phase 3; a row's sideways pan wins, so a swipe off the
@@ -156,7 +155,7 @@ struct BucketsLayout: View {
                             }
                             // Each page scrolls under the shell's top and foot,
                             // as every other layout does.
-                            .safeAreaPadding(.top, insets.top + Self.trackRow)
+                            .safeAreaPadding(.top, insets.top + Self.pageTop)
                             .safeAreaPadding(.bottom, insets.bottom)
                             .containerRelativeFrame(.horizontal)
                             // All five pages are drawn at once and All holds
@@ -181,6 +180,8 @@ struct BucketsLayout: View {
                 }
                 track(nowPart: nowPart)
                     .padding(.top, insets.top)
+                    // Organize's frost, behind the title's line and the tabs.
+                    .background { HeadTray().padding(.bottom, -28) }
             }
             // The reader keeps to the safe area, so its proxy reports the
             // insets (the shell's top, bar D); the pages inside reach the
@@ -204,47 +205,40 @@ struct BucketsLayout: View {
         }, paused: [])
     }
 
-    /// The track's row: the 38pt track and 6pt above and below it.
+    /// The tabs' row: 38pt, and 6pt above and below.
     private static let trackRow: CGFloat = 50
+    /// Where a page's rows start, clear of the frost's tail.
+    private static let pageTop: CGFloat = 72
 
-    /// The parts' track, pinned under the title (S1, N3) on a band of the
-    /// page colour that fades out at its foot, so rows pass under it.
+    /// The parts' tabs, pinned under the title (Organize's `KindTabs`, Kirby
+    /// 2027-01-01), the part it is now over a short lime rule.
     private func track(nowPart: DayBucket?) -> some View {
-        IconTrack(items: BucketsPage.order.map {
-                      IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
-                  },
-                  selection: Binding(get: { page ?? .all }, set: { page = $0 }),
-                  nowID: nowPart.map { BucketsPage.part($0) },
-                  label: "Part of the day",
-                  onPick: { prefersAll = $0 == .all },
-                  drop: IconTrackDrop(
-                      // A drawer row held over a part's stop jumps to that
-                      // part, so the drop can land on its page.
-                      hover: { target in
-                          drag.noteDropUpdate()
-                          guard page != target else { return }
-                          withAnimation(reduceMotion ? nil : .snappy) { page = target }
-                      },
-                      // Dropped on the stop itself: filed in that part.
-                      land: { target, id in
-                          let bucket: DayBucket?
-                          if case .part(let part) = target { bucket = part } else { bucket = nil }
-                          withAnimation(reduceMotion ? nil : .snappy) {
-                              page = target
-                              planner.placeOnDay(id, bucket: bucket)
-                          }
-                      }))
-            .padding(.horizontal, 16)
+        KindTabs(items: BucketsPage.order.map {
+                     IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
+                 },
+                 selection: Binding(get: { page ?? .all }, set: { page = $0 }),
+                 label: "Part of the day",
+                 nowID: nowPart.map { BucketsPage.part($0) },
+                 onPick: { prefersAll = $0 == .all },
+                 drop: IconTrackDrop(
+                     // A drawer row held over a part's stop jumps to that
+                     // part, so the drop can land on its page.
+                     hover: { target in
+                         drag.noteDropUpdate()
+                         guard page != target else { return }
+                         withAnimation(reduceMotion ? nil : .snappy) { page = target }
+                     },
+                     // Dropped on the stop itself: filed in that part.
+                     land: { target, id in
+                         let bucket: DayBucket?
+                         if case .part(let part) = target { bucket = part } else { bucket = nil }
+                         withAnimation(reduceMotion ? nil : .snappy) {
+                             page = target
+                             planner.placeOnDay(id, bucket: bucket)
+                         }
+                     }))
+            .padding(.horizontal, ShellMetrics.bottomRowInset)
             .frame(height: Self.trackRow)
-            .background {
-                LinearGradient(stops: [
-                    .init(color: ShellColors.paper, location: 0),
-                    .init(color: ShellColors.paper, location: 0.8),
-                    .init(color: ShellColors.paper.opacity(0), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-                .padding(.bottom, -8)
-                .allowsHitTesting(false)
-            }
     }
 
     private func open() {
