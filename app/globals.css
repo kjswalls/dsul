@@ -2176,6 +2176,23 @@
   padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
   scroll-padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
 }
+/* Something that stays put over a scroller (History's search field, a
+   conversation's notice) takes the line's room itself, above the line's fade,
+   and the scroller under it starts at its foot. */
+.mobile-ground [data-m-page] [data-m-head-pin] {
+  position: relative;
+  z-index: 11;
+  padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
+  pointer-events: none;
+}
+.mobile-ground [data-m-page] [data-m-head-pin] > * {
+  pointer-events: auto;
+}
+.mobile-ground [data-m-page] [data-m-head-pin] ~ [data-m-under-head],
+.mobile-ground [data-m-page] [data-m-head-pin] ~ * [data-m-under-head] {
+  padding-top: 0;
+  scroll-padding-top: 0;
+}
 
 /* G4's keys: clear glass, barely tinted, a blur that lifts the colour of
    what passes under them, a bright top rim and a faint sheen at the foot.

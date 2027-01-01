@@ -71,6 +71,10 @@ test.describe('Ask on the phone @mobile', () => {
       // 2. History pushes over home, and the visible ‹ pops it.
       await tab.getByTestId('ask-history').click();
       await expect(tab.locator('[data-ask-history]')).toBeVisible();
+      // Its search field clears the line that floats over the page.
+      const line = (await tab.getByTestId('ask-top').boundingBox())!;
+      const search = (await tab.getByTestId('history-search').boundingBox())!;
+      expect(search.y).toBeGreaterThanOrEqual(line.y + line.height);
       await tab.getByRole('button', { name: 'Back to Ask' }).click();
       await expect(tab.locator('[data-ask-history]')).toHaveCount(0);
       await expect(home).toBeVisible();

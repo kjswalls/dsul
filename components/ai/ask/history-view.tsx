@@ -113,7 +113,8 @@ export function HistoryView({ surface = 'desktop' }: { surface?: AskSurface }) {
 
   return (
     <div data-ask-history="" className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-3 pb-2">
+      {/* Stays put over the list, so on the phone it clears the floating line itself. */}
+      <div data-m-head-pin="" className="shrink-0 px-3 pb-2">
         <label className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 focus-within:bg-muted/50">
           <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <input
