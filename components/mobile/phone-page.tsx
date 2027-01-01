@@ -141,7 +141,7 @@ export function PhonePage({
       </div>
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20">
-        <span aria-hidden className={cn('pointer-events-none', bar ? 'm-head-tray' : 'm-page-fade')} />
+        <span aria-hidden className={cn('pointer-events-none', bar ? 'm-page-tray' : 'm-page-fade')} />
         <div className="relative flex items-center gap-1 px-[var(--m-key-gutter)] pt-[var(--m-keys-top)]">
           <div className="-mr-1.5 -ml-2.5 flex flex-none">
             <PhoneBackKey />

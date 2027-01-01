@@ -766,7 +766,7 @@ ports them (pinned by `OrganizeTodayTests`, and the page by `OrganizeTests`).
   the top line (back, "Organize", ⋯): `KindTabs`, bare icons with the chosen
   one named on a soft plate (All, then Routines, Goals, Projects, Seasons, only
   kinds with a row on the page), pinned with the line on the tab bar's frost
-  (`HeadTray`, web `.m-head-tray`), then "Moving today" and "Everything else"
+  (`HeadTray`, web `.m-page-tray`), then "Moving today" and "Everything else"
   on a plain list: a glyph, a name and any progress, no box, chevron or count.
   A kind's own tab adds one fact: what is next under a moving row, a count or
   a date beside a resting one. Each row pushes `OrganizeRoute.container`.

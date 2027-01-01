@@ -2132,7 +2132,7 @@
 }
 /* The tab bar's tray (.m-tray) hung from the top, behind a page's line and the
    row pinned under it (PhonePage `bar`): frost to the row's foot, gone 28px on. */
-.m-head-tray {
+.m-page-tray {
   position: absolute;
   inset: 0 0 -34px;
   background-color: color-mix(in oklab, var(--background) 55%, transparent);

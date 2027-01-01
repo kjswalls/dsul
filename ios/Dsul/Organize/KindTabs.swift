@@ -72,7 +72,7 @@ struct KindTabs<ID: Hashable>: View {
     }
 }
 
-/// The tab bar's frost hung from the top of the screen (web `.m-head-tray`):
+/// The tab bar's frost hung from the top of the screen (web `.m-page-tray`):
 /// the page colour at 55% over a blur, clear over its last 28pt. Behind a
 /// page's line and the tabs pinned under it.
 struct HeadTray: View {
