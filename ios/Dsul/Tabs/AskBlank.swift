@@ -2,7 +2,7 @@ import DsulCore
 import SwiftUI
 
 /// A blank chat's page (Kirby, 2026-12-31; web components/ai/ask/ask-blank.tsx):
-/// the app icon's band of tiles in the aurora, "Morning, Kirby" under it, and
+/// the app icon's band of tiles in the aurora, moving slowly, "Morning, Kirby" under it, and
 /// nothing else. The suggestions and the field are the foot's.
 struct AskBlank: View {
     var greeting: String
@@ -27,10 +27,19 @@ struct AskBlank: View {
     }
 }
 
-/// The tiles, drawn still. Each is a solid mix of its colour with the page,
-/// never a lime at half opacity.
+/// The tiles (web components/ai/ask/ask-tiles.tsx, DsulCore `AskTiles`): a slow
+/// swell up the band, and one ripple each time Ask opens. Still under Reduce
+/// Motion and in Low Power Mode, and stopped while Ask isn't on screen. Each is
+/// a solid mix of its colour with the page, never a lime at half opacity.
 private struct AskTilesView: View {
+    @Environment(\.self) private var environment
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.pageShowing) private var showing
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// When Ask last opened: the ripple starts here.
+    @State private var opened = Date()
 
     /// The accent's aurora partner (web `--ask-icon-pair`, Paper and Night).
     private var pair: Color {
@@ -40,18 +49,62 @@ private struct AskTilesView: View {
     }
 
     var body: some View {
-        let far = pair
-        Canvas { gc, _ in
-            for tile in AskTiles.phone {
-                let rect = CGRect(x: tile.x, y: tile.y, width: tile.size, height: tile.size)
-                let colour = Color.accentColor.mix(with: far, by: tile.t)
-                gc.fill(Path(roundedRect: rect, cornerRadius: tile.size * 0.26, style: .continuous),
-                        with: .color(ShellColors.paper.mix(with: colour, by: tile.strength)))
+        let still = reduceMotion || lowPower
+        let paused = still || !showing || scenePhase == .background
+        let shades = self.shades
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { context in
+            let time: Double = still ? 0 : max(0, context.date.timeIntervalSince(opened))
+            Canvas { gc, _ in
+                Self.draw(in: &gc, time: time, still: still, shades: shades)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onAppear { opened = Date() }
+        .onChange(of: showing) { _, now in
+            if now { opened = Date() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
+
+    private static func draw(in gc: inout GraphicsContext, time: Double, still: Bool, shades: [Int: [Color]]) {
+        for tile in still ? AskTiles.rest : AskTiles.phone {
+            guard let face = AskTiles.face(tile.weight(at: time)), let column = shades[tile.col] else { continue }
+            let half = face.size / 2
+            let rect = CGRect(x: tile.cx - half, y: tile.cy - half, width: face.size, height: face.size)
+            let step = Int((face.strength * Double(AskTiles.shadeSteps)).rounded())
+            gc.fill(Path(roundedRect: rect, cornerRadius: face.size * 0.26, style: .continuous),
+                    with: .color(column[step]))
+        }
+    }
+
+    /// Every shade of every column, mixed once per look rather than per frame.
+    private var shades: [Int: [Color]] {
+        let near = colour(.accentColor)
+        let far = colour(pair)
+        let ground = colour(ShellColors.paper)
+        var made: [Int: [Color]] = [:]
+        for tile in AskTiles.phone where made[tile.col] == nil {
+            made[tile.col] = AskTiles.shades(near: near, far: far, ground: ground, t: tile.t).map {
+                Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue)
+            }
+        }
+        return made
+    }
+
+    private func colour(_ color: Color) -> AskTileColour {
+        let resolved = color.resolve(in: environment)
+        return AskTileColour(red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue))
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the page is the tab in front. The shell keeps every opened tab
+    /// built, so a page that moves asks before it spends a frame.
+    @Entry var pageShowing: Bool = true
 }
 
 /// Two things to say, over Ask's field on a blank chat (web opener-chips.tsx):
