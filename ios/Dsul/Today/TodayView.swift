@@ -80,13 +80,14 @@ struct TodayView: View {
             // The banner over the top ("Signed in as …", a write that didn't
             // save), as on Organize.
             .plannerBanner()
+            // Buckets draws its own frost, behind the title and its tabs.
             // The open card is the keys' face, so the band steps aside for it
             // (and, below, the keys drop their frost).
             // Round 9 (Kirby's L3 + D4s, 2026-12-28): one line like a
             // phone's own top bar. The date on the left as a small calendar
             // tile and the weekday, Display, Organize and the avatar as bare
             // icons on the right (Display came over 2026-12-28).
-            .shellTopChrome(band: menuOpen ? .none : .clear, line: true) {
+            .shellTopChrome(band: menuOpen || layout == .buckets ? .none : .clear, line: true) {
                 EmptyView()
             } title: {
                 HStack(spacing: 0) {

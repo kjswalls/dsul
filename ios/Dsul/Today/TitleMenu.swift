@@ -73,7 +73,7 @@ struct TitleMenu: View {
                 IconTrack(items: TodayLayout.shown(in: effectiveScope).map {
                               IconTrackItem(id: $0, title: $0.title, systemImage: $0.systemImage)
                           },
-                          selection: $layout, label: "Layout", showsNames: false)
+                          selection: $layout, label: "Layout")
             }
         }
         // Room between the card's edge and its keys (Kirby, 2026-12-27):

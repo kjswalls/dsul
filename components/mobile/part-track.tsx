@@ -2,7 +2,7 @@
 
 import { AlignJustify } from 'lucide-react';
 import { BUCKET_META } from '@/components/primitives/bucket-card';
-import { IconTrack } from '@/components/mobile/icon-track';
+import { KindTabs } from '@/components/mobile/kind-tabs';
 import { PHONE_PARTS, type PhonePart } from '@/lib/phone-today';
 import type { TimeBucket } from '@/lib/planner-types';
 
@@ -15,10 +15,10 @@ const PART_META: Record<PhonePart, { label: string; icon: React.ComponentType<{ 
 };
 
 /**
- * S1, the phone's part track (mobile overhaul phase 2, mock #d-r8): All then
- * the four parts of the day on the icon track, the part it is now wearing
- * N3's lime skirt (components/mobile/icon-track.tsx). It hangs under the
- * title while Day × Buckets is on screen and stays there as the list scrolls.
+ * The phone's parts of the day: All then the four parts, on the same bare tabs
+ * as Organize's kinds (components/mobile/kind-tabs.tsx), the part it is now
+ * over a short lime rule. It hangs under the title while Day × Buckets is on
+ * screen and stays there as the list scrolls.
  *
  * Its tabs are drag-jump targets: a row dragged out of the Braindump drawer
  * and rested on a tab opens that part (hooks/use-drag-jump.ts), so it can be
@@ -37,7 +37,7 @@ export function PartTrack({
 }) {
   return (
     <div data-testid="phone-part-track" className={className}>
-      <IconTrack
+      <KindTabs
         label="Part of the day"
         testIdPrefix="phone-part-"
         dragJump
