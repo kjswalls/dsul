@@ -691,7 +691,7 @@ describe("an item's conversation opened over the look-only preview", () => {
 });
 
 describe('swipe right', () => {
-  it('is Back while anything is pushed, and nothing at Ask home: tabs are not a swipe apart', () => {
+  it('is Back while anything is pushed, and left to useTabSwipe at Ask home', () => {
     seedConversation('c1');
     renderShell([{ kind: 'history' }, { kind: 'conversation', id: 'c1' }]);
 

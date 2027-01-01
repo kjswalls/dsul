@@ -1463,6 +1463,10 @@
     transform: translateX(28%);
   }
 }
+/* Two tabs side by side while a swipe moves between them (hooks/use-tab-swipe.ts). */
+.mobile-ground[data-tab-swiping] {
+  overflow: clip;
+}
 /* Stepped back behind a full sheet (lib/phone-step-back.ts writes its size and
    corners). The shadow is the black it stands on, drawn by the frame itself so
    the document's own ground, which Safari tints its bars with, never changes. */

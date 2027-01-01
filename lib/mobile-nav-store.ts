@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import type { AICapabilities } from './ai-registry';
+import type { TabPage } from './tab-swipe';
 
 /**
  * Which surface the phone shell is showing, as the iPhone app lays them out
@@ -97,16 +98,43 @@ interface MobileNavStore {
    * Closed by every tab change.
    */
   braindumpOpen: boolean;
+  /**
+   * A swipe between two tabs in flight (hooks/use-tab-swipe.ts), from the
+   * finger claiming it until the pages have settled: both are drawn, side by
+   * side, whichever one is current. Any other change of tab ends it.
+   */
+  swipe: { from: TabPage; to: TabPage } | null;
+  /**
+   * The page on screen was brought in by a swipe, so it skips the entrance a
+   * tap gives it and the focus arriving takes. Held until the tab changes some
+   * other way: dropping it sooner would play the entrance late.
+   */
+  swiped: boolean;
   setActiveTab: (tab: MobileTab) => void;
   setBraindumpOpen: (open: boolean) => void;
+  beginSwipe: (from: TabPage, to: TabPage) => void;
+  /** The swipe was let go on `to`: it is the tab now, still sliding home. */
+  landSwipe: (to: TabPage) => void;
+  endSwipe: () => void;
 }
 
 export const useMobileNavStore = create<MobileNavStore>((set) => ({
   activeTab: 'today',
   braindumpOpen: false,
-  setActiveTab: (tab) => set({ activeTab: tab, braindumpOpen: false }),
+  swipe: null,
+  swiped: false,
+  setActiveTab: (tab) =>
+    set((s) => ({ activeTab: tab, braindumpOpen: false, swipe: null, swiped: s.swiped && s.activeTab === tab })),
   setBraindumpOpen: (open) =>
-    set(open ? { activeTab: 'today', braindumpOpen: true } : { braindumpOpen: false }),
+    set((s) =>
+      open
+        ? { activeTab: 'today', braindumpOpen: true, swipe: null, swiped: s.swiped && s.activeTab === 'today' }
+        : { braindumpOpen: false, swipe: null }
+    ),
+  beginSwipe: (from, to) => set({ swipe: { from, to }, swiped: true }),
+  landSwipe: (to) =>
+    set({ activeTab: to === 'chat' ? 'chat' : 'today', braindumpOpen: to === 'braindump', swiped: true }),
+  endSwipe: () => set({ swipe: null }),
 }));
 
 /**
@@ -118,4 +146,17 @@ export function showMobileSurface(surface: MobileSurface): void {
   const nav = useMobileNavStore.getState();
   if (surface === 'braindump') nav.setBraindumpOpen(true);
   else nav.setActiveTab(surface);
+}
+
+/**
+ * Whether the phone draws `page` right now: the one on screen, or either of
+ * the two a swipe is moving. `activeTab` is the shown tab (shownMobileTab).
+ */
+export function tabPageDrawn(
+  page: TabPage,
+  s: { activeTab: MobileTab; braindumpOpen: boolean; swipe: MobileNavStore['swipe'] }
+): boolean {
+  if (s.swipe && (s.swipe.from === page || s.swipe.to === page)) return true;
+  if (page === 'braindump') return s.activeTab === 'today' && s.braindumpOpen;
+  return s.activeTab === page;
 }

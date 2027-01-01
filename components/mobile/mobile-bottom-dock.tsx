@@ -138,6 +138,8 @@ export function MobileBottomDock() {
     const inPlace = wasOnSetupPage.current;
     wasOnSetupPage.current = onSetupPage;
     if (!chatBar || inPlace) return;
+    // Swiped in, Ask is being looked at: the keyboard would rise through the slide.
+    if (useMobileNavStore.getState().swiped) return;
     const rail = useRailStore.getState();
     if (phoneArrivalFocuses(rail.stacks.phone)) rail.focusComposer();
   }, [chatBar, onSetupPage]);
@@ -562,8 +564,8 @@ export const M_TAB_KEY =
  * row and slid along it carries the plate under the finger, lighting the tab
  * it is over; lifting there switches to it and the plate snaps onto that tab
  * (Kirby, 2026-12-21). A tap is still a tap (the move has to pass a few px
- * first). A
- * sideways swipe anywhere else on the screen never changes tabs.
+ * first). A sideways swipe on a page's open space changes tabs too
+ * (hooks/use-tab-swipe.ts).
  */
 function useBarScrub(
   navRef: React.RefObject<HTMLElement | null>,
