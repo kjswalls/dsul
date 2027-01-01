@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { setItemCompletion, setItemSkip, updateItem } from './db';
+import { setItemCompletion, setItemMove, setItemSkip, updateItem } from './db';
+import { canMoveDayTo } from './day-moves';
 import { UNSCHEDULE_TASK_PATCH } from './item-edit';
 import { getItemTypeConfig, type ItemTypeConfig } from './item-registry';
 import { isRecurring } from './recurrence';
 import { canReschedule, canSendToBraindump } from './row-moves';
-import type { HabitItem, Task } from './planner-types';
+import type { HabitItem, Item, Task } from './planner-types';
 
 /**
  * Four of the iPhone's item intents, the writes themselves. The tick, skip and
@@ -59,6 +60,8 @@ export interface WriteRow {
   duration?: number | null;
   repeat_days?: number[] | null;
   repeat_month_day?: number | null;
+  moved_dates?: Record<string, string> | null;
+  completed_dates?: string[] | null;
   project?: string | null;
   project_id?: string | null;
   previous_start_time?: string | null;
@@ -355,6 +358,38 @@ export async function applyMove(
   await hooks.beforeWrite?.();
   await update(ctx, updates);
   return OK;
+}
+
+/**
+ * `moveDay`: one occurrence of a repeating item on another day, the store's
+ * moveItemDay. `from` is the occurrence's original day, so a retry that lands
+ * twice finds it already there and writes nothing.
+ *
+ * Needs the repeat, the moves and the ticks read (lib/app-api.ts EDIT_COLUMNS):
+ * whether a day is free is a question about all three. Gate:
+ * lib/day-moves.ts canMoveDayTo, 409 `not_movable`.
+ */
+export async function applyMoveDay(
+  ctx: WriteContext,
+  body: { from: string; to: string | null },
+  todayStr: string,
+): Promise<IntentResult> {
+  const { id, type, row, client } = ctx;
+  const moves = row.moved_dates ?? {};
+  const target = body.to === body.from ? null : body.to;
+  if ((moves[body.from] ?? null) === target) return { ok: true, changed: false };
+  const item = {
+    ...movableOf(ctx, row.completed_dates ?? []),
+    startDate: row.start_date ?? undefined,
+    parentItemId: row.parent_item_id ?? undefined,
+    repeatDays: row.repeat_days ?? undefined,
+    repeatMonthDay: row.repeat_month_day ?? undefined,
+    skippedDates: row.skipped_dates ?? [],
+    movedDates: moves,
+  } as unknown as Item;
+  if (!canMoveDayTo(item, body.from, target, todayStr)) return refuse('not_movable', 409);
+  await setItemMove(id, type, body.from, target, client);
+  return { ok: true, changed: true };
 }
 
 /**

@@ -6,6 +6,7 @@ type DbClient = any;
 import type { Task, Habit, Item, ItemTypeDef, TaskItem, HabitItem, Project, Routine, Season, Goal, GoalRole } from './planner-types';
 import { ITEM_TYPES, getItemTypeConfig } from './item-registry';
 import { foldContainerName } from './container-registry';
+import { orderedMoves } from './recurrence';
 import { notifyPlugins } from './openclaw-registry';
 import { COMPLETION_RETRACTION_WINDOW_DAYS, windowStart } from './completion-window';
 import type { AwayKeep, AwayPeriod } from './away';
@@ -76,6 +77,8 @@ interface ItemRow {
   // reminders (migration 032) — shared by every remindable type
   reminder_time?: string | null;
   reminder_anchor?: string | null;
+  // one occurrence done on another day (migration 095) — shared by every type
+  moved_dates?: Record<string, string> | null;
   // size (migration 066) — task-shaped types only, read by the braindump
   size?: string | null;
   // When the row was made. Carried app-side only (lib/item-created.ts).
@@ -115,6 +118,7 @@ function itemFieldsFromRow(row: ItemRow): Item {
       repeatMonthDay: row.repeat_month_day ?? undefined,
       completedDates: row.completed_dates ?? [],
       skippedDates: row.skipped_dates ?? [],
+      movedDates: orderedMoves(row.moved_dates),
       order: row.order ?? 0,
       inProjectBlock: row.in_project_block ?? undefined,
       previousStartTime: row.previous_start_time ?? undefined,
@@ -153,6 +157,7 @@ function itemFieldsFromRow(row: ItemRow): Item {
       status: row.status as Habit['status'],
       completedDates: row.completed_dates ?? [],
       skippedDates: row.skipped_dates ?? [],
+      movedDates: orderedMoves(row.moved_dates),
       dailyCounts: row.daily_counts ?? {},
       timeBucket: (row.time_bucket ?? undefined) as Habit['timeBucket'],
       startTime: row.start_time ?? undefined,
@@ -195,6 +200,7 @@ function itemFieldsFromRow(row: ItemRow): Item {
     // `text[] default '{}'` on the unified table, so no migration was needed to
     // start writing it for tasks).
     skippedDates: row.skipped_dates ?? [],
+    movedDates: orderedMoves(row.moved_dates),
     order: row.order ?? 0,
     inProjectBlock: row.in_project_block ?? undefined,
     previousStartTime: row.previous_start_time ?? undefined,
@@ -292,6 +298,12 @@ function sizeColumn(item: Item): Partial<Pick<ItemRow, 'size'>> {
   return size !== undefined ? { size } : {};
 }
 
+/** Moved occurrences, emitted ONLY when set: the same guard, for migration 095. */
+function moveColumn(item: Item): Partial<Pick<ItemRow, 'moved_dates'>> {
+  const moves = orderedMoves(item.movedDates);
+  return moves ? { moved_dates: moves } : {};
+}
+
 /**
  * The hand-off mode, emitted ONLY when set: the PGRST204 guard again, for
  * migration 078. Nearly every item has none.
@@ -348,6 +360,7 @@ function itemToRow(userId: string, item: Item): ItemRow {
       ...pauseColumns(item),
       ...containerColumns(item),
       ...reminderColumns(item),
+      ...moveColumn(item),
     };
   }
   // task and custom items share the task-shaped column set; the DB type is
@@ -385,6 +398,7 @@ function itemToRow(userId: string, item: Item): ItemRow {
     ...aiModeColumn(item),
     ...containerColumns(item),
     ...reminderColumns(item),
+    ...moveColumn(item),
     ...sizeColumn(item),
   };
 }
@@ -1296,7 +1310,7 @@ async function withResolvedContainer(
  * not-yet-migrated columns and try once more, so the write lands and only the
  * reminder half (or the size) is deferred.
  */
-const DEFERRABLE_WRITE_COLUMNS = ['reminder_time', 'reminder_anchor', 'size', 'ai_mode'] as const;
+const DEFERRABLE_WRITE_COLUMNS = ['reminder_time', 'reminder_anchor', 'size', 'ai_mode', 'moved_dates'] as const;
 
 /** True only for "the database doesn't have a column we asked for". */
 export function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
@@ -1561,6 +1575,7 @@ export async function changeItemType(
   delete row.user_id;
   delete row.completed_dates;
   delete row.skipped_dates;
+  delete row.moved_dates; // set_item_move's, as the date lists are their own RPCs'
   // itemToRow leaves these out when unset (the INSERT-side PGRST204 guards),
   // but an UPDATE that leaves them out leaves the OLD values behind — undoing a
   // task → habit switch would keep the orphan project's id on an unfiled task,
@@ -1798,6 +1813,28 @@ export async function setItemSkip(
     item_type: type,
     date_str: dateStr,
     skipped,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Move one occurrence of a recurring item (migration 095): the one that belongs
+ * to `from` is done on `to`, or back on its own day when `to` is null. One key
+ * of `moved_dates`, never the whole map, for setItemSkip's reasons.
+ */
+export async function setItemMove(
+  id: string,
+  type: string,
+  from: string,
+  to: string | null,
+  client?: DbClient,
+): Promise<void> {
+  const supabase = client ?? createClient();
+  const { error } = await supabase.rpc('set_item_move', {
+    item_id: id,
+    item_type: type,
+    from_date: from,
+    to_date: to,
   });
   if (error) throw error;
 }

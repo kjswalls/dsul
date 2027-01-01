@@ -1067,6 +1067,155 @@
       },
       "day": "2025-01-15",
       "expected": false
+    },
+    {
+      "name": "moved Thursdays on 2025-01-09",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-09",
+      "expected": true
+    },
+    {
+      "name": "moved Thursdays on 2025-01-16",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-16",
+      "expected": false
+    },
+    {
+      "name": "moved Thursdays on 2025-01-18",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-18",
+      "expected": true
+    },
+    {
+      "name": "moved Thursdays on 2025-01-22",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-22",
+      "expected": true
+    },
+    {
+      "name": "moved Thursdays on 2025-01-23",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-23",
+      "expected": false
+    },
+    {
+      "name": "moved Thursdays on 2025-01-25",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-25",
+      "expected": false
+    },
+    {
+      "name": "moved Thursdays on 2025-01-30",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-23": "2025-01-22"
+        }
+      },
+      "day": "2025-01-30",
+      "expected": true
+    },
+    {
+      "name": "a move off a day the repeat no longer has",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-15": "2025-01-18"
+        }
+      },
+      "day": "2025-01-18",
+      "expected": false
+    },
+    {
+      "name": "a move onto a vacated repeat day",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4,
+          6
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18",
+          "2025-01-18": "2025-01-19"
+        }
+      },
+      "day": "2025-01-18",
+      "expected": false
+    },
+    {
+      "name": "a move onto the day itself is a day moved away and back",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-16"
+        }
+      },
+      "day": "2025-01-16",
+      "expected": true
     }
   ],
   "anchoredSeriesOn": [
@@ -1197,6 +1346,117 @@
       "start": "2024-12-31",
       "day": "2025-01-31",
       "expected": true
+    },
+    {
+      "name": "moved Thu series on 2025-01-15",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-17": "2025-01-15",
+          "2025-01-23": "2025-01-25"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-15",
+      "expected": true
+    },
+    {
+      "name": "moved Thu series on 2025-01-16",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-17": "2025-01-15",
+          "2025-01-23": "2025-01-25"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-16",
+      "expected": false
+    },
+    {
+      "name": "moved Thu series on 2025-01-17",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-17": "2025-01-15",
+          "2025-01-23": "2025-01-25"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-17",
+      "expected": false
+    },
+    {
+      "name": "moved Thu series on 2025-01-23",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-17": "2025-01-15",
+          "2025-01-23": "2025-01-25"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-23",
+      "expected": false
+    },
+    {
+      "name": "moved Thu series on 2025-01-25",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-17": "2025-01-15",
+          "2025-01-23": "2025-01-25"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-25",
+      "expected": true
+    },
+    {
+      "name": "moved Thu series on 2025-01-30",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-17": "2025-01-15",
+          "2025-01-23": "2025-01-25"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-30",
+      "expected": true
+    },
+    {
+      "name": "a move from before the start",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-09": "2025-01-18"
+        }
+      },
+      "start": "2025-01-17",
+      "day": "2025-01-18",
+      "expected": false
     }
   ],
   "firstRepeatDayFrom": [
@@ -1327,6 +1587,20 @@
       },
       "from": "2025-01-15",
       "expected": "2025-01-15"
+    },
+    {
+      "name": "a moved day is still the repeat's day",
+      "rule": {
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          4
+        ],
+        "movedDates": {
+          "2025-01-16": "2025-01-18"
+        }
+      },
+      "from": "2025-01-15",
+      "expected": "2025-01-16"
     },
     {
       "name": "monthly without a day falls back",

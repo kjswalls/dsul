@@ -23,6 +23,7 @@ const SIGNIFICANT_ACTIONS = [
   'Reset habit:',
   'Unschedule task:',
   'Move task to',
+  'Move one day',
   'Schedule task:',
   // The multi-select group drag. It wrote startDate and isScheduled on every
   // selected item and raised nothing — not even an undo affordance.

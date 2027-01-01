@@ -65,6 +65,7 @@ import {
   restoreItem as rawRestoreItem,
   setItemCompletion as rawSetItemCompletion,
   setItemSkip as rawSetItemSkip,
+  setItemMove as rawSetItemMove,
   fetchItemsAnyState,
   createProject as rawCreateProject,
   updateProject as rawUpdateProject,
@@ -173,7 +174,8 @@ import {
   GOAL_FIELDS,
 } from '@dsul/types';
 import { saveSettings } from './settings-service';
-import { isRecurring, isCompletedOnDate, toDateStr } from './recurrence';
+import { isRecurring, isCompletedOnDate, orderedMoves, toDateStr, withDayMoved } from './recurrence';
+import { canMoveDayTo } from './day-moves';
 import { projectColorToken } from './accent-colors';
 import { useAwayStore } from './away-store';
 import { CONTAINER_KINDS, foldContainerName, sameContainerName } from './container-registry';
@@ -593,6 +595,12 @@ interface PlannerStore {
    * `status` — it is for habits, never for tasks (see ItemTypeConfig.skipStatus).
    */
   setItemSkipped: (id: string, skipped: boolean, date?: Date) => void;
+  /**
+   * Do one occurrence of a repeating item on another day (lib/day-moves.ts).
+   * `from` is the occurrence's ORIGINAL day, whatever day it is drawn on now
+   * (`originalDayOf`); `to` null puts it back there.
+   */
+  moveItemDay: (id: string, from: string, to: string | null) => void;
   /** Pause/resume an item. `until` is an exclusive resume date (yyyy-MM-dd). */
   setItemPaused: (id: string, paused: boolean, until?: string) => void;
 
@@ -1817,6 +1825,17 @@ const dbSetItemSkip: typeof rawSetItemSkip = (id, type, date, on, ...rest) =>
       rawSetItemSkip(id, type, date, on, ...rest)
     )
   );
+const dbSetItemMove: typeof rawSetItemMove = (id, type, from, to, ...rest) =>
+  afterHeldItemCreate(id, () =>
+    sendChange(id, { kind: 'move', type, from, to }, () => rawSetItemMove(id, type, from, to, ...rest))
+  );
+/** The moves `mine` has and `theirs` has not, sent one occurrence at a time. */
+const dbSendMoves = (id: string, type: string, theirs: Item, mine: Item): void => {
+  const [was, now] = [theirs.movedDates ?? {}, mine.movedDates ?? {}];
+  for (const from of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (was[from] !== now[from]) dbSetItemMove(id, type, from, now[from] ?? null).catch(console.error);
+  }
+};
 const byAI = (by: unknown): 'ai' | undefined => (by === 'ai' ? 'ai' : undefined);
 
 /** The doors the inserts leave by. Called only from inside sendItemCreate, which gives them `ctx`. */
@@ -1841,6 +1860,7 @@ configureUnsaved({
       rawUpdateItem(id, type, fields as Partial<Task>, undefined, undefined, { by }),
     complete: (id, type, date, on, adjustStreak) => rawSetItemCompletion(id, type, date, on, adjustStreak),
     skip: (id, type, date, on) => rawSetItemSkip(id, type, date, on),
+    move: (id, type, from, to) => rawSetItemMove(id, type, from, to),
     remove: (id, type) => rawDeleteItem(id, type),
     restore: (id, type) => rawRestoreItem(id, type),
     retype: (id, from, row, userId) => rawChangeItemType(id, from, row, userId),
@@ -2113,7 +2133,7 @@ function layOver(saved: Item, mine: Item, filed: Item | undefined, projects: Pro
     return withOrder({ ...mine, projectId: resolve(mine.project) } as Item);
   }
   const merged: Record<string, unknown> = { ...saved };
-  const own: readonly string[] = ['order', 'projectId', ...DATE_LISTS];
+  const own: readonly string[] = ['order', 'projectId', 'movedDates', ...DATE_LISTS];
   for (const key of getItemTypeConfig(itemTypeName(mine)).fields) {
     if (!own.includes(key) && touched(key)) merged[key] = field(mine, key);
   }
@@ -2128,6 +2148,15 @@ function layOver(saved: Item, mine: Item, filed: Item | undefined, projects: Pro
     const kept = datesOf(saved, key).filter((d) => !before.has(d) || after.has(d));
     merged[key] = [...kept, ...datesOf(mine, key).filter((d) => !before.has(d) && !kept.includes(d))];
   }
+  // Move by move, as the days above are day by day.
+  const [was, now] = [filed ? (filed.movedDates ?? {}) : (saved.movedDates ?? {}), mine.movedDates ?? {}];
+  const moves = { ...saved.movedDates };
+  for (const from of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (was[from] === now[from]) continue;
+    if (now[from] === undefined) delete moves[from];
+    else moves[from] = now[from];
+  }
+  merged.movedDates = orderedMoves(moves);
   merged.projectId = touched('project') ? resolve(mine.project) : saved.projectId;
   return withOrder(merged as Item);
 }
@@ -2151,14 +2180,19 @@ function writeOver(userId: string, saved: Item, merged: Item): void {
   };
   if (itemDbType(saved) !== itemDbType(merged)) {
     queueTypeSwitch(merged.id, (onKept) => dbChangeItemType(merged.id, itemDbType(saved), merged, userId, onKept)).then(
-      () => send(datePatch()),
+      () => {
+        send(datePatch());
+        dbSendMoves(merged.id, itemDbType(merged), saved, merged);
+      },
       () => {}
     );
     return;
   }
   const patch = diffItem(saved, merged);
   for (const key of DATE_LISTS) delete patch[key];
+  delete patch.movedDates;
   send({ ...patch, ...datePatch() });
+  dbSendMoves(merged.id, itemDbType(merged), saved, merged);
 }
 
 /**
@@ -5496,6 +5530,25 @@ export const usePlannerStore = create<PlannerStore>()(
         dbSetItemSkip(id, dbTypeOf(item), dateStr, skipped).catch(console.error);
       },
 
+      moveItemDay: (id, from, to) => {
+        const item = get().items.find((i) => i.id === id);
+        if (!item) return;
+        const tz = get().userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!canMoveDayTo(item, from, to, toDateStr(new Date(), tz))) return;
+        const target = to === from ? null : to;
+        const next = withDayMoved(item, from, target);
+        if (next === item) return;
+        // 'Move one day' is matched by hooks/use-undo-toast.ts and lib/notice-words.ts.
+        setNextActionLabel(
+          target ? `Move one day to ${target}: ${item.title}` : `Move one day back to ${from}: ${item.title}`,
+          landingReceipt(get(), [id], target ?? from),
+        );
+        set((state) => projectItems(
+          state.items.map((i) => (i.id === id && i.type === item.type ? withDayMoved(i, from, target) : i)),
+        ));
+        dbSetItemMove(id, dbTypeOf(item), from, target).catch(console.error);
+      },
+
       /**
        * Pause or resume ONE item.
        *
@@ -6610,6 +6663,7 @@ function applyHistoryState(
       curSkips.forEach((d) => {
         if (!restoredSkips.has(d)) dbSetItemSkip(item.id, dbType(item), d, false).catch(console.error);
       });
+      dbSendMoves(item.id, dbType(item), cur, item);
     };
     if (dbType(cur) !== dbType(item)) {
       // A type switch is undone by switching back with the snapshot's whole
@@ -6619,7 +6673,8 @@ function applyHistoryState(
       return;
     }
     const patch = diffItem(cur, item);
-    const datesMoved = 'completedDates' in patch || 'skippedDates' in patch;
+    const datesMoved = 'completedDates' in patch || 'skippedDates' in patch || 'movedDates' in patch;
+    delete patch.movedDates;
     delete patch.completedDates;
     delete patch.skippedDates;
     if (datesMoved) replayDates();
@@ -7145,7 +7200,7 @@ function mergeSlice<T extends Keyed>(
 
 /** Fields made of separate things: days, counts by day, a running number, what a container holds. */
 const TALLIES: ReadonlySet<string> = new Set([
-  'completedDates', 'skippedDates', 'dailyCounts', 'streak',
+  'completedDates', 'skippedDates', 'movedDates', 'dailyCounts', 'streak',
   'itemIds', 'routineIds', 'memberIds', 'milestoneIds', 'checkinIds',
 ]);
 
@@ -7163,7 +7218,7 @@ function tallied(was: unknown, before: unknown, after: unknown): unknown {
     const added = after.filter((d: string) => !b.includes(d) && !w.includes(d));
     return [...w.filter((d) => !gone.has(d)), ...added];
   }
-  const [w, b, a] = [was, before, after].map((v) => (v ?? {}) as Record<string, number>);
+  const [w, b, a] = [was, before, after].map((v) => (v ?? {}) as Record<string, number | string>);
   const out = { ...w };
   for (const day of Object.keys({ ...b, ...a })) {
     if (a[day] === b[day]) continue;
@@ -7201,6 +7256,7 @@ function foldSlice<T extends Keyed>(rows: T[], merge: SliceMerge<T>, isSnapshot:
       for (const k of change.fields) {
         if (sameValue(was[k], before[k])) next[k] = after[k];
         else if (TALLIES.has(k)) next[k] = tallied(was[k], before[k], after[k]);
+        if (k === 'movedDates' && k in next) next[k] = orderedMoves(next[k] as Record<string, string> | undefined);
       }
       for (const [k, { was: olds, now }] of Object.entries(change.settled ?? {})) {
         if (!(k in next) && olds.some((v) => sameValue(v, was[k]))) next[k] = now;
@@ -7228,6 +7284,7 @@ export function storeHoldsItem(item: Item): boolean {
 function withSaved(row: Item, change: Change): Item {
   if (change.kind === 'type') return change.row;
   if (change.kind === 'fields') return withFields(row, change.fields, Object.keys(change.fields));
+  if (change.kind === 'move') return withDayMoved(row, change.from, change.to);
   return change.kind === 'date' ? withDay(row, change.list, change.date, change.on, change.adjustStreak) : row;
 }
 

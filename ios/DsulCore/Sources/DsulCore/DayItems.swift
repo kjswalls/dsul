@@ -124,10 +124,7 @@ public func deriveDayItems(
         // startDate is yyyy-MM-dd; tolerate legacy ISO strings.
         let start = toDateOnly(startDate)
         if isRecurring(task.rule) {
-            // lib/recurrence.ts `anchoredSeriesOn`, on the strings as given.
-            let anchor = String(start.prefix(10))
-            if anchor > dateStr { return false }
-            if anchor != dateStr && !shouldShowOnDate(task.rule, on: date) { return false }
+            if !anchoredSeriesOn(task.rule, start: String(start.prefix(10)), on: dateStr) { return false }
             if hideDoneTasks && isCompletedOnDate(task.completedDates, date) { return false }
             return true
         }

@@ -324,6 +324,8 @@ const MAPPER_OUTPUT_BY_FORMAT: Record<number, string> = {
   5: 'faccd052',
   // 6: items carry `createdAt` beside their fields (lib/item-created.ts).
   6: '4a48d1ca',
+  // 7: items carry `movedDates` (one occurrence on another day, migration 095).
+  7: 'f3882182',
 };
 
 const T1 = '2026-01-09T12:00:00+00:00';
@@ -331,7 +333,7 @@ const T1 = '2026-01-09T12:00:00+00:00';
 const fullTaskColumns = {
   user_id: U, status: 'completed', notes: 'n', time_bucket: 'morning', start_time: '09:30',
   repeat_frequency: 'custom', repeat_days: [1, 3], repeat_month_day: 15,
-  completed_dates: ['2026-01-05'], skipped_dates: ['2026-01-06'], priority: 'high',
+  completed_dates: ['2026-01-05'], skipped_dates: ['2026-01-06'], moved_dates: { '2026-01-07': '2026-01-08' }, priority: 'high',
   project: 'Health', project_id: 'p1', start_date: '2026-01-04', duration: 45, is_scheduled: true,
   order: 7, in_project_block: true, previous_start_time: '08:00', previous_start_date: '2026-01-03',
   parent_item_id: 'i1', assignee: 'beacon', ai_status: 'done', ai_result: 'ok', ai_status_at: T1, ai_mode: 'prepare',
@@ -346,7 +348,7 @@ const FULL_ROWS = {
       id: 'f-habit', user_id: U, type: 'habit', title: 'Full habit', status: 'done', notes: 'n',
       time_bucket: 'evening', start_time: '21:00', duration: 20, repeat_frequency: 'weekdays',
       repeat_days: [1, 2, 3, 4, 5], repeat_month_day: 2, completed_dates: ['2026-01-07'],
-      skipped_dates: ['2026-01-08'], project: 'Health', project_id: 'p1', group: 'Ignored',
+      skipped_dates: ['2026-01-08'], moved_dates: { '2026-01-09': '2026-01-10' }, project: 'Health', project_id: 'p1', group: 'Ignored',
       streak: 4, daily_counts: { '2026-01-07': 2 }, times_per_day: 3, current_day_count: 1, order: 7,
       paused_at: '2026-01-10', paused_until: '2026-01-20', reminder_time: '20:45',
       reminder_anchor: 'before', created_at: T0, deleted_at: null,

@@ -40,7 +40,7 @@ const GROUPS: readonly (readonly string[])[] = [
 const QUIET: ReadonlySet<string> = new Set(['order', 'assignee', 'aiStatus', 'aiResult', 'aiMode']);
 /** Bookkeeping that follows from something else, and is sent as it is. */
 const NEVER_JUDGED: ReadonlySet<string> = new Set([
-  'completedDates', 'skippedDates', 'streak', 'currentDayCount', 'aiStatusAt', 'previousStartTime', 'previousStartDate',
+  'completedDates', 'skippedDates', 'movedDates', 'streak', 'currentDayCount', 'aiStatusAt', 'previousStartTime', 'previousStartDate',
 ]);
 
 export const groupOf = (field: string): readonly string[] => GROUPS.find((g) => g.includes(field)) ?? [field];
@@ -59,6 +59,7 @@ export function valueOf(row: Item, part: string): unknown {
   if (part === 'type') return row;
   const at = part.indexOf(':');
   if (at < 0) return null;
+  if (part.startsWith('moved:')) return (fields.movedDates as Record<string, string> | undefined)?.[part.slice(at + 1)] ?? null;
   const list = fields[part.startsWith('completed:') ? 'completedDates' : 'skippedDates'];
   return Array.isArray(list) && list.includes(part.slice(at + 1));
 }
@@ -108,6 +109,21 @@ export function judge(entry: UnsavedEntry, theirs: Item, updatedAt: number | nul
     updatedAt !== null && Math.max(...parts.map((p) => entry.at[p] ?? 0)) > updatedAt + CLOCK_MARGIN_MS;
 
   const lostDays = judgeDays(entry, theirs, out, { base, news, newer });
+
+  // A moved occurrence sits on one day, so the two cannot be merged: theirs
+  // stands unless ours was made after it, and as with a day, nothing is said. One
+  // done or skipped there meanwhile has nothing left to move, and a day another
+  // occurrence was moved to there is taken.
+  for (const [day, to] of Object.entries(entry.moves ?? {})) {
+    const part = `moved:${day}`;
+    const stands = (valueOf(theirs, part) as string | null) ?? day;
+    const settled = [`completed:${stands}`, `skipped:${stands}`].some((d) => valueOf(theirs, d) && !(d in entry.dates));
+    const taken =
+      to !== null &&
+      Object.entries({ ...theirs.movedDates, ...entry.moves }).some(([from, at]) => from !== day && at === to);
+    if ((settled || taken) && !same(valueOf(theirs, part), to)) out.drop.push(part);
+    else if (news(part) && !same(valueOf(theirs, part), to) && !(newer([part]) && !same(base(part), to))) out.drop.push(part);
+  }
 
   const counts = entry.fields.dailyCounts;
   if (counts && news('field:dailyCounts')) {

@@ -38,6 +38,7 @@ import {
   applyComplete,
   applyLetGo,
   applyMove,
+  applyMoveDay,
   applySkip,
   applyUnschedule,
   completedOn,
@@ -226,6 +227,19 @@ const ItemWriteActions = z.discriminatedUnion('action', [
     /** The day to carry the item to. The phone picks it, as the web's verbs do. */
     date: DateStrSchema,
   }),
+  // One occurrence of a repeating item on another day. Strict, as the edits
+  // below are: a key this server doesn't take is refused, never dropped.
+  z
+    .object({
+      action: z.literal('moveDay'),
+      /** The occurrence's ORIGINAL day, whatever day it is drawn on now. */
+      from: DateStrSchema,
+      /** The day to do it on; null puts it back on its own. */
+      to: DateStrSchema.nullable(),
+      /** The device's zone, used only when the account has no usable one stored. */
+      timeZone: z.string().max(100).optional(),
+    })
+    .strict(),
   z.object({
     action: z.literal('pause'),
     paused: z.boolean(),
@@ -1238,6 +1252,8 @@ const EDIT_COLUMNS: Partial<Record<ItemWriteAction, string>> = {
   // start_date and time_bucket are in every read; "already in the braindump"
   // needs the other two, and an unread is_scheduled would read as false.
   unschedule: 'start_time, is_scheduled',
+  // Whether a day is free is a question about the repeat, the moves and the ticks.
+  moveDay: 'repeat_days, repeat_month_day, moved_dates, completed_dates',
 };
 
 type ItemWrite = z.infer<typeof ItemWriteSchema>;
@@ -1273,6 +1289,7 @@ function reportStake(userId: string, itemId: string, dateStr: string, completed:
  *   schedule  a braindump row dropped on an hour (handle-drag-end → scheduleTask)
  *   skip      Skip today / Unskip today (setItemSkipped)
  *   move      Tomorrow and Reschedule (moveTaskToDate)
+ *   moveDay   one occurrence of a repeating item on another day, or put back (moveItemDay)
  *   pause     Pause, Pause until and Resume (setItemPaused)
  *   title     the title, typed (the dialog's title field → updateTask / updateHabit)
  *   notes     the notes, typed or cleared (the dialog's notes field, likewise)
@@ -1416,6 +1433,8 @@ async function dispatchItemWrite(ctx: WriteContext, body: ItemWrite, opts: AppWr
         return await skip(ctx, body, raise);
       case 'move':
         return await move(ctx, body);
+      case 'moveDay':
+        return answer(await applyMoveDay(ctx, body, await todayFor(ctx, body.timeZone)));
       case 'pause':
         return await pause(ctx, body);
       case 'title':
@@ -1625,6 +1644,11 @@ async function skip(
 /** `move`: Tomorrow and Reschedule (lib/item-intents.ts applyMove). */
 async function move(ctx: WriteContext, body: IntentBody<'move'>): Promise<Response> {
   return answer(await applyMove(ctx, body));
+}
+
+/** Today where the person is: a move may not land before it. */
+async function todayFor(ctx: WriteContext, deviceZone: string | undefined): Promise<string> {
+  return toDateStr(new Date(), await pauseZone(ctx.client, ctx.userId, deviceZone));
 }
 
 /**

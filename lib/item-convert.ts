@@ -22,6 +22,7 @@
  * - it is assigned to an agent and the target type can't be.
  */
 import { assigneeLabel } from '@/lib/chat-utils';
+import { movesOf } from '@/lib/day-moves';
 import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { firstRepeatDayFrom, isRecurring } from '@/lib/recurrence';
 import type { HabitItem, Item, RepeatFrequency } from '@/lib/planner-types';
@@ -194,6 +195,7 @@ export function convertItem(item: Item, toType: string, opts: ConvertOptions): I
     repeatMonthDay: item.repeatMonthDay,
     completedDates: item.completedDates ?? [],
     skippedDates: item.skippedDates ?? [],
+    movedDates: item.movedDates,
     pausedAt: item.pausedAt,
     pausedUntil: item.pausedUntil,
     reminderTime: item.reminderTime,
@@ -233,7 +235,9 @@ export function convertItem(item: Item, toType: string, opts: ConvertOptions): I
     // floor snaps to the first day the repeat actually falls on: a Thursday
     // habit switched mid-week must not also appear on that Sunday.
     const firstDay = firstRepeatDayFrom(item, floor);
-    const anchor = history[0] && history[0] < firstDay ? history[0] : firstDay;
+    // One moved into the days kept belongs to the series too, or its new day goes with it.
+    const moved = movesOf(item).filter((m) => m.to >= floor).map((m) => m.from);
+    const anchor = [firstDay, ...moved, ...history.slice(0, 1)].sort()[0];
     return {
       ...shared,
       ...envelope,

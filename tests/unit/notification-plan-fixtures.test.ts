@@ -220,6 +220,26 @@ function buildPlans(): PlanCase[] {
       seasons: [season('winter', { endsOn: '2027-03-04', itemIds: [uid(1001)] })],
       nowMs: wall('2027-02-27', '06:00'),
     }),
+    // One occurrence on another day (lib/day-moves.ts). MON is today, 06:00.
+    make('a lone weekday moved off: one-offs at the new day, then next week', {
+      items: [vitamins({ repeatFrequency: 'custom', repeatDays: [4], movedDates: { '2026-10-08': '2026-10-10' } })],
+    }),
+    make('a lone weekday moved, its own day past: standing, the new day beside it', {
+      items: [vitamins({ repeatFrequency: 'custom', repeatDays: [4], movedDates: { '2026-10-08': '2026-10-10' } })],
+      nowMs: wall('2026-10-09', '06:00'),
+    }),
+    make('three weekdays, one moved to a Tuesday: its slot held, Tuesday a one-off', {
+      items: [vitamins({ repeatFrequency: 'custom', repeatDays: [1, 3, 5], movedDates: { [MON]: '2026-10-06' } })],
+    }),
+    make('a monthly moved a day on', {
+      items: [vitamins({ repeatFrequency: 'monthly', repeatMonthDay: 15, movedDates: { '2026-10-15': '2026-10-16' } })],
+    }),
+    make('a move already over changes nothing', {
+      items: [vitamins({ repeatFrequency: 'custom', repeatDays: [1, 3, 5], movedDates: { '2026-10-02': '2026-10-03' } })],
+    }),
+    make('moved onto today: rings today', {
+      items: [task(1003, 'Water plants', { repeatFrequency: 'custom', repeatDays: [2], startDate: '2026-09-01', movedDates: { '2026-10-06': MON } })],
+    }),
     make('24-hour words', { items: [vitamins()], timeFormat: '24h' }),
     make('the anchor leads the words', { items: [vitamins({ reminderAnchor: 'I pour my coffee', streak: 3 })] }),
 

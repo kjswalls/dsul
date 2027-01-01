@@ -59,29 +59,29 @@ export declare const ProjectSchema: z.ZodObject<{
      */
     taskOrder: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
 }, "strip", z.ZodTypeAny, {
+    emoji: string;
     id: string;
     name: string;
-    emoji: string;
     repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     color?: string | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     taskOrder?: string[] | undefined;
 }, {
+    emoji: string;
     id: string;
     name: string;
-    emoji: string;
     repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     color?: string | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     taskOrder?: string[] | undefined;
 }>;
@@ -91,14 +91,14 @@ export declare const HabitGroupSchema: z.ZodObject<{
     emoji: z.ZodString;
     color: z.ZodOptional<z.ZodString>;
 }, "strip", z.ZodTypeAny, {
+    emoji: string;
     id: string;
     name: string;
-    emoji: string;
     color?: string | undefined;
 }, {
+    emoji: string;
     id: string;
     name: string;
-    emoji: string;
     color?: string | undefined;
 }>;
 export declare const SeasonStateSchema: z.ZodEnum<["auto", "active", "paused"]>;
@@ -303,6 +303,13 @@ export declare const GoalSchema: z.ZodObject<{
 }>;
 export declare const TaskSchema: z.ZodEffects<z.ZodObject<{
     /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+    /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
      * items.reminder_at column was left alone rather than reused.
@@ -408,12 +415,13 @@ export declare const TaskSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -441,12 +449,13 @@ export declare const TaskSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -474,12 +483,13 @@ export declare const TaskSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -507,12 +517,13 @@ export declare const TaskSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -540,6 +551,13 @@ export declare const HabitSchema: z.ZodEffects<z.ZodObject<{
      * the same thing to an old plugin build without a translation table.
      */
     groupId: z.ZodOptional<z.ZodString>;
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -592,12 +610,13 @@ export declare const HabitSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     groupId?: string | undefined;
@@ -615,12 +634,13 @@ export declare const HabitSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     groupId?: string | undefined;
@@ -638,12 +658,13 @@ export declare const HabitSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     groupId?: string | undefined;
@@ -661,12 +682,13 @@ export declare const HabitSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     groupId?: string | undefined;
@@ -681,6 +703,13 @@ export declare const ROUTINE_FIELDS: (keyof z.infer<typeof RoutineSchema>)[];
 export declare const SEASON_FIELDS: (keyof z.infer<typeof SeasonSchema>)[];
 export declare const GOAL_FIELDS: (keyof z.infer<typeof GoalSchema>)[];
 export declare const TaskItemSchema: z.ZodEffects<z.ZodObject<{
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -789,12 +818,13 @@ export declare const TaskItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -823,12 +853,13 @@ export declare const TaskItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -857,12 +888,13 @@ export declare const TaskItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -891,12 +923,13 @@ export declare const TaskItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -934,6 +967,13 @@ export declare const HabitItemSchema: z.ZodEffects<z.ZodObject<{
      */
     order: z.ZodOptional<z.ZodNumber>;
     /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+    /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
      * items.reminder_at column was left alone rather than reused.
@@ -986,12 +1026,13 @@ export declare const HabitItemSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1011,12 +1052,13 @@ export declare const HabitItemSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1036,12 +1078,13 @@ export declare const HabitItemSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1061,12 +1104,13 @@ export declare const HabitItemSchema: z.ZodEffects<z.ZodObject<{
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1076,6 +1120,13 @@ export declare const HabitItemSchema: z.ZodEffects<z.ZodObject<{
     currentDayCount?: number | undefined;
 }>;
 export declare const CustomItemSchema: z.ZodEffects<z.ZodObject<{
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -1195,12 +1246,13 @@ export declare const CustomItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1230,12 +1282,13 @@ export declare const CustomItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1265,12 +1318,13 @@ export declare const CustomItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1300,12 +1354,13 @@ export declare const CustomItemSchema: z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1324,6 +1379,13 @@ export declare const CustomItemSchema: z.ZodEffects<z.ZodObject<{
     size?: string | undefined;
 }>;
 export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z.ZodObject<{
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -1432,12 +1494,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1466,12 +1529,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1507,6 +1571,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
      * carried it, and `toLegacyHabit` keeps it out.
      */
     order: z.ZodOptional<z.ZodNumber>;
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -1560,12 +1631,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1585,12 +1657,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1599,6 +1672,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     timesPerDay?: number | undefined;
     currentDayCount?: number | undefined;
 }>, z.ZodObject<{
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     /**
      * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
      * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -1718,12 +1798,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1753,12 +1834,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1787,12 +1869,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1812,12 +1895,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1847,12 +1931,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1881,12 +1966,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     dailyCounts: Record<string, number>;
     repeatDays?: number[] | undefined;
     repeatMonthDay?: number | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     project?: string | undefined;
@@ -1906,12 +1992,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -1941,12 +2028,13 @@ export declare const ItemSchema: z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     pausedAt?: string | undefined;
     pausedUntil?: string | undefined;
+    movedDates?: Record<string, string> | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
     priority?: "low" | "medium" | "high" | undefined;
@@ -2014,6 +2102,13 @@ export declare const TaskCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     aiStatus: z.ZodOptional<z.ZodEnum<["queued", "working", "blocked", "done", "failed"]>>;
     reminderTime: z.ZodOptional<z.ZodString>;
     /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+    /**
      * The implementation-intention phrase the cue is rehearsed as — "after I pour
      * my coffee". Free text, never parsed; rendered into the notification body.
      */
@@ -2090,7 +2185,7 @@ export declare const TaskCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
      * safeParse. App code narrows it with `itemSizeOf` (lib/item-size.ts).
      */
     size: z.ZodOptional<z.ZodString>;
-}, "pausedAt" | "pausedUntil" | "projectId" | "aiStatusAt" | "aiMode">, "strip", z.ZodTypeAny, {
+}, "pausedAt" | "pausedUntil" | "movedDates" | "projectId" | "aiStatusAt" | "aiMode">, "strip", z.ZodTypeAny, {
     title: string;
     status?: "pending" | "completed" | "cancelled" | undefined;
     repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
@@ -2098,10 +2193,10 @@ export declare const TaskCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2126,10 +2221,10 @@ export declare const TaskCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2154,10 +2249,10 @@ export declare const TaskCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2182,10 +2277,10 @@ export declare const TaskCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2228,6 +2323,13 @@ export declare const HabitCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
      */
     groupId: z.ZodOptional<z.ZodString>;
     /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+    /**
      * The implementation-intention phrase the cue is rehearsed as — "after I pour
      * my coffee". Free text, never parsed; rendered into the notification body.
      */
@@ -2248,7 +2350,7 @@ export declare const HabitCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     timeBucket: z.ZodOptional<z.ZodEnum<["anytime", "morning", "afternoon", "evening"]>>;
     startTime: z.ZodOptional<z.ZodString>;
     notes: z.ZodEffects<z.ZodOptional<z.ZodNullable<z.ZodString>>, string | undefined, string | null | undefined>;
-}, "pausedAt" | "pausedUntil" | "groupId">, "strip", z.ZodTypeAny, {
+}, "pausedAt" | "pausedUntil" | "movedDates" | "groupId">, "strip", z.ZodTypeAny, {
     title: string;
     status?: "pending" | "done" | "skipped" | undefined;
     repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
@@ -2256,10 +2358,10 @@ export declare const HabitCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2276,10 +2378,10 @@ export declare const HabitCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2296,10 +2398,10 @@ export declare const HabitCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2316,10 +2418,10 @@ export declare const HabitCreateSchema: z.ZodEffects<z.ZodObject<Omit<{
     repeatMonthDay?: number | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | undefined;
     id?: string | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
     startTime?: string | undefined;
-    duration?: number | undefined;
     notes?: string | null | undefined;
     reminderTime?: string | undefined;
     reminderAnchor?: string | undefined;
@@ -2370,9 +2472,9 @@ export declare const TaskUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | null | undefined;
     skippedDates?: string[] | null | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2398,9 +2500,9 @@ export declare const TaskUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | null | undefined;
     skippedDates?: string[] | null | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2426,9 +2528,9 @@ export declare const TaskUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | null | undefined;
     skippedDates?: string[] | null | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2454,9 +2556,9 @@ export declare const TaskUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | null | undefined;
     skippedDates?: string[] | null | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2482,9 +2584,9 @@ export declare const TaskUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | null | undefined;
     skippedDates?: string[] | null | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2510,9 +2612,9 @@ export declare const TaskUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | null | undefined;
     skippedDates?: string[] | null | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2566,9 +2668,9 @@ export declare const HabitUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2587,9 +2689,9 @@ export declare const HabitUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2608,9 +2710,9 @@ export declare const HabitUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2629,9 +2731,9 @@ export declare const HabitUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2650,9 +2752,9 @@ export declare const HabitUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -2671,9 +2773,9 @@ export declare const HabitUpdateSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     repeatMonthDay?: number | null | undefined;
     completedDates?: string[] | undefined;
     skippedDates?: string[] | undefined;
+    duration?: number | null | undefined;
     timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | null | undefined;
     startTime?: string | null | undefined;
-    duration?: number | null | undefined;
     notes?: string | null | undefined;
     paused?: boolean | undefined;
     pausedUntil?: string | null | undefined;
@@ -3409,6 +3511,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
     fetchedAt: z.ZodString;
     tasks: z.ZodArray<z.ZodEffects<z.ZodObject<{
         /**
+         * The day an occurrence belongs to → the day it is done instead, both
+         * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+         * most; putting it back removes the key. lib/recurrence.ts reads it, and
+         * ignores a move whose original day the repeat no longer falls on.
+         */
+        movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+        /**
          * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
          * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
          * items.reminder_at column was left alone rather than reused.
@@ -3514,12 +3623,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -3547,12 +3657,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -3580,12 +3691,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -3613,12 +3725,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -3646,6 +3759,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
          * the same thing to an old plugin build without a translation table.
          */
         groupId: z.ZodOptional<z.ZodString>;
+        /**
+         * The day an occurrence belongs to → the day it is done instead, both
+         * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+         * most; putting it back removes the key. lib/recurrence.ts reads it, and
+         * ignores a move whose original day the repeat no longer falls on.
+         */
+        movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
         /**
          * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
          * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -3698,12 +3818,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         groupId?: string | undefined;
@@ -3721,12 +3842,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         groupId?: string | undefined;
@@ -3744,12 +3866,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         groupId?: string | undefined;
@@ -3767,12 +3890,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         groupId?: string | undefined;
@@ -3802,29 +3926,29 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
          */
         taskOrder: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
     }, "strip", z.ZodTypeAny, {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         color?: string | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         taskOrder?: string[] | undefined;
     }, {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         color?: string | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         taskOrder?: string[] | undefined;
     }>, "many">;
@@ -3834,17 +3958,24 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         emoji: z.ZodString;
         color: z.ZodOptional<z.ZodString>;
     }, "strip", z.ZodTypeAny, {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         color?: string | undefined;
     }, {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         color?: string | undefined;
     }>, "many">;
     items: z.ZodOptional<z.ZodArray<z.ZodEffects<z.ZodDiscriminatedUnion<"type", [z.ZodObject<{
+        /**
+         * The day an occurrence belongs to → the day it is done instead, both
+         * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+         * most; putting it back removes the key. lib/recurrence.ts reads it, and
+         * ignores a move whose original day the repeat no longer falls on.
+         */
+        movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
         /**
          * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
          * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -3953,12 +4084,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -3987,12 +4119,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4028,6 +4161,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
          * carried it, and `toLegacyHabit` keeps it out.
          */
         order: z.ZodOptional<z.ZodNumber>;
+        /**
+         * The day an occurrence belongs to → the day it is done instead, both
+         * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+         * most; putting it back removes the key. lib/recurrence.ts reads it, and
+         * ignores a move whose original day the repeat no longer falls on.
+         */
+        movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
         /**
          * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
          * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -4081,12 +4221,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         project?: string | undefined;
@@ -4106,12 +4247,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         project?: string | undefined;
@@ -4120,6 +4262,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         timesPerDay?: number | undefined;
         currentDayCount?: number | undefined;
     }>, z.ZodObject<{
+        /**
+         * The day an occurrence belongs to → the day it is done instead, both
+         * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+         * most; putting it back removes the key. lib/recurrence.ts reads it, and
+         * ignores a move whose original day the repeat no longer falls on.
+         */
+        movedDates: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
         /**
          * Local wall-clock 'HH:mm' for this item's daily cue, or absent for no
          * reminder. NOT a timestamp: see migration 032 on why the instant-shaped
@@ -4239,12 +4388,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4274,12 +4424,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4308,12 +4459,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         project?: string | undefined;
@@ -4333,12 +4485,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4368,12 +4521,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4402,12 +4556,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         project?: string | undefined;
@@ -4427,12 +4582,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4462,12 +4618,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4696,12 +4853,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4731,12 +4889,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         groupId?: string | undefined;
@@ -4744,23 +4903,23 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         currentDayCount?: number | undefined;
     }[];
     projects: {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         color?: string | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         taskOrder?: string[] | undefined;
     }[];
     habitGroups: {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         color?: string | undefined;
     }[];
     userTimezone?: string | undefined;
@@ -4776,12 +4935,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         project?: string | undefined;
@@ -4801,12 +4961,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4836,12 +4997,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4915,12 +5077,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -4950,12 +5113,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         groupId?: string | undefined;
@@ -4963,23 +5127,23 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         currentDayCount?: number | undefined;
     }[];
     projects: {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         repeatFrequency?: "none" | "daily" | "weekdays" | "weekends" | "monthly" | "custom" | undefined;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         color?: string | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | undefined;
         taskOrder?: string[] | undefined;
     }[];
     habitGroups: {
+        emoji: string;
         id: string;
         name: string;
-        emoji: string;
         color?: string | undefined;
     }[];
     userTimezone?: string | undefined;
@@ -4995,12 +5159,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         dailyCounts: Record<string, number>;
         repeatDays?: number[] | undefined;
         repeatMonthDay?: number | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         project?: string | undefined;
@@ -5020,12 +5185,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;
@@ -5055,12 +5221,13 @@ export declare const DsulContextResponseSchema: z.ZodObject<{
         repeatMonthDay?: number | undefined;
         completedDates?: string[] | undefined;
         skippedDates?: string[] | undefined;
+        duration?: number | undefined;
         timeBucket?: "anytime" | "morning" | "afternoon" | "evening" | undefined;
         startTime?: string | undefined;
-        duration?: number | undefined;
         notes?: string | null | undefined;
         pausedAt?: string | undefined;
         pausedUntil?: string | undefined;
+        movedDates?: Record<string, string> | undefined;
         reminderTime?: string | undefined;
         reminderAnchor?: string | undefined;
         priority?: "low" | "medium" | "high" | undefined;

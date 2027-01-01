@@ -154,10 +154,7 @@ public func occursOn(_ item: Item, on dateStr: String, timeZone: String) -> Bool
     if isRecurring(item.rule) {
         if caps(item.typeName).dateAnchored {
             guard let anchorDay = startDay else { return false }
-            // lib/recurrence.ts `anchoredSeriesOn`, on the strings as given.
-            let anchor = String(anchorDay.prefix(10))
-            if anchor > day { return false }
-            if anchor == day { return true }
+            return anchoredSeriesOn(item.rule, start: String(anchorDay.prefix(10)), on: day)
         }
         guard let date = DayString(day) else { return false }
         return shouldShowOnDate(item.rule, on: date)

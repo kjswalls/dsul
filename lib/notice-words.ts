@@ -36,6 +36,7 @@ const RULES: Rule[] = [
   [/^Unschedule task: ([\s\S]+)$/, { word: 'Unscheduled', tone: 'quiet', glyph: 'move' }],
   [/^Schedule (?:task|habit|items): ([\s\S]+)$/, { word: 'Scheduled', tone: 'quiet', glyph: 'move' }],
   [/^Move (?:task|habit) to [^:]*: ([\s\S]+)$/, { word: 'Moved', tone: 'quiet', glyph: 'move' }],
+  [/^Move one day (?:back )?to [^:]*: ([\s\S]+)$/, { word: 'Moved', tone: 'quiet', glyph: 'move' }],
   [/^Move task (?:into|out of) project block: ([\s\S]+)$/, { word: 'Moved', tone: 'quiet', glyph: 'move' }],
   [/^Reset streak: ([\s\S]+)$/, { word: 'Streak reset', tone: 'quiet', glyph: 'undo' }],
   [/^Bulk add: ([\s\S]+)$/, { word: 'Added', tone: 'done', glyph: 'check' }],

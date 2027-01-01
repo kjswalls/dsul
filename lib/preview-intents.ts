@@ -301,6 +301,14 @@ export const QUEUED_VERBS: Readonly<Record<string, QueuedVerbSpec>> = {
     family: dayFamily,
     facet: dayFacetOf,
   },
+  // (id, from, to): explicit, idempotent, and about one occurrence.
+  moveItemDay: {
+    itemId: firstId,
+    pin: (args) => (typeof args[0] === 'string' && typeof args[1] === 'string' ? [...args] : null),
+    day: (args) => args[1] as string,
+    family: (args) => `moved:${args[1] as string}`,
+    facet: (row, args) => ({ kind: kindOf(row), movedTo: row.movedDates?.[args[1] as string] ?? null }),
+  },
   updateTask: EDIT_SPEC,
   updateHabit: EDIT_SPEC,
   // Phase 3: a drag's drop, the row's Next day / Reschedule / Braindump keys, a
@@ -388,6 +396,7 @@ export function describeIntent(intent: Pick<PreviewIntent, 'before' | 'target'>)
   const { before, target } = intent;
   if ('title' in target && target.title !== before.title) return 'rename';
   if ('orders' in target) return 'reorder';
+  if ('movedTo' in target) return 'move';
   if ('timeBucket' in target && 'startDate' in target) {
     const moved = PLACE_FIELDS.some((k) => k !== 'duration' && !facetsEqual({ v: before[k] }, { v: target[k] }));
     return moved ? 'move' : 'resize';

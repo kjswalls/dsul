@@ -42,6 +42,7 @@ import {
   adoptContainers, clearContainers, containerIsNew, containerWaits, discardContainers, hostContainers,
   isContainerEntry, sendContainers, unsavedContainerIds, waitingContainers, type ContainerEntry,
 } from './unsaved-containers';
+import { withDayMoved } from './recurrence';
 import { judge, kinOf, same, valueOf } from './unsaved-clash';
 import { diskPresent, forgetUnsaved, takeUnsaved, writeUnsaved } from './unsaved-disk';
 
@@ -90,6 +91,8 @@ export type Change =
   | { kind: 'create'; row: Item; by?: 'ai' }
   | { kind: 'fields'; type: string; fields: Record<string, unknown>; by?: 'ai' }
   | { kind: 'date'; type: string; list: DateList; date: string; on: boolean; adjustStreak: boolean }
+  /** One occurrence, by its original day: done on `to` instead, or back where it was (null). */
+  | { kind: 'move'; type: string; from: string; to: string | null }
   | { kind: 'live'; type: string; live: boolean }
   | { kind: 'type'; from: string; to: string; row: Item };
 
@@ -111,6 +114,8 @@ export interface UnsavedEntry {
   fields: Record<string, unknown>;
   by?: 'ai';
   dates: Record<string, { on: boolean; adjustStreak: boolean }>;
+  /** Occurrences moved, by original day. Absent on a record an older build left on the disk. */
+  moves?: Record<string, string | null>;
   /** When each part (see `partsOf`) was last set. */
   at: Record<string, number>;
   /**
@@ -153,6 +158,7 @@ export interface UnsavedWriters {
   update: (id: string, type: string, fields: Record<string, unknown>, by?: 'ai') => Promise<void>;
   complete: (id: string, type: string, date: string, on: boolean, adjustStreak: boolean) => Promise<void>;
   skip: (id: string, type: string, date: string, on: boolean) => Promise<void>;
+  move: (id: string, type: string, from: string, to: string | null) => Promise<void>;
   remove: (id: string, type: string) => Promise<void>;
   restore: (id: string, type: string) => Promise<void>;
   retype: (id: string, from: string, row: Item, userId: string) => Promise<void>;
@@ -254,6 +260,8 @@ function partsOf(change: Change): string[] {
       return Object.keys(change.fields).map((k) => `field:${k}`);
     case 'date':
       return [`${change.list}:${change.date}`];
+    case 'move':
+      return [`moved:${change.from}`];
     case 'live':
       return ['live'];
     case 'type':
@@ -345,6 +353,9 @@ function putOn(entry: UnsavedEntry, change: Change, parts: readonly string[], at
       if (Array.isArray(whole)) entry.fields[key] = withDate(whole as string[], change.date, change.on);
       break;
     }
+    case 'move':
+      (entry.moves ??= {})[change.from] = change.to;
+      break;
     case 'live':
       entry.live = change.live;
       break;
@@ -585,6 +596,7 @@ export function projectRenamed(projectId: string, name: string): void {
 /** What a change says for one of its parts. */
 function saidBy(change: Change, part: string): unknown {
   if (change.kind === 'fields') return change.fields[part.slice('field:'.length)] ?? null;
+  if (change.kind === 'move') return change.to;
   return change.kind === 'date' ? change.on : null;
 }
 
@@ -660,6 +672,7 @@ function mergeEntries(a: UnsavedEntry, b: UnsavedEntry): UnsavedEntry {
     live: later('live').live,
     fields: {},
     dates: {},
+    moves: {},
     by: a.by ?? b.by,
     at: {},
     known: mergeKnown(a, b),
@@ -670,6 +683,9 @@ function mergeEntries(a: UnsavedEntry, b: UnsavedEntry): UnsavedEntry {
     if (part.startsWith('field:')) {
       const key = part.slice('field:'.length);
       out.fields[key] = from.fields[key];
+    } else if (part.startsWith('moved:')) {
+      const day = part.slice('moved:'.length);
+      if (from.moves && day in from.moves) out.moves![day] = from.moves[day];
     } else if (part in from.dates) out.dates[part] = from.dates[part];
   }
   const switched = later('type');
@@ -938,7 +954,7 @@ function asOfNow(id: string, row: Item): Item {
     ...(underWay.get(id) ?? []),
   ].sort((a, b) => a.at - b.at);
   return since.reduce((now, { change, parts, at }) => {
-    if (change.kind !== 'fields' && change.kind !== 'date') return now;
+    if (change.kind !== 'fields' && change.kind !== 'date' && change.kind !== 'move') return now;
     const over = blankEntry('', id, change, at);
     putOn(over, change, parts, at, 0);
     return applyEntry(now, over);
@@ -990,7 +1006,8 @@ const isUnreachable = (err: unknown) => isTransientDbError(err) && !codeOf(err);
 
 /** Whether nothing is left on an entry. */
 const isEmpty = (e: UnsavedEntry) =>
-  !e.create && e.live === undefined && !e.retype && Object.keys(e.fields).length === 0 && Object.keys(e.dates).length === 0;
+  !e.create && e.live === undefined && !e.retype && Object.keys(e.fields).length === 0 &&
+  Object.keys(e.dates).length === 0 && Object.keys(e.moves ?? {}).length === 0;
 
 /**
  * One write of one entry. No answer throws, leaving the entry as it was (and
@@ -1060,6 +1077,7 @@ function drop(entry: UnsavedEntry, part: string): void {
   else if (part === 'live') delete entry.live;
   else if (part === 'type') delete entry.retype;
   else if (part.startsWith('field:')) delete entry.fields[part.slice('field:'.length)];
+  else if (part.startsWith('moved:')) delete entry.moves?.[part.slice('moved:'.length)];
   else delete entry.dates[part];
   // Kept while any part judged with it still waits, and no longer: the next
   // change to it starts from what the server holds by then.
@@ -1071,6 +1089,7 @@ function drop(entry: UnsavedEntry, part: string): void {
 const valueParts = (e: UnsavedEntry): string[] => [
   ...Object.keys(e.fields).map((k) => `field:${k}`),
   ...Object.keys(e.dates),
+  ...Object.keys(e.moves ?? {}).map((d) => `moved:${d}`),
 ];
 
 const codeOf = (err: unknown): string | undefined =>
@@ -1178,6 +1197,14 @@ async function sendEntry(entry: UnsavedEntry): Promise<void> {
     );
   }
 
+  for (const from of Object.keys(entry.moves ?? {})) {
+    const to = entry.moves![from];
+    if (to === undefined) continue;
+    await attempt(entry, [`moved:${from}`], () => w.move(id, entry.type, from, to), {
+      kind: 'move', type: entry.type, from, to,
+    });
+  }
+
   await sendFields(entry);
 
   if (entry.live === false) await attempt(entry, ['live'], () => w.remove(id, entry.type));
@@ -1229,6 +1256,7 @@ function sendWholeRow(entry: UnsavedEntry, row: Item, by?: 'ai'): void {
     customType: _custom,
     completedDates,
     skippedDates,
+    movedDates,
     ...fields
   } = row as Item & Record<string, unknown>;
   const user = entry.userId;
@@ -1245,6 +1273,9 @@ function sendWholeRow(entry: UnsavedEntry, row: Item, by?: 'ai'): void {
   }
   for (const date of (skippedDates as string[] | undefined) ?? []) {
     change({ kind: 'date', type: entry.type, list: 'skipped', date, on: true, adjustStreak: false });
+  }
+  for (const [from, to] of Object.entries((movedDates as Record<string, string> | undefined) ?? {})) {
+    change({ kind: 'move', type: entry.type, from, to });
   }
 }
 
@@ -1269,6 +1300,7 @@ function applyEntry(row: Item, entry: UnsavedEntry): Item {
     const list = key.startsWith('completed:') ? 'completed' : 'skipped';
     next = withDay(next, list, key.slice(at + 1), on, adjustStreak && !('streak' in entry.fields)) as typeof next;
   }
+  for (const [from, to] of Object.entries(entry.moves ?? {})) next = withDayMoved(next as Item, from, to) as typeof next;
   return next as Item;
 }
 

@@ -285,6 +285,7 @@ describe('every /api/app route is behind it', () => {
     ['POST /api/app/items/:id schedule', itemWrite({ action: 'schedule', date: '2026-10-02', startTime: '09:15' })],
     ['POST /api/app/items/:id skip', itemWrite({ action: 'skip', date: '2026-10-02', skipped: true })],
     ['POST /api/app/items/:id move', itemWrite({ action: 'move', date: '2026-10-03' })],
+    ['POST /api/app/items/:id moveDay', itemWrite({ action: 'moveDay', from: '2026-10-02', to: '2026-10-03' })],
     ['POST /api/app/items/:id pause', itemWrite({ action: 'pause', paused: true, timeZone: 'Europe/Paris' })],
     ['POST /api/app/items/:id title', itemWrite({ action: 'title', title: 'Buy stamps today' })],
     ['POST /api/app/items/:id notes', itemWrite({ action: 'notes', notes: null })],

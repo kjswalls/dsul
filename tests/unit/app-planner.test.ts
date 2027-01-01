@@ -723,6 +723,7 @@ describe('the payload fixture shared with DsulCore', () => {
       'schedule',
       'skip',
       'move',
+      'moveDay',
       'pause',
       'title',
       'notes',

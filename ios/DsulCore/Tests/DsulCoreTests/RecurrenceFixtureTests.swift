@@ -14,9 +14,10 @@ private struct FixtureRule: Decodable, Sendable {
     let repeatFrequency: String?
     let repeatDays: [Int]?
     let repeatMonthDay: Int?
+    let movedDates: [String: String]?
 
     var rule: RepeatRule {
-        RepeatRule(frequency: repeatFrequency, days: repeatDays, monthDay: repeatMonthDay)
+        RepeatRule(frequency: repeatFrequency, days: repeatDays, monthDay: repeatMonthDay, moved: movedDates)
     }
 }
 

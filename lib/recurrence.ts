@@ -1,12 +1,24 @@
+/** The repeat fields a rule is read from. */
+export interface RepeatRule {
+  repeatFrequency?: string;
+  repeatDays?: number[];
+  repeatMonthDay?: number;
+}
+
+/** A rule, and the single days of it that were moved (original day → new day). */
+export interface MovableRule extends RepeatRule {
+  movedDates?: Record<string, string>;
+}
+
 /**
- * shouldShowOnDate — pure recurrence filter
- *
- * @param dateStr Must be a YYYY-MM-DD string resolved to the user's local timezone before calling.
+ * The repeat alone: does the rule fall on `dateStr`, whatever was moved? For a
+ * question about the RULE (which weekday an anchor snaps to, which days a move
+ * may not land on). "Does it happen that day" is `shouldShowOnDate` or
+ * `anchoredSeriesOn`.
  */
-export function shouldShowOnDate(
-  item: { repeatFrequency?: string; repeatDays?: number[]; repeatMonthDay?: number },
-  dateStr: string, // YYYY-MM-DD, already timezone-resolved by caller
-  userTimezone: string
+export function repeatsOn(
+  item: RepeatRule,
+  dateStr: string // YYYY-MM-DD, already timezone-resolved by caller
 ): boolean {
   // Parse as local date to avoid UTC offset shifting
   const d = new Date(dateStr + 'T00:00:00');
@@ -42,6 +54,45 @@ export function shouldShowOnDate(
 }
 
 /**
+ * `base` with single days moved over it. A day happens when the base falls on it
+ * and it was not moved away, or when another day of the base was moved onto it.
+ * A move whose original day the base no longer falls on, or whose new day it now
+ * does (the repeat was edited since), says nothing: two occurrences on one day
+ * would be one.
+ */
+function withMoves(
+  moves: Record<string, string> | undefined,
+  dateStr: string,
+  base: (day: string) => boolean
+): boolean {
+  if (!moves) return base(dateStr);
+  if (base(dateStr)) return moves[dateStr] === undefined || base(moves[dateStr]);
+  for (const from in moves) if (moves[from] === dateStr && base(from)) return true;
+  return false;
+}
+
+/**
+ * shouldShowOnDate — does an item with no start date (a habit) fall on this day?
+ * The repeat, with single days moved.
+ *
+ * @param dateStr Must be a YYYY-MM-DD string resolved to the user's local timezone before calling.
+ */
+export function shouldShowOnDate(
+  item: MovableRule,
+  dateStr: string, // YYYY-MM-DD, already timezone-resolved by caller
+  _userTimezone: string
+): boolean {
+  return withMoves(item.movedDates, dateStr, (day) => repeatsOn(item, day));
+}
+
+/** The base of `anchoredSeriesOn`: the start day, then the repeat, and nothing before the start. */
+export function anchoredRepeatsOn(item: RepeatRule, startDate: string, dateStr: string): boolean {
+  const start = startDate.slice(0, 10);
+  if (start > dateStr) return false;
+  return start === dateStr || repeatsOn(item, dateStr);
+}
+
+/**
  * Does a recurring, date-anchored series (a recurring task) fall on `dateStr`?
  *
  * Its own start date always counts, then the repeat decides. Picking a date on
@@ -51,17 +102,16 @@ export function shouldShowOnDate(
  * (a new goal check-in, a habit switched to a task) snap it to a repeat day with
  * `firstRepeatDayFrom`, so this never invents an occurrence nobody picked.
  *
- * Both dates are YYYY-MM-DD in the user's zone.
+ * Single days moved go over all of it, so one moved ahead of the start still
+ * shows. Both dates are YYYY-MM-DD in the user's zone.
  */
 export function anchoredSeriesOn(
-  item: { repeatFrequency?: string; repeatDays?: number[]; repeatMonthDay?: number },
+  item: MovableRule,
   startDate: string,
   dateStr: string,
-  userTimezone: string
+  _userTimezone: string
 ): boolean {
-  const start = startDate.slice(0, 10);
-  if (start > dateStr) return false;
-  return start === dateStr || shouldShowOnDate(item, dateStr, userTimezone);
+  return withMoves(item.movedDates, dateStr, (day) => anchoredRepeatsOn(item, startDate, day));
 }
 
 /**
@@ -71,15 +121,40 @@ export function anchoredSeriesOn(
  * only the calendar day, so no zone is needed.
  */
 export function firstRepeatDayFrom(
-  item: { repeatFrequency?: string; repeatDays?: number[]; repeatMonthDay?: number },
+  item: RepeatRule,
   fromStr: string
 ): string {
   const [y, m, d] = fromStr.slice(0, 10).split('-').map(Number);
   for (let offset = 0; offset < 366; offset += 1) {
     const day = new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
-    if (shouldShowOnDate(item, day, 'UTC')) return day;
+    if (repeatsOn(item, day)) return day;
   }
   return fromStr.slice(0, 10);
+}
+
+/**
+ * `item` with the occurrence of `from` done on `to` instead, or back on its own
+ * day (null, or `from` itself). Keys stay in order and an empty map is no map, as
+ * the database answers, so two copies of one row read the same. The same object
+ * when nothing changes.
+ */
+export function withDayMoved<T extends { movedDates?: Record<string, string> }>(
+  item: T,
+  from: string,
+  to: string | null
+): T {
+  const target = to === from ? null : to;
+  if ((item.movedDates?.[from] ?? null) === target) return item;
+  const moves = { ...item.movedDates };
+  if (target === null) delete moves[from];
+  else moves[from] = target;
+  return { ...item, movedDates: orderedMoves(moves) };
+}
+
+/** A move map as rows hold it: keys in order, undefined when there are none. */
+export function orderedMoves(moves: Record<string, string> | null | undefined): Record<string, string> | undefined {
+  const keys = Object.keys(moves ?? {}).sort();
+  return keys.length > 0 ? Object.fromEntries(keys.map((k) => [k, moves![k]])) : undefined;
 }
 
 /**

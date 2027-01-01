@@ -61,7 +61,7 @@ private struct RawItems: Decodable, Sendable {
         #expect(p.settings.weekStartDay == .monday)
         #expect(p.settings.timeFormat == .twentyFourHour)
         #expect(p.writes == [
-            "complete", "schedule", "skip", "move", "pause", "title", "notes", "delete", "addSubtask", "resetStreak",
+            "complete", "schedule", "skip", "move", "moveDay", "pause", "title", "notes", "delete", "addSubtask", "resetStreak",
             "priority", "timesPerDay", "reminder", "time", "repeat", "project", "collect", "goal", "snooze", "unschedule",
             "letGo",
         ])

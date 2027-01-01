@@ -92,6 +92,18 @@ const reminderFields = {
      */
     reminderAnchor: z.string().optional(),
 };
+// ── Moved days (migration 095) ─────────────────────────────────────────────────
+// One occurrence of a recurring item, done on another day. Spread into BOTH
+// shapes for the reason pauseFields is, and additive-optional like it.
+const moveFields = {
+    /**
+     * The day an occurrence belongs to → the day it is done instead, both
+     * yyyy-MM-dd. Keyed by the ORIGINAL day, so an occurrence has one move at
+     * most; putting it back removes the key. lib/recurrence.ts reads it, and
+     * ignores a move whose original day the repeat no longer falls on.
+     */
+    movedDates: z.record(z.string(), z.string()).optional(),
+};
 // custom frequency requires at least one repeat day — shared by every item shape
 const requireCustomDays = (data, ctx) => {
     if (data.repeatFrequency === 'custom' && (!data.repeatDays || data.repeatDays.length === 0)) {
@@ -347,6 +359,7 @@ const taskShape = {
     ...RecurrenceFieldsSchema.shape,
     ...pauseFields,
     ...reminderFields,
+    ...moveFields,
 };
 /**
  * Everything a habit carries EXCEPT the container it answers with.
@@ -391,6 +404,7 @@ const habitCoreShape = {
     notes: NotesSchema,
     ...pauseFields,
     ...reminderFields,
+    ...moveFields,
 };
 /**
  * The legacy habit shape — `group` is a NAME, exactly as it has always been.
@@ -624,7 +638,10 @@ export const TaskCreateSchema = z
     //
     // `aiMode` is the user's limit on an agent, so an agent may not set it, on
     // create any more than on update (TaskUpdateSchema never lists it).
-    .omit({ pausedAt: true, pausedUntil: true, projectId: true, aiStatusAt: true, aiMode: true })
+    //
+    // `movedDates` belongs to set_item_move (one occurrence at a time), never to
+    // a body.
+    .omit({ pausedAt: true, pausedUntil: true, projectId: true, aiStatusAt: true, aiMode: true, movedDates: true })
     .superRefine(requireCustomDays);
 export const HabitCreateSchema = z
     .object({
@@ -652,7 +669,7 @@ export const HabitCreateSchema = z
 })
     // See TaskCreateSchema — pause is not agent-writable in v1, and groupId is
     // resolved server-side from `group` rather than accepted.
-    .omit({ pausedAt: true, pausedUntil: true, groupId: true })
+    .omit({ pausedAt: true, pausedUntil: true, groupId: true, movedDates: true })
     .superRefine(requireCustomDays);
 // Update schemas keep requireCustomDays too: a PATCH that sets
 // repeatFrequency 'custom' (or legacy 'weekly') without non-empty repeatDays

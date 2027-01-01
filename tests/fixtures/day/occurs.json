@@ -564,6 +564,80 @@
       "occurrence": "due"
     },
     {
+      "name": "moved habit, the day it left",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000321",
+        "title": "stretch",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "dateStr": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occursOn": false,
+      "occurrence": "absent"
+    },
+    {
+      "name": "moved habit, the day it went to",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000321",
+        "title": "stretch",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "dateStr": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occursOn": true,
+      "occurrence": "due"
+    },
+    {
+      "name": "moved task, ahead of its start",
+      "item": {
+        "type": "task",
+        "id": "00000000-0000-4000-8000-000000000322",
+        "title": "water plants",
+        "status": "pending",
+        "isScheduled": true,
+        "order": 0,
+        "repeatFrequency": "custom",
+        "startDate": "2026-10-02",
+        "repeatDays": [
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-01"
+        }
+      },
+      "dateStr": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "timeZone": "America/New_York",
+      "occursOn": true,
+      "occurrence": "open"
+    },
+    {
       "name": "custom recurring with no start date",
       "item": {
         "type": "custom",

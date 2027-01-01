@@ -815,6 +815,73 @@ describe('schedule', () => {
   });
 });
 
+describe('moveDay: one occurrence of a repeating item', () => {
+  // DATE, 2026-10-02, is a Friday, and today in the stored zone (UTC says the 3rd).
+  const GYM = {
+    ...HABIT, repeat_frequency: 'custom', repeat_days: [1, 5], repeat_month_day: null,
+    skipped_dates: [], moved_dates: null, completed_dates: [] as string[],
+  };
+  const SUNDAY = '2026-10-04';
+  const moveRpc = (from: string, to: string | null, type = 'habit') => [
+    'set_item_move',
+    { item_id: ITEM, item_type: type, from_date: from, to_date: to },
+  ];
+
+  it('sets the one key, and writes nothing else', async () => {
+    row = GYM;
+    const res = await write({ action: 'moveDay', from: DATE, to: SUNDAY });
+    expect(res.status).toBe(200);
+    expect(rpc.mock.calls).toEqual([moveRpc(DATE, SUNDAY)]);
+    expect(writes('items', 'update')).toEqual([]);
+    expect(called(queries[0], 'select')).toEqual([
+      [`${BASE_COLUMNS}, repeat_days, repeat_month_day, moved_dates, completed_dates`],
+    ]);
+  });
+
+  it('moves a repeating task the same way, and never its start', async () => {
+    row = { ...GYM, type: 'task', start_date: '2026-09-01' };
+    expect((await write({ action: 'moveDay', from: DATE, to: SUNDAY })).status).toBe(200);
+    expect(rpc.mock.calls).toEqual([moveRpc(DATE, SUNDAY, 'task')]);
+    expect(writes('items', 'update')).toEqual([]);
+  });
+
+  it('puts it back, whether the body says null or its own day', async () => {
+    for (const to of [null, DATE]) {
+      rpc.mockClear();
+      row = { ...GYM, moved_dates: { [DATE]: SUNDAY } };
+      expect((await write({ action: 'moveDay', from: DATE, to })).status).toBe(200);
+      expect(rpc.mock.calls).toEqual([moveRpc(DATE, null)]);
+    }
+  });
+
+  it('a retry of a move that landed is 200 with no write', async () => {
+    row = { ...GYM, moved_dates: { [DATE]: SUNDAY } };
+    expect((await write({ action: 'moveDay', from: DATE, to: SUNDAY })).status).toBe(200);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['onto a day it already has', GYM, DATE, '2026-10-05'],
+    ['onto a day already ticked', { ...GYM, completed_dates: [SUNDAY] }, DATE, SUNDAY],
+    ['into the past', GYM, DATE, '2026-10-01'],
+    ['from a day it does not fall on', GYM, '2026-10-06', '2026-10-07'],
+    ['a day already done', { ...GYM, completed_dates: [DATE] }, DATE, SUNDAY],
+    ['a daily habit', { ...GYM, repeat_frequency: null, repeat_days: null }, DATE, SUNDAY],
+    ['a one-off', { ...GYM, type: 'task', repeat_frequency: null, start_date: DATE }, DATE, SUNDAY],
+    ['a habit step', { ...GYM, parent_item_id: PARENT }, DATE, SUNDAY],
+  ])('refuses %s', async (_label, stored, from, to) => {
+    row = stored;
+    const res = await write({ action: 'moveDay', from, to });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'not_movable' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses a body with a stray key', async () => {
+    expect((await write({ action: 'moveDay', from: DATE, to: SUNDAY, date: DATE })).status).toBe(400);
+  });
+});
+
 describe('skip, on a habit', () => {
   // HABIT is skipped on Sep 30 and open on DATE.
   const completion = (date: string) => [

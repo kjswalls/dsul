@@ -522,9 +522,9 @@ private func slotsOf(_ item: Item, today: DayString) -> CueCadence {
             return .oneOffs
         }
         if !codeUnitLess(startDate, today.description) {
-            // lib/recurrence.ts `shouldShowOnDate` on the start; a start that is
+            // lib/recurrence.ts `repeatsOn` on the start; a start that is
             // no day is on no rule but the daily one, as the web reads it.
-            let onRule = DayString(startDate).map { shouldShowOnDate(item.rule, on: $0) }
+            let onRule = DayString(startDate).map { repeatsOn(item.rule, on: $0) }
                 ?? (item.rule.frequency == "daily")
             if !onRule { return .oneOffs }
         }
@@ -661,13 +661,22 @@ private final class Cadence {
         return once(s.id, next)
     }
 
-    /// What standing `slots` ask: one request per slot, a held daily's seven, or the series.
-    func stand(_ slots: [Slot]) -> [PlannedRequest] {
-        if slots.count != 1 { return slots.compactMap { slot($0) } }
+    /// The next wanted cue no slot rings, under `#next`: the day a single occurrence was moved to.
+    private func offSlots(_ slots: [Slot], _ moved: Bool) -> [PlannedRequest] {
+        guard moved, let next = nextWanted({ day in !slots.contains { $0.rings(day) } }) else { return [] }
+        return [once("\(base)#next", next)]
+    }
+
+    /// What standing `slots` ask: one request per slot, a held daily's seven,
+    /// or the series. `moved` when an occurrence was moved onto a day still to
+    /// come, which the slots may not ring on.
+    func stand(_ slots: [Slot], moved: Bool) -> [PlannedRequest] {
+        if slots.count != 1 { return slots.compactMap { slot($0) } + offSlots(slots, moved) }
         let only = slots[0]
         guard let own = slot(only) else {
             // A day of the month after the 28th with none of its own days
             // wanted can still have a clamped one, which the series finds.
+            if moved { return series() }
             if let day = only.day, day > 28 { return series() }
             return []
         }
@@ -682,7 +691,7 @@ private final class Cadence {
            let clamped = nextWanted({ !only.rings($0) }) {
             return [own, once("\(base)#next", clamped)]
         }
-        return [own]
+        return [own] + offSlots(slots, moved)
     }
 }
 
@@ -834,7 +843,7 @@ public func planNotifications(_ input: PlanInput) -> NotificationPlan {
             let requests: [PlannedRequest]
             switch onChangeover(minutes) ? CueCadence.oneOffs : slotsOf(item, today: today) {
             case .oneOffs: requests = plan.series()
-            case .slots(let slots): requests = plan.stand(slots)
+            case .slots(let slots): requests = plan.stand(slots, moved: item.movedDates.values.contains { $0 >= todayStr })
             }
             if !requests.isEmpty { asks.append(Ask(itemId: item.id, requests: requests.sorted(by: byFireThenId))) }
         }

@@ -123,6 +123,8 @@
  *     LAPSE_DAYS past a slot's next ring, and past the ring after it, is left
  *     to a plan in between, so a phone that plans nothing in the month before
  *     a season ends rings after it;
+ *   · days moved off the repeat ring at the next of them only, and for a day of
+ *     the month after the 28th that one stands in for the next short month's;
  *   · a split the budget cut short stands on the weekdays it kept.
  * Settings says it as "ticking early, a pause, a season, or a cue in the hour
  * the clocks change can quiet this iPhone's cue until dsul next opens".
@@ -133,7 +135,7 @@
  */
 
 import { getItemTypeConfig, isRemindable, itemTypeName } from '../item-registry'
-import { isRecurring, shouldShowOnDate } from '../recurrence'
+import { isRecurring, repeatsOn } from '../recurrence'
 import { toDateOnly } from '../overdue'
 import type { ActivationContext } from '../active'
 import type { Item, Routine, Season } from '../planner-types'
@@ -462,14 +464,14 @@ function nextCue(
  * none (see the header for each case). An empty list is a cadence that rings
  * on no day at all, such as custom with no days: no request, as occursOn.
  */
-function slotsOf(item: Item, today: string, timezone: string): Slot[] | 'oneOffs' {
+function slotsOf(item: Item, today: string): Slot[] | 'oneOffs' {
   if (!isRecurring(item)) return 'oneOffs'
   if (getItemTypeConfig(itemTypeName(item)).dateAnchored) {
     const startDate = 'startDate' in item && item.startDate ? toDateOnly(item.startDate) : undefined
     // Undated occurs on no day (the one-offs find none); a start still to come
     // off the rule is a day no calendar trigger rings.
     if (!startDate) return 'oneOffs'
-    if (startDate >= today && !shouldShowOnDate(item, startDate, timezone)) return 'oneOffs'
+    if (startDate >= today && !repeatsOn(item, startDate)) return 'oneOffs'
   }
 
   const base = itemIdentifier(item.id)
@@ -635,14 +637,24 @@ export function planNotifications(input: PlanInput): NotificationPlan {
         : once(s.id, next)
     }
 
-    /** What standing `slots` ask: one request per slot, a held daily's seven, or the series. */
-    const stand = (slots: readonly Slot[]): PlannedRequest[] => {
-      if (slots.length !== 1) return slots.flatMap((s) => slot(s) ?? [])
+    /** The next wanted cue no slot rings, under `#next`: the day a single occurrence was moved to. */
+    const offSlots = (slots: readonly Slot[], moved: boolean): PlannedRequest[] => {
+      const next = moved ? nextWanted((d) => !slots.some((s) => s.rings(d))) : null
+      return next ? [once(`${base}#next`, next)] : []
+    }
+
+    /**
+     * What standing `slots` ask: one request per slot, a held daily's seven, or
+     * the series. `moved` when an occurrence was moved onto a day still to come,
+     * which the slots may not ring on.
+     */
+    const stand = (slots: readonly Slot[], moved: boolean): PlannedRequest[] => {
+      if (slots.length !== 1) return [...slots.flatMap((s) => slot(s) ?? []), ...offSlots(slots, moved)]
       const [only] = slots
       const own = slot(only)
       // A day of the month after the 28th with none of its own days wanted
       // can still have a clamped one, which the series finds.
-      if (!own) return only.day !== undefined && only.day > 28 ? series() : []
+      if (!own) return (only.day !== undefined && only.day > 28) || moved ? series() : []
       if (own.trigger.type !== 'calendar') {
         // A lone weekday or day of the month has no other day to stand on.
         if (only.weekday !== undefined || only.day !== undefined) return series()
@@ -654,7 +666,7 @@ export function planNotifications(input: PlanInput): NotificationPlan {
         const clamped = nextWanted((d) => !only.rings(d))
         if (clamped) return [own, once(`${base}#next`, clamped)]
       }
-      return [own]
+      return [own, ...offSlots(slots, moved)]
     }
 
     return { series, stand }
@@ -774,8 +786,8 @@ export function planNotifications(input: PlanInput): NotificationPlan {
         (id, c) => cue(id, 'cue', { type: 'at', dateStr: c.dateStr, hhmm: at as string }, c.at, c.dateStr),
         (slot, firesAt) => cue(slot.id, 'cue', calendarTrigger(minutes, slot.weekday, slot.day), firesAt),
       )
-      const slots = onChangeover(minutes) ? 'oneOffs' : slotsOf(item, today, timezone)
-      const requests = slots === 'oneOffs' ? plan.series() : plan.stand(slots)
+      const slots = onChangeover(minutes) ? 'oneOffs' : slotsOf(item, today)
+      const requests = slots === 'oneOffs' ? plan.series() : plan.stand(slots, Object.values(item.movedDates ?? {}).some((d) => d >= today))
       if (requests.length) asks.push({ itemId: item.id, requests: requests.sort(byFireThenId) })
     }
   }
