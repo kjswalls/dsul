@@ -53,6 +53,8 @@ import { CategoryIcon } from '@/lib/category-icons';
 import { RELAY } from '@/lib/relay-config';
 import { cn } from '@/lib/utils';
 import { CommandsChip, SlashKey } from '@/components/sidebar/commands-key';
+import { CommandName, useNameUnderline } from './command-name';
+import { rowName, typedCommandName, typedNamesFirst } from '@/lib/commands/names';
 import { ButtonKey, buttonVariants } from '@/components/ui/button';
 import {
   findCommand,
@@ -727,6 +729,14 @@ export function Omnibar({
       .slice(0, ctx.isMobile ? 3 : 4);
   }, [activeCommand, isAddMode, isQuestionMode, isCommandMode, commandQuery, trimmed, ctx, usage, setupDoor]);
 
+  /** Every match in "/" mode, before the phone's cap. */
+  const commandMatches = useMemo<CommandRow[]>(
+    () => (isCommandMode && !activeCommand ? typedNamesFirst(matchCommands(commandQuery, ctx, { usage }), commandQuery) : []),
+    [activeCommand, isCommandMode, commandQuery, ctx, usage],
+  );
+  const typedName = isCommandMode ? typedCommandName(query, commandMatches) : null;
+  useNameUnderline(inputRef, query, typedName);
+
   const commandRows = useMemo<CommandRow[]>(() => {
     if (activeCommand || isAddMode || isQuestionMode) return [];
 
@@ -735,8 +745,7 @@ export function Omnibar({
     if (!trimmed) return [];
 
     if (isCommandMode) {
-      const rows = matchCommands(commandQuery, ctx, { usage });
-      return ctx.isMobile ? rows.slice(0, MOBILE_ROW_LIMIT) : rows;
+      return ctx.isMobile ? commandMatches.slice(0, MOBILE_ROW_LIMIT) : commandMatches;
     }
 
     // Free text: the inline quick-add and Ask AI rows below already ARE
@@ -756,7 +765,7 @@ export function Omnibar({
           !row.command.id.startsWith('goal.open.'),
       )
       .slice(0, ctx.isMobile ? 3 : FREE_TEXT_COMMAND_LIMIT);
-  }, [activeCommand, isAddMode, isQuestionMode, isCommandMode, commandQuery, trimmed, ctx, usage, freeTextMatches, setupDoor]);
+  }, [activeCommand, isAddMode, isQuestionMode, isCommandMode, commandMatches, trimmed, ctx, freeTextMatches, setupDoor]);
 
   /**
    * Grouped headings only in the full palette on desktop. On mobile the panel
@@ -1118,6 +1127,8 @@ export function Omnibar({
           setQuery(value);
         }}
       >
+        {/* No name here, unlike the rows below: the preview needs the width, and
+            the name is already underlined in the field. */}
         <row.command.icon className="h-4 w-4 text-muted-foreground" />
         <span className="min-w-0 flex-1">{textArgBody(row.command, value)}</span>
         {textArgChip(row.command, value)}
@@ -1130,13 +1141,13 @@ export function Omnibar({
     const Icon = row.arg?.icon ?? row.command.icon;
     const needsArgument = !!row.command.argument && !row.arg;
 
-    // Right-hand hint: the key binding if there is one, otherwise the token you
-    // can type to reach the row. The slash form is only truthful in command
-    // mode, so the alias hint is confined to it.
+    // In "/" mode the list reads as things to type: the name leads the row and
+    // what it does follows in grey, with no icon (Kirby, 2027-01-01). Only
+    // there, since the slash form is not truthful anywhere else. A command with
+    // no typed name keeps its words in ink.
+    const name = isCommandMode ? rowName(row, commandQuery) : undefined;
     const keyHint =
       row.command.shortcut && !ctx.isMobile ? keyHints.get(row.command.shortcut.id) : undefined;
-    const alias = (row.arg?.aliases ?? row.command.aliases)?.[0];
-    const hint = keyHint ?? (isCommandMode && alias ? `/${alias}` : undefined);
 
     return (
       <CommandItem
@@ -1153,18 +1164,18 @@ export function Omnibar({
         data-arg={row.arg?.value ?? ''}
         onSelect={() => runCommand(row.command, row.arg?.value)}
       >
-        <Icon className="h-4 w-4 text-muted-foreground" />
-        <span className="truncate">
-          {row.label}
-          {needsArgument && <span className="text-muted-foreground">…</span>}
+        {!isCommandMode && <Icon className="h-4 w-4 text-muted-foreground" />}
+        {/* One baseline for the two faces. */}
+        <span className="flex min-w-0 items-baseline gap-2">
+          <CommandName name={name} query={commandQuery} />
+          <span className={cn('truncate', name && 'text-muted-foreground')}>
+            {row.label}
+            {needsArgument && <span className="text-muted-foreground">…</span>}
+          </span>
         </span>
         {trailing(
           row.command.verb ?? 'run',
-          hint && (
-            <CommandShortcut className={cn(!keyHint && 'font-mono tracking-normal')}>
-              {hint}
-            </CommandShortcut>
-          ),
+          keyHint && <CommandShortcut>{keyHint}</CommandShortcut>,
         )}
       </CommandItem>
     );
