@@ -20,6 +20,7 @@ import { PhoneHints } from '@/components/mobile/phone-hints';
 import { setPhoneHoldMode } from '@/lib/dnd/hold-touch-sensor';
 import { usePeekStore } from '@/lib/peek-store';
 import { useDragJump } from '@/hooks/use-drag-jump';
+import { useTabSwipe } from '@/hooks/use-tab-swipe';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
 import { useKeyboardFrame } from '@/hooks/use-keyboard-frame';
 import { KbTrace } from '@/components/mobile/kb-trace';
@@ -30,6 +31,7 @@ import { PreviewReplayLine } from '@/components/shell/preview-replay-line';
 import {
   setupPageShown,
   shownMobileTab,
+  tabPageDrawn,
   useMobileNavStore,
 } from '@/lib/mobile-nav-store';
 import { useUIStore } from '@/lib/ui-store';
@@ -80,8 +82,11 @@ function startedInSideScroller(e: SwipeEventData | undefined): boolean {
  * shell's single DndContext, so items stay draggable, braindump to hour
  * included.
  *
- * There is no swipe between tabs any more: it fought the browser's own edge
- * swipe and the rows' swipe actions. Inside Ask a swipe right is still Back.
+ * A sideways swipe on open space moves between the tabs, the two pages side by
+ * side under the finger (hooks/use-tab-swipe.ts, Kirby 2027-01-01). A swipe
+ * that starts on a row is the row's, and one from a browser's edge is the
+ * browser's. Inside Ask a swipe right is Back until there is nothing to go
+ * back to.
  *
  * Content sits directly on the paper backdrop; the keyed cross-fade box below
  * carries the layout duties (min-h-0 / flex-1 / overflow-hidden, so each
@@ -174,7 +179,7 @@ export const MobileShell = memo(function MobileShell() {
   // it was opened from (the iOS edge-swipe, and the one gesture the capsule's
   // ‹ answers on a screen with no hardware back). Only while Ask is what
   // shows: on the setup page or the fix home the stack is under a page that
-  // has no Back. Tabs are no longer a swipe apart.
+  // has no Back. From Ask home it is Today (useTabSwipe, below).
   const swipeHandlers = useSwipeable({
     onSwipedRight: (e?: SwipeEventData) => {
       if (rowSwipeActive.current || startedInSideScroller(e)) return;
@@ -184,6 +189,17 @@ export const MobileShell = memo(function MobileShell() {
     trackMouse: false,
     delta: 50,
     preventScrollOnSwipe: false,
+  });
+
+  const braindumpOpen = useMobileNavStore((s) => s.braindumpOpen);
+  const swipe = useMobileNavStore((s) => s.swipe);
+  const swiped = useMobileNavStore((s) => s.swiped);
+  const todayDrawn = tabPageDrawn('today', { activeTab, braindumpOpen, swipe });
+  const chatDrawn = tabPageDrawn('chat', { activeTab, braindumpOpen, swipe });
+  useTabSwipe(groundRef, {
+    current: activeTab === 'today' && braindumpOpen ? 'braindump' : activeTab,
+    askShown: drawn,
+    canGoBack: () => (canChat || pending) && useRailStore.getState().stacks.phone.length > 0,
   });
 
   /**
@@ -225,6 +241,8 @@ export const MobileShell = memo(function MobileShell() {
       className="mobile-ground relative isolate flex flex-col bg-background md:hidden"
       // Compact rows (app/globals.css), the layout capsule's menu's choice.
       data-density={density}
+      // Two tabs side by side: the one off screen is clipped, never scrolled to.
+      data-tab-swiping={swipe ? '' : undefined}
       // A keyboard is up (or rising): the bar sits just above it
       // (app/globals.css), not above where Safari's own bar would be.
       data-keyboard={keyboard ? '' : undefined}
@@ -251,8 +269,8 @@ export const MobileShell = memo(function MobileShell() {
     >
       {/* Today's header floats over the view (the K5 keys and the title,
           components/mobile/mobile-header.tsx), which scrolls under it. Ask and
-          the setup page bring their own header, in flow, under the inset. */}
-      {activeTab === 'today' ? <MobileHeader settingsHref="/settings" /> : <div className="pt-safe flex-none" />}
+          the setup page bring their own header, under the inset. */}
+      {todayDrawn && <MobileHeader settingsHref="/settings" />}
       <KbTrace groundRef={groundRef} />
 
       {/* The past-due pill used to sit here, mounted on Today only — which is
@@ -270,11 +288,8 @@ export const MobileShell = memo(function MobileShell() {
         // and the bar (`data-m-under`: app/globals.css starts its column under
         // the title and ends it above the bar). Ask and the setup page end
         // above the bar instead.
-        data-m-under={activeTab === 'today' ? '' : undefined}
-        className={cn(
-          'relative flex min-h-0 flex-1 flex-col overflow-hidden',
-          activeTab !== 'today' && 'pb-[var(--m-dock-h,132px)]'
-        )}
+        data-m-under={todayDrawn ? '' : undefined}
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         {...swipeHandlers}
       >
         {/* The braindump sheet, over Today's view and above the dock, so
@@ -288,11 +303,11 @@ export const MobileShell = memo(function MobileShell() {
         <PlannerSyncLine
           className={cn(
             'absolute inset-x-6 z-[5]',
-            activeTab === 'today' ? 'top-[calc(var(--m-content-top)-6px)]' : 'top-0'
+            activeTab === 'today' ? 'top-[calc(var(--m-content-top)-6px)]' : 'top-[env(safe-area-inset-top,0px)]'
           )}
         />
         <PreviewReplayLine
-          className={cn('absolute inset-x-0 z-[6]', activeTab === 'today' ? 'top-[calc(var(--m-content-top)+4px)]' : 'top-2')}
+          className={cn('absolute inset-x-0 z-[6]', activeTab === 'today' ? 'top-[calc(var(--m-content-top)+4px)]' : 'top-[calc(env(safe-area-inset-top,0px)+8px)]')}
         />
 
         {/* Keyed on activeTab → a soft cross-fade on tab change (auto-disabled
@@ -304,9 +319,13 @@ export const MobileShell = memo(function MobileShell() {
             nothing remounts, and the class is gone in the same commit that
             mounts Ask. Today is kept behind Ask in a hidden <Activity>, as the
             planner is behind a page (planner-keeper.tsx): coming back shows the
-            rows it already has, and showing it again plays the fade again. */}
-        <Activity mode={activeTab === 'today' ? 'visible' : 'hidden'}>
-          <div className="flex min-h-0 flex-1 animate-in flex-col overflow-hidden fade-in-0 duration-200">
+            rows it already has, and showing it again plays the fade again.
+            A page a swipe brought in has slid in, so it does not fade too. */}
+        <Activity mode={todayDrawn ? 'visible' : 'hidden'}>
+          <div
+            data-tab-page="today"
+            className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', !swiped && 'animate-in fade-in-0 duration-200')}
+          >
             {/* One boundary per tab body (#74), cleared by a tab change. The
                 dock below stays up either way. */}
             <SectionBoundary label="day" resetKey={activeTab}>
@@ -317,12 +336,14 @@ export const MobileShell = memo(function MobileShell() {
             </SectionBoundary>
           </div>
         </Activity>
-        {activeTab === 'chat' && (
+        {/* Over the whole screen, so a swipe can lay it beside Today. */}
+        {chatDrawn && (
           <div
             key="chat"
+            data-tab-page="chat"
             className={cn(
-              'flex min-h-0 flex-1 flex-col overflow-hidden',
-              setupShown && 'animate-in fade-in-0 duration-200'
+              'pt-safe absolute inset-0 flex flex-col overflow-hidden pb-[var(--m-dock-h,132px)]',
+              setupShown && !swiped && 'animate-in fade-in-0 duration-200'
             )}
           >
             <SectionBoundary label="chat">

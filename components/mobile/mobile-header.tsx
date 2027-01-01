@@ -107,6 +107,8 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   const storedTab = useMobileNavStore((s) => s.activeTab);
   const activeTab = shownMobileTab(storedTab, useAskTab().reachable);
   const braindumpOpen = useMobileNavStore((st) => st.braindumpOpen);
+  // Drawn beside its neighbour while a swipe carries Today in or out.
+  const swiping = useMobileNavStore((st) => st.swipe !== null);
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // The Display menu's handle, shared with the shelf at the foot of the row.
@@ -149,12 +151,13 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   const parts = scope === 'day' && layout === 'buckets';
 
   // Braindump is a page of its own over Today, with its own top row.
-  if (activeTab !== 'today' || braindumpOpen) return null;
+  if (!swiping && (activeTab !== 'today' || braindumpOpen)) return null;
 
   return (
     <header
       ref={headerRef}
       data-testid="mobile-header"
+      data-tab-page="today"
       data-menu-open={menuOpen ? 'true' : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && menuOpen) {

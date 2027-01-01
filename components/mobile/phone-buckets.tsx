@@ -27,8 +27,8 @@ function startedInSideScroller(e: SwipeEventData): boolean {
  * Day × Buckets on the phone (mobile overhaul phase 2, B3): one part of the
  * day at a time, or All as one line of parts, chosen on the part track in the
  * header (components/mobile/part-track.tsx). A sideways swipe walks the
- * track: left for the next part, right for the one before, stopping at
- * either end.
+ * track: left for the next part, right for the one before. At either end the
+ * swipe changes tabs instead (hooks/use-tab-swipe.ts).
  *
  * A swipe that starts on a row is the row's own (its swipe actions stop the
  * event, and `rowSwipeActive` backs that up), and nothing moves during a drag.
@@ -47,8 +47,10 @@ export function PhoneBuckets({ activeId }: { activeId: string | null }) {
     delta: 50,
     preventScrollOnSwipe: false,
   });
+  // Past its first and last part a swipe is the tabs' (lib/tab-swipe.ts).
+  const steps = ([1, -1] as const).filter((dir) => stepPart(part, dir) !== part).join(' ');
   return (
-    <div data-testid="phone-buckets" data-part={part} className="flex min-h-0 flex-1 flex-col" {...handlers}>
+    <div data-testid="phone-buckets" data-part={part} data-swipe-steps={steps} className="flex min-h-0 flex-1 flex-col" {...handlers}>
       <DayBuckets activeId={activeId} phone={{ part, nowPart, onPick: pick }} />
     </div>
   );

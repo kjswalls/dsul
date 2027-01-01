@@ -9,7 +9,7 @@ import { usePageHead } from '@/hooks/use-page-head';
 import { SectionBoundary } from '@/components/primitives/section-boundary';
 import { AvatarKey } from '@/components/mobile/mobile-header';
 import { useDragStore } from '@/lib/drag-store';
-import { useMobileNavStore } from '@/lib/mobile-nav-store';
+import { tabPageDrawn, useMobileNavStore } from '@/lib/mobile-nav-store';
 import { cn } from '@/lib/utils';
 
 /** How long after Today is up the page behind the Braindump tab is made. */
@@ -49,6 +49,8 @@ function closeBraindump(): void {
 
 export function BraindumpSheet() {
   const open = useMobileNavStore((s) => s.braindumpOpen);
+  // On screen: open, or being swiped in or out beside Today (hooks/use-tab-swipe.ts).
+  const shown = useMobileNavStore((s) => tabPageDrawn('braindump', s));
   const dragging = useDragStore((s) => s.activeId !== null);
   // Where the list's Display menu draws its key (Braindump's displaySlot).
   // Hiding the page lets go of the ref; the slot itself is still there, and
@@ -83,8 +85,8 @@ export function BraindumpSheet() {
    * slowest thing in the bar. A hidden <Activity> is drawn when the browser is
    * free, listens to nothing, and only has to be shown.
    */
-  const [ready, setReady] = useState(open);
-  if (open && !ready) setReady(true);
+  const [ready, setReady] = useState(shown);
+  if (shown && !ready) setReady(true);
   useEffect(() => {
     if (ready) return;
     const t = setTimeout(() => startTransition(() => setReady(true)), READY_MS);
@@ -102,17 +104,18 @@ export function BraindumpSheet() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  // `open`, not `ready`: made ready behind Today, the page has no refs to
+  // `shown`, not `ready`: made ready behind Today, the page has no refs to
   // measure until it is shown.
-  usePageHead(headRef, rootRef, open);
+  usePageHead(headRef, rootRef, shown);
 
   if (!ready) return null;
 
   return (
-    <Activity mode={open ? 'visible' : 'hidden'}>
+    <Activity mode={shown ? 'visible' : 'hidden'}>
       <section
         ref={rootRef}
         data-m-page=""
+        data-tab-page="braindump"
         role="region"
         aria-label="Braindump"
         data-testid="braindump-sheet"
