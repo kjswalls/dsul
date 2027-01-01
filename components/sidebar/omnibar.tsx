@@ -80,6 +80,7 @@ import { useShortcutBindings } from '@/lib/keyboard-shortcuts-store';
 import { useCommandContext } from '@/hooks/use-command-context';
 import { useAskToStore } from '@/lib/ask-to-store';
 import { useAgentsStore } from '@/lib/agents-store';
+import { readKbTry } from '@/lib/kb-try';
 
 /** The kind word beside a container search row. */
 const CONTAINER_KIND_WORD: Record<ContainerHit['kind'], string> = {
@@ -327,6 +328,15 @@ export function Omnibar({
   const backspaceHoldRef = useRef(false);
   const [isMac, setIsMac] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Ask's tap shake, control trial 7 (lib/kb-try.ts): autocorrect ON in the
+  // phone's capture field, to see whether the suggestion bar alone makes it
+  // shake too. Set on the element: cmdk spreads its own 'off' after ours.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || variant !== 'dock' || readKbTry() !== 7) return;
+    el.setAttribute('autocorrect', 'on');
+    el.setAttribute('spellcheck', 'true');
+  }, [variant]);
   const containerRef = useRef<HTMLDivElement>(null);
   // The results list, whose offset the phone's Search page keeps while a
   // result's page is on top (hooks/use-kept-scroll.ts).
