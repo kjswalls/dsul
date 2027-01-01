@@ -18,7 +18,15 @@ describe('Ask box attribute trials', () => {
   });
 
   it('never turns autocorrect off', () => {
-    for (const m of [0, 1, 2, 3, 4] as const) expect(kbTryAttrs(m)).not.toHaveProperty('autocorrect');
+    for (const m of [0, 1, 2, 3, 4, 5] as const) expect(kbTryAttrs(m)).not.toHaveProperty('autocorrect');
     expect(kbTryAttrs(1)).toEqual({ writingsuggestions: 'false' });
+  });
+
+  it('marks the page for trial 5 and clears it for any other', async () => {
+    const { markKbTry } = await import('@/lib/kb-try');
+    markKbTry(5);
+    expect(document.documentElement.dataset.kbtry).toBe('5');
+    markKbTry(1);
+    expect(document.documentElement.dataset.kbtry).toBeUndefined();
   });
 });

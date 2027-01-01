@@ -1437,6 +1437,11 @@
   --m-safari-bottom: 0px;
   --m-bar-bottom: 8px;
 }
+/* Trial 5 for Ask's tap shake (lib/kb-try.ts): Ask's field 28pt over the
+   keys. Temporary, with the trial switch. */
+:root[data-kbtry='5'] .mobile-ground[data-keyboard]:has([data-chat-dock-field]) {
+  --m-bar-bottom: 28px;
+}
 @media (prefers-reduced-motion: reduce) {
   .mobile-ground {
     transition: none;
