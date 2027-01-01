@@ -320,6 +320,13 @@ final class APIClient {
         _ = try await send("POST", Self.itemPath(id), body: try Self.encode(body))
     }
 
+    /// POST /api/app/items/:id `moveDay`: one turn of a repeating item, the one the
+    /// repeat gave `from`, done on `to` instead; nil puts it back.
+    func moveDay(id: UUID, from: String, to: String?, timeZone: String?) async throws {
+        let body = MoveDayBody(from: from, to: to, timeZone: timeZone)
+        _ = try await send("POST", Self.itemPath(id), body: try Self.encode(body))
+    }
+
     /// POST /api/app/items/:id `pause`: Pause (until `pausedUntil`, or with no
     /// end when nil) or Resume, with the zone the phone read today in.
     func pause(id: UUID, paused: Bool, pausedUntil: String?, timeZone: String?) async throws {
@@ -797,6 +804,24 @@ private struct SkipBody: Encodable {
 private struct MoveBody: Encodable {
     var action = "move"
     var date: String
+}
+
+/// `{"action":"moveDay","from":…,"to":…,"timeZone"?:…}`. `to` is always sent, null
+/// to put the turn back: the route requires the key. A nil zone is left out.
+private struct MoveDayBody: Encodable {
+    var from: String
+    var to: String?
+    var timeZone: String?
+
+    private enum CodingKeys: String, CodingKey { case action, from, to, timeZone }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode("moveDay", forKey: .action)
+        try c.encode(from, forKey: .from)
+        try c.encode(to, forKey: .to)
+        try c.encodeIfPresent(timeZone, forKey: .timeZone)
+    }
 }
 
 /// `{"action":"pause","paused":…,"pausedUntil"?:…,"timeZone"?:…}`. A nil key

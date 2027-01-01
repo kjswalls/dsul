@@ -37,16 +37,21 @@ struct DayPickSheet: View {
     /// The days a tap picks outright, over the calendar (Today, Tomorrow and
     /// Next week on Pick a day, as phone web's pick-day-sheet.tsx).
     let quick: [QuickDay]
+    /// Why a day can't be picked ("Already has Gym"), said on the confirm button in
+    /// place of the day; nil takes it.
+    let refusal: (DayString) -> String?
     let onPick: (DayString) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Date
 
     init(words: DayPickWords, initial: DayString, earliest: DayString?, quick: [QuickDay] = [],
+         refusal: @escaping (DayString) -> String? = { _ in nil },
          onPick: @escaping (DayString) -> Void) {
         self.words = words
         self.earliest = earliest
         self.quick = quick
+        self.refusal = refusal
         self.onPick = onPick
         let start = earliest.map { Swift.max(initial, $0) } ?? initial
         _picked = State(initialValue: start.localDate())
@@ -82,14 +87,15 @@ struct DayPickSheet: View {
                     onPick(pickedDay)
                     dismiss()
                 } label: {
-                    Text(words.confirmVerb + " " + formatTargetDay(pickedDay.description))
+                    Text(refusal(pickedDay) ?? words.confirmVerb + " " + formatTargetDay(pickedDay.description))
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color(.systemBackground))
+                        .foregroundStyle(refusal(pickedDay) == nil ? Color(.systemBackground) : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(Capsule().fill(Color.primary))
+                        .background(Capsule().fill(refusal(pickedDay) == nil ? Color.primary : Color(.tertiarySystemFill)))
                         .contentShape(Capsule())
                 }
+                .disabled(refusal(pickedDay) != nil)
                 .buttonStyle(PressScaleStyle(scale: 0.97))
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -115,7 +121,7 @@ struct DayPickSheet: View {
                 } label: {
                     Text(key.word)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(refusal(key.day) == nil ? Color.primary : Color.secondary.opacity(0.6))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 44)

@@ -63,6 +63,44 @@ import Testing
         #expect(moving(unscheduling(before), to: "2026-12-13") == before)
     }
 
+    /// One turn goes back to the day it was on, its own or the one a first move gave it.
+    @Test func aTurnGoesBackToTheDayItWasOn() {
+        var gym = Item(id: id, type: "habit", title: "Gym", status: "pending", repeatFrequency: "custom", repeatDays: [0])
+        let moved = movingDay(gym, from: "2026-12-13", to: "2026-12-15")
+        #expect(moved.movedDates == ["2026-12-13": "2026-12-15"])
+        #expect(moveUndoSteps(.turn(from: "2026-12-13", was: "2026-12-13", to: "2026-12-15"), before: gym)
+            == [.moveDay(from: "2026-12-13", to: nil)])
+        #expect(movingDay(moved, from: "2026-12-13", to: nil) == gym)
+        gym = moved
+        #expect(moveUndoSteps(.turn(from: "2026-12-13", was: "2026-12-15", to: "2026-12-16"), before: gym)
+            == [.moveDay(from: "2026-12-13", to: "2026-12-15")])
+        #expect(MoveUndoCopy.line(.turn(from: "2026-12-13", was: "2026-12-13", to: "2026-12-14"), today: today, dayName: name)
+            == "Moved to Tomorrow")
+    }
+
+    /// The day's Moved line (lib/day-items.ts `movedOff`).
+    @Test func whatLeftADayIsNamedOnThatDayAlone() {
+        let gym = movingDay(
+            Item(id: id, type: "habit", title: "Gym", status: "pending", timeBucket: "anytime", repeatFrequency: "custom",
+                 repeatDays: [0]),
+            from: "2026-12-13", to: "2026-12-15")
+        func off(_ item: Item, _ day: String, inactive: Set<UUID> = []) -> [String] {
+            movedOff(items: [item], projects: [], date: DayString(day)!, timeZone: "UTC", inactive: inactive).map(\.to)
+        }
+        #expect(off(gym, "2026-12-13") == ["2026-12-15"])
+        #expect(off(gym, "2026-12-15") == [])
+        #expect(off(gym, "2026-12-20") == [])
+        #expect(off(gym, "2026-12-13", inactive: [id]) == [])
+        // The repeat was edited since: the move says nothing.
+        var edited = gym
+        edited.repeatDays = [1]
+        #expect(off(edited, "2026-12-13") == [])
+        #expect(movedFrom(gym, on: "2026-12-15") == "2026-12-13")
+        #expect(movedFrom(gym, on: "2026-12-20") == nil)
+        #expect(dayWord("2026-12-15", beside: "2026-12-13") == "Tue")
+        #expect(dayWord("2026-12-20", beside: "2026-12-13") == "Sun, Dec 20")
+    }
+
     @Test func aBraindumpOfAnUndatedRowHasNoUndo() {
         #expect(moveUndoSteps(.braindump, before: task(date: nil)) == nil)
         #expect(moveUndoSteps(.braindump, before: task(date: "")) == nil)

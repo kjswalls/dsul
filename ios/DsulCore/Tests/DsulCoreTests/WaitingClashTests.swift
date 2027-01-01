@@ -54,6 +54,13 @@ import Testing
         #expect(judge(mixed, item { $0.startTime = "11:00" }) == WaitingVerdict(dropped: [0, 1], lost: [1], again: [1]))
     }
 
+    /// Two devices moved turns of one habit: each turn is a thing of its own.
+    @Test func eachMovedTurnIsItsOwn() {
+        let ours = [habit(), habit { $0.movedDates = ["2026-12-21": "2026-12-23"] }]
+        #expect(judge(ours, habit { $0.movedDates = ["2026-12-28": "2026-12-30"] }) == WaitingVerdict())
+        #expect(judge(ours, habit { $0.movedDates = ["2026-12-21": "2026-12-24"] }).lost == [0])
+    }
+
     @Test func aPlaceIsOneThing() {
         let was = item { $0.startDate = "2026-12-20"; $0.startTime = "09:00" }
         let ours = item { $0.startDate = "2026-12-20"; $0.startTime = "15:00" }

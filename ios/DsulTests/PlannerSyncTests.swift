@@ -266,7 +266,7 @@ enum PlannerJSON {
     /// Every item write the server takes (lib/app-api.ts `ITEM_WRITES`), in
     /// its order, but `snooze` (a notification's, which no sheet verb asks
     /// for). `unschedule` is Move to Braindump (Week and blocks PR 3).
-    static let allWrites = ["complete", "schedule", "skip", "move", "pause", "title", "notes", "delete",
+    static let allWrites = ["complete", "schedule", "skip", "move", "moveDay", "pause", "title", "notes", "delete",
                             "addSubtask", "resetStreak", "priority", "timesPerDay", "reminder", "time", "repeat",
                             "project", "collect", "unschedule", "letGo"]
 

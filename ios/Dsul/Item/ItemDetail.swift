@@ -263,13 +263,17 @@ struct ItemDetail: View {
     private func page(_ item: SampleItem, children: [SampleItem], leaving: Bool) -> some View {
         let ctx = planner.verbContext(for: item, day: day)
         let offered = planner.offeredVerbs(for: item, day: day)
+        // The Date chip sets the item's own date, a series' start: not the verb's
+        // question, which for a repeating item is that day's turn.
+        let chipVerbs = offered.filter { $0 != .reschedule }
+            + (planner.takesDate(item, on: planner.actingDay(day)) ? [.reschedule] : [])
         let verbs = ItemSheetModel.verbs(item, ctx, offered: offered)
         let caption = ItemSheetModel.dayCaption(item, ctx, bar: verbs.bar)
         let typeCaps = planner.caps(for: item)
         let showsBar = (verbs.notDue || !verbs.bar.isEmpty) && focus == nil && !leaving
         return ScrollViewReader { proxy in
             ScrollView {
-                content(item, ctx, typeCaps: typeCaps, offered: offered, bar: verbs.bar, children: children)
+                content(item, ctx, typeCaps: typeCaps, offered: offered, chipVerbs: chipVerbs, bar: verbs.bar, children: children)
                     .allowsHitTesting(!leaving)
             }
             // A drag down the content takes the keyboard with the finger,
@@ -489,8 +493,11 @@ struct ItemDetail: View {
                            typeCaps: ItemCaps) -> some View {
         if verb == .reschedule {
             Menu(ItemSheetModel.menuTitle(verb), systemImage: ItemSheetModel.symbol(verb, item, ctx)) {
+                let acting = planner.actingDay(day)
                 Button("Today", systemImage: "sun.max") { reschedule(.today) }
+                    .disabled(planner.turnRefusal(id, to: planner.today, on: acting) != nil)
                 Button("Next week", systemImage: "calendar.badge.plus") { reschedule(.nextWeek) }
+                    .disabled(planner.turnRefusal(id, to: planner.nextWeekStart, on: acting) != nil)
                 Button("Pick a date\u{2026}", systemImage: "calendar") { reschedule(.pick) }
             }
         } else if verb == .delete {
@@ -507,7 +514,7 @@ struct ItemDetail: View {
 
     // MARK: Content
 
-    private func content(_ item: SampleItem, _ ctx: VerbContext, typeCaps: ItemCaps, offered: [VerbID],
+    private func content(_ item: SampleItem, _ ctx: VerbContext, typeCaps: ItemCaps, offered: [VerbID], chipVerbs: [VerbID],
                          bar: [SheetVerb], children: [SampleItem]) -> some View {
         let routines = planner.routineNames(for: item.id)
         let editsNotes = typeCaps.hasNotes && planner.canWrite("notes")
@@ -535,7 +542,7 @@ struct ItemDetail: View {
                     .id(SheetField.notes)
             }
 
-            chipRow(item, ctx, offered: offered, addsNotes: hidesNotes)
+            chipRow(item, ctx, offered: chipVerbs, addsNotes: hidesNotes)
 
             // Under a habit, the steps: ticked per day (`subtasksPerDay`).
             if typeCaps.subtasks {
@@ -1336,7 +1343,7 @@ struct ItemDetail: View {
             // now (lib/item-verbs.ts `nextDayOf`).
             guard let item = planner.item(id) else { return }
             let target = nextDayOf(item, planner.verbContext(for: item, day: day))
-            withAnimation(.snappy) { planner.move(id, to: target) }
+            withAnimation(.snappy) { _ = planner.carry(id, to: target, on: acting) }
         case .reschedule:
             editor = .reschedule(id)
         case .braindump:
@@ -1355,10 +1362,10 @@ struct ItemDetail: View {
         switch choice {
         case .today:
             let target = planner.today.description
-            withAnimation(.snappy) { planner.move(id, to: target) }
+            withAnimation(.snappy) { _ = planner.carry(id, to: target, on: planner.actingDay(day)) }
         case .nextWeek:
             let target = planner.nextWeekStart.description
-            withAnimation(.snappy) { planner.move(id, to: target) }
+            withAnimation(.snappy) { _ = planner.carry(id, to: target, on: planner.actingDay(day)) }
         case .pick:
             editor = .reschedule(id)
         }

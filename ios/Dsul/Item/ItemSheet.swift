@@ -121,9 +121,14 @@ struct ItemEditorSheets: ViewModifier {
     private func editorSheet(_ editor: SheetEditor) -> some View {
         switch editor {
         case .reschedule(let itemID):
+            let acting = planner.actingDay(day)
+            let oneTurn = planner.turnNote(itemID) != nil
             DayPickSheet(words: rescheduleWords(itemID),
-                         initial: planner.item(itemID)?.day ?? planner.actingDay(day), earliest: nil) { picked in
-                withAnimation(.snappy) { planner.move(itemID, to: picked.description) }
+                         initial: oneTurn ? planner.firstFreeDay(itemID, from: acting.adding(days: 1), on: acting)
+                             : planner.item(itemID)?.day ?? acting,
+                         earliest: oneTurn ? planner.today : nil,
+                         refusal: { planner.turnRefusal(itemID, to: $0, on: acting) }) { picked in
+                withAnimation(.snappy) { _ = planner.carry(itemID, to: picked.description, on: acting) }
             }
         case .pauseUntil(let itemID):
             DayPickSheet(words: ItemSheetModel.pauseUntilWords,

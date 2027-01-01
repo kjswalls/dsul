@@ -868,7 +868,10 @@ final class SamplePlanner {
     ///   (`ctx.milestoneIds`);
     /// - the server takes the write (`canWrite`).
     func offers(_ verb: VerbID, _ item: SampleItem, _ ctx: VerbContext) -> Bool {
-        guard canWrite(verb), verbEligible(verb, item, ctx) else { return false }
+        guard verbEligible(verb, item, ctx) else { return false }
+        // One turn of a repeating item has a write of its own.
+        if verb == .nextDay || verb == .reschedule, movesOneTurn(item) { return canWrite("moveDay") }
+        guard canWrite(verb) else { return false }
         switch verb {
         case .tick: return true
         case .skip, .unskip: return isSkippable(item) && !item.isSubtask
@@ -928,20 +931,59 @@ final class SamplePlanner {
     /// week and Pick a date… too: carries a task-like item to `dateStr` (the
     /// store's `moveTaskToDate`, DsulCore `moving`): that start date, its
     /// bucket kept (Anytime when it had none), its time and length kept. The
-    /// caller picks the day (`nextDayOf` for Tomorrow); the gate is the web's
-    /// `reschedule` one (lib/row-moves.ts `canReschedule`), asked off the
-    /// item's own day or, undated, the target, as the server asks it. A
-    /// recurring task may move: the day becomes its series start. A habit, a
+    /// caller picks the day (`nextDayOf` for Tomorrow); the gate is `takesDate`,
+    /// asked off the item's own day or, undated, the target, as the server asks
+    /// it. A recurring task's day is its series' start, which is the Date chip's to
+    /// move; one turn of it goes through `carry`. A habit, a
     /// finished item, one in a project block and a subtask are refused.
     func move(_ id: UUID, to dateStr: String) {
         guard let target = DayString(dateStr), let i = items.firstIndex(where: { $0.id == id }) else { return }
         let before = items[i]
-        guard offers(.reschedule, before, verbContext(for: before, on: target)) else { return }
+        guard takesDate(before, on: target) else { return }
         let date = target.description
         let after = moving(before, to: date)
         guard after != before else { return }
         items[i] = after
         sync?.enqueue(.move(id: id, date: date), snapshot: before)
+    }
+
+    /// May `item`'s own date be set, asked on `day` when it has none? Any open
+    /// task-like item outside a project block (lib/row-moves.ts `canReschedule`): for
+    /// a repeating one that is its series' start.
+    func takesDate(_ item: SampleItem, on day: DayString) -> Bool {
+        let own = item.startDate.flatMap { $0.isEmpty ? nil : $0 } ?? day.description
+        return canWrite("move") && !item.isHabit && !item.isSubtask && canReschedule(item, kind: .task, dateStr: own)
+    }
+
+    /// Tomorrow, Reschedule and Pick a day on `id` as drawn on `day`: a repeating
+    /// item moves just that turn (Kirby, 2027-01-01), anything else its own date
+    /// (`move`). Answers what it did, for an Undo; nil when it wrote nothing.
+    @discardableResult
+    func carry(_ id: UUID, to dateStr: String, on day: DayString) -> SortingMoveDone? {
+        guard let before = item(id) else { return nil }
+        guard movesOneTurn(before) else {
+            move(id, to: dateStr)
+            return item(id) == before ? nil : .carried(to: dateStr)
+        }
+        let ctx = verbContext(for: before, on: day)
+        guard offers(.reschedule, before, ctx), let turn = occurrenceToMove(before, ctx), dateStr != turn.on,
+              moveTurn(id, from: turn.from, to: dateStr) else { return nil }
+        return .turn(from: turn.from, was: turn.on, to: dateStr)
+    }
+
+    /// The turn the repeat gave `from`, done on `dateStr` instead (nil: back on its
+    /// own day), behind DsulCore `canMoveDayTo`, as the server asks it.
+    @discardableResult
+    func moveTurn(_ id: UUID, from: String, to dateStr: String?) -> Bool {
+        guard canWrite("moveDay"), let i = items.firstIndex(where: { $0.id == id }) else { return false }
+        let before = items[i]
+        guard canMoveDayTo(before, from: from, to: dateStr, today: today.description) else { return false }
+        let target = dateStr == from ? nil : dateStr
+        let after = movingDay(before, from: from, to: target)
+        guard after != before else { return false }
+        items[i] = after
+        sync?.enqueue(.moveDay(id: id, from: from, to: target, timeZone: timeZoneID), snapshot: before)
+        return true
     }
 
     /// Move to Braindump (⋯, Week and blocks PR 3): takes a dated one-off

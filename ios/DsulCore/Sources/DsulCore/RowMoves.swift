@@ -12,8 +12,8 @@ import Foundation
 //
 // Refused, as on the web: a habit or any type without `dateAddressable` (the
 // braindump asks `braindumpEligible` instead); a recurring item, whose
-// `startDate` is the series anchor (except by Reschedule, where the picked day
-// becomes the series start); a task inside a project block; anything not open
+// `startDate` is the series anchor: one turn of it moves instead
+// (`occurrenceMove`, lib/day-moves.ts), and the series stays; a task inside a project block; anything not open
 // on the day (done or cancelled); and, for the braindump only, a milestone,
 // whose start date is its target date. A subtask and a paused item are NOT
 // refused here; the sheet asks other gates.
@@ -68,9 +68,9 @@ public func canMoveToNextDay(_ item: Item, kind: ItemKind, dateStr: String) -> B
 }
 
 /// lib/row-moves.ts `canReschedule`: the Reschedule picker's gate, the
-/// carry's except that a recurring task may take it too. A picked day becomes
-/// the series start, and that day always shows as an occurrence
-/// (`anchoredSeriesOn`), so the move lands where the person put it.
+/// carry's except that a repeating task still in the braindump may take it too. A
+/// picked day becomes its series' start, and that day always shows as an
+/// occurrence (`anchoredSeriesOn`). One on the planner moves a single turn instead.
 public func canReschedule(_ item: Item, kind: ItemKind, dateStr: String) -> Bool {
     guard kind == .task else { return false }
     guard caps(typeNameOf(item, kind)).dateAddressable else { return false }
@@ -90,6 +90,68 @@ public func canSendToBraindump(_ item: Item, kind: ItemKind, dateStr: String, mi
     guard caps(typeNameOf(item, kind)).braindumpEligible else { return false }
     if isRecurring(item.rule) || item.inProjectBlock == true || milestoneIds.contains(item.id) { return false }
     return isOpenOn(item, dateStr)
+}
+
+/// lib/row-moves.ts `OccurrenceMove`: one turn of a repeating item that may go to
+/// another day.
+public struct OccurrenceMove: Sendable, Hashable {
+    /// The day the repeat gave it, which its move is kept under.
+    public let from: String
+    /// The day it is done on now.
+    public let on: String
+    private let item: Item
+    private let today: String
+
+    fileprivate init(item: Item, from: String, on: String, today: String) {
+        self.item = item
+        self.from = from
+        self.on = on
+        self.today = today
+    }
+
+    /// Another turn, or a tick or skip, already has `day`.
+    public func has(_ day: String) -> Bool {
+        return day != on && isDayTaken(item, from: from, day: day)
+    }
+
+    /// May it go to `day`?
+    public func allows(_ day: String) -> Bool {
+        return canMoveDayTo(item, from: from, to: day, today: today)
+    }
+}
+
+/// lib/row-moves.ts `movesByOccurrence`: do this item's put-off verbs act on one
+/// turn, not on a date of its own? Any repeat, but for a task with no start yet or
+/// one still in the braindump: those are on no day, so a picked day gives the
+/// series its start.
+public func movesByOccurrence(_ item: Item, kind: ItemKind) -> Bool {
+    guard isRecurring(item.rule) else { return false }
+    if kind == .habit { return true }
+    guard let start = item.startDate, !start.isEmpty else { return false }
+    return isTaskScheduled(item)
+}
+
+/// lib/row-moves.ts `occurrenceMove`: the turn drawn on `dateStr`, when it may be
+/// moved; nil when it can't (DayMoves.swift).
+public func occurrenceMove(_ item: Item, kind: ItemKind, dateStr: String, today: String) -> OccurrenceMove? {
+    guard movesByOccurrence(item, kind: kind), canMoveDay(item, day: dateStr, today: today),
+        let from = originalDayOf(item, dateStr)
+    else { return nil }
+    return OccurrenceMove(item: item, from: from, on: dateStr, today: today)
+}
+
+/// lib/row-moves.ts `movedFrom`: the original day of the turn on `dateStr`, when it
+/// was moved there.
+public func movedFrom(_ item: Item, on dateStr: String) -> String? {
+    guard !item.movedDates.isEmpty, let from = originalDayOf(item, dateStr), from != dateStr else { return nil }
+    return from
+}
+
+/// lib/row-moves.ts `dayWord`: "Sat" when `day` is within a week of `beside`, else
+/// "Sat, Jan 9".
+public func dayWord(_ day: String, beside: String) -> String {
+    let full = formatTargetDay(day)
+    return day < addDaysToDateStr(beside, 7) && day > addDaysToDateStr(beside, -7) ? String(full.prefix(3)) : full
 }
 
 /// lib/row-moves.ts `typeNameOf`: the custom slug for a custom item that has

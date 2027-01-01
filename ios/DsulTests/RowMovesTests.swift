@@ -17,6 +17,72 @@ import Testing
         try #require(planner.items.first { $0.title == title })
     }
 
+    /// Journal as a habit for Thursdays alone, today's turn open.
+    private func weekly(_ planner: SamplePlanner) throws -> SampleItem {
+        let i = try #require(planner.items.firstIndex { $0.title == "Journal" })
+        planner.items[i].repeatFrequency = "custom"
+        planner.items[i].repeatDays = [4]
+        return planner.items[i]
+    }
+
+    // MARK: One turn of a habit
+
+    /// The swipe stays Skip, pulled further it picks a day, and the peek and the
+    /// page's foot hold Tomorrow too; each moves just this one, with its Undo.
+    @Test func aWeeklyHabitMovesJustThisOne() throws {
+        let planner = makePlanner()
+        let journal = try weekly(planner)
+        #expect(planner.swipeMoves(for: journal, on: planner.today) == SwipeMoves(right: nil, left: .skip, farLeft: .pickDay))
+        #expect(planner.peekMoves(for: journal, on: planner.today) == [.nextDay, .skip, .pickDay, .delete])
+        #expect(planner.footKeyModels(for: journal, on: planner.today).filter(\.enabled).map(\.id)
+            == [FootKeys.tomorrow, FootKeys.pickDay, FootKeys.skip])
+
+        planner.runMove(.nextDay, on: journal.id, day: planner.today, undoable: true)
+        #expect(planner.item(journal.id)?.movedDates == ["2026-10-01": "2026-10-02"])
+        let toast = try #require(planner.moveUndo)
+        #expect(toast.line == "Moved to Tomorrow")
+
+        // The day it left says where it went, and the key puts it back.
+        let chip = try #require(planner.dayShelf(skipped: [], on: planner.today).moved.first)
+        #expect(chip.title == "Journal")
+        #expect(chip.went == "Fri")
+        #expect(chip.canAct)
+        let landed = try #require(planner.item(journal.id))
+        #expect(planner.cameFrom(landed, on: planner.today.adding(days: 1)) == "Thu")
+        #expect(planner.cameFrom(landed, on: planner.today.adding(days: 7)) == nil)
+        planner.undoMove(toast)
+        #expect(planner.item(journal.id) == journal)
+
+        planner.moveToTomorrow(journal.id, day: planner.today)
+        planner.actOnShelfChip(chip, on: planner.today)
+        #expect(planner.item(journal.id) == journal)
+        #expect(planner.dayShelf(skipped: [], on: planner.today).moved.isEmpty)
+
+        planner.moveToTomorrow(journal.id, day: planner.today)
+        planner.display.showSkipped = false
+        #expect(planner.dayShelf(skipped: [], on: planner.today).moved.isEmpty)
+    }
+
+    /// Pick a day refuses the days the habit has already, in words.
+    @Test func thePickerSaysWhyADayIsTaken() throws {
+        let planner = makePlanner()
+        let journal = try weekly(planner)
+        let today = planner.today
+        #expect(planner.turnRefusal(journal.id, to: today.adding(days: 7), on: today) == "Already has Journal")
+        #expect(planner.turnRefusal(journal.id, to: today, on: today) == "Already on Thu, Oct 1")
+        #expect(planner.turnRefusal(journal.id, to: today.adding(days: 2), on: today) == nil)
+        #expect(planner.firstFreeDay(journal.id, from: today.adding(days: 7), on: today) == today.adding(days: 8))
+        planner.pickDay(journal.id, to: today.adding(days: 7), from: today)
+        #expect(planner.item(journal.id) == journal)
+        planner.pickDay(journal.id, to: today.adding(days: 2), from: today)
+        #expect(planner.item(journal.id)?.movedDates == ["2026-10-01": "2026-10-03"])
+
+        // A one-off keeps its own rules.
+        let roadmap = try named(planner, "Draft Q4 roadmap")
+        #expect(planner.turnNote(roadmap.id) == nil)
+        #expect(planner.turnRefusal(roadmap.id, to: today.adding(days: -3), on: today) == nil)
+    }
+
     // MARK: The swipe
 
     @Test func aOneOffSwipesRightToBraindumpAndLeftToTomorrowThenPickADay() throws {

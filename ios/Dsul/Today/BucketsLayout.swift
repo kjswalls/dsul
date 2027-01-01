@@ -434,6 +434,7 @@ private struct PartRow: View {
                 streaksEnabled: planner.settings.streaksEnabled,
                 steps: planner.stepProgress(of: item, on: planner.selectedDay),
                 meta: meta,
+                cameFrom: planner.cameFrom(item, on: planner.selectedDay),
                 onToggle: {
                     withAnimation(.snappy) { planner.toggle(item.id) }
                 },

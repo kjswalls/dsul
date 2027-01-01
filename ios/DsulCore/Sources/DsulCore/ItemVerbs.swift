@@ -172,15 +172,32 @@ public func occurrenceOn(_ item: Item, on dateStr: String, today todayStr: Strin
     return occursOn(item, on: dateStr, timeZone: timeZone) ? drawnState(item, on: dateStr, today: todayStr) : .absent
 }
 
-/// lib/verb-gates.ts `absent`: a recurring item whose caller knows it does not
-/// fall on the day.
+/// lib/verb-gates.ts `absent`: a recurring item that is not on the day: its caller
+/// knows so, or that turn was moved to another day.
 private func isAbsent(_ item: Item, _ ctx: VerbContext) -> Bool {
-    return isRecurring(item.rule) && ctx.occurrence == .absent
+    guard isRecurring(item.rule) else { return false }
+    return ctx.occurrence == .absent || movedTo(item, ctx.dateStr) != nil
+}
+
+/// lib/verb-gates.ts `movesOneTurn`: does the item's turn on the day move alone,
+/// rather than a date of its own?
+public func movesOneTurn(_ item: Item) -> Bool {
+    return movesByOccurrence(item, kind: kindOf(item))
+}
+
+/// lib/verb-gates.ts `occurrenceToMove`: the one turn a put-off verb would move.
+/// Nil for a one-off, whose own date moves, and for a paused item, which is on no
+/// day until it is back.
+public func occurrenceToMove(_ item: Item, _ ctx: VerbContext) -> OccurrenceMove? {
+    if isAbsent(item, ctx) { return nil }
+    if let day = DayString(ctx.dateStr), isPausedOn(item, on: day, timeZone: ctx.timeZone) { return nil }
+    return occurrenceMove(item, kind: kindOf(item), dateStr: ctx.dateStr, today: ctx.todayStr)
 }
 
 /// lib/verb-gates.ts `rowDateOf`: the day a dated row is drawn on, for the
-/// put-off verbs' gates: a task-like item's own `startDate`, else the acting day.
+/// put-off verbs' gates: a one-off's own `startDate`, else the acting day.
 private func rowDateOf(_ item: Item, _ ctx: VerbContext) -> String {
+    if movesOneTurn(item) { return ctx.dateStr }
     if isTaskLike(item), let start = present(item.startDate) { return start }
     return ctx.dateStr
 }
@@ -208,13 +225,14 @@ public func nextDayOf(_ item: Item, _ ctx: VerbContext) -> String {
 /// The verb's `eligible`: may it act on `item` in `ctx`?
 /// - tick: not cancelled, not absent, and a recurring item's day not skipped
 ///   (that day's answer is `unskip`);
-/// - skip: `isSkippable`, not done or skipped that day, and the occurrence
+/// - skip: `isSkippable`, not moved off, done or skipped that day, and the occurrence
 ///   unknown or due (never an absent day, never a past open one);
 /// - unskip: skipped that day and not absent;
 /// - pause: `isPausable` and not paused today; resume: paused today;
-/// - nextDay: task-like, dated, and `canMoveToNextDay` off its day;
+/// - nextDay: task-like, dated, and `canMoveToNextDay` off its day; a repeating
+///   item's turn that day, when the next day is free for it;
 /// - reschedule: `canReschedule` with the date left open, so an undated item
-///   may, and so may a recurring task (its picked day becomes the series start);
+///   may; a repeating item's turn that day, which moves alone;
 /// - braindump: task-like, dated, and `canSendToBraindump` off its day, asked
 ///   only when `ctx.milestoneIds` is known (nil refuses). A row the braindump
 ///   already lists (`isTaskScheduled` false) is NOT refused here, as on the
@@ -231,6 +249,7 @@ public func verbEligible(_ verb: VerbID, _ item: Item, _ ctx: VerbContext) -> Bo
         return !isSkippedOn(item, on: ctx.dateStr)
     case .skip:
         return isSkippable(item)
+            && !isAbsent(item, ctx)
             && !isDoneOn(item, on: ctx.dateStr)
             && !isSkippedOn(item, on: ctx.dateStr)
             && (ctx.occurrence == nil || ctx.occurrence == .due)
@@ -241,9 +260,11 @@ public func verbEligible(_ verb: VerbID, _ item: Item, _ ctx: VerbContext) -> Bo
     case .resume:
         return isPausedToday(item, ctx)
     case .nextDay:
+        if movesOneTurn(item) { return occurrenceToMove(item, ctx)?.allows(nextDayOf(item, ctx)) ?? false }
         return isTaskLike(item) && present(item.startDate) != nil
             && canMoveToNextDay(item, kind: kindOf(item), dateStr: rowDateOf(item, ctx))
     case .reschedule:
+        if movesOneTurn(item) { return occurrenceToMove(item, ctx) != nil }
         return isTaskLike(item) && canReschedule(item, kind: kindOf(item), dateStr: rowDateOf(item, ctx))
     case .braindump:
         guard let milestoneIds = ctx.milestoneIds else { return false }
@@ -261,7 +282,7 @@ public func verbEligible(_ verb: VerbID, _ item: Item, _ ctx: VerbContext) -> Bo
 /// - tick: a one-off "Mark done" / "Mark not done"; a recurring item "Undo
 ///   today" when done, "Count one (1/3)" for a counted habit, else "Done today";
 /// - nextDay: "Move to tomorrow", or "Move to next day" when it lands later;
-/// - reschedule: "Reschedule" for a dated task-like item, else "Schedule";
+/// - reschedule: "Reschedule" for a habit or a dated item, else "Schedule";
 /// - braindump: "Move to Braindump", whatever the item;
 /// - resetStreak: "Reset streak", which the popover's button and its confirm's
 ///   both say;
@@ -289,7 +310,7 @@ public func verbLabel(_ verb: VerbID, _ item: Item, _ ctx: VerbContext) -> Strin
     case .nextDay:
         return nextDayLabel(nextDayOf(item, ctx), today: ctx.todayStr)
     case .reschedule:
-        return isTaskLike(item) && present(item.startDate) != nil ? "Reschedule" : "Schedule"
+        return item.isHabit || present(item.startDate) != nil ? "Reschedule" : "Schedule"
     case .braindump:
         return "Move to Braindump"
     case .resetStreak:

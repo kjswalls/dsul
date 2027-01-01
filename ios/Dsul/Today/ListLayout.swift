@@ -102,6 +102,7 @@ struct ListLayout: View {
                                     streaksEnabled: planner.settings.streaksEnabled,
                                     steps: planner.stepProgress(of: item, on: planner.selectedDay),
                                     meta: planner.quietMeta(item, next: next),
+                                    cameFrom: planner.cameFrom(item, on: planner.selectedDay),
                                     onToggle: { toggle(item.id) },
                                     onOpen: { planner.open(item.id, day: .selected) })
                             .rowMoves(item, day: planner.selectedDay, surface: ShellColors.paper)

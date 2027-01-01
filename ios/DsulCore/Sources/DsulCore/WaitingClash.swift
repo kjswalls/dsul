@@ -24,6 +24,8 @@ public enum ItemPart: Hashable, Sendable {
     case title, notes, status, place, duration, project, repeats, pause, reminder, priority, timesPerDay
     /// One date: done, skipped or neither, and its count.
     case day(String)
+    /// Where the turn a repeat gave this date is done instead, if it was moved.
+    case turn(String)
 }
 
 /// What to do with one item's waiting writes, each by its place among them.
@@ -130,6 +132,7 @@ func changedParts(from a: Item, to b: Item, today: String) -> Set<ItemPart> {
         .union(Set(a.skippedDates).symmetricDifference(b.skippedDates))
         .union(Set(a.dailyCounts.keys).union(b.dailyCounts.keys).filter { a.dailyCounts[$0] != b.dailyCounts[$0] })
     for day in days { parts.insert(.day(day)) }
+    for day in Set(a.movedDates.keys).union(b.movedDates.keys) { parts.insert(.turn(day)) }
     return parts.filter { reading($0, a, today) != reading($0, b, today) }
 }
 
@@ -160,6 +163,7 @@ private func reading(_ part: ItemPart, _ item: Item, _ today: String) -> [String
     case .reminder: return [item.reminderTime ?? "", item.reminderAnchor ?? ""]
     case .priority: return [item.priority ?? ""]
     case .timesPerDay: return [number(item.timesPerDay)]
+    case .turn(let date): return [item.movedDates[date] ?? ""]
     case .day(let date):
         let mark = DayMark(item, date)
         return [flag(mark.done), flag(mark.skipped), String(mark.count)]
