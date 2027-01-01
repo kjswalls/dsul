@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { MAX_CHAT_IMAGES, imageDataUrl, type ChatImage } from '@/lib/chat-images';
 import { ITEM_FILE_LIMITS, REFUSAL_COPY, fileBadge, isThumbable, sizeLabel } from '@/lib/item-files';
 import { useItemFilesStore } from '@/lib/item-files-store';
-import { kbTryAttrs, readKbTry } from '@/lib/kb-try';
+import { kbTryAttrs, markKbTry, readKbTry } from '@/lib/kb-try';
 import { ATTACH_COPY, readChatImage } from './chat-image-attach';
 
 /** Auto-grow ceiling, past which the field scrolls instead of pushing further. */
@@ -525,7 +525,9 @@ export function ChatComposer({
   };
 
   // Ask's tap shake on the phone, attributes on trial (lib/kb-try.ts).
-  const kbTry = kbTryAttrs(useSyncExternalStore(noSubscribe, readKbTry, () => 0));
+  const kbTryMode = useSyncExternalStore(noSubscribe, readKbTry, () => 0 as const);
+  const kbTry = kbTryAttrs(kbTryMode);
+  useEffect(() => markKbTry(kbTryMode), [kbTryMode]);
   // A textbox that suggests, as GitHub's comment box does: it stays a textbox
   // (role combobox on a multi-line field is not one a reader expects), and
   // the list it controls and the option in hand are named while it is open.
