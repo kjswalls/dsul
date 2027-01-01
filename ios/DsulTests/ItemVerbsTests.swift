@@ -234,6 +234,7 @@ import Testing
         #expect(body?["action"] as? String == "moveDay")
         #expect(body?["from"] as? String == "2026-10-01")
         #expect(body?["to"] as? String == "2026-10-02")
+        #expect(body?["madeOn"] as? String == PlannerJSON.today)
 
         #expect(planner.moveTurn(PlannerJSON.plants, from: "2026-10-01", to: nil))
         await drain(planner)

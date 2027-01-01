@@ -22,7 +22,7 @@ extension SamplePlanner {
     func replay(_ write: PlannerSync.Write, at: Date, created: SampleItem?) -> Replayed? {
         switch write {
         case .complete(let id, _, _, _), .schedule(let id, _, _), .skip(let id, _, _), .move(let id, _),
-             .moveDay(let id, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .resetStreak(let id), .unschedule(let id), .letGo(let id):
+             .moveDay(let id, _, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .resetStreak(let id), .unschedule(let id), .letGo(let id):
             guard let item = item(id), let place = Place(of: id, in: items),
                   let after = sync?.replaying(write, on: item, at: at, timeZone: timeZoneID,
                                               today: today.description, perDay: ticksPerDay(item)),

@@ -982,7 +982,8 @@ final class SamplePlanner {
         let after = movingDay(before, from: from, to: target)
         guard after != before else { return false }
         items[i] = after
-        sync?.enqueue(.moveDay(id: id, from: from, to: target, timeZone: timeZoneID), snapshot: before)
+        sync?.enqueue(.moveDay(id: id, from: from, to: target, madeOn: today.description, timeZone: timeZoneID),
+                      snapshot: before)
         return true
     }
 

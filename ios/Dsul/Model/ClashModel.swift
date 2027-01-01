@@ -36,7 +36,7 @@ extension PlannerSync.Write {
     var stepsItem: UUID? {
         switch self {
         case .complete(let id, _, _, _), .schedule(let id, _, _), .skip(let id, _, _), .move(let id, _),
-             .moveDay(let id, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .resetStreak(let id), .unschedule(let id), .letGo(let id):
+             .moveDay(let id, _, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .resetStreak(let id), .unschedule(let id), .letGo(let id):
             return id
         case .capture, .delete, .addSubtask, .collect, .snooze, .container, .createContainer, .moveMember,
              .holdRoutine, .addHabit, .createItem, .goal:

@@ -322,8 +322,9 @@ final class APIClient {
 
     /// POST /api/app/items/:id `moveDay`: one turn of a repeating item, the one the
     /// repeat gave `from`, done on `to` instead; nil puts it back.
-    func moveDay(id: UUID, from: String, to: String?, timeZone: String?) async throws {
-        let body = MoveDayBody(from: from, to: to, timeZone: timeZone)
+    /// `madeOn` is the day it was made, so one that waited past midnight still stands.
+    func moveDay(id: UUID, from: String, to: String?, madeOn: String, timeZone: String?) async throws {
+        let body = MoveDayBody(from: from, to: to, madeOn: madeOn, timeZone: timeZone)
         _ = try await send("POST", Self.itemPath(id), body: try Self.encode(body))
     }
 
@@ -806,20 +807,22 @@ private struct MoveBody: Encodable {
     var date: String
 }
 
-/// `{"action":"moveDay","from":…,"to":…,"timeZone"?:…}`. `to` is always sent, null
+/// `{"action":"moveDay","from":…,"to":…,"madeOn":…,"timeZone"?:…}`. `to` is always sent, null
 /// to put the turn back: the route requires the key. A nil zone is left out.
 private struct MoveDayBody: Encodable {
     var from: String
     var to: String?
+    var madeOn: String
     var timeZone: String?
 
-    private enum CodingKeys: String, CodingKey { case action, from, to, timeZone }
+    private enum CodingKeys: String, CodingKey { case action, from, to, madeOn, timeZone }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode("moveDay", forKey: .action)
         try c.encode(from, forKey: .from)
         try c.encode(to, forKey: .to)
+        try c.encode(madeOn, forKey: .madeOn)
         try c.encodeIfPresent(timeZone, forKey: .timeZone)
     }
 }

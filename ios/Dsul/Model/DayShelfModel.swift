@@ -30,6 +30,8 @@ struct ShelfChip: Identifiable, Hashable {
     let title: String
     /// Where a moved turn went, beside this day: "Sat".
     var went: String? = nil
+    /// The part of the day a moved turn left, for that part's own page.
+    var part: DayBucket? = nil
     /// The key's word, as VoiceOver names it ("Unskip", "Resume", "Put back").
     let keyWord: String
     /// False when the server doesn't take the write: the chip has no key.
@@ -104,7 +106,7 @@ extension SamplePlanner {
             .compactMap { left in
                 guard let to = DayString(left.to) else { return nil }
                 return ShelfChip(kind: .moved(left.item.id, to: to), title: left.item.title,
-                                 went: dayWord(left.to, beside: date), keyWord: DayShelf.putBackWord,
+                                 went: dayWord(left.to, beside: date), part: left.item.bucket, keyWord: DayShelf.putBackWord,
                                  canAct: canWrite("moveDay")
                                      && canMoveDayTo(left.item, from: date, to: nil, today: today.description))
             }

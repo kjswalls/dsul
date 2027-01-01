@@ -174,8 +174,9 @@ final class PlannerSync {
         /// The day to carry the item to.
         case move(id: UUID, date: String)
         /// One turn of a repeating item, the one the repeat gave `from`, to `to`; nil
-        /// puts it back. `timeZone` as on a pause.
-        case moveDay(id: UUID, from: String, to: String?, timeZone: String?)
+        /// puts it back. `madeOn` is the phone's day when it was made, which the
+        /// server judges it by however late it lands. `timeZone` as on a pause.
+        case moveDay(id: UUID, from: String, to: String?, madeOn: String, timeZone: String?)
         /// `pausedUntil` is the exclusive resume day, with `paused` only; nil
         /// is no end. `timeZone` is the zone the phone read today in, which the
         /// server uses only when the account stores none.
@@ -300,7 +301,7 @@ final class PlannerSync {
             case .snooze:
                 return []
             case .complete(let id, _, _, _), .schedule(let id, _, _), .capture(let id, _), .skip(let id, _, _),
-                 .move(let id, _), .moveDay(let id, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .addSubtask(let id, _, _),
+                 .move(let id, _), .moveDay(let id, _, _, _, _), .pause(let id, _, _, _), .edit(let id, _), .addSubtask(let id, _, _),
                  .resetStreak(let id), .unschedule(let id), .letGo(let id), .goal(let id, _, _, _):
                 return [.item(id)]
             case .createItem(let body):
@@ -909,8 +910,8 @@ final class PlannerSync {
             try await api.skip(id: id, date: date, skipped: skipped)
         case .move(let id, let date):
             try await api.move(id: id, date: date)
-        case .moveDay(let id, let from, let to, let timeZone):
-            try await api.moveDay(id: id, from: from, to: to, timeZone: timeZone)
+        case .moveDay(let id, let from, let to, let madeOn, let timeZone):
+            try await api.moveDay(id: id, from: from, to: to, madeOn: madeOn, timeZone: timeZone)
         case .pause(let id, let paused, let pausedUntil, let timeZone):
             try await api.pause(id: id, paused: paused, pausedUntil: pausedUntil, timeZone: timeZone)
         case .edit(let id, let edit):
@@ -1678,7 +1679,7 @@ final class PlannerSync {
             return skipping(item, on: date, skipped: skipped)
         case .move(_, let date):
             return moving(item, to: date)
-        case .moveDay(_, let from, let to, _):
+        case .moveDay(_, let from, let to, _, _):
             return movingDay(item, from: from, to: to)
         case .pause(_, let paused, let pausedUntil, let zone):
             let readIn = zone ?? timeZone

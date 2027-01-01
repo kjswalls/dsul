@@ -1389,6 +1389,7 @@ final class DragFlag {
             .capture(id: id, title: "Buy milk"),
             .skip(id: id, date: "2026-10-01", skipped: true),
             .move(id: id, date: "2026-10-02"),
+            .moveDay(id: id, from: "2026-10-01", to: nil, madeOn: "2026-10-01", timeZone: "UTC"),
             .pause(id: id, paused: true, pausedUntil: nil, timeZone: "UTC"),
             .edit(id: id, .title("Big shop")),
             .edit(id: id, .notes(nil)),
