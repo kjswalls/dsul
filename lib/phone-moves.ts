@@ -12,14 +12,14 @@
  *  · Tomorrow = the `nextDay` carry for a dated item; an undated one (a
  *    braindump row) has no day to put off from, so for it Tomorrow is the
  *    `reschedule` verb with tomorrow as the day.
- *  · Skip today = the `skip` verb, the left swipe for what can't be carried (a
- *    habit comes back on its own, so its left swipe skips today).
+ *  · Skip today = the `skip` verb, the left swipe for anything that repeats (it
+ *    comes back on its own). Its Tomorrow and Pick a day move just that one.
  *  · Pick a day = the `reschedule` verb, through the Pick a day sheet.
  */
 import { addDaysStr } from './container-schedule';
 import { milestoneItemIds } from './goals';
 import { isSkippable } from './item-registry';
-import { ITEM_VERBS, drawnState, nextDayOf, type VerbContext } from './item-verbs';
+import { ITEM_VERBS, drawnState, movesOneTurn, nextDayOf, occurrenceToMove, type VerbContext } from './item-verbs';
 import { phoneMoveLabel, sayPhoneMove } from './phone-move-toast';
 import { usePlannerStore } from './planner-store';
 import { isRecurring, toDateStr } from './recurrence';
@@ -47,6 +47,8 @@ export function phoneVerbContext(item: Item, dateStr: string | null): VerbContex
 /** Tomorrow's verb for this item, or null when it can't go to tomorrow. */
 function tomorrowVerb(item: Item, ctx: VerbContext): 'nextDay' | 'reschedule' | null {
   if (ITEM_VERBS.nextDay.eligible(item, ctx)) return 'nextDay';
+  // Its next turn has the day already, or today's is not there to move.
+  if (movesOneTurn(item)) return null;
   const dated = item.type !== 'habit' && !!(item as { startDate?: string }).startDate;
   if (!dated && ITEM_VERBS.reschedule.eligible(item, ctx)) return 'reschedule';
   return null;
@@ -70,11 +72,20 @@ export function canPickDay(item: Item, ctx: VerbContext): boolean {
   return ITEM_VERBS.reschedule.eligible(item, ctx);
 }
 
+/**
+ * Whether the row's own day can be skipped. A repeating task with no start yet is on
+ * no day: it waits in the braindump, and its moves are the undated ones.
+ */
+export function canSkipDay(item: Item, ctx: VerbContext): boolean {
+  return movesOneTurn(item) && ITEM_VERBS.skip.eligible(item, ctx);
+}
+
 /** What each side of this row's swipe does. */
 export function swipeSidesFor(item: Item, ctx: VerbContext): SwipeSides {
   return {
     right: canBraindump(item, ctx) ? 'braindump' : canToday(item, ctx) ? 'today' : null,
-    left: canTomorrow(item, ctx) ? 'tomorrow' : ITEM_VERBS.skip.eligible(item, ctx) ? 'skip' : null,
+    // A repeating row's swipe stays Skip; its Tomorrow is in the peek and on its page.
+    left: canSkipDay(item, ctx) ? 'skip' : canTomorrow(item, ctx) ? 'tomorrow' : null,
     pick: canPickDay(item, ctx),
   };
 }
@@ -111,6 +122,11 @@ export function moveWords(item: Item, ctx: VerbContext): Readonly<Record<SwipeAc
   return { ...SWIPE_WORDS, tomorrow, skip };
 }
 
+/** The day a repeating item's one occurrence goes to, for the line that says so; null for a one-off, whose own day says it. */
+function landingOf(item: Item, ctx: VerbContext, day: string | null): string | null {
+  return occurrenceToMove(item, ctx) ? day : null;
+}
+
 /** Where the item stands now: its day, or null in the braindump. */
 function dayOf(itemId: string): string | null {
   const it = usePlannerStore.getState().items.find((i) => i.id === itemId);
@@ -143,9 +159,10 @@ export function runPhoneMove(action: Exclude<SwipeAction, 'pick'>, itemId: strin
     );
   } else if (action === 'tomorrow') {
     if (!canTomorrow(item, ctx)) return;
+    const landing = landingOf(item, ctx, tomorrowTarget(item, ctx));
     sayPhoneMove(
       () => moveToTomorrow(item, ctx),
-      () => phoneMoveLabel('moved', dayOf(itemId), ctx.todayStr)
+      () => phoneMoveLabel('moved', landing ?? dayOf(itemId), ctx.todayStr)
     );
   } else if (ITEM_VERBS.skip.eligible(item, ctx)) {
     sayPhoneMove(
@@ -176,8 +193,9 @@ export type ItemMoveId = 'braindump' | 'tomorrow' | 'pick' | 'skip';
 
 /**
  * The moves the item page draws for this item (Kirby, 2026-12-30: only the ones
- * that apply): Braindump, Tomorrow and Pick a day for a one-off, Skip alone for
- * a habit, Pick a day and Skip for a series, none inside a project block.
+ * that apply): Braindump, Tomorrow and Pick a day for a one-off; Skip for
+ * anything that repeats, with Tomorrow and Pick a day while today's turn can
+ * move; none inside a project block.
  *
  * Asked of the item as if it were still open today, so ticking or skipping it
  * dims its moves in place instead of taking the row away under the finger. The
@@ -208,12 +226,13 @@ export function pageToTomorrow(itemId: string): void {
   if (!item) return;
   const ctx = phoneVerbContext(item, null);
   if (!canTomorrow(item, ctx)) return;
+  const landing = landingOf(item, ctx, addDaysStr(ctx.todayStr, 1));
   sayPhoneMove(
     () => {
       if (ITEM_VERBS.reschedule.eligible(item, ctx)) ITEM_VERBS.reschedule.run(item, ctx, addDaysStr(ctx.todayStr, 1));
       else moveToTomorrow(item, ctx);
     },
-    () => phoneMoveLabel('moved', dayOf(itemId), ctx.todayStr)
+    () => phoneMoveLabel('moved', landing ?? dayOf(itemId), ctx.todayStr)
   );
 }
 
@@ -225,6 +244,6 @@ export function pickPhoneDay(itemId: string, dateStr: string | null, day: string
   if (!ITEM_VERBS.reschedule.eligible(item, ctx)) return;
   sayPhoneMove(
     () => ITEM_VERBS.reschedule.run(item, ctx, day),
-    () => phoneMoveLabel('moved', dayOf(itemId) ?? day, ctx.todayStr)
+    () => phoneMoveLabel('moved', landingOf(item, ctx, day) ?? dayOf(itemId) ?? day, ctx.todayStr)
   );
 }

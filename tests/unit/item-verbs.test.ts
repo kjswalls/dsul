@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ITEM_VERBS, eligibleVerbs, type VerbContext } from '@/lib/item-verbs';
+import { ITEM_VERBS, eligibleVerbs, nextDayOf, type VerbContext } from '@/lib/item-verbs';
 import { usePlannerStore } from '@/lib/planner-store';
 import type { Item } from '@/lib/planner-types';
 
@@ -94,12 +94,32 @@ describe('item verbs', () => {
     expect(ITEM_VERBS.pause.eligible(paused, nextWeek)).toBe(false);
   });
 
-  it('keeps the carries off recurring items and undated ones', () => {
-    const series = task({ startDate: '2026-09-01', repeatFrequency: 'daily' });
+  it('moves one occurrence of a repeating item, and leaves the series where it was', () => {
+    const weekday = new Date(`${TODAY}T12:00:00Z`).getUTCDay();
+    const weekly = task({ startDate: '2026-09-01', timeBucket: 'anytime', repeatFrequency: 'custom', repeatDays: [weekday] });
+    const ctx = ctxOn(TODAY);
+    expect(ids(weekly, ctx)).toEqual(expect.arrayContaining(['nextDay', 'reschedule', 'skip']));
+    expect(ids(weekly, ctx)).not.toContain('braindump');
+    expect(ITEM_VERBS.reschedule.label(weekly, ctx)).toBe('Reschedule');
+    expect(ITEM_VERBS.reschedule.label(habit(), ctx)).toBe('Reschedule');
+    const moveItemDay = vi.fn();
+    const moveTaskToDate = vi.fn();
+    const real = usePlannerStore.getState();
+    usePlannerStore.setState({ moveItemDay, moveTaskToDate });
+    ITEM_VERBS.nextDay.run(weekly, ctx);
+    ITEM_VERBS.reschedule.run(weekly, ctx, '2026-10-20');
+    usePlannerStore.setState({ moveItemDay: real.moveItemDay, moveTaskToDate: real.moveTaskToDate });
+    expect(moveItemDay.mock.calls).toEqual([
+      ['t1', TODAY, nextDayOf(weekly, ctx)],
+      ['t1', TODAY, '2026-10-20'],
+    ]);
+    expect(moveTaskToDate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the carries off what is on every day, and the next day off undated ones', () => {
+    const series = task({ startDate: '2026-09-01', timeBucket: 'anytime', repeatFrequency: 'daily' });
     expect(ids(series, ctxOn(TODAY))).not.toContain('nextDay');
-    // Reschedule is the exception: a picked day becomes the series start.
-    expect(ids(series, ctxOn(TODAY))).toContain('reschedule');
-    expect(ITEM_VERBS.reschedule.label(series, ctxOn(TODAY))).toBe('Reschedule');
+    expect(ids(series, ctxOn(TODAY))).not.toContain('reschedule');
     const undated = task();
     expect(ids(undated, ctxOn(TODAY))).not.toContain('nextDay');
     expect(ids(undated, ctxOn(TODAY))).toContain('reschedule');

@@ -625,7 +625,7 @@ export function DayBuckets({ activeId, phone }: { activeId: string | null; phone
         ) : (
           partBody
         )}
-        <SkippedShelf rows={shelf} paused={day.paused} dateStr={dateStr} date={selectedDate} />
+        <SkippedShelf rows={shelf} moved={day.moved} paused={day.paused} dateStr={dateStr} date={selectedDate} />
       </div>
     </ScrollArea>
   );

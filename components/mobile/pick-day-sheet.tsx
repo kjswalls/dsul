@@ -3,6 +3,8 @@
 import { MonthSheetCalendar } from '@/components/mobile/month-sheet-calendar';
 import { SheetBar, SheetBody, SheetGroup } from '@/components/mobile/sheet-parts';
 import { Drawer, DrawerContent } from '@/components/ui/drawer';
+import { TakenKey } from '@/components/primitives/move-calendar';
+import { occurrenceToMove } from '@/lib/item-verbs';
 import { usePickDayStore } from '@/lib/peek-store';
 import { usePlannerStore } from '@/lib/planner-store';
 import { phoneVerbContext, pickPhoneDay } from '@/lib/phone-moves';
@@ -36,6 +38,10 @@ export function PickDaySheet() {
   const today = ctx?.todayStr;
   const startDate = item && item.type !== 'habit' ? (item as { startDate?: string }).startDate : undefined;
 
+  // A repeating item moves just the one on this day.
+  const turn = item && ctx ? occurrenceToMove(item, ctx) : null;
+  const off = (day: string) => !!turn && (day === turn.on || !turn.allows(day));
+
   const pick = (day: string) => {
     // Re-gated at the pick, and leaves the Undo line above bar D.
     if (itemId) pickPhoneDay(itemId, rowDateStr, day);
@@ -53,7 +59,7 @@ export function PickDaySheet() {
   return (
     <Drawer open={!!item} onOpenChange={(o) => !o && close()}>
       <DrawerContent data-testid="pick-day-sheet" aria-describedby={undefined} grouped>
-        <SheetBar title="Pick a day" note={item?.title} />
+        <SheetBar title="Pick a day" note={turn ? `${item?.title}, just this one` : item?.title} />
         <SheetBody>
           <div className="flex shrink-0 gap-2">
             {quick.map((q) => (
@@ -61,8 +67,9 @@ export function PickDaySheet() {
                 key={q.label}
                 type="button"
                 data-testid={`pick-day-${q.label.toLowerCase().replace(' ', '-')}`}
+                disabled={off(q.day)}
                 onClick={() => pick(q.day)}
-                className="m-sheet-group h-11 flex-1 text-[14.5px] font-medium text-foreground"
+                className="m-sheet-group h-11 flex-1 text-[14.5px] font-medium text-foreground disabled:text-muted-foreground/50"
               >
                 {q.label}
               </button>
@@ -70,10 +77,12 @@ export function PickDaySheet() {
           </div>
           <SheetGroup className="px-2 py-1">
             <MonthSheetCalendar
-              selected={parseDay(startDate)}
+              selected={parseDay(turn ? turn.on : startDate)}
+              move={turn}
               weekStartsOn={weekStartIndex(weekStartDay)}
               onPick={(d) => pick(dayStr(d))}
             />
+            {turn && item && <TakenKey title={item.title} className="px-2 pt-1 pb-2" />}
           </SheetGroup>
         </SheetBody>
       </DrawerContent>

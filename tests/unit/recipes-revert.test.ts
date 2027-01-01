@@ -28,6 +28,7 @@ vi.mock('@/lib/db', async (importOriginal) => {
     restoreItem: vi.fn(async () => {}),
     setItemCompletion: vi.fn(async () => {}),
     setItemSkip: vi.fn(async () => {}),
+    setItemMove: vi.fn(async () => {}),
     updateGoal: vi.fn(async () => {}),
     recordCheckin: vi.fn(),
     fetchItemById: vi.fn(async (_u: string, id: string) => serverRows.get(id) ?? null),
@@ -117,6 +118,33 @@ beforeEach(async () => {
   await load(world());
 });
 afterEach(() => vi.useRealTimers());
+
+describe('a moved turn', () => {
+  const SAT = '2026-03-14';
+  const gym = (over: Partial<Item> = {}) =>
+    habit(H, { status: 'pending', repeatFrequency: 'custom', repeatDays: [2], movedDates: { [TODAY]: SAT }, ...over } as Partial<Item>);
+  const MOVED: RunRow = { ...RUN, summary: { ...RUN.summary, did: 1, of: 1, steps: ['done'], undo: [['moveDay', H, TODAY, null, SAT]] } };
+  const on = (day: string) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(new Date(`${day}T12:00:00Z`));
+  };
+
+  it('goes back to its own day', async () => {
+    on(TODAY);
+    await load([gym()]);
+    expect(await revertServerRun(MOD, 'Morning', MOVED)).toBe('done');
+    expect(item(H)!.movedDates).toBeUndefined();
+  });
+
+  it('claims nothing once its own day has gone by, it was done, or it went elsewhere', async () => {
+    for (const [day, over] of [['2026-03-11', {}], [TODAY, { completedDates: [SAT] }], [TODAY, { movedDates: { [TODAY]: '2026-03-15' } }]] as const) {
+      on(day);
+      await load([gym(over as Partial<Item>)]);
+      expect(await revertServerRun(MOD, 'Morning', MOVED)).toBe('nothing');
+    }
+    expect(runs.claimRun).not.toHaveBeenCalled();
+  });
+});
 
 describe('revertServerRun', () => {
   it('claims, puts every write back as one quiet entry, raises nothing, and logs what it did', async () => {

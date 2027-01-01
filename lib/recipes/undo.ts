@@ -23,6 +23,8 @@ export const UndoOpSchema = z.union([
   z.tuple([z.literal('unskip'), Id, Day]),
   /** Put an item back on `from` (null: back to the braindump) if it still sits on `to`. */
   z.tuple([z.literal('move'), Id, Day.nullable(), Day]),
+  /** Put the occurrence of `from` back where it was (null: its own day) if it is still done on the last day. */
+  z.tuple([z.literal('moveDay'), Id, Day, Day.nullable(), Day]),
   /** Delete an item the run added. */
   z.tuple([z.literal('delete'), Id]),
 ]);

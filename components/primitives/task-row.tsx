@@ -18,7 +18,7 @@ import { openContainer } from '@/lib/open-container';
 import { sameContainerName } from '@/lib/container-registry';
 import { useAwayStore } from '@/lib/away-store';
 import { goalRolesByItem, milestoneItemIds } from '@/lib/goals';
-import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindump, formatTargetDay, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
+import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindump, formatTargetDay, dayWord, movedFrom, movesByOccurrence, occurrenceMove, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
 import { RowControl, RowControlDivider, RowControlGroup } from '@/components/primitives/row-control';
 import { RescheduleControl } from '@/components/primitives/reschedule-control';
 import { RowTitleText } from '@/components/primitives/row-title-text';
@@ -50,6 +50,7 @@ import {
   useQuietTip,
   StreakFlame,
   MetaText,
+  ROW_META,
   TagDot,
   DayDots,
   formatDuration,
@@ -204,6 +205,7 @@ const TaskRowBody = memo(function TaskRowBody({
     deleteHabit,
     unscheduleTask,
     moveTaskToDate,
+    moveItemDay,
     getProjectColor,
     userTimezone,
     routines,
@@ -211,7 +213,7 @@ const TaskRowBody = memo(function TaskRowBody({
     goals,
   } = usePlannerStore(
     // getProjectColor reads `projects`, so the pick carries it.
-    useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, setItemSkipped: s.setItemSkipped, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, getProjectColor: s.getProjectColor, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects }))
+    useShallow((s) => ({ toggleTaskStatus: s.toggleTaskStatus, toggleHabitStatus: s.toggleHabitStatus, setItemSkipped: s.setItemSkipped, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, unscheduleTask: s.unscheduleTask, moveTaskToDate: s.moveTaskToDate, moveItemDay: s.moveItemDay, getProjectColor: s.getProjectColor, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, goals: s.goals, projects: s.projects }))
   );
   const away = useAwayStore((s) => s.periods);
   const confirm = useUIStore((s) => s.confirm);
@@ -380,12 +382,18 @@ const TaskRowBody = memo(function TaskRowBody({
   // is a write gate, not a mark.
   const milestoneIds = useMemo(() => milestoneItemIds(goals ?? []), [goals]);
   const nextDay = nextDayTarget(dateStr, todayStr);
-  const canNextDay = !inBraindump && canMoveToNextDay(item, itemType, dateStr);
+  // A repeating item's put-off verbs move the one occurrence drawn here
+  // (lib/day-moves.ts); a one-off's move its own date.
+  const turn = inBraindump ? null : occurrenceMove(item, itemType, dateStr, todayStr);
+  const canNextDay = !inBraindump && (turn ? turn.allows(nextDay) : canMoveToNextDay(item, itemType, dateStr));
+  const moveRow = (day: string) => (turn ? moveItemDay(item.id, turn.from, day) : moveTaskToDate(item.id, day));
+  const cameFrom = inBraindump ? null : movedFrom(item, itemType, dateStr);
   const canBraindump = !inBraindump && canSendToBraindump(item, itemType, dateStr, milestoneIds);
-  // Reschedule is the next-day carry's gate with the day left open, and recurring
-  // tasks may take it (the picked day becomes the series start). Unlike the
+  // Reschedule is the next-day carry's gate with the day left open. Unlike the
   // carry it is offered in the braindump too, where it reads "Schedule".
-  const canReschedule = canRescheduleItem(item, itemType, dateStr);
+  const canReschedule = movesByOccurrence(item, itemType)
+    ? turn !== null
+    : canRescheduleItem(item, itemType, dateStr);
   // The calendar is open: pins the hover cluster visible, or the trigger would
   // fade out from under the picker as the pointer crosses onto it.
   const [picking, setPicking] = useState(false);
@@ -1113,9 +1121,8 @@ const TaskRowBody = memo(function TaskRowBody({
                   </>
                 )}
                 {/* Put it off: the next day, a picked day, or back to the
-                    braindump. The carry and the braindump never take a recurring
-                    row (Skip today is its answer); Reschedule does, moving the
-                    series start. Gated in one place, lib/row-moves.ts, so the
+                    braindump. A repeating row moves just this one, and never to
+                    the braindump. Gated in one place, lib/row-moves.ts, so the
                     blocks and the sheet agree. */}
                 {canNextDay && (
                   <RowControl
@@ -1123,7 +1130,7 @@ const TaskRowBody = memo(function TaskRowBody({
                     label={nextDayLabel(nextDay, todayStr)}
                     detail={formatTargetDay(nextDay)}
                     testId="item-tomorrow-button"
-                    onClick={() => moveTaskToDate(item.id, nextDay)}
+                    onClick={() => moveRow(nextDay)}
                     data-preview-ok="tap"
                   />
                 )}
@@ -1133,7 +1140,9 @@ const TaskRowBody = memo(function TaskRowBody({
                     onOpenChange={setPicking}
                     todayStr={todayStr}
                     value={task?.startDate}
-                    onPick={(day) => moveTaskToDate(item.id, day)}
+                    move={turn}
+                    title={item.title}
+                    onPick={moveRow}
                     testId="item-reschedule-button"
                     popoverTestId="item-reschedule-popover"
                   />
@@ -1252,6 +1261,14 @@ const TaskRowBody = memo(function TaskRowBody({
 
           {/* While doing stuff, where today's row is going (do-stuff-mark.tsx). */}
           {!inBraindump && dateStr === todayStr && <DoStuffMark id={item.id} todayStr={todayStr} />}
+
+          {/* One occurrence moved here from its own day (the phone's quiet rows too:
+              it is why the row is on this day at all). */}
+          {cameFrom && !compact && (
+            <span data-testid="item-moved-from" className={cn(ROW_META, 'shrink-0 whitespace-nowrap')}>
+              from {dayWord(cameFrom, dateStr)}
+            </span>
+          )}
 
           {!compact && !inBraindump && (
             <>

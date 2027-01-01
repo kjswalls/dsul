@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useSwipeable } from 'react-swipeable';
 import { addMonths, format, isSameMonth, startOfMonth } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
+import { moveDays } from '@/components/primitives/move-calendar';
+import type { OccurrenceMove } from '@/lib/row-moves';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 /**
@@ -25,6 +27,7 @@ export function MonthSheetCalendar({
   month: shownMonth,
   onMonthChange,
   header = true,
+  move,
 }: {
   /** None for a thing with no day yet: the month opens on today. */
   selected?: Date;
@@ -35,6 +38,8 @@ export function MonthSheetCalendar({
   onMonthChange?: (month: Date) => void;
   /** False drops the name and arrows row, for a caller that draws its own. */
   header?: boolean;
+  /** The one occurrence that moves, for a repeating item: only its free days can be picked. */
+  move?: OccurrenceMove | null;
 }) {
   // Opens on the chosen day's month, not the current one (DayPicker takes
   // `today` as its first month otherwise).
@@ -103,6 +108,7 @@ export function MonthSheetCalendar({
         weekStartsOn={weekStartsOn}
         fixedWeeks
         hideNavigation
+        {...moveDays(move)}
         onSelect={(date) => {
           if (date) onPick(date);
         }}

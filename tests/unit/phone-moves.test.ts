@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { moveWords, phoneVerbContext, pickPhoneDay, runPhoneMove, swipeSidesFor, tomorrowTarget } from '@/lib/phone-moves';
+import { ITEM_VERBS } from '@/lib/item-verbs';
+import { canPickDay, canSkipDay, canTomorrow, moveWords, phoneVerbContext, pickPhoneDay, runPhoneMove, swipeSidesFor, tomorrowTarget } from '@/lib/phone-moves';
 import { usePlannerStore } from '@/lib/planner-store';
 import type { Item } from '@/lib/planner-types';
 
@@ -48,6 +49,50 @@ describe('swipeSidesFor', () => {
   it('a finished task offers nothing', () => {
     const t = task({ isScheduled: true, startDate: TODAY, status: 'completed' });
     expect(swipeSidesFor(t, phoneVerbContext(t, TODAY))).toEqual({ right: null, left: null, pick: false });
+  });
+});
+
+describe('one turn of something that repeats', () => {
+  // TODAY is a Saturday.
+  const at = (i: Item, day: string | null = TODAY) => ({ ctx: phoneVerbContext(i, day), sides: swipeSidesFor(i, phoneVerbContext(i, day)) });
+
+  it('goes to tomorrow when tomorrow is free, and keeps Skip as its swipe', () => {
+    const h = habit({ repeatFrequency: 'custom', repeatDays: [6] });
+    const { ctx, sides } = at(h);
+    expect(canTomorrow(h, ctx)).toBe(true);
+    expect(sides).toEqual({ right: null, left: 'skip', pick: true });
+  });
+
+  it('offers no Tomorrow when the next day has the habit already, today or on a later row', () => {
+    const h = habit({ repeatFrequency: 'weekends' });
+    expect(canTomorrow(h, at(h).ctx)).toBe(false);
+    expect(canPickDay(h, at(h).ctx)).toBe(true);
+    const next = at(h, '2026-10-03').ctx;
+    expect(canTomorrow(h, next)).toBe(false);
+    expect(tomorrowTarget(h, next)).toBeNull();
+  });
+
+  it('is not there to skip, tick or move once it went to another day', () => {
+    const h = habit({ repeatFrequency: 'custom', repeatDays: [6], movedDates: { [TODAY]: '2026-09-28' } });
+    const { ctx, sides } = at(h, null);
+    expect(sides).toEqual({ right: null, left: null, pick: false });
+    expect(ITEM_VERBS.tick.eligible(h, ctx)).toBe(false);
+  });
+
+  it('rests while the item is paused', () => {
+    const h = habit({ repeatFrequency: 'custom', repeatDays: [6], pausedAt: '2026-09-20T12:00:00Z' });
+    expect(at(h).sides.pick).toBe(false);
+    expect(canTomorrow(h, at(h).ctx)).toBe(false);
+  });
+
+  it('a repeating task still in the braindump keeps the undated moves, a start day on it or not', () => {
+    for (const over of [{}, { startDate: TODAY }]) {
+      const t = task({ repeatFrequency: 'custom', repeatDays: [6], ...over });
+      expect(canSkipDay(t, at(t, null).ctx)).toBe(false);
+      expect(at(t, null).sides.pick).toBe(true);
+    }
+    const t = task({ repeatFrequency: 'custom', repeatDays: [6] });
+    expect(at(t, null).sides).toEqual({ right: 'today', left: 'tomorrow', pick: true });
   });
 });
 

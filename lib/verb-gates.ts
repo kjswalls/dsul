@@ -1,8 +1,17 @@
 import { isPausedOn } from './active';
 import { getItemTypeConfig, isPausable, isSkippable, itemTypeName } from './item-registry';
+import { movedTo } from './day-moves';
 import { isCompletedOnDate, isRecurring } from './recurrence';
 import { occursOn } from './reminders/due';
-import { canMoveToNextDay, canReschedule, canSendToBraindump, nextDayTarget } from './row-moves';
+import {
+  canMoveToNextDay,
+  canReschedule,
+  canSendToBraindump,
+  movesByOccurrence,
+  nextDayTarget,
+  occurrenceMove,
+  type OccurrenceMove,
+} from './row-moves';
 import type { OccurrenceState } from './container-schedule';
 import type { HabitItem, Item } from './planner-types';
 
@@ -118,18 +127,45 @@ export function occurrenceOn(
   return occursOn(item, dateStr, tz) ? drawnState(item, dateStr, todayStr) : 'absent';
 }
 
-/** A recurring item whose caller knows it does not fall on the day. */
+/** A recurring item that is not on the day: its caller knows so, or that turn was moved to another day. */
 function absent(item: Item, ctx: VerbContext): boolean {
-  return isRecurring(item as { repeatFrequency?: string }) && ctx.occurrence === 'absent';
+  if (!isRecurring(item as { repeatFrequency?: string })) return false;
+  return ctx.occurrence === 'absent' || movedTo(item, ctx.dateStr) !== null;
 }
 
 /** The day a dated row is drawn on, for the put-off verbs' gates. */
 function rowDateOf(item: Item, ctx: VerbContext): string {
+  if (movesByOccurrence(item, kindOf(item))) return ctx.dateStr;
   return (isTaskLike(item) && item.startDate) || ctx.dateStr;
 }
 
 function kindOf(item: Item): 'task' | 'habit' {
   return isHabit(item) ? 'habit' : 'task';
+}
+
+/**
+ * The one occurrence a put-off verb would move: the item repeats, and its turn on
+ * the day asked about is still to be done. Null for a one-off, whose own date moves,
+ * and for a paused item, which is on no day until it is back.
+ */
+export function occurrenceToMove(item: Item, ctx: VerbContext): OccurrenceMove | null {
+  if (absent(item, ctx) || isPausedOn(item, ctx.dateStr, ctx.tz)) return null;
+  return occurrenceMove(item, kindOf(item), ctx.dateStr, ctx.todayStr);
+}
+
+/** Does the item's turn on the day move alone, rather than a date of its own (lib/row-moves.ts)? */
+export function movesOneTurn(item: Item): boolean {
+  return movesByOccurrence(item, kindOf(item));
+}
+
+/**
+ * May RESCHEDULE write this day? Its gate leaves the day open, for a picker that
+ * greys out the days a turn can't take; a caller that names the day (a recipe, a
+ * mod) asks this too, or the store refuses the write and the run logs it as done.
+ */
+export function rescheduleTakes(item: Item, ctx: VerbContext, day: string): boolean {
+  const turn = occurrenceToMove(item, ctx);
+  return !turn || (day !== turn.on && turn.allows(day));
 }
 
 /**
@@ -151,6 +187,7 @@ export const VERB_GATES: Readonly<Record<GatedVerbId, (item: Item, ctx: VerbCont
   },
   skip: (item, ctx) =>
     isSkippable(item) &&
+    !absent(item, ctx) &&
     !isDoneOn(item, ctx.dateStr) &&
     !isSkippedOn(item, ctx.dateStr) &&
     // A caller that knows the day's state offers a skip only on a live one:
@@ -160,8 +197,13 @@ export const VERB_GATES: Readonly<Record<GatedVerbId, (item: Item, ctx: VerbCont
   pause: (item, ctx) => isPausable(item) && !isPausedOn(item, ctx.todayStr, ctx.tz),
   resume: (item, ctx) => isPausedOn(item, ctx.todayStr, ctx.tz),
   nextDay: (item, ctx) =>
-    isTaskLike(item) && !!item.startDate && canMoveToNextDay(item, kindOf(item), rowDateOf(item, ctx)),
-  reschedule: (item, ctx) => isTaskLike(item) && canReschedule(item, kindOf(item), rowDateOf(item, ctx)),
+    movesByOccurrence(item, kindOf(item))
+      ? !!occurrenceToMove(item, ctx)?.allows(nextDayOf(item, ctx))
+      : isTaskLike(item) && !!item.startDate && canMoveToNextDay(item, kindOf(item), rowDateOf(item, ctx)),
+  reschedule: (item, ctx) =>
+    movesByOccurrence(item, kindOf(item))
+      ? occurrenceToMove(item, ctx) !== null
+      : isTaskLike(item) && canReschedule(item, kindOf(item), rowDateOf(item, ctx)),
   braindump: (item, ctx) =>
     isTaskLike(item) &&
     !!item.startDate &&

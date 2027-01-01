@@ -86,6 +86,7 @@ const task = (over: Partial<Task>): Task =>
 
 const habit = (over: Partial<HabitItem>): HabitItem =>
   ({
+    type: 'habit',
     project: 'Health',
     streak: 0,
     status: 'pending',
@@ -346,15 +347,15 @@ describe("the peek's card and keys", () => {
 describe('the foot of the day on the phone', () => {
   const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
 
-  it('marks every Skipped and Paused chip, and sizes them only in the phone shell', () => {
+  it('marks every Skipped, Moved and Paused chip, and sizes them only in the phone shell', () => {
     const shelf = readFileSync(join(process.cwd(), 'components/planner/skipped-shelf.tsx'), 'utf8');
-    expect(shelf.match(/data-shelf-chip=""/g)).toHaveLength(2);
-    expect(shelf.match(/data-shelf-cap/g)).toHaveLength(2);
+    expect(shelf.match(/data-shelf-chip=""/g)).toHaveLength(3);
+    expect(shelf.match(/data-shelf-cap/g)).toHaveLength(3);
     // 28px at Snug, 24px at Compact; words from the phone ramp's text-xs.
     expect(css).toMatch(/--m-chip-h: 28px;/);
     expect(css).toMatch(/\.mobile-ground\[data-density="compact"\] \{[^}]*--m-chip-h: 24px;/);
     expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] \{[^}]*height: var\(--m-chip-h\);[^}]*font-size: var\(--text-xs\);/);
-    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] > :last-child \{[^}]*width: var\(--m-chip-h\);/);
+    expect(css).toMatch(/\.mobile-ground \[data-shelf-chip\] > :last-child:not\(:first-child\) \{[^}]*width: var\(--m-chip-h\);/);
     // Compact rows' 30px never stretches a chip either.
     expect(css).toMatch(/\.mobile-ground\[data-density="compact"\] \[data-testid="item-card"\]:not\(\[data-shelf-chip\]\)/);
     // The chips carry the row's testid but never take a row's 40pt.

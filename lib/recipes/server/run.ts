@@ -1,10 +1,10 @@
-import { createItem, fetchItemById } from '@/lib/db';
-import { getItemTypeConfig } from '@/lib/item-registry';
+import { createItem, fetchItemById, setItemMove } from '@/lib/db';
+import { getItemTypeConfig, itemTypeName } from '@/lib/item-registry';
 import { canCreateType } from '@/lib/proposal';
 import { sameContainerName } from '@/lib/container-registry';
 import { addDaysToDateStr } from '@/lib/goals';
 import { autoCorrectBucket } from '@/lib/time-bucket';
-import { occurrenceOn, VERB_GATES, type VerbContext } from '@/lib/verb-gates';
+import { occurrenceOn, occurrenceToMove, rescheduleTakes, VERB_GATES, type VerbContext } from '@/lib/verb-gates';
 import {
   applyComplete,
   applyMove,
@@ -117,6 +117,13 @@ async function runVerbStep(
   }
   if (step.do !== 'reschedule') return { code: 'skip:browser-only' };
   const target = addDaysToDateStr(today, step.inDays);
+  // A repeating item's turn moves alone; the series stays (lib/item-verbs.ts).
+  const turn = occurrenceToMove(item, vctx);
+  if (turn) {
+    if (!rescheduleTakes(item, vctx, target)) return { code: 'skip:ineligible' };
+    await setItemMove(item.id, itemTypeName(item), turn.from, target === turn.from ? null : target, service);
+    return { code: 'done', undo: ['moveDay', item.id, turn.from, turn.on === turn.from ? null : turn.on, target] };
+  }
   const r = await applyMove(wctx, { date: target });
   if (!('ok' in r)) return { code: codeOf(r) };
   return { code: 'done', undo: ['move', item.id, row.start_date, target] };

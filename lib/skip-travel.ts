@@ -78,7 +78,10 @@ type PlannerState = ReturnType<typeof usePlannerStore.getState>;
 export interface SkipChange {
   id: string;
   dateStr: string;
+  /** It left the day's rows: skipped, or moved to another day. False: it came to them. */
   skipped: boolean;
+  /** A move, not a skip: its chip is on the Moved line. */
+  moved?: true;
 }
 
 interface Box {
@@ -111,22 +114,41 @@ let raf: number | null = null;
 let live: Animation[] = [];
 let restores: (() => void)[] = [];
 
+interface Turns {
+  id: string;
+  skippedDates?: string[];
+  movedDates?: Record<string, string>;
+}
+
+/** A changed move: the day it left and the days it came off and went to. */
+function moveChanges(id: string, was: Record<string, string> = {}, now: Record<string, string> = {}): SkipChange[] {
+  const out: SkipChange[] = [];
+  for (const from of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (was[from] === now[from]) continue;
+    out.push(was[from] === undefined ? { id, dateStr: from, skipped: true, moved: true } : { id, dateStr: was[from], skipped: true, moved: true });
+    out.push({ id, dateStr: now[from] ?? from, skipped: false, moved: true });
+  }
+  return out;
+}
+
 /**
- * Which items changed skip on which dates between two item lists. Pure; a
+ * Which items changed skip, or moved, on which dates between two item lists. Pure; a
  * skippedDates array that is the same reference (or an item that is) is
  * skipped without a look.
  */
 export function skipChanges(
-  prev: readonly { id: string; skippedDates?: string[] }[],
-  next: readonly { id: string; skippedDates?: string[] }[],
+  prev: readonly Turns[],
+  next: readonly Turns[],
 ): SkipChange[] {
   if (prev === next) return [];
-  const before = new Map<string, readonly string[] | undefined>();
-  for (const item of prev) before.set(item.id, item.skippedDates);
+  const before = new Map<string, Turns>();
+  for (const item of prev) before.set(item.id, item);
   const out: SkipChange[] = [];
   for (const item of next) {
-    if (!before.has(item.id)) continue;
-    const was = before.get(item.id);
+    const old = before.get(item.id);
+    if (!old || old === item) continue;
+    if (old.movedDates !== item.movedDates) out.push(...moveChanges(item.id, old.movedDates, item.movedDates));
+    const was = old.skippedDates;
     const now = item.skippedDates;
     if (was === now) continue;
     const a = new Set(was ?? []);
@@ -222,6 +244,8 @@ function onPlannerChange(s: PlannerState, prev: PlannerState): void {
   }
 }
 
+/** A chip at the day's foot, not a row. */
+const onShelf = (box: Box) => box.variant === 'skipped' || box.variant === 'moved';
 const keyOf = (el: Element) => el.getAttribute('data-settle-key') ?? `shelf:${el.getAttribute('data-skip-shelf')}`;
 const summaryOf = (root: Element) => root.querySelector('[data-shelf-summary]')?.textContent ?? null;
 
@@ -264,7 +288,7 @@ function ghostsOf(boxes: Map<string, Box>, changes: SkipChange[]): Ghost[] {
     if (!c.skipped) continue;
     const key = `${c.dateStr}|${c.id}`;
     const box = boxes.get(key);
-    if (!box || box.variant === 'skipped') continue;
+    if (!box || onShelf(box)) continue;
     const { rect } = box;
     if (rect.bottom <= 0 || rect.top >= window.innerHeight) continue;
     // A menu that skipped it (the right-click menu, the row's ⋯) closes with the skip, so it does not cover the
@@ -428,7 +452,7 @@ function animate(first: Captured, last: { boxes: Map<string, Box>; lines: Set<st
   let fading = false;
   for (const g of first.ghosts) {
     const now = last.boxes.get(g.key);
-    if (now && now.variant !== 'skipped' && now.el.isConnected) continue;
+    if (now && !onShelf(now) && now.el.isConnected) continue;
     document.body.appendChild(g.node);
     const out = g.node.animate(
       [
@@ -501,7 +525,9 @@ function animate(first: Captured, last: { boxes: Map<string, Box>; lines: Set<st
 
   // The folded phone line: the skipped count fades up and the line takes the wash.
   if (last.summary !== null && last.summary !== first.summary && first.changes.some((c) => c.skipped)) {
-    const count = first.root.querySelector<HTMLElement>('[data-shelf-count="skipped"]');
+    const count = first.root.querySelector<HTMLElement>(
+      `[data-shelf-count="${first.changes.some((c) => c.skipped && c.moved) ? 'moved' : 'skipped'}"]`,
+    );
     const line = first.root.querySelector<HTMLElement>('[data-shelf-plate]');
     if (count) live.push(fadeUp(count));
     if (line) wash(line);

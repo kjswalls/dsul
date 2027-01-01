@@ -6,7 +6,7 @@ import { selectPlannerSettled } from '@/lib/planner-ready';
 import { useAwayStore } from '@/lib/away-store';
 import { useModsStore } from '@/lib/mods-store';
 import { subscribeModEvents, withSuppressed, type ModEvent } from '@/lib/mod-events';
-import { ITEM_VERBS, occurrenceOn, type VerbContext } from '@/lib/item-verbs';
+import { ITEM_VERBS, occurrenceOn, rescheduleTakes, type VerbContext } from '@/lib/item-verbs';
 import { getItemTypeConfig } from '@/lib/item-registry';
 import { sameContainerName } from '@/lib/container-registry';
 import { canCreateType } from '@/lib/proposal';
@@ -180,7 +180,9 @@ function runWriteStep(
   const verb = ITEM_VERBS[step.do];
   const ctx: VerbContext = { ...base, occurrence: occurrenceOn(item, today, today, base.tz) };
   if (!verb.eligible(item, ctx)) return 'skip:ineligible';
-  verb.run(item, ctx, step.do === 'reschedule' ? addDaysToDateStr(today, step.inDays) : undefined);
+  const day = step.do === 'reschedule' ? addDaysToDateStr(today, step.inDays) : undefined;
+  if (day && !rescheduleTakes(item, ctx, day)) return 'skip:ineligible';
+  verb.run(item, ctx, day);
   return 'done';
 }
 

@@ -5,7 +5,7 @@ import { batchHistory, getActionLog, usePlannerStore } from '@/lib/planner-store
 import { selectPlannerSettled } from '@/lib/planner-ready';
 import { useModsStore } from '@/lib/mods-store';
 import { withSuppressed } from '@/lib/mod-events';
-import { ITEM_VERBS, isHabit, occurrenceOn, type VerbContext } from '@/lib/item-verbs';
+import { ITEM_VERBS, isHabit, occurrenceOn, rescheduleTakes, type VerbContext } from '@/lib/item-verbs';
 import { canCreateType } from '@/lib/proposal';
 import { addDaysToDateStr, milestoneItemIds } from '@/lib/goals';
 import { openEditFor } from '@/lib/ui-store';
@@ -188,7 +188,9 @@ function applyWrite(w: HeldWrite, base: Omit<VerbContext, 'occurrence'>): string
   const verb = ITEM_VERBS[w.verb];
   const ctx: VerbContext = { ...base, occurrence: occurrenceOn(item, today, today, base.tz) };
   if (!verb.eligible(item, ctx)) return 'skip:ineligible';
-  verb.run(item, ctx, w.verb === 'reschedule' ? addDaysToDateStr(today, w.inDays ?? 0) : undefined);
+  const day = w.verb === 'reschedule' ? addDaysToDateStr(today, w.inDays ?? 0) : undefined;
+  if (day && !rescheduleTakes(item, ctx, day)) return 'skip:ineligible';
+  verb.run(item, ctx, day);
   return 'done';
 }
 

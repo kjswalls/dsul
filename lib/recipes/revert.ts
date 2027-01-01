@@ -5,6 +5,7 @@ import { fetchItemById } from '@/lib/db';
 import { selectPlannerSettled } from '@/lib/planner-ready';
 import { withSuppressed } from '@/lib/mod-events';
 import { isDoneOn, isHabit, isSkippedOn } from '@/lib/item-verbs';
+import { canMoveDayTo, movedTo } from '@/lib/day-moves';
 import { isRecurring, toDateStr } from '@/lib/recurrence';
 import { claimRun, logRun, revertClaimKey, type RunRow } from './runs';
 import { UndoOpsSchema, type UndoOp } from './undo';
@@ -64,7 +65,7 @@ function instantOn(day: string, tz: string): Date {
 }
 
 /** Whether the store still says what the run left, so `op` has something to put back. */
-function applies(op: UndoOp): boolean {
+function applies(op: UndoOp, tz: string): boolean {
   const item = planner().items.find((i) => i.id === op[1]);
   if (!item) return false;
   switch (op[0]) {
@@ -74,6 +75,11 @@ function applies(op: UndoOp): boolean {
       return isSkippedOn(item, op[2]);
     case 'move':
       return !isHabit(item) && item.startDate === op[3];
+    case 'moveDay':
+      // Its day gone by, or the moved one done: nothing to put back any more.
+      return (
+        (movedTo(item, op[2]) ?? op[2]) === op[4] && canMoveDayTo(item, op[2], op[3], toDateStr(new Date(), tz))
+      );
     case 'delete':
       return !isHabit(item);
   }
@@ -81,7 +87,7 @@ function applies(op: UndoOp): boolean {
 
 /** One op, if it still applies. True when it wrote. */
 function applyOp(op: UndoOp, tz: string): boolean {
-  if (!applies(op)) return false;
+  if (!applies(op, tz)) return false;
   const p = planner();
   const item = p.items.find((i) => i.id === op[1])!;
   switch (op[0]) {
@@ -98,6 +104,9 @@ function applyOp(op: UndoOp, tz: string): boolean {
     case 'move':
       if (op[2] === null) p.unscheduleTask(item.id);
       else p.moveTaskToDate(item.id, op[2]);
+      return true;
+    case 'moveDay':
+      p.moveItemDay(item.id, op[2], op[3]);
       return true;
     case 'delete':
       p.deleteTask(item.id);
@@ -131,7 +140,8 @@ export async function revertServerRun(modId: string, label: string, run: RunRow)
   const gone = new Set(ids.filter((_, i) => fresh[i] === null));
   mergeServerItems(fresh.filter((i): i is Item => i !== null));
   const live = (op: UndoOp) => !gone.has(op[1]);
-  if (!ops.some((op) => live(op) && applies(op))) return 'nothing';
+  const tz = planner().userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!ops.some((op) => live(op) && applies(op, tz))) return 'nothing';
 
   const key = revertClaimKey(run.claimKey);
   const claim = await claimRun(userId, modId, key);
@@ -148,7 +158,6 @@ export async function revertServerRun(modId: string, label: string, run: RunRow)
     return 'failed';
   }
 
-  const tz = planner().userTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   let did = 0;
   let skipped = 0;
   withSuppressed(() =>

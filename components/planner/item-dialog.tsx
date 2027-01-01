@@ -52,6 +52,7 @@ import { AskSection, CopyRows, DropdownRows } from '@/components/planner/item-co
 import { ReminderReachNote } from '@/components/planner/reminder-reach-note';
 import { Button, ButtonKey } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
+import { MoveCalendar } from '@/components/primitives/move-calendar';
 import {
   ResponsiveModalTitle,
   ResponsiveModalDescription,
@@ -113,6 +114,7 @@ import {
   deleteConfirmTitle,
   isDoneOn,
   nextDayOf,
+  occurrenceToMove,
   occurrenceOn,
   type VerbContext,
 } from '@/lib/item-verbs';
@@ -916,6 +918,7 @@ function ItemDialogInner({
     deleteHabit,
     changeItemType,
     moveTaskToDate,
+    moveItemDay,
     setItemSkipped,
     toggleHabitStatus,
     unscheduleTask,
@@ -944,7 +947,7 @@ function ItemDialogInner({
     // While the cached copy shows, nothing new can be created (addProject is
     // refused), so the chip offers no "New project" and a create bails.
     isPreview,
-  } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal, isPreview: s.isPreview })));
+  } = usePlannerStore(useShallow((s) => ({ items: s.items, addItem: s.addItem, addTask: s.addTask, addHabit: s.addHabit, deleteTask: s.deleteTask, deleteHabit: s.deleteHabit, changeItemType: s.changeItemType, moveTaskToDate: s.moveTaskToDate, moveItemDay: s.moveItemDay, setItemSkipped: s.setItemSkipped, toggleHabitStatus: s.toggleHabitStatus, unscheduleTask: s.unscheduleTask, resetHabitStreak: s.resetHabitStreak, projects: s.projects, getProjectColor: s.getProjectColor, addProject: s.addProject, defaultTimeBucket: s.defaultTimeBucket, itemTypes: s.itemTypes, userTimezone: s.userTimezone, setItemPaused: s.setItemPaused, routines: s.routines, seasons: s.seasons, collectionsAvailable: s.collectionsAvailable, updateRoutine: s.updateRoutine, updateSeason: s.updateSeason, goals: s.goals, goalsAvailable: s.goalsAvailable, updateGoal: s.updateGoal, addRoutine: s.addRoutine, addSeason: s.addSeason, addGoal: s.addGoal, isPreview: s.isPreview })));
   const weekStartDay = usePlannerStore((s) => s.weekStartDay);
   const away = useAwayStore((s) => s.periods);
   const { toBraindump } = useBraindumpArrows();
@@ -3295,8 +3298,10 @@ function ItemDialogInner({
   // The put-it-off trio (Move to tomorrow, Reschedule ▸, Move to Braindump)
   // asks the same verbs as the right-click menu (lib/item-verbs.ts), so the
   // panel offers them exactly where a row's menu does: an undated braindump
-  // item can be Scheduled, a recurring task Rescheduled.
+  // item can be Scheduled, a repeating one has today's turn moved.
   const moveCtx = mode === 'edit' && editItem ? railVerbContext(editItem) : null;
+  // A repeating item moves just its turn today, and only while it is on the day.
+  const paneTurn = editItem && moveCtx ? occurrenceToMove(editItem, moveCtx) : null;
   const canPaneNextDay = !!editItem && !!moveCtx && ITEM_VERBS.nextDay.eligible(editItem, moveCtx);
   const canPaneReschedule = !!editItem && !!moveCtx && ITEM_VERBS.reschedule.eligible(editItem, moveCtx);
   const canPaneBraindump = !!editItem && !!moveCtx && ITEM_VERBS.braindump.eligible(editItem, moveCtx);
@@ -3344,6 +3349,8 @@ function ItemDialogInner({
   const moveTo = (dateStr: string) => {
     if (!editItem) return;
     flushNow();
+    // Just today's turn of a repeating item; its series, and the Date field, stay.
+    if (paneTurn) return moveItemDay(editItem.id, paneTurn.from, dateStr);
     moveTaskToDate(editItem.id, dateStr);
     // The modal commits its whole draft on Save and never re-reads
     // the item underneath it, so its date follows the move here —
@@ -3389,6 +3396,7 @@ function ItemDialogInner({
   // task on the grid also gets "Pick a day…", the date chip's calendar. The
   // count steps live on the tick (a tap counts one) and "Take one off" in ⋯.
   const paneTodayStr = moveCtx?.todayStr ?? paneToday;
+  const paneOff = (day: string) => !!paneTurn && (day === paneTurn.on || !paneTurn.allows(day));
   const rescheduleSub = canPaneReschedule && editItem && moveCtx ? (
     <DropdownMenuSub key="item-dialog-reschedule-day">
       <DropdownMenuSubTrigger data-testid="item-dialog-pick-day">
@@ -3397,29 +3405,26 @@ function ItemDialogInner({
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="p-0" data-testid="item-dialog-pick-day-content">
         <div className="p-1">
-          <DropdownMenuItem data-testid="item-dialog-reschedule-today" onSelect={() => moveTo(paneTodayStr)}>
+          <DropdownMenuItem data-testid="item-dialog-reschedule-today" disabled={paneOff(paneTodayStr)} onSelect={() => moveTo(paneTodayStr)}>
             Today
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid="item-dialog-reschedule-tomorrow"
+            disabled={paneOff(addDaysStr(paneTodayStr, 1))}
             onSelect={() => moveTo(addDaysStr(paneTodayStr, 1))}
           >
             Tomorrow
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid="item-dialog-reschedule-next-week"
+            disabled={paneOff(addDaysStr(weekStartOf(paneTodayStr, weekStartDay), 7))}
             onSelect={() => moveTo(addDaysStr(weekStartOf(paneTodayStr, weekStartDay), 7))}
           >
             Next week
           </DropdownMenuItem>
         </div>
         <DropdownMenuSeparator className="mx-0 my-0" />
-        <Calendar
-          mode="single"
-          selected={paneDay ? parseISO(paneDay) : undefined}
-          defaultMonth={parseISO(paneDay ?? paneTodayStr)}
-          onSelect={(date) => date && moveTo(format(date, 'yyyy-MM-dd'))}
-        />
+        <MoveCalendar value={paneDay} todayStr={paneTodayStr} move={paneTurn} title={editItem.title} onPick={moveTo} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   ) : null;

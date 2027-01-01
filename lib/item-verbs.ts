@@ -4,12 +4,14 @@ import { streaksEnabled } from './extension-gates';
 import { getItemTypeConfig, itemTypeName } from './item-registry';
 import { toggleRowDone, toggleTaskDone } from './item-toggle';
 import { isRecurring } from './recurrence';
-import { formatTargetDay, nextDayLabel } from './row-moves';
+import { formatTargetDay, movesByOccurrence, nextDayLabel } from './row-moves';
 import {
   isDoneOn,
   isHabit,
-  isTaskLike,
   nextDayOf,
+  occurrenceToMove,
+  movesOneTurn,
+  rescheduleTakes,
   VERB_GATES,
   type VerbContext,
   type VerbId,
@@ -27,6 +29,9 @@ export {
   isTaskLike,
   nextDayOf,
   occurrenceOn,
+  occurrenceToMove,
+  movesOneTurn,
+  rescheduleTakes,
   VERB_GATES,
   type GatedVerbId,
   type VerbContext,
@@ -174,12 +179,22 @@ const resume: ItemVerb = {
 };
 
 /**
- * NEXT DAY — the carry. lib/row-moves.ts decides who may take it: never a
- * recurring item (its date is the series anchor, and there is no per-occurrence
- * override), a habit, finished work or a task inside a project block. Only a
- * DATED item: an undated one has no day to be put off from, so its verb is
- * `reschedule`. Lands on the day after its own day, never earlier than today,
- * so an overdue carry never lands in the past.
+ * Where a put-off verb writes: a repeating item's one occurrence moves and the
+ * series stays (lib/day-moves.ts); a one-off's own date changes.
+ */
+function moveOn(item: Item, ctx: VerbContext, day: string): void {
+  const turn = occurrenceToMove(item, ctx);
+  if (turn) planner().moveItemDay(item.id, turn.from, day);
+  else if (!movesByOccurrence(item, isHabit(item) ? 'habit' : 'task')) planner().moveTaskToDate(item.id, day);
+}
+
+/**
+ * NEXT DAY — the carry. lib/row-moves.ts decides who may take it: never finished
+ * work or a task inside a project block, and a repeating item only for its turn
+ * on this day, when the next day is free (one that is on every day only skips).
+ * Only an item on a day: an undated one has no day to be put off from, so its
+ * verb is `reschedule`. Lands on the day after its own day, never earlier than
+ * today, so an overdue carry never lands in the past.
  */
 
 const nextDay: ItemVerb = {
@@ -187,19 +202,19 @@ const nextDay: ItemVerb = {
   label: (item, ctx) => nextDayLabel(nextDayOf(item, ctx), ctx.todayStr),
   detail: (item, ctx) => formatTargetDay(nextDayOf(item, ctx)),
   eligible: VERB_GATES.nextDay,
-  run: (item, ctx) => planner().moveTaskToDate(item.id, nextDayOf(item, ctx)),
+  run: (item, ctx) => moveOn(item, ctx, nextDayOf(item, ctx)),
 };
 
 /**
- * The carry's gate with the day left open, so an undated item may take it too,
- * and a recurring task: its picked day becomes the series start.
+ * The carry's gate with the day left open, so an undated item may take it too.
+ * A repeating item moves just this one (Kirby, 2027-01-01).
  */
 const reschedule: ItemVerb = {
   id: 'reschedule',
-  label: (item) => (isTaskLike(item) && item.startDate ? 'Reschedule' : 'Schedule'),
+  label: (item) => (isHabit(item) || item.startDate ? 'Reschedule' : 'Schedule'),
   eligible: VERB_GATES.reschedule,
-  run: (item, _ctx, dateStr) => {
-    if (dateStr) planner().moveTaskToDate(item.id, dateStr);
+  run: (item, ctx, dateStr) => {
+    if (dateStr) moveOn(item, ctx, dateStr);
   },
 };
 

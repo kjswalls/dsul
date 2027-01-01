@@ -7,6 +7,7 @@ import {
   Bot,
   CalendarClock,
   CalendarDays,
+  CornerUpLeft,
   Check,
   Copy,
   Flame,
@@ -47,7 +48,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Calendar } from '@/components/ui/calendar';
+import { MoveCalendar } from '@/components/primitives/move-calendar';
 import {
   EligibleCount,
   MENU_ROW,
@@ -79,7 +80,7 @@ import { milestoneItemIds } from '@/lib/goals';
 import { membershipSummary } from '@/lib/item-bands';
 import { toDateStr } from '@/lib/recurrence';
 import { addDaysStr, weekStartOf, type OccurrenceState } from '@/lib/container-schedule';
-import { ITEM_VERBS, drawnState, isDoneOn, type VerbContext, type VerbId } from '@/lib/item-verbs';
+import { ITEM_VERBS, occurrenceToMove, drawnState, isDoneOn, type VerbContext, type VerbId } from '@/lib/item-verbs';
 import { STATIC_COMMANDS, type Command } from '@/lib/commands';
 import { useAICapabilities } from '@/lib/ai-connection-store';
 import { useConversationsStore } from '@/lib/conversations-store';
@@ -94,7 +95,7 @@ import { useAgentsStore, useHandOffTargets } from '@/lib/agents-store';
 import { refreshAgentFreshness } from '@/hooks/use-agent-freshness';
 import { agentStatusView } from '@/lib/agent-status';
 import { assigneeLabel } from '@/lib/chat-utils';
-import { parseDay } from '@/lib/collections';
+import { dayWord } from '@/lib/row-moves';
 import { cn } from '@/lib/utils';
 import type { HabitItem, Item, Task } from '@/lib/planner-types';
 
@@ -315,6 +316,7 @@ function Row({
   detail,
   testId,
   destructive,
+  disabled,
   onSelect,
 }: {
   icon: ReactNode;
@@ -322,6 +324,7 @@ function Row({
   detail?: string;
   testId: string;
   destructive?: boolean;
+  disabled?: boolean;
   onSelect: () => void;
 }) {
   const { Item } = useContext(MenuKitContext);
@@ -330,6 +333,7 @@ function Row({
       className={ROW}
       variant={destructive ? 'destructive' : 'default'}
       data-testid={testId}
+      disabled={disabled}
       onSelect={onSelect}
     >
       <span data-menu-icon="" className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
@@ -441,7 +445,10 @@ function SingleBody({
       />
     );
   }
+  const turn = occurrenceToMove(item, ctx);
   if (can('reschedule')) {
+    // A repeating item can't go to a day it already has, or where it stands.
+    const off = (day: string) => !!turn && (day === turn.on || !turn.allows(day));
     const startDate = (item as { startDate?: string }).startDate;
     when.push(
       <ContextMenuSub key="reschedule">
@@ -453,24 +460,21 @@ function SingleBody({
         </ContextMenuSubTrigger>
         <ContextMenuSubContent className="p-0" data-testid="item-menu-reschedule-content">
           <div className="p-1">
-            <Row icon={null} label="Today" testId="item-menu-reschedule-today" onSelect={run('reschedule', todayStr)} />
-            <Row icon={null} label="Tomorrow" testId="item-menu-reschedule-tomorrow" onSelect={run('reschedule', addDaysStr(todayStr, 1))} />
-            <Row icon={null} label="Next week" testId="item-menu-reschedule-next-week" onSelect={run('reschedule', nextWeek)} />
+            <Row icon={null} label="Today" testId="item-menu-reschedule-today" disabled={off(todayStr)} onSelect={run('reschedule', todayStr)} />
+            <Row icon={null} label="Tomorrow" testId="item-menu-reschedule-tomorrow" disabled={off(addDaysStr(todayStr, 1))} onSelect={run('reschedule', addDaysStr(todayStr, 1))} />
+            <Row icon={null} label="Next week" testId="item-menu-reschedule-next-week" disabled={off(nextWeek)} onSelect={run('reschedule', nextWeek)} />
           </div>
           <ContextMenuSeparator className="mx-0 my-0" />
           {/* The menu claims the arrows and Tab anywhere inside it, which would
               make the grid unusable from the keyboard. Escape still closes. */}
           <div onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
-            <Calendar
-              mode="single"
-              selected={parseDay(startDate)}
-              defaultMonth={parseDay(startDate) ?? parseDay(todayStr)}
-              onSelect={(picked) => {
-                if (!picked) return;
-                const y = picked.getFullYear();
-                const m = String(picked.getMonth() + 1).padStart(2, '0');
-                const d = String(picked.getDate()).padStart(2, '0');
-                ITEM_VERBS.reschedule.run(item, ctx, `${y}-${m}-${d}`);
+            <MoveCalendar
+              value={startDate}
+              todayStr={todayStr}
+              move={turn}
+              title={item.title}
+              onPick={(picked) => {
+                ITEM_VERBS.reschedule.run(item, ctx, picked);
                 // Radix closes on an item select and a calendar pick is not one,
                 // and a context menu's open state cannot be controlled — so the
                 // pick dismisses it the way Escape does (its document listener).
@@ -480,6 +484,17 @@ function SingleBody({
           </div>
         </ContextMenuSubContent>
       </ContextMenuSub>
+    );
+  }
+  if (turn && turn.from !== turn.on && turn.allows(turn.from) && !omit?.includes('reschedule')) {
+    when.push(
+      <Row
+        key="back"
+        icon={<CornerUpLeft className="size-3.5" />}
+        label={`Back to ${dayWord(turn.from, turn.on)}`}
+        testId="item-menu-move-back"
+        onSelect={run('reschedule', turn.from)}
+      />
     );
   }
   if (can('braindump')) {

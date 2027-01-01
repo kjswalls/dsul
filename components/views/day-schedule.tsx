@@ -51,7 +51,7 @@ import { LaneCapRow, LANE_CAP_H } from '@/components/primitives/lane-cap';
 import { useGridTopFade } from '@/hooks/use-grid-top-fade';
 import { getItemTypeConfig } from '@/lib/item-registry';
 import { milestoneItemIds } from '@/lib/goals';
-import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindump, formatTargetDay, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
+import { canMoveToNextDay, canReschedule as canRescheduleItem, canSendToBraindump, dayWord, formatTargetDay, movedFrom, movesByOccurrence, occurrenceMove, nextDayLabel, nextDayTarget } from '@/lib/row-moves';
 import { RowControl, RowControlGroup } from '@/components/primitives/row-control';
 import { RescheduleControl } from '@/components/primitives/reschedule-control';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -512,11 +512,12 @@ export function ScheduleBlock({
     updateTask,
     updateHabit,
     moveTaskToDate,
+    moveItemDay,
     unscheduleTask,
     goals,
   } = usePlannerStore(
     // getProjectColor reads `projects`, so the pick carries it.
-    useShallow((s) => ({ getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, toggleTaskStatus: s.toggleTaskStatus, setItemSkipped: s.setItemSkipped, updateTask: s.updateTask, updateHabit: s.updateHabit, moveTaskToDate: s.moveTaskToDate, unscheduleTask: s.unscheduleTask, goals: s.goals, projects: s.projects }))
+    useShallow((s) => ({ getProjectColor: s.getProjectColor, selectedDate: s.selectedDate, userTimezone: s.userTimezone, routines: s.routines, seasons: s.seasons, toggleTaskStatus: s.toggleTaskStatus, setItemSkipped: s.setItemSkipped, updateTask: s.updateTask, updateHabit: s.updateHabit, moveTaskToDate: s.moveTaskToDate, moveItemDay: s.moveItemDay, unscheduleTask: s.unscheduleTask, goals: s.goals, projects: s.projects }))
   );
   const away = useAwayStore((s) => s.periods);
   const timeFormatStr = useTimeFormat();
@@ -613,13 +614,16 @@ export function ScheduleBlock({
   // hour on the next day; the braindump drops the time with the date.
   const todayStr = toDateStr(new Date(), timezone);
   const nextDay = nextDayTarget(dateStr, todayStr);
-  const canNextDay = canMoveToNextDay(item, itemType, dateStr);
+  // A repeating item's put-off verbs move the one occurrence drawn here.
+  const turn = occurrenceMove(item, itemType, dateStr, todayStr);
+  const canNextDay = turn ? turn.allows(nextDay) : canMoveToNextDay(item, itemType, dateStr);
+  const cameFrom = movedFrom(item, itemType, dateStr);
+  const moveBlock = (day: string) => (turn ? moveItemDay(item.id, turn.from, day) : moveTaskToDate(item.id, day));
   const canBraindump = canSendToBraindump(item, itemType, dateStr, milestoneIds);
-  // Reschedule: the carry's gate with the day left open, recurring tasks
-  // included (the picked day becomes the series start). A timed block keeps
+  // Reschedule: the carry's gate with the day left open. A timed block keeps
   // its clock time here too. `picking` pins the controls while the calendar is
   // open, or they'd fade out from under it as the pointer leaves the block.
-  const canReschedule = canRescheduleItem(item, itemType, dateStr);
+  const canReschedule = movesByOccurrence(item, itemType) ? turn !== null : canRescheduleItem(item, itemType, dateStr);
   const [picking, setPicking] = useState(false);
   const { reached, reach } = useReached();
   // Which edge is under an active resize — holds that edge's tab wide and dark
@@ -1029,7 +1033,7 @@ export function ScheduleBlock({
           label={nextDayLabel(nextDay, todayStr)}
           detail={formatTargetDay(nextDay)}
           testId="item-tomorrow-button"
-          onClick={() => moveTaskToDate(item.id, nextDay)}
+          onClick={() => moveBlock(nextDay)}
           data-preview-ok="tap"
         />
       )}
@@ -1039,7 +1043,9 @@ export function ScheduleBlock({
           onOpenChange={setPicking}
           todayStr={todayStr}
           value={task?.startDate}
-          onPick={(day) => moveTaskToDate(item.id, day)}
+          move={turn}
+          title={item.title}
+          onPick={moveBlock}
           testId="item-reschedule-button"
           popoverTestId="item-reschedule-popover"
         />
@@ -1355,7 +1361,7 @@ export function ScheduleBlock({
                       LINE_CLAMP[Math.min(titleLines, LINE_CLAMP.length) - 1],
                       canExpand && 'group-hover/blk:line-clamp-none'
                     )}
-                    title={item.title}
+                    title={cameFrom ? `${item.title}, from ${dayWord(cameFrom, dateStr)}` : item.title}
                   >
                     <RowTitleText text={item.title} />
                   </span>
@@ -1406,6 +1412,7 @@ export function ScheduleBlock({
                   <MetaText className={cn('min-w-0 flex-1 truncate font-num text-2xs', done && 'opacity-60')}>
                     {formatClock(effStartMin, timeFormatStr, false)}–
                     {formatClock(effStartMin + effDuration, timeFormatStr, false)}
+                    {cameFrom && <span data-testid="block-moved-from" className="font-sans">{` · from ${dayWord(cameFrom, dateStr)}`}</span>}
                   </MetaText>
                   {task?.priority && <PriorityGlyph priority={task.priority} className={cn(done && 'opacity-60')} />}
                 </div>
@@ -1782,6 +1789,7 @@ export function DaySchedule({
           Anytime (components/planner/skipped-shelf.tsx). */}
       <SkippedShelf
         rows={shelf}
+        moved={hideAnytime ? undefined : day.moved}
         paused={hideAnytime ? undefined : day.paused}
         dateStr={dayStr}
         date={selectedDate}

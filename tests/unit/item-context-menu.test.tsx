@@ -31,6 +31,7 @@ vi.mock('@/lib/db', () => ({
   restoreItem: vi.fn(async () => {}),
   setItemCompletion: vi.fn(async () => {}),
   setItemSkip: vi.fn(async () => {}),
+  setItemMove: vi.fn(async () => {}),
   createProject: vi.fn(async () => {}),
   updateProject: vi.fn(async () => {}),
   deleteProject: vi.fn(async () => {}),
@@ -127,6 +128,19 @@ const fixtures = (): Item[] =>
       skippedDates: [],
     },
     {
+      type: 'habit',
+      id: 'gym',
+      title: 'Gym',
+      streak: 0,
+      status: 'pending',
+      timeBucket: 'anytime',
+      completedDates: [],
+      skippedDates: [],
+      dailyCounts: {},
+      repeatFrequency: 'custom',
+      repeatDays: [4],
+    },
+    {
       type: 'task',
       id: 'other',
       title: 'Call mum',
@@ -185,7 +199,22 @@ describe('the item right-click menu', () => {
     expect(itemById('daily').completedDates).toEqual([ROW_DAY]);
   });
 
-  it('keeps the carries off a recurring task (Reschedule stays) and offers them on a dated one-off', () => {
+  it('moves one occurrence of a habit, and puts it back from the day it went to', () => {
+    // TODAY is a Thursday, Gym's day.
+    const view = render(<LiveRow id="gym" />);
+    fireEvent.click(within(rightClick(cardOf('gym'))).getByTestId('item-menu-next-day'));
+    expect(itemById('gym').movedDates).toEqual({ [TODAY]: '2026-07-17' });
+    view.unmount();
+
+    render(<LiveRow id="gym" date={asDate('2026-07-17')} />);
+    expect(screen.getByTestId('item-moved-from').textContent).toBe('from Thu');
+    const back = within(rightClick(cardOf('gym'))).getByTestId('item-menu-move-back');
+    expect(back.textContent).toBe('Back to Thu');
+    fireEvent.click(back);
+    expect(itemById('gym').movedDates).toBeUndefined();
+  });
+
+  it('keeps the carries off what is on every day, and offers them on a dated one-off', () => {
     render(
       <>
         <LiveRow id="daily" />
@@ -194,8 +223,7 @@ describe('the item right-click menu', () => {
     );
     const series = rightClick(cardOf('daily'));
     expect(within(series).queryByTestId('item-menu-next-day')).toBeNull();
-    // Reschedule moves the series start, so a recurring task keeps it.
-    expect(within(series).getByTestId('item-menu-reschedule')).toBeTruthy();
+    expect(within(series).queryByTestId('item-menu-reschedule')).toBeNull();
     expect(within(series).getByTestId('item-menu-skip')).toBeTruthy();
     fireEvent.keyDown(series, { key: 'Escape' });
 

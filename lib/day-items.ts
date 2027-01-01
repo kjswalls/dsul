@@ -1,4 +1,5 @@
 import type { Item, Task, HabitItem, Project, Routine, Season, TimeBucket } from './planner-types';
+import { movedTo } from './day-moves';
 import { anchoredSeriesOn, shouldShowOnDate, isCompletedOnDate, isSkippedOnDate, isRecurring } from './recurrence';
 import { EMPTY_VIEW_FILTERS, passesFilters, type ViewFilters } from './filters';
 import { containerRef } from './container-registry';
@@ -87,6 +88,18 @@ export interface DayItems {
    * rows to do.
    */
   paused?: PausedOnDay;
+  /**
+   * What was moved off this day, for its Moved line under Skipped. Filled by
+   * hooks/use-day-items.ts as `paused` is; absent means none.
+   */
+  moved?: MovedOffDay[];
+}
+
+/** One occurrence that belongs to this day and is done on `to` instead (lib/day-moves.ts). */
+export interface MovedOffDay {
+  itemType: 'task' | 'habit';
+  item: Task | HabitItem;
+  to: string;
 }
 
 /**
@@ -339,4 +352,35 @@ export function pausedOn(
     }
   }
   return out.items.length + out.routines.length + out.seasons.length > 0 ? out : undefined;
+}
+
+/**
+ * What was moved off this day and would otherwise have had a row on it, for the
+ * day's Moved line. As `pausedOn`, asked of the real pipeline: the day is derived
+ * again for just those items with this one move lifted, so every filter answers
+ * as it does for a row. Costs nothing on a day nothing left.
+ */
+export function movedOff(input: DayItemsInput): MovedOffDay[] | undefined {
+  if (input.showSkipped === false) return undefined;
+  const day = input.dateStr;
+  const targets = new Map<string, string>();
+  const lift = <T extends Task | HabitItem>(rows: readonly T[], itemType: 'task' | 'habit'): T[] =>
+    rows.flatMap((row) => {
+      if (row.movedDates?.[day] === undefined) return [];
+      const to = movedTo({ type: itemType, ...row } as unknown as Item, day);
+      if (to === null) return [];
+      targets.set(row.id, to);
+      return [{ ...row, movedDates: undefined }];
+    });
+  const tasks = lift(input.tasks, 'task');
+  const habits = lift(input.habits, 'habit');
+  if (targets.size === 0) return undefined;
+  // The store's own rows, not the lifted copies.
+  const own = new Map<string, Task | HabitItem>([...input.tasks, ...input.habits].map((r) => [r.id, r]));
+  const out = flattenDayRows(deriveDayItems({ ...input, tasks, habits })).map(({ itemType, item }) => ({
+    itemType,
+    item: own.get(item.id)!,
+    to: targets.get(item.id)!,
+  }));
+  return out.length > 0 ? out : undefined;
 }

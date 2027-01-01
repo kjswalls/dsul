@@ -8,11 +8,11 @@
  *
  * Refused, and why:
  * - Types the registry says have no date (habits) or can't reach the braindump.
- * - Recurring items. `startDate` is the series anchor, and there is no
- *   per-occurrence date override, so either verb would rewrite the whole series
- *   (issue #187, first noted in the retired end of day review). Their row answer is "Skip today".
- *   Reschedule is the exception (`canReschedule`): picking a day on purpose
- *   moves the series start, which is what the item panel's date field does.
+ * - Recurring items. `startDate` is the series anchor, so either verb here
+ *   would rewrite the whole series (issue #187). One occurrence of theirs is
+ *   moved instead (`occurrenceMove`, migration 095): that day alone, habits
+ *   included, and the series stays. Only the item panel's Date field moves a
+ *   series' start.
  * - Done or cancelled items: there is nothing left to put off.
  * - Tasks inside a project block. Neither verb clears `inProjectBlock`, and the
  *   untimed lists skip in-block tasks, so the item would land nowhere visible.
@@ -22,6 +22,7 @@
  */
 import { addDaysToDateStr } from '@/lib/goals';
 import { getItemTypeConfig } from '@/lib/item-registry';
+import { canMoveDay, canMoveDayTo, isDayTaken, originalDayOf } from '@/lib/day-moves';
 import { isCompletedOnDate, isRecurring } from '@/lib/recurrence';
 import type { Item, Task } from '@/lib/planner-types';
 
@@ -71,9 +72,10 @@ export function canMoveToNextDay(
 }
 
 /**
- * The Reschedule picker's gate: the carry's, except a recurring task may take
- * it too. A picked day becomes the series start, and that day always shows as
- * an occurrence (`anchoredSeriesOn`), so the move lands where the person put it.
+ * The Reschedule picker's gate: the carry's, except a repeating task that waits
+ * in the braindump may take it too. A picked day becomes its series' start, and
+ * that day always shows as an occurrence (`anchoredSeriesOn`). One already on the
+ * planner moves a single turn instead (`occurrenceMove`).
  */
 export function canReschedule(
   item: Item | Movable,
@@ -98,6 +100,68 @@ export function canSendToBraindump(
   if (!getItemTypeConfig(typeNameOf(it, itemType)).braindumpEligible) return false;
   if (isRecurring(it) || it.inProjectBlock || milestoneIds.has(it.id)) return false;
   return isOpenOn(it, dateStr);
+}
+
+/** One occurrence of a repeating item that may go to another day. */
+export interface OccurrenceMove {
+  /** The day the repeat gave it, which its move is kept under. */
+  from: string;
+  /** The day it is done on now. */
+  on: string;
+  /** Another occurrence, or a tick or skip, already has `day`. */
+  has: (day: string) => boolean;
+  /** May it go to `day`? */
+  allows: (day: string) => boolean;
+}
+
+/** The legacy row projections may carry no `type`; the day rules ask the registry by it. */
+const typed = (item: Item | Movable, itemType: 'task' | 'habit'): Item =>
+  ((item as Movable).type ? item : { ...item, type: itemType }) as Item;
+
+/**
+ * Is this an item whose put-off verbs act on one occurrence, not on a date of
+ * its own? Any repeat, but for a task with no start yet, or one still in the
+ * braindump (lib/braindump-members.ts): those are on no day, so a picked day gives
+ * the series its start.
+ */
+export function movesByOccurrence(item: Item | Movable, itemType: 'task' | 'habit'): boolean {
+  if (!isRecurring(item as Movable)) return false;
+  if (itemType === 'habit') return true;
+  const t = item as Partial<Task>;
+  return !!t.startDate && !!(t.isScheduled || t.timeBucket);
+}
+
+/** The occurrence drawn on `dateStr`, when it may be moved; null when it can't (lib/day-moves.ts). */
+export function occurrenceMove(
+  item: Item | Movable,
+  itemType: 'task' | 'habit',
+  dateStr: string,
+  todayStr: string,
+): OccurrenceMove | null {
+  if (!movesByOccurrence(item, itemType)) return null;
+  const it = typed(item, itemType);
+  if (!canMoveDay(it, dateStr, todayStr)) return null;
+  const from = originalDayOf(it, dateStr);
+  if (from === null) return null;
+  return {
+    from,
+    on: dateStr,
+    has: (day) => day !== dateStr && isDayTaken(it, from, day),
+    allows: (day) => canMoveDayTo(it, from, day, todayStr),
+  };
+}
+
+/** The original day of the occurrence on `dateStr`, when it was moved there. */
+export function movedFrom(item: Item | Movable, itemType: 'task' | 'habit', dateStr: string): string | null {
+  if (!(item as { movedDates?: Record<string, string> }).movedDates) return null;
+  const from = originalDayOf(typed(item, itemType), dateStr);
+  return from !== null && from !== dateStr ? from : null;
+}
+
+/** "Sat" when `day` is within a week of `beside`, else "Sat, Jan 9". */
+export function dayWord(day: string, beside: string): string {
+  const full = formatTargetDay(day);
+  return day < addDaysToDateStr(beside, 7) && day > addDaysToDateStr(beside, -7) ? full.slice(0, 3) : full;
 }
 
 /** Built once: every row with a carry formats its target day on each render. */
