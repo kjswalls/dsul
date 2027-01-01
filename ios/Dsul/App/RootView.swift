@@ -413,7 +413,7 @@ struct RootView: View {
     private func content(_ page: AppTab) -> some View {
         switch page {
         case .today: TodayView(path: $todayPath)
-        case .ask: AskView(thread: ask)
+        case .ask: AskView(thread: ask).environment(\.pageShowing, tab == .ask)
         case .organize: OrganizeView(path: $organizePath, resetSignal: organizeReset, onBack: closeOrganize)
         case .braindump: EmptyView()
         }

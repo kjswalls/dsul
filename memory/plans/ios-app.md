@@ -487,7 +487,8 @@ H1b and "Search, field glows", #d-r16 "Search, no match", #d-r2 "Ask, empty".
   AI copy. The sample shows Ask.
 - **Ask home** (`Tabs/PlaceholderTabs.swift` `AskView`): since
   2026-12-31 a blank new chat, as the web's (`Tabs/AskBlank.swift`): the
-  aurora tiles (DsulCore `AskTiles`, components/ai/ask/ask-blank.tsx) over the
+  aurora tiles (DsulCore `AskTiles`, lib/ask-tiles.ts: a slow swell, and one
+  ripple each time Ask opens; still under Reduce Motion and Low Power) over the
   greeting (`AskHome`, lib/ask-home.ts; the name from the access token's
   user_metadata, `Session.displayName`), and two suggestions over bar D's field
   (`AskOpenerChips`; DsulCore `AskOpeners`, lib/ai-openers.ts). The web's
