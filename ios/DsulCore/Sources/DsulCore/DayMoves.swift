@@ -20,7 +20,7 @@ func seriesFallsOn(_ item: Item, _ day: String) -> Bool {
 /// lib/day-moves.ts `movesOf`: the moves that count, by original day.
 public func movesOf(_ item: Item) -> [(from: String, to: String)] {
     return item.movedDates.sorted { $0.key < $1.key }
-        .filter { seriesFallsOn(item, $0.key) }
+        .filter { seriesFallsOn(item, $0.key) && !seriesFallsOn(item, $0.value) }
         .map { (from: $0.key, to: $0.value) }
 }
 

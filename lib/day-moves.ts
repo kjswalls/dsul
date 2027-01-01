@@ -24,7 +24,11 @@ import { isSkippable, getItemTypeConfig, itemTypeName } from './item-registry';
 import { anchoredRepeatsOn, isCompletedOnDate, isSkippedOnDate, orderedMoves, repeatsOn } from './recurrence';
 import type { Item } from './planner-types';
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A day on the calendar: `2027-02-30` would hide the occurrence on every day. */
+const isDay = (day: string): boolean => {
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day;
+};
 
 const startOf = (item: Item): string | undefined =>
   'startDate' in item && item.startDate ? item.startDate.slice(0, 10) : undefined;
@@ -38,11 +42,12 @@ export function seriesFallsOn(item: Item, day: string): boolean {
 
 /**
  * The moves that count, by original day. One whose original day the series no
- * longer falls on (the repeat was edited since) says nothing anywhere.
+ * longer falls on, or whose new day it now does (the repeat was edited since),
+ * says nothing anywhere.
  */
 export function movesOf(item: Item): { from: string; to: string }[] {
   return Object.entries(orderedMoves(item.movedDates) ?? {})
-    .filter(([from]) => seriesFallsOn(item, from))
+    .filter(([from, to]) => seriesFallsOn(item, from) && !seriesFallsOn(item, to))
     .map(([from, to]) => ({ from, to }));
 }
 
@@ -103,7 +108,7 @@ export function canMoveDay(item: Item, day: string, todayStr: string): boolean {
  */
 export function canMoveDayTo(item: Item, from: string, to: string | null, todayStr: string): boolean {
   const target = to ?? from;
-  if (!DAY.test(from) || !DAY.test(target) || !seriesFallsOn(item, from)) return false;
+  if (!isDay(from) || !isDay(target) || !seriesFallsOn(item, from)) return false;
   if (!canMoveDay(item, movedTo(item, from) ?? from, todayStr)) return false;
   return target >= todayStr && !isDayTaken(item, from, target);
 }

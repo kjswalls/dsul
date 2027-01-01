@@ -46,10 +46,11 @@ public func repeatsOn(_ rule: RepeatRule, on day: DayString) -> Bool {
 }
 
 /// lib/recurrence.ts `withMoves`: `base` with single days moved over it. A move
-/// whose original day the base no longer falls on says nothing.
+/// whose original day the base no longer falls on, or whose new day it now does,
+/// says nothing.
 private func withMoves(_ moved: [String: String]?, _ day: String, _ base: (String) -> Bool) -> Bool {
     guard let moved, !moved.isEmpty else { return base(day) }
-    if moved[day] == nil && base(day) { return true }
+    if base(day) { return moved[day].map(base) ?? true }
     return moved.contains { $0.value == day && base($0.key) }
 }
 

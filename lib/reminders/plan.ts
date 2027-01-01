@@ -123,6 +123,8 @@
  *     LAPSE_DAYS past a slot's next ring, and past the ring after it, is left
  *     to a plan in between, so a phone that plans nothing in the month before
  *     a season ends rings after it;
+ *   · days moved off the repeat ring at the next of them only, and for a day of
+ *     the month after the 28th that one stands in for the next short month's;
  *   · a split the budget cut short stands on the weekdays it kept.
  * Settings says it as "ticking early, a pause, a season, or a cue in the hour
  * the clocks change can quiet this iPhone's cue until dsul next opens".

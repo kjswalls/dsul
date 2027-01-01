@@ -56,8 +56,9 @@ export function repeatsOn(
 /**
  * `base` with single days moved over it. A day happens when the base falls on it
  * and it was not moved away, or when another day of the base was moved onto it.
- * A move whose original day the base no longer falls on (the repeat was edited
- * since) says nothing.
+ * A move whose original day the base no longer falls on, or whose new day it now
+ * does (the repeat was edited since), says nothing: two occurrences on one day
+ * would be one.
  */
 function withMoves(
   moves: Record<string, string> | undefined,
@@ -65,7 +66,7 @@ function withMoves(
   base: (day: string) => boolean
 ): boolean {
   if (!moves) return base(dateStr);
-  if (moves[dateStr] === undefined && base(dateStr)) return true;
+  if (base(dateStr)) return moves[dateStr] === undefined || base(moves[dateStr]);
   for (const from in moves) if (moves[from] === dateStr && base(from)) return true;
   return false;
 }

@@ -111,10 +111,18 @@ export function judge(entry: UnsavedEntry, theirs: Item, updatedAt: number | nul
   const lostDays = judgeDays(entry, theirs, out, { base, news, newer });
 
   // A moved occurrence sits on one day, so the two cannot be merged: theirs
-  // stands unless ours was made after it, and as with a day, nothing is said.
+  // stands unless ours was made after it, and as with a day, nothing is said. One
+  // done or skipped there meanwhile has nothing left to move, and a day another
+  // occurrence was moved to there is taken.
   for (const [day, to] of Object.entries(entry.moves ?? {})) {
     const part = `moved:${day}`;
-    if (news(part) && !same(valueOf(theirs, part), to) && !(newer([part]) && !same(base(part), to))) out.drop.push(part);
+    const stands = (valueOf(theirs, part) as string | null) ?? day;
+    const settled = [`completed:${stands}`, `skipped:${stands}`].some((d) => valueOf(theirs, d) && !(d in entry.dates));
+    const taken =
+      to !== null &&
+      Object.entries({ ...theirs.movedDates, ...entry.moves }).some(([from, at]) => from !== day && at === to);
+    if ((settled || taken) && !same(valueOf(theirs, part), to)) out.drop.push(part);
+    else if (news(part) && !same(valueOf(theirs, part), to) && !(newer([part]) && !same(base(part), to))) out.drop.push(part);
   }
 
   const counts = entry.fields.dailyCounts;

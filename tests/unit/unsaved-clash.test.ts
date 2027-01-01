@@ -139,3 +139,34 @@ describe('mergeNotes', () => {
     expect(mergeNotes(base, ours, theirs)).toBe(both);
   });
 });
+
+describe('a moved day', () => {
+  const THU = '2027-01-07';
+  const SAT = '2027-01-09';
+  const moving = (to: string | null, was = row()): UnsavedEntry => ({
+    ...waiting(was, {}),
+    moves: { [THU]: to },
+    at: { [`moved:${THU}`]: T },
+    known: { [`moved:${THU}`]: [valueOf(was, `moved:${THU}`)] },
+  });
+
+  it('goes out when nothing happened to it there', () => {
+    expect(judge(moving(SAT), row({ title: 'theirs' }), LATER).clash).toBe(false);
+  });
+
+  it('gives way to another move of the same day, unless made after it', () => {
+    const theirs = row({ movedDates: { [THU]: '2027-01-10' } });
+    expect(judge(moving(SAT), theirs, LATER).drop).toEqual([`moved:${THU}`]);
+    expect(judge(moving(SAT), theirs, LONG_BEFORE).clash).toBe(false);
+  });
+
+  it('is dropped once that day was done or skipped there, however late it was made', () => {
+    for (const theirs of [row({ completedDates: [THU] }), row({ skippedDates: [THU] })]) {
+      expect(judge(moving(SAT), theirs, LONG_BEFORE).drop).toEqual([`moved:${THU}`]);
+    }
+  });
+
+  it('is dropped when another occurrence was moved onto its new day there', () => {
+    expect(judge(moving(SAT), row({ movedDates: { '2027-01-14': SAT } }), LATER).drop).toEqual([`moved:${THU}`]);
+  });
+});

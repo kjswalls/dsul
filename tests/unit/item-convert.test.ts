@@ -79,6 +79,14 @@ describe('convertItem', () => {
     expect(out).toMatchObject({ startDate: '2026-09-24' });
   });
 
+  it('keeps an occurrence moved out of a week already gone', () => {
+    const out = convertItem(habit({ completedDates: [], movedDates: { '2026-09-17': '2026-09-26' } }), 'task', {
+      todayStr: '2026-09-25',
+      anchorFloor: '2026-09-20',
+    });
+    expect(out).toMatchObject({ startDate: '2026-09-17', movedDates: { '2026-09-17': '2026-09-26' } });
+  });
+
   it('habit → task anchors at its next repeat day when it has no history, in anytime when unbucketed', () => {
     const out = convertItem(habit({ completedDates: [], timeBucket: undefined }), 'task', opts);
     expect(out).toMatchObject({ startDate: '2026-10-01', timeBucket: 'anytime' });

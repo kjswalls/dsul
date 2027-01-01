@@ -1629,6 +1629,8 @@ function buildDayMoves() {
     ['a stray tick on Sunday', gym({ completedDates: ['2026-10-04'] })],
     ['every day', gym({ repeatFrequency: 'daily' })],
     ['custom, all seven days', gym({ repeatDays: [0, 1, 2, 3, 4, 5, 6] })],
+    ['moved, then made daily', gym({ repeatFrequency: 'daily', movedDates: { [T]: '2026-10-04' } })],
+    ['moved, then the new day joined the repeat', gym({ repeatDays: [0, 5], movedDates: { [T]: '2026-10-04' } })],
     ['weekdays', gym({ repeatFrequency: 'weekdays' })],
     ['a repeating task', plants()],
     ['a repeating task moved ahead of its start', plants({ startDate: '2026-10-09', movedDates: { '2026-10-09': '2026-10-05' } })],

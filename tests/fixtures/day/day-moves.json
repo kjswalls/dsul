@@ -1687,6 +1687,318 @@
       "canMove": false
     },
     {
+      "name": "moved, then made daily, 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-01",
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-02",
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-03",
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-04",
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-05",
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-09",
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "originalDay": null,
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-02",
+      "movedTo": null,
+      "canMove": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "originalDay": null,
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-04",
+      "movedTo": null,
+      "canMove": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "originalDay": null,
+      "movedTo": null,
+      "canMove": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "day": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "originalDay": "2026-10-09",
+      "movedTo": null,
+      "canMove": true
+    },
+    {
       "name": "weekdays, 2026-10-01",
       "item": {
         "type": "habit",
@@ -8722,6 +9034,1098 @@
       "todayStr": "2026-10-02",
       "taken": false,
       "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to its own day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": null,
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-02 to 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to its own day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": null,
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-05 to 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to its own day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": null,
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then made daily, 2026-10-09 to 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "daily",
+        "repeatDays": [
+          1,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to its own day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": null,
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-02 to 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-02",
+      "to": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to its own day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": null,
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-05 to 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-05",
+      "to": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to its own day",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": null,
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to 2026-10-01",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-01",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to 2026-10-02",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-02",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to 2026-10-03",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-03",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to 2026-10-04",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-04",
+      "todayStr": "2026-10-02",
+      "taken": true,
+      "allowed": false
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to 2026-10-05",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-05",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
+    },
+    {
+      "name": "moved, then the new day joined the repeat, 2026-10-09 to 2026-10-09",
+      "item": {
+        "type": "habit",
+        "id": "00000000-0000-4000-8000-000000000335",
+        "title": "gym",
+        "streak": 0,
+        "status": "pending",
+        "completedDates": [],
+        "skippedDates": [],
+        "dailyCounts": {},
+        "repeatFrequency": "custom",
+        "repeatDays": [
+          0,
+          5
+        ],
+        "movedDates": {
+          "2026-10-02": "2026-10-04"
+        }
+      },
+      "from": "2026-10-09",
+      "to": "2026-10-09",
+      "todayStr": "2026-10-02",
+      "taken": false,
+      "allowed": true
     },
     {
       "name": "weekdays, 2026-10-02 to its own day",

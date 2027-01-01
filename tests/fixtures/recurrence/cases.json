@@ -1201,7 +1201,7 @@
         }
       },
       "day": "2025-01-18",
-      "expected": true
+      "expected": false
     },
     {
       "name": "a move onto the day itself is a day moved away and back",
