@@ -22,7 +22,10 @@ import { TASK_FIELDS, HABIT_FIELDS } from '@dsul/types';
 // copy delete every date it never knew about. They must stay OUT of the
 // allowlists — the assertion below is the inverse of the one this suite makes
 // for every other field.
-const INTENT_ROUTED = ['completedDates', 'skippedDates'];
+//
+// movedDates is absent too: set_item_move (095) writes one move at a time, and
+// planner-store sends each through it.
+const INTENT_ROUTED = ['completedDates', 'skippedDates', 'movedDates'];
 // `aiStatusAt` never travels alone (migration 041): `updatesToRow` has no
 // branch for it, only a companion write inside the `aiStatus` branch, which is
 // what stops the clock drifting from the state it describes. It appears below
@@ -39,6 +42,7 @@ const PROBE: Record<string, unknown> = {
   completedDates: ['2026-01-01'],
   skippedDates: ['2026-01-01'],
   dailyCounts: { '2026-01-01': 1 },
+  movedDates: { '2026-01-01': '2026-01-02' },
   isScheduled: true,
   inProjectBlock: true,
 };

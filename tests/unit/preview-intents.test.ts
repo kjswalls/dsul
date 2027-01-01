@@ -175,6 +175,7 @@ describe('the queued verbs', () => {
     expect([...QUEUED_VERB_NAMES].sort()).toEqual(
       [
         'setItemSkipped',
+        'moveItemDay',
         'toggleHabitStatus',
         'toggleTaskStatus',
         'updateHabit',

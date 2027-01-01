@@ -36,7 +36,7 @@ public enum AskOpeners {
             guard let startDate = item.startDate, !startDate.isEmpty else { return false }
             let start = toDateOnly(startDate)
             if repeats {
-                return start <= day && (start == day || shouldShowOnDate(item.rule, on: today))
+                return anchoredSeriesOn(item.rule, start: String(start.prefix(10)), on: day)
             }
             return start == day
         }

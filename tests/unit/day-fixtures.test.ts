@@ -46,6 +46,7 @@ import {
   nextDayLabel,
   nextDayTarget,
 } from '@/lib/row-moves';
+import { canMoveDay, canMoveDayTo, isDayTaken, movedTo, originalDayOf } from '@/lib/day-moves';
 import { reminderNeedsDate } from '@/lib/bulk-edit';
 import { daysOverdue, selectOverdue } from '@/lib/overdue';
 import { GHOST_PILE_THRESHOLD, ghostFoldStartsCollapsed, ghostWeekday, selectGhostRows } from '@/lib/ghost-rows';
@@ -1598,8 +1599,71 @@ function buildOccurs(): { cases: OccursCase[] } {
       make('recurring task with no start date', anchored({ startDate: undefined })),
       make('recurring task done on a past day', anchored({ completedDates: ['2026-09-29'] }), '2026-09-29'),
       make('custom recurring inside its series', custom(804, 'errand', 'post office', { repeatFrequency: 'weekdays', startDate: '2026-09-01' })),
+      make('moved habit, the day it left', stretch({ repeatFrequency: 'custom', repeatDays: [5], movedDates: { [T]: '2026-10-04' } })),
+      make('moved habit, the day it went to', stretch({ repeatFrequency: 'custom', repeatDays: [5], movedDates: { [T]: '2026-10-04' } }), '2026-10-04'),
+      make('moved task, ahead of its start', anchored({ startDate: T, repeatFrequency: 'custom', repeatDays: [5], movedDates: { [T]: '2026-10-01' } }), '2026-10-01'),
       make('custom recurring with no start date', custom(804, 'errand', 'post office', { repeatFrequency: 'weekdays' })),
     ],
+  };
+}
+
+// ── day-moves.json ───────────────────────────────────────────────────────────
+
+/** lib/day-moves.ts: what the phone may offer, and where an occurrence stands. */
+function buildDayMoves() {
+  const T = '2026-10-02'; // a Friday
+  const days = ['2026-10-01', T, '2026-10-03', '2026-10-04', '2026-10-05', '2026-10-09'];
+  const gym = (over: Record<string, unknown> = {}) =>
+    habit(821, 'gym', { repeatFrequency: 'custom', repeatDays: [1, 5], ...over });
+  const plants = (over: Record<string, unknown> = {}) =>
+    task(822, 'water plants', { repeatFrequency: 'custom', repeatDays: [5], startDate: '2026-09-01', ...over });
+  const items: [string, Item][] = [
+    ['two days a week', gym()],
+    ['moved to Sunday', gym({ movedDates: { [T]: '2026-10-04' } })],
+    ['moved, and done there', gym({ movedDates: { [T]: '2026-10-04' }, completedDates: ['2026-10-04'] })],
+    ['moved, and skipped there', gym({ movedDates: { [T]: '2026-10-04' }, skippedDates: ['2026-10-04'] })],
+    ['moved from a day now past', gym({ repeatDays: [4], movedDates: { '2026-10-01': '2026-10-03' } })],
+    ['a move the repeat left behind', gym({ repeatDays: [1], movedDates: { [T]: '2026-10-04' } })],
+    ['done today', gym({ completedDates: [T] })],
+    ['skipped today', gym({ skippedDates: [T] })],
+    ['a stray tick on Sunday', gym({ completedDates: ['2026-10-04'] })],
+    ['every day', gym({ repeatFrequency: 'daily' })],
+    ['custom, all seven days', gym({ repeatDays: [0, 1, 2, 3, 4, 5, 6] })],
+    ['weekdays', gym({ repeatFrequency: 'weekdays' })],
+    ['a repeating task', plants()],
+    ['a repeating task moved ahead of its start', plants({ startDate: '2026-10-09', movedDates: { '2026-10-09': '2026-10-05' } })],
+    ['a repeating task with no start', plants({ startDate: undefined })],
+    ['a cancelled repeating task', plants({ status: 'cancelled' })],
+    ['parked in its project block', plants({ inProjectBlock: true })],
+    ['a repeating subtask', plants({ parentItemId: uid(1) })],
+    ['a one-off', task(823, 'buy milk', { startDate: T })],
+    ['a repeating custom type', custom(824, 'errand', 'post office', { repeatFrequency: 'weekends', startDate: '2026-09-01' })],
+  ];
+  return {
+    days: items.flatMap(([label, item]) =>
+      days.map((day) => ({
+        name: `${label}, ${day}`,
+        item,
+        day,
+        todayStr: T,
+        originalDay: originalDayOf(item, day),
+        movedTo: movedTo(item, day),
+        canMove: canMoveDay(item, day, T),
+      })),
+    ),
+    targets: items.flatMap(([label, item]) =>
+      [T, '2026-10-05', '2026-10-09'].flatMap((from) =>
+        [null, ...days].map((to) => ({
+          name: `${label}, ${from} to ${to ?? 'its own day'}`,
+          item,
+          from,
+          to,
+          todayStr: T,
+          taken: isDayTaken(item, from, to ?? from),
+          allowed: canMoveDayTo(item, from, to, T),
+        })),
+      ),
+    ),
   };
 }
 
@@ -2418,6 +2482,7 @@ const FIXTURES: Record<string, () => unknown> = {
   cadence: buildCadence,
   'pause-write': buildPauseWrite,
   occurs: buildOccurs,
+  'day-moves': buildDayMoves,
   caps: buildCaps,
   chips: buildChips,
   due: buildDue,

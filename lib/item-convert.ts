@@ -194,6 +194,7 @@ export function convertItem(item: Item, toType: string, opts: ConvertOptions): I
     repeatMonthDay: item.repeatMonthDay,
     completedDates: item.completedDates ?? [],
     skippedDates: item.skippedDates ?? [],
+    movedDates: item.movedDates,
     pausedAt: item.pausedAt,
     pausedUntil: item.pausedUntil,
     reminderTime: item.reminderTime,

@@ -58,6 +58,7 @@ export interface XEffectHabit {
   repeatFrequency?: string;
   repeatDays?: number[];
   repeatMonthDay?: number;
+  movedDates?: Record<string, string>;
 }
 
 /** The day a habit's first card begins, or null while it has no tick since `since`. */

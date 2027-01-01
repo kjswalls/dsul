@@ -48,7 +48,7 @@ export const OFFLINE_VERBS: ReadonlySet<string> = new Set([
   'addItem', 'addTask', 'addTasksBulk', 'addHabit', 'refileItems', 'settleLandedRows',
   'updateTask', 'updateHabit', 'changeItemType',
   'deleteTask', 'deleteHabit', 'deleteItems',
-  'toggleTaskStatus', 'toggleHabitStatus', 'setItemsCompleted', 'setItemSkipped',
+  'toggleTaskStatus', 'toggleHabitStatus', 'setItemsCompleted', 'setItemSkipped', 'moveItemDay',
   'scheduleTask', 'scheduleHabit', 'assignTaskToBucket', 'assignHabitToBucket', 'assignItemsToBucket',
   'scheduleItemsAt', 'unscheduleTask', 'unscheduleTasks', 'restoreScheduling',
   'moveTaskToDate', 'moveTasksToDate', 'letGoItems', 'reorderItems',

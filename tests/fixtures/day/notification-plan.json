@@ -1454,6 +1454,586 @@
       }
     },
     {
+      "name": "a lone weekday moved off: one-offs at the new day, then next week",
+      "input": {
+        "nowMs": 1791194400000,
+        "timezone": "America/New_York",
+        "items": [
+          {
+            "type": "habit",
+            "id": "00000000-0000-4000-8000-0000000003e9",
+            "title": "Vitamins",
+            "streak": 0,
+            "status": "pending",
+            "completedDates": [],
+            "skippedDates": [],
+            "dailyCounts": {},
+            "repeatFrequency": "custom",
+            "reminderTime": "07:30",
+            "repeatDays": [
+              4
+            ],
+            "movedDates": {
+              "2026-10-08": "2026-10-10"
+            }
+          }
+        ],
+        "remindersEnabled": true
+      },
+      "expected": {
+        "requests": [
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-10-10",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-10",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1791631800000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-10-10",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#next",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-10-15",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-15",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1792063800000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-10-15",
+              "at": "07:30"
+            }
+          }
+        ],
+        "withdraw": [],
+        "notes": []
+      }
+    },
+    {
+      "name": "a lone weekday moved, its own day past: standing, the new day beside it",
+      "input": {
+        "nowMs": 1791540000000,
+        "timezone": "America/New_York",
+        "items": [
+          {
+            "type": "habit",
+            "id": "00000000-0000-4000-8000-0000000003e9",
+            "title": "Vitamins",
+            "streak": 0,
+            "status": "pending",
+            "completedDates": [],
+            "skippedDates": [],
+            "dailyCounts": {},
+            "repeatFrequency": "custom",
+            "reminderTime": "07:30",
+            "repeatDays": [
+              4
+            ],
+            "movedDates": {
+              "2026-10-08": "2026-10-10"
+            }
+          }
+        ],
+        "remindersEnabled": true
+      },
+      "expected": {
+        "requests": [
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#next",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-10-10",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-10",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1791631800000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-10-10",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "trigger": {
+              "type": "calendar",
+              "hour": 7,
+              "minute": 30,
+              "weekday": 5,
+              "repeats": true
+            },
+            "firesAt": 1792063800000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "at": "07:30"
+            }
+          }
+        ],
+        "withdraw": [],
+        "notes": []
+      }
+    },
+    {
+      "name": "three weekdays, one moved to a Tuesday: its slot held, Tuesday a one-off",
+      "input": {
+        "nowMs": 1791194400000,
+        "timezone": "America/New_York",
+        "items": [
+          {
+            "type": "habit",
+            "id": "00000000-0000-4000-8000-0000000003e9",
+            "title": "Vitamins",
+            "streak": 0,
+            "status": "pending",
+            "completedDates": [],
+            "skippedDates": [],
+            "dailyCounts": {},
+            "repeatFrequency": "custom",
+            "reminderTime": "07:30",
+            "repeatDays": [
+              1,
+              3,
+              5
+            ],
+            "movedDates": {
+              "2026-10-05": "2026-10-06"
+            }
+          }
+        ],
+        "remindersEnabled": true
+      },
+      "expected": {
+        "requests": [
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#next",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-10-06",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-06",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1791286200000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-10-06",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#4",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "trigger": {
+              "type": "calendar",
+              "hour": 7,
+              "minute": 30,
+              "weekday": 4,
+              "repeats": true
+            },
+            "firesAt": 1791372600000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#6",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "trigger": {
+              "type": "calendar",
+              "hour": 7,
+              "minute": 30,
+              "weekday": 6,
+              "repeats": true
+            },
+            "firesAt": 1791545400000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#2",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-10-12",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-12",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1791804600000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-10-12",
+              "at": "07:30"
+            }
+          }
+        ],
+        "withdraw": [],
+        "notes": []
+      }
+    },
+    {
+      "name": "a monthly moved a day on",
+      "input": {
+        "nowMs": 1791194400000,
+        "timezone": "America/New_York",
+        "items": [
+          {
+            "type": "habit",
+            "id": "00000000-0000-4000-8000-0000000003e9",
+            "title": "Vitamins",
+            "streak": 0,
+            "status": "pending",
+            "completedDates": [],
+            "skippedDates": [],
+            "dailyCounts": {},
+            "repeatFrequency": "monthly",
+            "reminderTime": "07:30",
+            "repeatMonthDay": 15,
+            "movedDates": {
+              "2026-10-15": "2026-10-16"
+            }
+          }
+        ],
+        "remindersEnabled": true
+      },
+      "expected": {
+        "requests": [
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-10-16",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-16",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1792150200000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-10-16",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#next",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "dateStr": "2026-11-15",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-11-15",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1794745800000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "dateStr": "2026-11-15",
+              "at": "07:30"
+            }
+          }
+        ],
+        "withdraw": [],
+        "notes": []
+      }
+    },
+    {
+      "name": "a move already over changes nothing",
+      "input": {
+        "nowMs": 1791194400000,
+        "timezone": "America/New_York",
+        "items": [
+          {
+            "type": "habit",
+            "id": "00000000-0000-4000-8000-0000000003e9",
+            "title": "Vitamins",
+            "streak": 0,
+            "status": "pending",
+            "completedDates": [],
+            "skippedDates": [],
+            "dailyCounts": {},
+            "repeatFrequency": "custom",
+            "reminderTime": "07:30",
+            "repeatDays": [
+              1,
+              3,
+              5
+            ],
+            "movedDates": {
+              "2026-10-02": "2026-10-03"
+            }
+          }
+        ],
+        "remindersEnabled": true
+      },
+      "expected": {
+        "requests": [
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#2",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "trigger": {
+              "type": "calendar",
+              "hour": 7,
+              "minute": 30,
+              "weekday": 2,
+              "repeats": true
+            },
+            "firesAt": 1791199800000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#4",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "trigger": {
+              "type": "calendar",
+              "hour": 7,
+              "minute": 30,
+              "weekday": 4,
+              "repeats": true
+            },
+            "firesAt": 1791372600000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003e9#6",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003e9",
+            "trigger": {
+              "type": "calendar",
+              "hour": 7,
+              "minute": 30,
+              "weekday": 6,
+              "repeats": true
+            },
+            "firesAt": 1791545400000,
+            "title": "Vitamins",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Vitamins",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003e9",
+              "at": "07:30"
+            }
+          }
+        ],
+        "withdraw": [],
+        "notes": []
+      }
+    },
+    {
+      "name": "moved onto today: rings today",
+      "input": {
+        "nowMs": 1791194400000,
+        "timezone": "America/New_York",
+        "items": [
+          {
+            "type": "task",
+            "id": "00000000-0000-4000-8000-0000000003eb",
+            "title": "Water plants",
+            "status": "pending",
+            "isScheduled": true,
+            "order": 0,
+            "reminderTime": "07:30",
+            "repeatFrequency": "custom",
+            "repeatDays": [
+              2
+            ],
+            "startDate": "2026-09-01",
+            "movedDates": {
+              "2026-10-06": "2026-10-05"
+            }
+          }
+        ],
+        "remindersEnabled": true
+      },
+      "expected": {
+        "requests": [
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003eb",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003eb",
+            "dateStr": "2026-10-05",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-05",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1791199800000,
+            "title": "Water plants",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Water plants",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003eb",
+              "dateStr": "2026-10-05",
+              "at": "07:30"
+            }
+          },
+          {
+            "id": "dsul-item-00000000-0000-4000-8000-0000000003eb#next",
+            "kind": "cue",
+            "itemId": "00000000-0000-4000-8000-0000000003eb",
+            "dateStr": "2026-10-13",
+            "trigger": {
+              "type": "at",
+              "dateStr": "2026-10-13",
+              "hhmm": "07:30"
+            },
+            "firesAt": 1791891000000,
+            "title": "Water plants",
+            "body": "7:30 am",
+            "threadId": "dsul.cues",
+            "summaryArgument": "Water plants",
+            "categoryId": "DSUL_CUE",
+            "level": "active",
+            "relevance": 0,
+            "userInfo": {
+              "kind": "cue",
+              "itemId": "00000000-0000-4000-8000-0000000003eb",
+              "dateStr": "2026-10-13",
+              "at": "07:30"
+            }
+          }
+        ],
+        "withdraw": [],
+        "notes": []
+      }
+    },
+    {
       "name": "24-hour words",
       "input": {
         "nowMs": 1791194400000,

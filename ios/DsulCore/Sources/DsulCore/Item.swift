@@ -73,6 +73,9 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public var repeatDays: [Int]?
     public var completedDates: [String]
     public var skippedDates: [String]
+    /// One occurrence done on another day, original day → new day (migration
+    /// 095); empty when none was moved. Read through `rule` and DayMoves.swift.
+    public var movedDates: [String: String]
     public var dailyCounts: [String: Int]
     /// The instant the row was made (items.created_at), as Postgres wrote it;
     /// nil from a server older than the calm Today PR. Read by the routine's
@@ -115,6 +118,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         repeatDays: [Int]? = nil,
         completedDates: [String] = [],
         skippedDates: [String] = [],
+        movedDates: [String: String] = [:],
         dailyCounts: [String: Int] = [:],
         createdAt: String? = nil,
         updatedAt: String? = nil
@@ -150,6 +154,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         self.repeatDays = repeatDays
         self.completedDates = completedDates
         self.skippedDates = skippedDates
+        self.movedDates = movedDates
         self.dailyCounts = dailyCounts
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -167,7 +172,8 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     /// The repeat fields as Recurrence.swift reads them. Internal, so it can't
     /// collide with an app-side accessor.
     var rule: RepeatRule {
-        RepeatRule(frequency: repeatFrequency, days: repeatDays, monthDay: repeatMonthDay)
+        RepeatRule(frequency: repeatFrequency, days: repeatDays, monthDay: repeatMonthDay,
+                   moved: movedDates.isEmpty ? nil : movedDates)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -176,7 +182,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         case notes, priority, reminderTime, reminderAnchor
         case duration, order, repeatMonthDay, streak, timesPerDay, currentDayCount
         case isScheduled, inProjectBlock, previousStartTime, previousStartDate
-        case repeatDays, completedDates, skippedDates, dailyCounts
+        case repeatDays, completedDates, skippedDates, movedDates, dailyCounts
         case createdAt, updatedAt
     }
 
@@ -219,6 +225,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         self.repeatDays = c.lenientInts(.repeatDays)
         self.completedDates = c.lenientStrings(.completedDates) ?? []
         self.skippedDates = c.lenientStrings(.skippedDates) ?? []
+        self.movedDates = c.lenientStringMap(.movedDates)
         self.dailyCounts = c.lenientCounts(.dailyCounts)
         self.createdAt = c.lenientString(.createdAt)
         self.updatedAt = c.lenientString(.updatedAt)
@@ -1060,6 +1067,16 @@ extension KeyedDecodingContainer {
         var out: [String: Int] = [:]
         for k in map.allKeys {
             if let i = map.lenientInt(k) { out[k.stringValue] = i }
+        }
+        return out
+    }
+
+    /// A string → string map, keeping the entries that are one; empty when absent.
+    fileprivate func lenientStringMap(_ key: Key) -> [String: String] {
+        guard let map = try? nestedContainer(keyedBy: AnyKey.self, forKey: key) else { return [:] }
+        var out: [String: String] = [:]
+        for k in map.allKeys {
+            if let s = map.lenientString(k) { out[k.stringValue] = s }
         }
         return out
     }

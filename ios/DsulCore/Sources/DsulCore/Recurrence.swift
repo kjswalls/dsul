@@ -10,16 +10,20 @@ public struct RepeatRule: Sendable, Hashable {
     public var frequency: String?
     public var days: [Int]?
     public var monthDay: Int?
+    /// Single days moved, original day → new day, both yyyy-MM-dd (`movedDates`).
+    public var moved: [String: String]?
 
-    public init(frequency: String? = nil, days: [Int]? = nil, monthDay: Int? = nil) {
+    public init(frequency: String? = nil, days: [Int]? = nil, monthDay: Int? = nil,
+                moved: [String: String]? = nil) {
         self.frequency = frequency
         self.days = days
         self.monthDay = monthDay
+        self.moved = moved
     }
 }
 
-/// lib/recurrence.ts `shouldShowOnDate`.
-public func shouldShowOnDate(_ rule: RepeatRule, on day: DayString) -> Bool {
+/// lib/recurrence.ts `repeatsOn`: the repeat alone, whatever was moved.
+public func repeatsOn(_ rule: RepeatRule, on day: DayString) -> Bool {
     let dayOfWeek = day.weekday
     switch rule.frequency {
     case nil, "none":
@@ -41,11 +45,35 @@ public func shouldShowOnDate(_ rule: RepeatRule, on day: DayString) -> Bool {
     }
 }
 
-/// lib/recurrence.ts `anchoredSeriesOn`: the start date always counts, then
-/// the repeat decides, and nothing before the start does.
-public func anchoredSeriesOn(_ rule: RepeatRule, start: DayString, on day: DayString) -> Bool {
+/// lib/recurrence.ts `withMoves`: `base` with single days moved over it. A move
+/// whose original day the base no longer falls on says nothing.
+private func withMoves(_ moved: [String: String]?, _ day: String, _ base: (String) -> Bool) -> Bool {
+    guard let moved, !moved.isEmpty else { return base(day) }
+    if moved[day] == nil && base(day) { return true }
+    return moved.contains { $0.value == day && base($0.key) }
+}
+
+/// lib/recurrence.ts `shouldShowOnDate`: the repeat, with single days moved.
+public func shouldShowOnDate(_ rule: RepeatRule, on day: DayString) -> Bool {
+    return withMoves(rule.moved, day.description) { DayString($0).map { repeatsOn(rule, on: $0) } ?? false }
+}
+
+/// lib/recurrence.ts `anchoredRepeatsOn`, on the day strings as given: the start
+/// day always counts, then the repeat decides, and nothing before the start does.
+func anchoredRepeatsOn(_ rule: RepeatRule, start: String, on day: String) -> Bool {
     if start > day { return false }
-    return start == day || shouldShowOnDate(rule, on: day)
+    return start == day || (DayString(day).map { repeatsOn(rule, on: $0) } ?? false)
+}
+
+/// lib/recurrence.ts `anchoredSeriesOn`, on the day strings as given: the
+/// series, with single days moved over it.
+func anchoredSeriesOn(_ rule: RepeatRule, start: String, on day: String) -> Bool {
+    return withMoves(rule.moved, day) { anchoredRepeatsOn(rule, start: start, on: $0) }
+}
+
+/// lib/recurrence.ts `anchoredSeriesOn`.
+public func anchoredSeriesOn(_ rule: RepeatRule, start: DayString, on day: DayString) -> Bool {
+    return anchoredSeriesOn(rule, start: start.description, on: day.description)
 }
 
 /// lib/recurrence.ts `firstRepeatDayFrom`: the first day on or after `from`
@@ -53,7 +81,7 @@ public func anchoredSeriesOn(_ rule: RepeatRule, start: DayString, on day: DaySt
 public func firstRepeatDayFrom(_ rule: RepeatRule, from: DayString) -> DayString {
     for offset in 0..<366 {
         let day = from.adding(days: offset)
-        if shouldShowOnDate(rule, on: day) { return day }
+        if repeatsOn(rule, on: day) { return day }
     }
     return from
 }

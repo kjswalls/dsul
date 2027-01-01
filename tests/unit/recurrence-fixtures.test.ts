@@ -35,7 +35,12 @@ import {
 
 const FIXTURE = path.resolve(__dirname, '../fixtures/recurrence/cases.json');
 
-type Rule = { repeatFrequency?: string | null; repeatDays?: number[]; repeatMonthDay?: number };
+type Rule = {
+  repeatFrequency?: string | null;
+  repeatDays?: number[];
+  repeatMonthDay?: number;
+  movedDates?: Record<string, string>;
+};
 // The web signatures say `string`, but rows reach them with null too.
 type WebRule = Parameters<typeof shouldShowOnDate>[0];
 const web = (rule: Rule) => rule as WebRule;
@@ -122,6 +127,16 @@ function build(): Fixture {
   for (const [label, n, day] of MONTHLY) {
     show.push({ name: `monthly ${label}`, rule: monthly(n), day, expected: false });
   }
+  // One Thursday done on Saturday, one pulled forward to the Wednesday before.
+  const moved: Rule = { ...thu, movedDates: { '2025-01-16': '2025-01-18', '2025-01-23': '2025-01-22' } };
+  for (const day of ['2025-01-09', '2025-01-16', '2025-01-18', '2025-01-22', '2025-01-23', '2025-01-25', '2025-01-30']) {
+    show.push({ name: `moved Thursdays on ${day}`, rule: moved, day, expected: false });
+  }
+  show.push(
+    { name: 'a move off a day the repeat no longer has', rule: { ...thu, movedDates: { '2025-01-15': '2025-01-18' } }, day: '2025-01-18', expected: false },
+    { name: 'a move onto a vacated repeat day', rule: { repeatFrequency: 'custom', repeatDays: [4, 6], movedDates: { '2025-01-16': '2025-01-18', '2025-01-18': '2025-01-19' } }, day: '2025-01-18', expected: false },
+    { name: 'a move onto the day itself is a day moved away and back', rule: { ...thu, movedDates: { '2025-01-16': '2025-01-16' } }, day: '2025-01-16', expected: false },
+  );
   for (const c of show) c.expected = shouldShowOnDate(web(c.rule), c.day, TZ);
 
   const anchored: AnchoredCase[] = [
@@ -139,6 +154,11 @@ function build(): Fixture {
     { name: 'monthly 31st, clamped Feb after start', rule: monthly(31), start: '2025-01-10', day: '2025-02-28', expected: false },
     { name: 'monthly 31st, start across a year', rule: monthly(31), start: '2024-12-31', day: '2025-01-31', expected: false },
   ];
+  const movedThu: Rule = { ...thu, movedDates: { '2025-01-17': '2025-01-15', '2025-01-23': '2025-01-25' } };
+  for (const day of ['2025-01-15', '2025-01-16', '2025-01-17', '2025-01-23', '2025-01-25', '2025-01-30']) {
+    anchored.push({ name: `moved Thu series on ${day}`, rule: movedThu, start: '2025-01-17', day, expected: false });
+  }
+  anchored.push({ name: 'a move from before the start', rule: { ...thu, movedDates: { '2025-01-09': '2025-01-18' } }, start: '2025-01-17', day: '2025-01-18', expected: false });
   for (const c of anchored) c.expected = anchoredSeriesOn(web(c.rule), c.start, c.day, TZ);
 
   const first: FirstCase[] = [
@@ -156,6 +176,7 @@ function build(): Fixture {
     { name: 'none falls back to sliced from', rule: { repeatFrequency: 'none' }, from: '2025-01-15T10:00:00Z', expected: '' },
     { name: 'custom no days falls back', rule: { repeatFrequency: 'custom', repeatDays: [] }, from: '2025-01-15', expected: '' },
     { name: 'unknown frequency falls back', rule: { repeatFrequency: 'fortnightly' }, from: '2025-01-15', expected: '' },
+    { name: 'a moved day is still the repeat\'s day', rule: { ...thu, movedDates: { '2025-01-16': '2025-01-18' } }, from: '2025-01-15', expected: '' },
     { name: 'monthly without a day falls back', rule: monthly(undefined), from: '2025-01-15', expected: '' },
   ];
   for (const c of first) c.expected = firstRepeatDayFrom(web(c.rule), c.from);
