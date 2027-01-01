@@ -164,8 +164,6 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
     var onChange: (Double) -> Void
     var onEnd: (Double) -> Void
 
-    private var enabled: Bool { allowsRight || allowsLeft }
-
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
         Coordinator()
     }
@@ -173,14 +171,12 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
         pan.delegate = context.coordinator
-        pan.isEnabled = enabled
         context.coordinator.allowsRight = allowsRight
         context.coordinator.allowsLeft = allowsLeft
         return pan
     }
 
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        recognizer.isEnabled = enabled
         context.coordinator.allowsRight = allowsRight
         context.coordinator.allowsLeft = allowsLeft
     }
@@ -198,6 +194,13 @@ private struct HorizontalPan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var allowsRight = false
         var allowsLeft = false
+
+        /// The row's, either way it goes: a side with no move never turns
+        /// the tab instead (TabSwipe.swift).
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            SideSwipeKeeper.touch = touch
+            return true
+        }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }

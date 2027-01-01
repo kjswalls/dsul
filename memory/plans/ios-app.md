@@ -402,6 +402,11 @@ The spec's "Braindump, swipes, drag and peek", mock sections #d-r2, #d-r16,
   Anytime included, the line following the finger; on All the row keeps its
   own part). Held over a part's stop on the track (`IconTrackDrop`), Buckets
   pages to that part; let go on the stop, it files there.
+- **Swiping between tabs** (Kirby, 2027-01-01; web `hooks/use-tab-swipe.ts`): a sideways swipe on open
+  space moves Braindump, Today and Ask side by side with the finger (`App/Shell/TabSwipe.swift`, numbers in
+  DsulCore `TabSwipe.swift`). `TabPan` sits on RootView's pages and refuses where a swipe is someone else's:
+  a row or anything marked `.keepsSideSwipe()` (leftovers, Today's title and its menu), a view that can still
+  scroll that way, a pushed page. A new sideways gesture on a tab's page takes that mark.
 - **Sorting swipes (G4)** on Day List and Buckets rows (both a part's page
   and All) (`rowMoves`):
   `swipeMoves` right Back to Braindump (`offers(.braindump)`), left Tomorrow

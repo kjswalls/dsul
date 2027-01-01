@@ -68,6 +68,7 @@ struct TodayView: View {
                             withAnimation(.snappy) { menuOpen = false }
                         }
                     }
+                    .keepsSideSwipe()
                     // Reduce Motion: it fades in place, never grows.
                     .transition(reduceMotion ? .opacity
                                 : .opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
@@ -266,6 +267,7 @@ private struct TodayTitle: View {
             guard abs(dx) > 44, abs(dx) > abs(value.translation.height) else { return }
             move(by: dx < 0 ? 1 : -1)
         })
+        .keepsSideSwipe()
         .sensoryFeedback(.selection, trigger: swipes)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(planner.savedHere.map { spokenTitle + ", " + $0.text } ?? spokenTitle))
