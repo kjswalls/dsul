@@ -33,6 +33,10 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         CADisableMinimumFrameDurationOnPhone: true
+        # TestFlight and the App Store ask about encryption on every upload
+        # unless the app answers here. dsul uses only the system's HTTPS, which
+        # is exempt, so the answer is no and uploads need no form.
+        ITSAppUsesNonExemptEncryption: false
         # (R3) Ask's "Take a photo". Picking from the library needs no ask.
         NSCameraUsageDescription: Take a photo to ask the AI about it. It is sent with that one question and never kept.
         # Ask's mic (2026-12-16): Apple's recognizer, on the phone where it can be.
