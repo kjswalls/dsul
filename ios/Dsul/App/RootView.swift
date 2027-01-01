@@ -85,6 +85,10 @@ struct RootView: View {
     @State private var barKeyboard = false
     @State private var safeTop: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
+    /// (2027-01-01) A swipe between the tabs in flight (TabSwipe.swift).
+    @State private var swipe = TabSwipe()
+    /// Where the finger's swipe is going, until it lifts.
+    @State private var swipeTo: TabSwipe.Pair? = nil
     /// The screen's width, which Organize slides in across.
     @State private var screenWidth: CGFloat = 400
     /// The drag state the drawer (the source) and the day (the targets) share.
@@ -351,6 +355,7 @@ struct RootView: View {
     /// more than the compiler can type-check in time.
     private var askWaitingPages: some View {
         pages
+            .gesture(tabPan)
             .task(id: askWaitKey) { await runAskWait() }
             // The answer is in: a question sent early goes now. An edit, or
             // leaving Ask, takes it back, and its words stay in the field.
@@ -360,6 +365,41 @@ struct RootView: View {
                 if available, tab == .ask { submit(.ask) }
             }
             .onChange(of: askText) { _, _ in askHeld = false }
+    }
+
+    /// A sideways swipe on open space turns to the next tab in bar D's row,
+    /// the two pages side by side under the finger; under Reduce Motion the
+    /// tab changes as it lifts.
+    private var tabPan: TabPan {
+        TabPan(allows: { swipeTarget($0) != nil },
+               onBegin: { dir in
+            swipe.finish()
+            guard let from = barSelection, let to = swipeTarget(dir) else { return }
+            swipeTo = TabSwipe.Pair(from: from, to: to, dir: dir)
+            guard !reduceMotion, let swipeTo else { return }
+            built.insert(to)
+            swipe.begin(swipeTo)
+        }, onChange: { swipe.follow($0) }, onEnd: endSwipe)
+    }
+
+    /// The tab a swipe goes to, or nil where there is none to go to.
+    private func swipeTarget(_ dir: Int) -> AppTab? {
+        guard let from = barSelection, !fieldFocused, !planner.tourDue, planner.drawer != .strip,
+              drag.phase == "idle", tab != .today || todayPath.isEmpty else { return nil }
+        return neighbourTab(from, dir: dir, in: tabs)
+    }
+
+    private func endSwipe(_ end: (x: CGFloat, speed: CGFloat)?) {
+        guard let pair = swipeTo else { return }
+        swipeTo = nil
+        let toward = -Double(pair.dir)
+        let landed = end.map {
+            tabSwipeCommits(along: Double($0.x) * toward, speed: Double($0.speed) / 1000 * toward,
+                            width: Double(screenWidth))
+        } ?? false
+        swipe.settle(landed: landed, width: screenWidth)
+        guard landed else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.72)) { selectTab(pair.to) }
     }
 
     /// Every tab built so far, the current one on top. The bar's height is
@@ -377,7 +417,8 @@ struct RootView: View {
                     let beneath = tab == .organize && page == organizeOpener
                     let pushed = page == .organize
                     content(page)
-                        .opacity(current || beneath || (pushed && !reduceMotion) ? 1 : 0)
+                        .opacity(current || beneath || swipe.includes(page) || (pushed && !reduceMotion) ? 1 : 0)
+                        .modifier(TabSwipeOffset(swipe: swipe, tab: page, width: screenWidth))
                         .offset(x: pushed && !current && !reduceMotion ? screenWidth : 0)
                         .allowsHitTesting(current)
                         .accessibilityHidden(!current)
@@ -386,10 +427,11 @@ struct RootView: View {
             }
             // The Braindump tab: its page over Today (a strip above the bar
             // while a row is dragged onto the day).
-            if showsDrawer {
+            if showsDrawer || swipe.includes(.braindump) {
                 BraindumpDrawerView()
+                    .modifier(TabSwipeOffset(swipe: swipe, tab: .braindump, width: screenWidth))
                     .transition(.opacity)
-                    .allowsHitTesting(tab == .today)
+                    .allowsHitTesting(showsDrawer)
                     .zIndex(1.5)
             }
             if fieldFocused {
@@ -518,7 +560,7 @@ struct RootView: View {
                 }
             }
             if !fieldFocused {
-                ShellTabs(tabs: tabs, selection: barSelection, onSelect: selectTab,
+                ShellTabs(tabs: tabs, selection: barSelection, onSelect: { swipe.finish(); selectTab($0) },
                           onReselect: reselect)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }

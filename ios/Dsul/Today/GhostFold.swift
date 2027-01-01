@@ -139,6 +139,7 @@ struct GhostFold: View {
             if isOpen(ghosts.count) && !rowsHidden {
                 ForEach(Array(ghosts.enumerated()), id: \.element.id) { index, ghost in
                     row(ghost, index: index)
+                        .keepsSideSwipe()
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             if planner.ghostOffers(.keep, ghost) {
                                 Button(GhostCopy.keep, systemImage: GhostCopy.symbol(.keep)) {
@@ -500,6 +501,7 @@ struct GhostSwipe: ViewModifier {
                 }
             }
             .clipped()
+            .keepsSideSwipe()
             .simultaneousGesture(
                 DragGesture(minimumDistance: 16)
                     .onChanged { value in
