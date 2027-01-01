@@ -163,6 +163,9 @@ test.describe('Omnibar', () => {
     // this row is the only way to reach the dialog on its habit type.
     await omnibar(page).fill('/habit');
     const row = omnibarPanel(page).locator('[data-command-id="create.habit"]');
+    // The typed name leads its row, and is underlined in the field once whole.
+    await expect(row.getByTestId('omnibar-command-name')).toHaveText('/habit');
+    await expect(omnibar(page)).toHaveAttribute('data-command-name', 'whole');
     await expect(row).toBeVisible({ timeout: 5_000 });
 
     await row.click();
