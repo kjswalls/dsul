@@ -99,7 +99,7 @@ export function ConversationView({
           <AskBlank phone={surface === 'phone'} compact={card} />
         </div>
       ) : state === 'loading' ? (
-        <div className="min-h-0 flex-1">
+        <div data-m-under-head="" className="min-h-0 flex-1">
           <TranscriptSkeleton />
         </div>
       ) : state === 'error' ? (
@@ -123,13 +123,15 @@ export function ConversationView({
 
 function Notice({ testId, children }: { testId: string; children: React.ReactNode }) {
   return (
-    <p
-      role="status"
-      data-testid={testId}
-      className="mx-5 mb-2 shrink-0 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
-    >
-      {children}
-    </p>
+    <div data-m-head-pin="" className="shrink-0 px-5 pb-2">
+      <p
+        role="status"
+        data-testid={testId}
+        className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+      >
+        {children}
+      </p>
+    </div>
   );
 }
 
