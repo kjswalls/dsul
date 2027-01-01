@@ -26,7 +26,9 @@ targets:
       properties:
         CFBundleDisplayName: dsul
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        # The build number, from the build setting below, so the TestFlight
+        # workflow's CURRENT_PROJECT_VERSION override reaches the bundle.
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -85,6 +87,7 @@ targets:
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Lime
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
   DsulTests:
     type: bundle.unit-test
     platform: iOS
