@@ -3,8 +3,9 @@ import SwiftUI
 
 /// A blank chat's page (Kirby, 2026-12-31; web components/ai/ask/ask-blank.tsx):
 /// "Morning, Kirby" under the frosted relay field (`AskGlow`, which AskView
-/// draws behind the scroll), and nothing else. The suggestions and the field
-/// are the foot's. While the keyboard is up the greeting steps out (2027-01-01).
+/// draws behind the scroll), the mascot standing over it (Kirby, 2027-01-02),
+/// and nothing else. The suggestions and the field are the foot's. While the
+/// keyboard is up the greeting and the mascot step out.
 struct AskBlank: View {
     var greeting: String
     @Environment(\.pageShowing) private var showing
@@ -14,6 +15,9 @@ struct AskBlank: View {
     /// Where the greeting starts, from the screen's top edge: the web's own
     /// offset under its header line, which ends at 100.
     private static let greetingTop: CGFloat = 362
+    /// Sign-in's own size, and its gap over the greeting.
+    private static let mascot: CGFloat = 60
+    private static let mascotGap: CGFloat = 18
 
     var body: some View {
         Text(greeting)
@@ -24,6 +28,13 @@ struct AskBlank: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: typing)
             .padding(.top, Self.greetingTop)
             .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) {
+                // By size, never a fade: its light is lime.
+                FrostMascot(size: Self.mascot, paused: typing || !showing)
+                    .scaleEffect(typing ? 0.001 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: typing)
+                    .padding(.top, Self.greetingTop - Self.mascot - Self.mascotGap)
+            }
             .modifier(KeyboardUp(up: $typing, listening: showing))
     }
 }

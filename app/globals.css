@@ -8585,6 +8585,14 @@ body {
 .mobile-ground[data-keyboard] [data-ask-blank=''] [data-ask-greeting] {
   opacity: 0;
 }
+/* The mascot over it steps out too, by size: its light is lime, which never
+   fades. */
+.mobile-ground [data-ask-mascot] {
+  transition: scale 0.24s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.mobile-ground[data-keyboard] [data-ask-mascot] {
+  scale: 0;
+}
 .mobile-ground[data-keyboard] [data-ask-home]:has([data-ask-glow]) [data-ask-foot] {
   border-color: transparent;
 }
@@ -8593,11 +8601,11 @@ body {
   visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  .mobile-ground :is(.ask-hint, [data-ask-blank] [data-ask-greeting]) {
+  .mobile-ground :is(.ask-hint, [data-ask-mascot], [data-ask-blank] [data-ask-greeting]) {
     transition: none;
   }
 }
-[data-reduce-motion='true'] .mobile-ground :is(.ask-hint, [data-ask-blank] [data-ask-greeting]) {
+[data-reduce-motion='true'] .mobile-ground :is(.ask-hint, [data-ask-mascot], [data-ask-blank] [data-ask-greeting]) {
   transition: none;
 }
 

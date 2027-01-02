@@ -12,6 +12,8 @@
 .mascot {
   --mascot-body: oklch(0.87 0.19 125);
   --mascot-eye: oklch(0.24 0.045 135);
+  /* How far a glance carries the face, in its own size. */
+  --mascot-glance: 9%;
   position: relative;
   flex: none;
   /* The body's foot and glow are sized off the mascot's own width (cqw). */
@@ -89,11 +91,11 @@
   }
   18%,
   26% {
-    transform: translate(-9%, 0);
+    transform: translate(calc(-1 * var(--mascot-glance)), 0);
   }
   48%,
   56% {
-    transform: translate(9%, 0);
+    transform: translate(var(--mascot-glance), 0);
   }
   78%,
   86% {
@@ -112,10 +114,186 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mascot-body,
-  .mascot-face,
-  .mascot-eye {
-    animation: none;
+/*
+ * Frost (M1, Kirby 2027-01-02): the phone's frosted key with the face on a
+ * sunken plate. Grey and see-through at rest; the one bit of colour is the
+ * little light. `data-mood='happy'` is a tap's moment: arched eyes, a wider
+ * smile, two hops, and the relay's colours drifting underneath.
+ */
+.mascot[data-look='frost'] {
+  --mascot-body: oklch(0.995 0 0 / 60%);
+  --mascot-eye: oklch(0.24 0.012 272);
+  --mascot-eye-glow: transparent;
+  --mascot-blush: oklch(0.75 0.12 15 / 45%);
+  --mascot-edge: oklch(0.24 0.012 272 / 9%);
+  --mascot-lip: oklch(0 0 0 / 14%);
+  --mascot-plate: oklch(0 0 0 / 4%);
+  --mascot-glance: 6.6%;
+}
+.dark .mascot[data-look='frost'] {
+  --mascot-body: oklch(0.36 0.006 286 / 58%);
+  --mascot-eye: oklch(0.96 0.003 286);
+  --mascot-eye-glow: oklch(1 0 0 / 30%);
+  --mascot-blush: oklch(0.75 0.1 15 / 45%);
+  --mascot-edge: oklch(1 0 0 / 22%);
+  --mascot-lip: oklch(1 0 0 / 10%);
+  --mascot-plate: oklch(0 0 0 / 10%);
+}
+.mascot[data-look='frost'] .mascot-body {
+  background: var(--mascot-body);
+  -webkit-backdrop-filter: blur(5cqw) saturate(1.4);
+  backdrop-filter: blur(5cqw) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 0.5px var(--mascot-edge),
+    inset 0 1px 0 oklch(1 0 0 / 30%),
+    inset 0 -10cqw 0 var(--mascot-lip),
+    inset 0 -10.8cqw 0 oklch(1 0 0 / 16%);
+}
+.mascot-plate {
+  position: absolute;
+  inset: 10% 13% 25%;
+  border-radius: 20%;
+  background: var(--mascot-plate);
+  box-shadow:
+    inset 0 1.2cqw 3cqw oklch(0 0 0 / 22%),
+    inset 0 0 0 0.3cqw oklch(1 0 0 / 10%);
+}
+.mascot[data-look='frost'] .mascot-eye {
+  top: 25.5%;
+  width: 17%;
+  height: 26%;
+  filter: drop-shadow(0 0 3cqw var(--mascot-eye-glow));
+}
+/* The catchlight, so the eyes read as wet rather than as holes. */
+.mascot[data-look='frost'] .mascot-eye::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  top: 11%;
+  width: 36%;
+  height: 20%;
+  border-radius: 50%;
+  background: oklch(1 0 0 / 85%);
+}
+.mascot[data-look='frost'] .mascot-eye[data-side='l'] {
+  left: 23%;
+}
+.mascot[data-look='frost'] .mascot-eye[data-side='r'] {
+  left: 60%;
+}
+.mascot[data-look='frost'] .mascot-mouth {
+  left: 39.6%;
+  top: 49.5%;
+  width: 20.7%;
+  height: 10.3%;
+  filter: drop-shadow(0 0 3cqw var(--mascot-eye-glow));
+  transition: scale 0.16s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.mascot-arc {
+  position: absolute;
+  top: 30%;
+  width: 16%;
+  height: 16%;
+  overflow: visible;
+  visibility: hidden;
+  filter: drop-shadow(0 0 3cqw var(--mascot-eye-glow));
+}
+.mascot-arc[data-side='l'] {
+  left: 23.5%;
+}
+.mascot-arc[data-side='r'] {
+  left: 60.5%;
+}
+.mascot-blush {
+  position: absolute;
+  top: 52.5%;
+  width: 11%;
+  height: 5%;
+  border-radius: 50%;
+  background: var(--mascot-blush);
+  filter: blur(1.2cqw);
+}
+.mascot-blush[data-side='l'] {
+  left: 24.8%;
+}
+.mascot-blush[data-side='r'] {
+  left: 64.2%;
+}
+.mascot-led {
+  position: absolute;
+  left: 81.5%;
+  top: 78%;
+  width: 3.5%;
+  height: 3.5%;
+  border-radius: 50%;
+  background: oklch(0.86 0.17 125);
+}
+.dark .mascot-led {
+  background: oklch(0.97 0.05 125);
+  box-shadow: 0 0 3cqw oklch(0.9 0.2 125);
+}
+.mascot-glow {
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  bottom: -11%;
+  height: 30%;
+  border-radius: 40%;
+  background: linear-gradient(
+      90deg,
+      oklch(0.85 0.2 125),
+      oklch(0.75 0.13 190),
+      oklch(0.68 0.15 265),
+      oklch(0.76 0.14 55),
+      oklch(0.82 0.13 85),
+      oklch(0.85 0.2 125)
+    )
+    0 0 / 300% 100%;
+  filter: blur(7cqw);
+  /* Out from under the key and back, never faded: some of it is lime. */
+  scale: 0;
+  transition: scale 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mascot[data-mood='happy'] {
+  animation: mascot-hop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1) 2;
+}
+.mascot[data-mood='happy'] .mascot-glow {
+  scale: 1;
+  animation: mascot-drift 7s linear infinite;
+}
+.mascot[data-mood='happy'] .mascot-eye {
+  visibility: hidden;
+}
+.mascot[data-mood='happy'] .mascot-arc {
+  visibility: visible;
+}
+.mascot[data-mood='happy'] .mascot-mouth {
+  scale: 1.28;
+}
+
+@keyframes mascot-hop {
+  0%,
+  100% {
+    transform: none;
   }
+  40% {
+    transform: translateY(-9%);
+  }
+}
+@keyframes mascot-drift {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot,
+  .mascot * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+[data-reduce-motion='true'] :is(.mascot, .mascot *) {
+  animation: none !important;
+  transition: none !important;
 }
