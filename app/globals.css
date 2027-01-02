@@ -1279,6 +1279,11 @@
   --m-select-h: 56px;
   /* The field while it has the caret: a text line over a line of keys. */
   --m-field-open-h: 88px;
+  /* Its keys sit 10 in, so their corners nest in its rounder ones (20 - 10),
+     and its words 14 in (Kirby, 2027-01-02: tight on the sides at 6 and 10).
+     Pad, text line, gap, key, pad: 10 + 26 + 8 + 34 + 10 is the 88. */
+  --m-field-open-pad: 10px;
+  --m-field-open-line: 26px;
   /* The open field is frosted glass, rounder than at rest (Kirby's "Frost,
      lined up", 2026-12-25). */
   --m-field-open-radius: 20px;
@@ -1442,12 +1447,12 @@
 :root[data-kbtry='5'] .mobile-ground[data-keyboard]:has([data-chat-dock-field]) {
   --m-bar-bottom: 28px;
 }
-/* Trials 8 to 10: Ask's open box is 34px tall around a 22px line, and iOS
-   slid the page by 12 on a tap. 8: the box hugs its line, the row kept by a
+/* Trials 8 to 10: Ask's open box was 34px tall around a 22px line (26 since
+   2027-01-02), and iOS slid the page by 12 on a tap. 8: the box hugs its line, the row kept by a
    margin. 9: the box is no scroller of its own. 10: both. */
 :root:is([data-kbtry='8'], [data-kbtry='10']) .mobile-ground [data-m-grow]:focus-within > textarea[data-m-grow-text] {
   min-height: 22px;
-  margin-bottom: calc(var(--m-field-key) - 22px);
+  margin-bottom: calc(var(--m-field-open-line) - 22px);
 }
 :root:is([data-kbtry='9'], [data-kbtry='10']) .mobile-ground [data-m-grow] > textarea[data-m-grow-text] {
   overflow: hidden;
@@ -2453,15 +2458,16 @@
   transition:
     height var(--m-kb-dur) var(--m-kb-ease),
     min-height var(--m-kb-dur) var(--m-kb-ease),
+    padding var(--m-kb-dur) var(--m-kb-ease),
     border-radius var(--m-kb-dur) var(--m-kb-ease),
     background-color var(--m-kb-dur) var(--m-kb-ease),
     translate 0.15s;
 }
 /* At rest the keys sit on the field's foot, one pad up from it. With one
    line that is the same place as centred (the field is a key plus a pad
-   above and below), and it is where they already are in the open field, so
+   above and below), and the open field's keys hold to its foot too, so
    folding back they ride down with the foot instead of jumping to the middle
-   first. The pad is the open field's too, so it never changes mid-fold; with
+   first. The open field's wider pad eases in and out on the same curve; with
    none the + sat flush on the foot (Kirby, 2026-12-25). */
 .mobile-ground [data-m-grow] {
   padding-block: var(--m-field-pad);
@@ -2505,6 +2511,7 @@
   display: none;
 }
 .mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) {
+  --m-field-pad: var(--m-field-open-pad);
   align-content: space-between;
   align-items: center;
 }
@@ -2518,9 +2525,10 @@
   order: -1;
   flex: 1 0 100%;
   align-self: auto;
-  min-height: var(--m-field-key);
+  min-height: var(--m-field-open-line);
   margin-block: 0;
-  padding-inline: calc(var(--m-field-pad) + 2px);
+  /* 14 from the field's edge: its pad, less the text box's own 4 (-mx-1). */
+  padding-inline: 8px;
 }
 .mobile-ground [data-m-grow]:is(:focus-within, [data-m-live]) [data-m-grow-mid] {
   display: flex;
@@ -2634,7 +2642,7 @@
   /* The textarea's own box: it sits 4px out on each side (-mx-1). */
   inset-inline: calc(var(--m-field-pad) - 4px);
   max-height: 120px;
-  padding-inline: calc(var(--m-field-pad) + 2px);
+  padding-inline: 8px;
   overflow: hidden;
   font-size: 16px;
   line-height: 22px;
