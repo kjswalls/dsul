@@ -118,8 +118,10 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   const trayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setMounted(true), []);
+  // Braindump is a page of its own over Today, with its own top row.
+  const shown = Boolean(swiping) || (activeTab === 'today' && !braindumpOpen);
   // Held while the card is out: it lies over the list, which stays put.
-  useShellVar(headerRef, '--m-head-h', menuOpen);
+  useShellVar(headerRef, '--m-head-h', menuOpen, shown);
 
   const week = weekOf(selectedDate, weekStartDay);
 
@@ -150,8 +152,7 @@ export function MobileHeader({ settingsHref }: MobileHeaderProps) {
   // frost instead of the fade.
   const parts = scope === 'day' && layout === 'buckets';
 
-  // Braindump is a page of its own over Today, with its own top row.
-  if (!swiping && (activeTab !== 'today' || braindumpOpen)) return null;
+  if (!shown) return null;
 
   return (
     <header

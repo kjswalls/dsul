@@ -83,7 +83,7 @@ private struct ShellTopChrome<Leading: View, Title: View, Trailing: View>: ViewM
                         FrostBand(height: keysTop + ShellMetrics.keySize + 12 + FrostBand.fade)
                             .transition(.opacity)
                     case .clear:
-                        ClearFade(height: keysTop + ShellMetrics.keySize + 12 + FrostBand.fade)
+                        ClearFade(height: ClearFade.height(keysTop: keysTop))
                             .transition(.opacity)
                     case .none:
                         EmptyView()
@@ -149,8 +149,13 @@ private struct FrostBand: View {
 
 /// G4's fade to clear: the page colour, solid at the top, 85% by 40% of the
 /// way down, gone at the foot. No blur, so rows come into view sharp.
-private struct ClearFade: View {
+struct ClearFade: View {
     var height: CGFloat
+
+    /// Its height behind keys whose top edge is `keysTop`.
+    static func height(keysTop: CGFloat) -> CGFloat {
+        keysTop + ShellMetrics.keySize + 12 + FrostBand.fade
+    }
 
     var body: some View {
         LinearGradient(stops: [
@@ -164,10 +169,30 @@ private struct ClearFade: View {
     }
 }
 
+/// The same fade with Display's chips under the keys: near solid from the
+/// screen's top to the chips' foot, and clear 28pt under it, so a row passing
+/// between the title and the chips never reads clearly (Kirby, 2026-12-30;
+/// phone web's `.m-head:has([data-testid='display-chips']) > .m-head-fade`).
+/// Drawn behind the chips, which hang it from their own foot.
+struct ChipsFade: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [ShellColors.paper, ShellColors.paper.opacity(0.92)],
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [ShellColors.paper.opacity(0.92), ShellColors.paper.opacity(0)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: FrostBand.fade)
+        }
+        .padding(.bottom, -FrostBand.fade)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The page colour behind the title: solid to 80% of its height, then
 /// clear; and across, clear at the corners (to 78pt from the left and from
 /// 66pt off the right), solid from 128pt in on each side.
-/// Braindump's page draws it under its own title row too.
 struct TopFade: View {
     var height: CGFloat
 

@@ -122,7 +122,7 @@ struct BraindumpDrawerView: View {
         .padding(.top, keysTop)
         .frame(maxWidth: .infinity, alignment: .top)
         .background(alignment: .top) {
-            TopFade(height: ShellMetrics.topFadeHeight + keysTop - ShellMetrics.keysTop)
+            ClearFade(height: ClearFade.height(keysTop: keysTop))
         }
         .ignoresSafeArea(edges: .top)
     }

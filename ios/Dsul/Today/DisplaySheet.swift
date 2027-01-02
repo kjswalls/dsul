@@ -337,6 +337,9 @@ struct DisplayKey: View {
 /// (phone web's display-chips.tsx, C1): a tap opens Display, the X takes
 /// that one setting off.
 struct DisplayChips: View {
+    /// Draws the page's fade behind itself and the top line (`ChipsFade`).
+    /// Not on Buckets, which has a frost of its own there.
+    var fades: Bool
     var open: () -> Void
 
     @Environment(SamplePlanner.self) private var planner
@@ -386,6 +389,7 @@ struct DisplayChips: View {
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.hidden)
+            .background { if fades { ChipsFade() } }
             .accessibilityLabel("Display settings")
         }
     }

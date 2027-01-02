@@ -38,17 +38,18 @@ struct TodayView: View {
         NavigationStack(path: $path) {
             TimelineView(.everyMinute) { context in
                 content(nowMin: planner.minuteOfDay(context.date))
-                    // What Display has set, as chips under the top line
-                    // (phone web's C1), on every layout; nothing while
-                    // nothing is set.
-                    .safeAreaBar(edge: .top) {
-                        DisplayChips(open: openDisplay)
-                    }
                     .modifier(DayGlide(place: DayGlide.Place(
                         scope: effectiveScope,
                         day: effectiveScope == .week
                             ? weekStartOf(planner.selectedDay, planner.settings.weekStartDay)
                             : planner.selectedDay)))
+                    // What Display has set, as chips under the top line
+                    // (phone web's C1), on every layout; nothing while
+                    // nothing is set. Outside the glide, as the title is: a new
+                    // day moves the rows, not what sits over them.
+                    .safeAreaBar(edge: .top) {
+                        DisplayChips(fades: layout != .buckets, open: openDisplay)
+                    }
             }
             .navigationDestination(for: OrganizeRoute.self) { route in
                 OrganizeDestination(route: route, path: $path)
@@ -88,7 +89,8 @@ struct TodayView: View {
             // phone's own top bar. The date on the left as a small calendar
             // tile and the weekday, Display, Organize and the avatar as bare
             // icons on the right (Display came over 2026-12-28).
-            .shellTopChrome(band: menuOpen || layout == .buckets ? .none : .clear, line: true) {
+            // Chips bring the fade with them, down to their own foot.
+            .shellTopChrome(band: menuOpen || layout == .buckets || planner.display.activeCount > 0 ? .none : .clear, line: true) {
                 EmptyView()
             } title: {
                 HStack(spacing: 0) {
