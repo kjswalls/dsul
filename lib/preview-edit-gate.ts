@@ -25,6 +25,9 @@
  *           unfolds it. Only the view changes (view-store), nothing is queued.
  *           Like `open`, it never reaches a control inside the head (the
  *           name, which opens the container), so the chevron carries `tap`.
+ *   swipe   the phone's Buckets: a finger landing on its open space, so a
+ *           sideways swipe still walks the parts. Never one on a row, a
+ *           control or anything with a mark of its own.
  *
  * Keys are the one place the gate is narrow on purpose. Focus can now sit inside
  * the view (a checkbox takes it on click), and a key stopped here never reaches
@@ -32,7 +35,7 @@
  * a sensor acts on are stopped; the rest pass through to the document.
  */
 
-export type PreviewOkMark = 'tap' | 'rename' | 'drag' | 'open' | 'field' | 'fold';
+export type PreviewOkMark = 'tap' | 'rename' | 'drag' | 'open' | 'field' | 'fold' | 'swipe';
 
 /** What a `drag` mark lets through: a press, its release, the hover around it. */
 const DRAG_EVENTS: ReadonlySet<string> = new Set([
@@ -108,7 +111,7 @@ const ROW_KEYS = new Set([
   'Backspace',
 ]);
 
-const MARKS: ReadonlySet<string> = new Set(['tap', 'rename', 'drag', 'open', 'field', 'fold']);
+const MARKS: ReadonlySet<string> = new Set(['tap', 'rename', 'drag', 'open', 'field', 'fold', 'swipe']);
 
 /** Marks that count only when no control sits between the target and the mark. */
 const ROW_ONLY: ReadonlySet<string> = new Set(['open', 'fold']);
@@ -119,27 +122,32 @@ const ROW_ONLY: ReadonlySet<string> = new Set(['open', 'fold']);
  * "draggable"`: that is the row or block pane itself, not a control inside it.
  */
 const CONTROL = 'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"]';
+/** Rows on the phone, whose touches are their own (lib/tab-swipe.ts). */
+const PHONE_ROW = '[data-phone-row], [data-ghost-row]';
 const DRAGGABLE = '[aria-roledescription="draggable"]';
 
 /**
  * Every mark on `target` and its ancestors up to `root`. `open` is the one
  * exception: it counts only when no control sits between the target and the
  * marked row, so a row's own unmarked keys (a braindump Delete, a ⋯ that opens
- * a sheet) do not take its click.
+ * a sheet) do not take its click. `swipe` is stricter: open space only.
  */
 function marksOf(target: EventTarget | null, root: Element): Set<PreviewOkMark> {
   const out = new Set<PreviewOkMark>();
   let el: Element | null = target instanceof Element ? target : null;
   let underControl = false;
+  let onRow = false;
   while (el && el !== root) {
     const mark = el.getAttribute('data-preview-ok');
     if (mark) {
       for (const m of mark.split(/\s+/)) {
         if (!MARKS.has(m) || (ROW_ONLY.has(m) && underControl)) continue;
+        if (m === 'swipe' && (underControl || onRow || out.size > 0)) continue;
         out.add(m as PreviewOkMark);
       }
     }
     if (el.matches(CONTROL) && !el.matches(DRAGGABLE)) underControl = true;
+    if (el.matches(PHONE_ROW)) onRow = true;
     el = el.parentElement;
   }
   return el === root ? out : new Set();
@@ -159,6 +167,7 @@ export function previewEventAllowed(type: string, mark: PreviewOkMark | null): b
   if (mark === 'drag') return DRAG_EVENTS.has(type);
   if (mark === 'open') return type === 'click';
   if (mark === 'fold') return type === 'click';
+  if (mark === 'swipe') return type === 'touchstart';
   return false;
 }
 

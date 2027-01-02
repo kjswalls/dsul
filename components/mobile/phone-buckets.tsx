@@ -50,7 +50,7 @@ export function PhoneBuckets({ activeId }: { activeId: string | null }) {
   // Past its first and last part a swipe is the tabs' (lib/tab-swipe.ts).
   const steps = ([1, -1] as const).filter((dir) => stepPart(part, dir) !== part).join(' ');
   return (
-    <div data-testid="phone-buckets" data-part={part} data-swipe-steps={steps} className="flex min-h-0 flex-1 flex-col" {...handlers}>
+    <div data-testid="phone-buckets" data-part={part} data-swipe-steps={steps} data-preview-ok="swipe" className="flex min-h-0 flex-1 flex-col" {...handlers}>
       <DayBuckets activeId={activeId} phone={{ part, nowPart, onPick: pick }} />
     </div>
   );
