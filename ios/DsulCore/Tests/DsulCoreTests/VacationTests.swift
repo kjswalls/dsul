@@ -25,6 +25,21 @@ import Testing
         #expect(upcomingAway([over, coming], today: today)?.id == "c")
     }
 
+    /// tests/unit/away.test.ts, "vacationTasks", on the same trips.
+    @Test func theLastTripsTasksHaveAHeadingForTwoWeeks() {
+        let a = UUID(), b = UUID()
+        func trip(_ end: String?, _ tasks: [UUID: String], settled: String? = "2026-10-01T08:00:00Z") -> AwayPeriod {
+            AwayPeriod(id: end ?? "open", startsOn: "2026-09-01", endsOn: end, fromTrip: tasks, settledAt: settled)
+        }
+        #expect(vacationTasks([], today: today) == nil)
+        #expect(vacationTasks([trip("2026-09-27", [a: "2026-09-20"])], today: today) == [a: "2026-09-20"])
+        #expect(vacationTasks([trip("2026-09-26", [a: "2026-09-20"])], today: today) == nil)
+        #expect(vacationTasks([trip("2026-10-01", [a: "2026-09-20"], settled: nil)], today: today) == nil)
+        #expect(vacationTasks([trip(nil, [a: "2026-09-20"])], today: today) == nil)
+        #expect(vacationTasks([trip("2026-10-01", [a: "2026-09-20"]), trip("2026-10-09", [b: "2026-10-08"]),
+                               trip("2026-10-10", [:])], today: today) == [b: "2026-10-08"])
+    }
+
     @Test func keepsWhatWasDoneEveryDayThisMonth() {
         let month = (1...30).map { today.adding(days: -$0).description }
         let meds = habit("Meds", done: month)

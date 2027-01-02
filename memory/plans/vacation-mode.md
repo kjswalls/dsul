@@ -31,7 +31,7 @@ is memory/handoffs/vacation-mode/plan.md, and is superseded where this file diff
   first (waves on days 2, 4 and 6, stored in `returns`). The line then reads "Welcome
   back. Habits return a few a day, all back by Mon. · Bring everything back". Tasks
   that came due while away move to the braindump on the first open after the trip,
-  once, and sit in "From the trip" under the day each was due, for two weeks.
+  once, and sit in "From vacation" (a folding heading in the list, each row saying "was Dec 31"), for two weeks.
 - **Beeminder.** Warn only: the card says when a paused habit is on Beeminder, which
   needs 7 days' notice for a break. A held habit sends no datapoint.
 

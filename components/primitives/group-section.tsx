@@ -36,6 +36,8 @@ export function GroupSection({
   className,
   variant = 'sidebar',
   forceOpen = false,
+  icon,
+  count,
 }: {
   label: string;
   /**
@@ -68,6 +70,10 @@ export function GroupSection({
    * dragged item is about to land in, so the slot it lights is on screen.
    */
   forceOpen?: boolean;
+  /** A glyph of the section's own, in place of the one its name resolves to. */
+  icon?: React.ReactNode;
+  /** How many rows it holds, in the meta ink after the label. */
+  count?: number;
 }) {
   const isCanvas = variant === 'canvas';
   const [collapsedByUser, setCollapsed] = useState(false);
@@ -174,10 +180,10 @@ export function GroupSection({
         isCanvas ? BUCKET_LABEL_INK : 'text-foreground/70'
       )}
     >
-      {!isCanvas && (
-        <CategoryIcon glyph={glyph} name={label} className="mr-0.5 shrink-0 text-foreground/70" />
-      )}
+      {!isCanvas &&
+        (icon ?? <CategoryIcon glyph={glyph} name={label} className="mr-0.5 shrink-0 text-foreground/70" />)}
       <span className={cn(gate && 'truncate')}>{label}</span>
+      {count !== undefined && <span className="font-normal tabular-nums text-muted-foreground">{count}</span>}
       <ChevronDown
         className={cn(
           'h-3 w-3 shrink-0 text-muted-foreground transition-transform',

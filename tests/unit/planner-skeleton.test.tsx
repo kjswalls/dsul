@@ -488,9 +488,9 @@ describe('braindump list while previewing', () => {
     // in Organize's rail, so nothing here says it.
     expect(screen.queryByTestId('braindump-paused')).toBeNull();
 
-    // The list and the trip receipt's wrapper; the header, the receipt slot and
+    // The list alone; the header, the receipt slot and
     // the quick-add are live.
-    expect(section.querySelectorAll('[inert]')).toHaveLength(2);
+    expect(section.querySelectorAll('[inert]')).toHaveLength(1);
     const quickAdd = screen.getByTestId('braindump-quick-add');
     expect(quickAdd.closest('[inert]')).toBeNull();
     expect(quickAdd.dataset.settleKey).toBe('braindump:quickadd');

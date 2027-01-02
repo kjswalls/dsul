@@ -9,7 +9,7 @@ import { awayInputsNow } from '@/lib/away-actions';
 
 /**
  * The first open after a trip: the tasks that came due while you were away
- * move to the braindump ("From the trip"), once.
+ * move to the braindump ("From vacation"), once.
  *
  * Waits for both loads, the planner's (so the move reads fresh rows) and the
  * trips' (so a trip is never missed), then hands the store the planner's
