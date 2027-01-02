@@ -4509,7 +4509,7 @@ body {
   initial-value: transparent;
 }
 
-:is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-ink: oklch(0.62 0.135 85);
   --ask-icon-lit: var(--ai);
   --ask-icon-accent: var(--lime-solid);
@@ -4519,7 +4519,7 @@ body {
   --ask-icon-unlit: var(--ink-1);
   --ask-icon-unlit-mid: var(--ink-2);
 }
-.dark :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+.dark :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-ink: var(--ai);
   --ask-icon-pair: oklch(0.84 0.12 190);
   --ask-icon-pair-ink: var(--ask-icon-pair);
@@ -4527,26 +4527,26 @@ body {
 /* Each look's partner: light from its light relay colour, dark from its glow
    (Sorbet's is a deep rose beside the pink; an apricot read rust there). The
    tints keep Paper's and Night's. */
-:root[data-look-light='studio']:not(.dark) :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:root[data-look-light='studio']:not(.dark) :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-pair: oklch(0.65 0.13 225);
   --ask-icon-pair-ink: var(--ask-icon-pair);
 }
-:root[data-look-light='sorbet']:not(.dark) :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:root[data-look-light='sorbet']:not(.dark) :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-pair: oklch(0.64 0.15 18);
 }
-:root[data-look-dark='terminal'].dark :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:root[data-look-dark='terminal'].dark :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-pair: oklch(0.86 0.12 90);
 }
-:root[data-look-dark='dusk'].dark :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:root[data-look-dark='dusk'].dark :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-pair: oklch(0.76 0.12 350);
 }
 /* After the looks, and as specific: Notepad Retro's skin re-points the accent
    under whichever look is on, so its partner has to win over theirs too. */
-:root:not(.dark) [data-layout-skin='retro'] :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:root:not(.dark) [data-layout-skin='retro'] :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-pair: oklch(0.66 0.11 210);
   --ask-icon-pair-ink: var(--ask-icon-pair);
 }
-:root.dark [data-layout-skin='retro'] :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile], [data-ask-tiles]) {
+:root.dark [data-layout-skin='retro'] :is([data-ask-opener], [data-ask-mark], [data-do-key], [data-agent-chip], [data-ai-relay], [data-ai-chip], [data-ask-count], [data-ai-tile]) {
   --ask-icon-pair: oklch(0.8 0.1 215);
 }
 
@@ -8540,10 +8540,10 @@ body {
 /* ─── Ask under a keyboard ──────────────────────────────────────────────────
    While the phone's keyboard is up, Ask's blank page goes quiet (Kirby,
    2027-01-01): the question line slides down behind the box, the greeting
-   steps out, the foot draws no line across the tiles (which pale and thin out
-   by themselves, ask-tiles.tsx), and the suggestions go at the first letter,
+   steps out, the foot draws no line across the page, the frost over the field
+   thickens (.ask-glow, below), and the suggestions go at the first letter,
    keeping their place so nothing jumps. All of it is back when the keyboard is
-   gone. Words and lines only: no lime is faded here. */
+   gone. Words, lines and frost only: no lime is faded here. */
 .mobile-ground .ask-hint {
   transition:
     margin-bottom 0.24s var(--ease-out-quart, ease-out),
@@ -8559,7 +8559,7 @@ body {
 .mobile-ground[data-keyboard] [data-ask-blank=''] [data-ask-greeting] {
   opacity: 0;
 }
-.mobile-ground[data-keyboard] [data-ask-home]:has([data-ask-tiles]) [data-ask-foot] {
+.mobile-ground[data-keyboard] [data-ask-home]:has([data-ask-glow]) [data-ask-foot] {
   border-color: transparent;
 }
 .mobile-ground[data-keyboard]:has([data-testid='chat-dock-input']:not(:placeholder-shown))
@@ -8572,6 +8572,37 @@ body {
   }
 }
 [data-reduce-motion='true'] .mobile-ground :is(.ask-hint, [data-ask-blank] [data-ask-greeting]) {
+  transition: none;
+}
+
+/* The frosted relay field over a blank chat (components/ai/ask/ask-glow.tsx):
+   .m-settings-glow's frost and mask, taller, so it clears just over the
+   greeting. The phone's page line draws no fade over it: there are no rows to
+   hide under it, and the field runs up behind the title as it does on
+   Settings. */
+.ask-glow {
+  height: 340px;
+  -webkit-mask: linear-gradient(to bottom, #000 0 45%, transparent);
+  mask: linear-gradient(to bottom, #000 0 45%, transparent);
+}
+.ask-glow-frost {
+  background-color: color-mix(in oklab, var(--background) 70%, transparent);
+  backdrop-filter: blur(11px) saturate(1.2);
+  -webkit-backdrop-filter: blur(11px) saturate(1.2);
+  transition: background-color 0.3s;
+}
+.mobile-ground[data-keyboard] .ask-glow-frost {
+  background-color: color-mix(in oklab, var(--background) 84%, transparent);
+}
+.mobile-ground [data-ask-tab]:has([data-ask-glow]) .m-page-fade {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-glow-frost {
+    transition: none;
+  }
+}
+[data-reduce-motion='true'] .ask-glow-frost {
   transition: none;
 }
 

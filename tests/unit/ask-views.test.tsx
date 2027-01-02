@@ -1725,7 +1725,7 @@ describe('a new chat', () => {
     await timers();
     expect(heading()).toHaveTextContent(/^New chat$/);
     const empty = screen.getByTestId('new-chat-empty');
-    expect(empty.querySelector('[data-ask-tiles]')).not.toBeNull();
+    expect(view().querySelector('[data-ask-glow]')).not.toBeNull();
     expect(empty.querySelector('[data-ask-greeting]')).toHaveClass('font-serif');
     // Its box is asked for, and it sits under the greeting and the chips.
     expect(document.activeElement).toBe(askBox());

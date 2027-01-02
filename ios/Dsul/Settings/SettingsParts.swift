@@ -32,7 +32,7 @@ struct SettingsScreen<Content: View>: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaBar(edge: .top) { bar }
-        .background(alignment: .top) { if glows { SettingsGlow(height: 210) } }
+        .background(alignment: .top) { if glows { RelayGlow(height: 210) } }
         .background(ShellColors.sheetGround.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)

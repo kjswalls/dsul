@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { BoundComposer } from '@/components/ai/bound-composer';
 import { ChatTranscript, TranscriptSkeleton } from '@/components/ai/chat-transcript';
 import { AskBlank } from '@/components/ai/ask/ask-blank';
+import { AskGlow } from '@/components/ai/ask/ask-glow';
 import { NewChatChips } from '@/components/ai/ask/new-chat-empty';
 import { ProposalCard } from '@/components/ai/proposal-card';
 import { resolveConversationId, useConversationsStore } from '@/lib/conversations-store';
@@ -86,7 +87,8 @@ export function ConversationView({
   const card = useProposalStore((s) => s.status !== 'idle' && s.lastRequest?.surface === `conv:${id}`);
 
   return (
-    <div data-ask-conversation={id} className="flex min-h-0 flex-1 flex-col">
+    <div data-ask-conversation={id} className="relative flex min-h-0 flex-1 flex-col">
+      {isNew && !card ? <AskGlow phone={surface === 'phone'} /> : null}
       {gone ? <Notice testId="conversation-gone">This conversation was deleted.</Notice> : null}
       {itemGone && !gone ? <Notice testId="conversation-item-gone">The item this was about is gone.</Notice> : null}
       {isNew ? (

@@ -20,6 +20,8 @@ struct RelayField: View {
     var pitch: Double = 18
     var period: Double = 7.2
     var level: Double = 1
+    /// Holds the frame it is on, for a page kept built behind another.
+    var paused = false
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -36,8 +38,8 @@ struct RelayField: View {
         let still = holdsStill
         // Paused, too, in the background, so the breathing never costs a
         // frame nobody sees.
-        let paused = still || scenePhase == .background
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { context in
+        let holds = paused || still || scenePhase == .background
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: holds)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             Canvas(rendersAsynchronously: true) { gc, size in
                 draw(in: &gc, size: size, t: t, dark: dark, still: still, palette: palette)

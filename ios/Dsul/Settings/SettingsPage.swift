@@ -150,17 +150,22 @@ enum SettingsWords {
 }
 
 /// H1b: the relay field behind the header and the account row, under heavy
-/// frost (the sheet's ground at 70% over a blur), solid to just past the account
-/// row and gone by the first group. Still under Reduce Motion and in Low
+/// frost (the ground at 70% over a blur), solid to just past the account row
+/// and gone by the first group. A blank chat wears it too, taller and on the
+/// page's own ground (`AskGlow`, Kirby 2027-01-02). Still under Reduce Motion and in Low
 /// Power Mode (RelayField's rule).
-struct SettingsGlow: View {
+struct RelayGlow: View {
     var height: CGFloat
+    var ground: Color = ShellColors.sheetGround
+    /// How much of the ground lies over the field.
+    var frost: Double = 0.7
+    var paused = false
 
     var body: some View {
         ZStack {
-            RelayField(focalX: 0.5, focalY: 0.2, pitch: 18, period: 8)
+            RelayField(focalX: 0.5, focalY: 0.2, pitch: 18, period: 8, paused: paused)
                 .blur(radius: 3)
-            ShellColors.sheetGround.opacity(0.7)
+            ground.opacity(frost)
         }
         .frame(height: height)
         .mask {
