@@ -27,6 +27,8 @@ describe('Ask box attribute trials', () => {
     const { markKbTry } = await import('@/lib/kb-try');
     markKbTry(5);
     expect(document.documentElement.dataset.kbtry).toBe('5');
+    markKbTry(8);
+    expect(document.documentElement.dataset.kbtry).toBe('8');
     markKbTry(1);
     expect(document.documentElement.dataset.kbtry).toBeUndefined();
   });

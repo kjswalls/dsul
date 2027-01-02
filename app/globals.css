@@ -1442,6 +1442,16 @@
 :root[data-kbtry='5'] .mobile-ground[data-keyboard]:has([data-chat-dock-field]) {
   --m-bar-bottom: 28px;
 }
+/* Trials 8 to 10: Ask's open box is 34px tall around a 22px line, and iOS
+   slid the page by 12 on a tap. 8: the box hugs its line, the row kept by a
+   margin. 9: the box is no scroller of its own. 10: both. */
+:root:is([data-kbtry='8'], [data-kbtry='10']) .mobile-ground [data-m-grow]:focus-within > textarea[data-m-grow-text] {
+  min-height: 22px;
+  margin-bottom: calc(var(--m-field-key) - 22px);
+}
+:root:is([data-kbtry='9'], [data-kbtry='10']) .mobile-ground [data-m-grow] > textarea[data-m-grow-text] {
+  overflow: hidden;
+}
 @media (prefers-reduced-motion: reduce) {
   .mobile-ground {
     transition: none;
