@@ -102,7 +102,8 @@ export function BoundComposer({
     // No cleanup clearing this: consuming the request re-runs the effect, and
     // that must not cancel the focus it just claimed.
     setTimeout(() => {
-      const field = wrapperRef.current?.querySelector('textarea');
+      // The phone's box is an <input> until its words wrap (chat-composer.tsx).
+      const field = wrapperRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('textarea, input[data-chat-line]');
       if (!field?.isConnected) return;
       field.focus({ preventScroll: true });
       // After what is there, so text put in for the user ("Help me start ")

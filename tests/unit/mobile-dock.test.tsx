@@ -490,10 +490,13 @@ describe('the chat composer in the dock', () => {
     render(<MobileBottomDock />);
 
     fireEvent.change(input(), { target: { value: 'plan my afternoon' } });
+    expect(input().tagName).toBe('INPUT');
     fireEvent.keyDown(input(), { key: 'Enter', shiftKey: true });
     await act(() => flush());
     expect(transport.inputs).toEqual([]);
-    expect(input().value).toBe('plan my afternoon');
+    // A new line turns the one-line box into the wrapping one, break kept.
+    expect(input().tagName).toBe('TEXTAREA');
+    expect(input().value).toBe('plan my afternoon\n');
 
     fireEvent.keyDown(input(), { key: 'Enter' });
     await act(() => flush());
@@ -503,6 +506,8 @@ describe('the chat composer in the dock', () => {
     expect(top).toEqual({ kind: 'conversation', id: transport.inputs[0].conversationId });
     expect(useRailStore.getState().stacks.desktop).toEqual([]);
     expect(input().value).toBe('');
+    // Empty again: back to one line.
+    expect(input().tagName).toBe('INPUT');
   });
 
   it('lets an IME keep Enter for committing its candidate', async () => {
