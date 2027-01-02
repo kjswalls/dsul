@@ -157,13 +157,13 @@ const greetingEl = () => home().querySelector('[data-ask-greeting]') as HTMLElem
 /* ── the blank page ──────────────────────────────────────────────────── */
 
 describe('the page', () => {
-  it.each(['rail', 'mobile'] as const)('is the tiles and "Morning, Kirby", with no mark or period (%s)', (variant) => {
+  it.each(['rail', 'mobile'] as const)('is the frosted field and "Morning, Kirby", with no mark or period (%s)', (variant) => {
     setItems([task('a', { duration: 90 }), task('b')]);
     render(<AskHome variant={variant} />);
     expect(greetingEl()).toHaveTextContent(/^Morning, Kirby$/);
     expect(greetingEl()).toHaveClass('font-serif');
     expect(greetingEl().querySelector('svg')).toBeNull();
-    expect(home().querySelector('[data-ask-tiles]')).not.toBeNull();
+    expect(home().querySelector('[data-ask-glow]')).not.toBeNull();
     // Nothing else says anything: no load line, no list, no card.
     expect(home().querySelector('[data-ask-scroller]')).toHaveTextContent(/^Morning, Kirby$/);
   });
@@ -175,11 +175,12 @@ describe('the page', () => {
     expect(greetingEl()).toHaveTextContent(/^Afternoon$/);
   });
 
-  it('never fades the lime: every tile is a solid mix with the page', () => {
+  it('draws the relay field under frost, never under an opacity', () => {
     render(<AskHome />);
-    const tiles = [...home().querySelectorAll<SVGElement>('[data-ask-tiles] rect')];
-    expect(tiles.length).toBeGreaterThan(40);
-    for (const t of tiles) expect(t.outerHTML).not.toMatch(/opacity|transparent/);
+    const glow = home().querySelector('[data-ask-glow]') as HTMLElement;
+    expect(glow.querySelector('[data-relay-field]')).not.toBeNull();
+    expect(glow.querySelector('.ask-glow-frost')).not.toBeNull();
+    expect(glow.outerHTML).not.toMatch(/opacity/);
   });
 
   it('keeps its setup-page size, with a period and no mark, where nothing answers yet', () => {

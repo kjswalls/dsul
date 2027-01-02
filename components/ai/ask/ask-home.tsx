@@ -5,6 +5,7 @@ import { ProposalCard } from '@/components/ai/proposal-card';
 import { BoundComposer, ComposerAwakeContext } from '@/components/ai/bound-composer';
 import { BLANK_CHIPS, OpenerChips } from '@/components/ai/opener-chips';
 import { AskBlank } from '@/components/ai/ask/ask-blank';
+import { AskGlow } from '@/components/ai/ask/ask-glow';
 import { QuestionHintRail } from '@/components/ai/ask/question-hint';
 import { AskFlowNote, ItWorksCard, useItWorksShown } from '@/components/ai/ask/it-works-card';
 import { useAICapabilities } from '@/lib/ai-connection-store';
@@ -112,10 +113,12 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
   // Only the card this page draws: a conversation's plan is the dock's here.
   const hosted = useChatHostCard();
   const card = useChatCardSurface() === 'chat' && hosted && asks;
+  const compact = card || itWorks;
   const pick = (opener: ChatOpener) => askNew(opener.prompt, { title: opener.label, isMobile: phone });
 
   return (
-    <div data-ask-home="" className="flex min-h-0 flex-1 flex-col">
+    <div data-ask-home="" className="relative flex min-h-0 flex-1 flex-col">
+      {!compact && <AskGlow phone={phone} />}
       <div
         ref={scrollerRef}
         data-ask-scroller=""
@@ -128,7 +131,7 @@ export function AskHome({ variant = 'rail' }: { variant?: 'rail' | 'mobile' }) {
         <div data-m-bounce-fill="" className="flex flex-col gap-5">
           {/* While nothing answers yet the dock hosts the card (useAskHomeShown). */}
           {asks && <ProposalCard surface="chat" />}
-          <AskBlank phone={phone} compact={card || itWorks} />
+          <AskBlank phone={phone} compact={compact} />
           <ItWorksCard ctx={ctx} minutesNow={minutesNow} onPick={pick} />
           <AskFlowNote />
         </div>

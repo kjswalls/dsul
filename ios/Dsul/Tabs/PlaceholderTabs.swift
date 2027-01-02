@@ -2,7 +2,7 @@ import DsulCore
 import SwiftUI
 
 /// Ask (mobile overhaul phase 5; R2-4 sends for real). A blank chat is the
-/// aurora tiles and a short greeting by the user's clock and first name
+/// frosted relay field (`AskGlow`) and a short greeting by the user's clock and first name
 /// (`AskBlank`, DsulCore `AskHome.greeting`), with two suggestions over bar
 /// D's field (`AskOpenerChips`, RootView's). Shown only while the planner says something answers
 /// chat (`chatAvailable`); with nothing to answer, there is no Ask tab at all.
@@ -27,7 +27,7 @@ struct AskView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 18) {
-                        if thread.isEmpty && !thread.opening && thread.openError == nil {
+                        if blank {
                             TimelineView(.everyMinute) { context in
                                 home(now: context.date)
                             }
@@ -73,9 +73,10 @@ struct AskView: View {
                     HistoryPage(thread: thread, preview: historyPreview) { path = [] }
                 }
             }
+            .background(alignment: .top) { if blank { AskGlow() } }
             // Today's line (round 9): "Ask" on the left, History, New chat
             // and the avatar as bare icons on the right.
-            .shellTopChrome(line: true) {
+            .shellTopChrome(band: blank ? .none : .fade, line: true) {
                 EmptyView()
             } title: {
                 // I4: the mark, "Ask", and where you are in grey.
@@ -116,6 +117,9 @@ struct AskView: View {
             }
         }
     }
+
+    /// Nothing asked and nothing coming: the blank page.
+    private var blank: Bool { thread.isEmpty && !thread.opening && thread.openError == nil }
 
     private static let bottom = "ask.bottom"
 

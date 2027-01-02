@@ -224,7 +224,9 @@ export function RightRail({
       aria-label="Ask"
       hidden={!visible && !leaving}
       inert={!visible}
-      className="flex h-full w-[420px] flex-col overflow-hidden outline-none"
+      // isolate, and the header a layer up: a blank chat's field (ask-glow.tsx)
+      // runs up behind the header.
+      className="isolate flex h-full w-[420px] flex-col overflow-hidden outline-none"
     >
       {header}
       <ComposerAwakeContext.Provider value={visible}>

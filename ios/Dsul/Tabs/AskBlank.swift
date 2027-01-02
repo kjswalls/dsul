@@ -2,28 +2,17 @@ import DsulCore
 import SwiftUI
 
 /// A blank chat's page (Kirby, 2026-12-31; web components/ai/ask/ask-blank.tsx):
-/// the app icon's band of tiles in the aurora, moving slowly, "Morning, Kirby"
-/// under it, and nothing else. The suggestions and the field are the foot's.
-/// While the keyboard is up it goes quiet, as the web's does (2027-01-01): the
-/// greeting steps out, and the tiles pale and thin out above the suggestions.
+/// "Morning, Kirby" under the frosted relay field (`AskGlow`, which AskView
+/// draws behind the scroll), and nothing else. The suggestions and the field
+/// are the foot's. While the keyboard is up the greeting steps out (2027-01-01).
 struct AskBlank: View {
     var greeting: String
     @Environment(\.pageShowing) private var showing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The keyboard's top edge on the screen while it is up.
-    @State private var keyboardTop: CGFloat?
+    @State private var typing = false
 
-    /// Where the suggestions over the open field start, in the tiles' own
-    /// space: the page's cut edge.
-    private var edge: Double? {
-        guard let keyboardTop else { return nil }
-        let foot = ShellMetrics.fieldAboveKeyboard + ShellMetrics.fieldOpenHeight + 34
-        return Double(keyboardTop - foot - Self.tilesTop)
-    }
-
-    /// Where the tiles and the greeting start, from the screen's top edge:
-    /// the web's own offsets under its header line, which ends at 100.
-    private static let tilesTop: CGFloat = 54
+    /// Where the greeting starts, from the screen's top edge: the web's own
+    /// offset under its header line, which ends at 100.
     private static let greetingTop: CGFloat = 362
 
     var body: some View {
@@ -31,120 +20,44 @@ struct AskBlank: View {
             .font(.system(.title, design: .serif))
             .multilineTextAlignment(.center)
             .accessibilityAddTraits(.isHeader)
-            .opacity(keyboardTop == nil ? 1 : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: keyboardTop == nil)
+            .opacity(typing ? 0 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: typing)
             .padding(.top, Self.greetingTop)
             .frame(maxWidth: .infinity)
-            .background(alignment: .top) {
-                AskTilesView(edge: edge)
-                    .frame(width: AskTiles.width, height: AskTiles.height)
-                    .offset(y: Self.tilesTop)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-                let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-                if showing, let frame { keyboardTop = frame.minY }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                keyboardTop = nil
-            }
+            .modifier(KeyboardUp(up: $typing, listening: showing))
     }
 }
 
-/// The tiles (web components/ai/ask/ask-tiles.tsx, DsulCore `AskTiles`): a slow
-/// swell up the band, and one ripple each time Ask opens. Still under Reduce
-/// Motion and in Low Power Mode, and stopped while Ask isn't on screen. Each is
-/// a solid mix of its colour with the page, never a lime at half opacity.
-private struct AskTilesView: View {
-    /// Where the foot cuts the page off while someone types; nil at rest.
-    var edge: Double?
-    @Environment(\.self) private var environment
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
+/// The relay field under frosted glass at the top of a blank chat, as on
+/// Settings (Kirby, 2027-01-02; web components/ai/ask/ask-glow.tsx): from the
+/// screen's top edge, behind the title, and gone by the greeting. Under the
+/// keyboard the frost thickens, so it keeps moving at about half strength.
+/// It stops while Ask isn't the tab in front.
+struct AskGlow: View {
     @Environment(\.pageShowing) private var showing
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-    /// When Ask last opened: the ripple starts here.
-    @State private var opened = Date()
-    /// Going quiet and back: when it turned, from how quiet, and the last edge.
-    @State private var turned = Date.distantPast
-    @State private var quietFrom = 0.0
-    @State private var lastEdge = AskTiles.height
-
-    /// The accent's aurora partner (web `--ask-icon-pair`, Paper and Night).
-    private var pair: Color {
-        colorScheme == .dark
-            ? Color(red: 88 / 255, green: 227 / 255, blue: 220 / 255)
-            : Color(red: 40 / 255, green: 159 / 255, blue: 159 / 255)
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var typing = false
 
     var body: some View {
-        let still = reduceMotion || lowPower
-        let paused = still || !showing || scenePhase == .background
-        let shades = self.shades
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { context in
-            let time: Double = still ? 0 : max(0, context.date.timeIntervalSince(opened))
-            let quiet: Double = still ? (edge == nil ? 0 : 1) : quietness(at: context.date, typing: edge != nil)
-            let cut: Double = edge ?? lastEdge
-            Canvas { gc, _ in
-                Self.draw(in: &gc, time: time, still: still, quiet: quiet, edge: cut, shades: shades)
+        RelayGlow(height: 380, ground: ShellColors.paper, frost: typing ? 0.84 : 0.7, paused: !showing)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: typing)
+            .modifier(KeyboardUp(up: $typing, listening: showing))
+    }
+}
+
+/// Whether the keyboard is up, for a page that is in front when it rises.
+private struct KeyboardUp: ViewModifier {
+    @Binding var up: Bool
+    var listening: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if listening { up = true }
             }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear { opened = Date() }
-        .onChange(of: showing) { _, now in
-            if now { opened = Date() }
-        }
-        .onChange(of: edge) { before, now in
-            if let now { lastEdge = now }
-            guard (before == nil) != (now == nil) else { return }
-            let date = Date()
-            quietFrom = quietness(at: date, typing: before != nil)
-            turned = date
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
-            .receive(on: DispatchQueue.main)) { _ in
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
-    }
-
-    /// How quiet the tiles are, easing over a third of a second.
-    private func quietness(at date: Date, typing: Bool) -> Double {
-        let u = min(1, max(0, date.timeIntervalSince(turned) / 0.33))
-        let goal: Double = typing ? 1 : 0
-        return quietFrom + (goal - quietFrom) * u * (2 - u)
-    }
-
-    private static func draw(in gc: inout GraphicsContext, time: Double, still: Bool, quiet: Double, edge: Double,
-                             shades: [Int: [Color]]) {
-        for tile in still ? AskTiles.rest : AskTiles.phone {
-            guard let face = AskTiles.quietFace(tile, weight: tile.weight(at: time), quiet: quiet, edge: edge),
-                  let column = shades[tile.col] else { continue }
-            let half = face.size / 2
-            let rect = CGRect(x: tile.cx - half, y: tile.cy - half, width: face.size, height: face.size)
-            let step = Int((face.strength * Double(AskTiles.shadeSteps)).rounded())
-            gc.fill(Path(roundedRect: rect, cornerRadius: face.size * 0.26, style: .continuous),
-                    with: .color(column[step]))
-        }
-    }
-
-    /// Every shade of every column, mixed once per look rather than per frame.
-    private var shades: [Int: [Color]] {
-        let near = colour(.accentColor)
-        let far = colour(pair)
-        let ground = colour(ShellColors.paper)
-        var made: [Int: [Color]] = [:]
-        for tile in AskTiles.phone where made[tile.col] == nil {
-            made[tile.col] = AskTiles.shades(near: near, far: far, ground: ground, t: tile.t).map {
-                Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                up = false
             }
-        }
-        return made
-    }
-
-    private func colour(_ color: Color) -> AskTileColour {
-        let resolved = color.resolve(in: environment)
-        return AskTileColour(red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue))
     }
 }
 

@@ -183,7 +183,7 @@ export function RailHeader({
         swallowing.current = false;
         if (held) swallow(e);
       }}
-      className={cn('relative isolate shrink-0 px-5', canvasHeaderPad(slots), divided ? 'border-b border-border pb-3' : 'pb-2')}
+      className={cn('relative isolate z-[1] shrink-0 px-5', canvasHeaderPad(slots), divided ? 'border-b border-border pb-3' : 'pb-2')}
     >
       {home && RELAY.beacon && (
         <RelayField
