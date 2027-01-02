@@ -184,12 +184,14 @@ export function useTabSwipe(
     const onEnd = (e: TouchEvent) => lift(e, false);
     const onCancel = (e: TouchEvent) => lift(e, true);
 
-    ground.addEventListener('touchstart', onStart, { passive: true });
+    // Capture: while the cached planner shows, its press gate
+    // (lib/preview-edit-gate.ts) stops a touchstart before it bubbles here.
+    ground.addEventListener('touchstart', onStart, { passive: true, capture: true });
     ground.addEventListener('touchmove', onMove, { passive: false });
     ground.addEventListener('touchend', onEnd);
     ground.addEventListener('touchcancel', onCancel);
     return () => {
-      ground.removeEventListener('touchstart', onStart);
+      ground.removeEventListener('touchstart', onStart, { capture: true });
       ground.removeEventListener('touchmove', onMove);
       ground.removeEventListener('touchend', onEnd);
       ground.removeEventListener('touchcancel', onCancel);

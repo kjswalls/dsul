@@ -4,6 +4,7 @@ import { createTestTask, cleanupByTitlePrefix, specScope } from './helpers/api';
 import { getTodayStr } from './helpers/dates';
 import { itemCard, reloadApp } from './helpers/app';
 import { gateAnswered, stubConnectedModel } from './helpers/ai';
+import { holdPlannerLoad, waitForSnapshot } from './helpers/preview';
 
 /**
  * Swiping between the phone's tabs (hooks/use-tab-swipe.ts) under real touch:
@@ -100,7 +101,50 @@ test.describe('Swiping between tabs @mobile', () => {
       await expect(pill).toHaveAttribute('data-surface', 'today');
       await expect(itemCard(page, id)).toBeVisible();
     } finally {
-      await cleanupByTitlePrefix(page, scope.prefix);
+      await cleanupByTitlePrefix(page, title);
     }
   });
+
+  for (const cached of [true, false]) {
+    test(`works before the planner has loaded, over ${cached ? 'the cached planner' : 'the loading bars'}`, async ({ page }) => {
+      const title = scope.title(`load-${cached}`);
+      const id = await createTestTask(page, { title, startDate: getTodayStr(), isScheduled: true, timeBucket: 'morning' });
+      try {
+        // List, whose whole foot is open space.
+        await page.getByTestId('header-date').click();
+        await page.getByTestId('mobile-layout-list').click();
+        await page.getByTestId('header-date').click();
+        await reloadApp(page);
+        await waitForSnapshot(page, (data) => data.items.some((item) => item.id === id), 'the snapshot never held the task');
+        if (!cached) {
+          // Nothing on disk to paint: the bars stay up until the load lands.
+          await page.addInitScript(() => void indexedDB.deleteDatabase('dsul-planner-cache'));
+        }
+        const load = await holdPlannerLoad(page);
+        const answered = gateAnswered(page);
+        await page.reload();
+        await load.requested;
+        await answered;
+        const root = page.getByTestId('view-root');
+        await expect(root).toHaveAttribute('data-loaded', 'false');
+        if (cached) await expect(root).toHaveAttribute('data-preview-edit', 'true');
+        else await expect(page.locator('.planner-skeleton').first()).toBeVisible();
+
+        const pill = page.getByTestId('mobile-tab-pill');
+        await swipe(page, 300, 60, 440);
+        await expect(pill).toHaveAttribute('data-surface', 'chat');
+        await swipe(page, 90, 330, 300);
+        await expect(pill).toHaveAttribute('data-surface', 'today');
+        await swipe(page, 90, 330, 440);
+        await expect(pill).toHaveAttribute('data-surface', 'braindump');
+        await swipe(page, 330, 90, 440);
+        await expect(pill).toHaveAttribute('data-surface', 'today');
+        await expect(root).toHaveAttribute('data-loaded', 'false');
+        load.release();
+        await expect(root).toHaveAttribute('data-loaded', 'true');
+      } finally {
+        await cleanupByTitlePrefix(page, title);
+      }
+    });
+  }
 });

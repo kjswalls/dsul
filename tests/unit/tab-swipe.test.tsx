@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useTabSwipe } from '@/hooks/use-tab-swipe';
+import { installPreviewEditGate } from '@/lib/preview-edit-gate';
 import { tabPageDrawn, useMobileNavStore } from '@/lib/mobile-nav-store';
 import { neighbourTab, tabSwipeCommits, TAB_SWIPE_SETTLE_MS, type TabPage } from '@/lib/tab-swipe';
 
@@ -131,6 +132,14 @@ describe('swiping between tabs', () => {
     // The first part has none before it, and the box is at its start.
     swipe(wide, RIGHT);
     expect(at()).toBe('braindump');
+  });
+
+  it('works over the cached planner, whose press gate stops touches', () => {
+    const r = render(<Shell />);
+    const uninstall = installPreviewEditGate(r.getByTestId('today'));
+    swipe(r.getByTestId('today-open'), LEFT);
+    uninstall();
+    expect(at()).toBe('chat');
   });
 
   it("leaves the browser's edge, a scroll and a held finger alone", () => {

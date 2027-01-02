@@ -68,6 +68,19 @@ describe('installPreviewEditGate', () => {
     return { reached: reached.mock.calls.length > 0, cancelled: !notCancelled };
   };
 
+  it('lets a finger on a swipe ground through on open space only', () => {
+    const open = document.createElement('div');
+    const phoneRow = document.createElement('div');
+    phoneRow.setAttribute('data-phone-row', '');
+    const key = document.createElement('button');
+    root.firstElementChild!.setAttribute('data-preview-ok', 'swipe');
+    row.append(open, phoneRow, key);
+    expect(fire(open, 'touchstart').reached).toBe(true);
+    expect(fire(open, 'click').reached).toBe(false);
+    expect(fire(open, 'pointerdown').reached).toBe(false);
+    for (const el of [phoneRow, key, box]) expect(fire(el, 'touchstart').reached).toBe(false);
+  });
+
   it('stops a click on the row and cancels its default', () => {
     const r = fire(row, 'click');
     expect(r.reached).toBe(false);
