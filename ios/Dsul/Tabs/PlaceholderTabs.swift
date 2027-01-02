@@ -200,9 +200,13 @@ struct AskMessageView: View {
                     .font(.callout)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                if message.status == .streaming {
+                    ReplyVin(mood: .writing)
+                        .accessibilityHidden(true)
+                }
             } else if message.status == .streaming {
-                ProgressView()
-                    .controlSize(.small)
+                ReplyVin(mood: message.actions.isEmpty ? nil : .researching)
+                    .accessibilityElement()
                     .accessibilityLabel("Answering")
             }
             if let line = message.errorLine, message.status == .failed {
@@ -482,5 +486,26 @@ struct AskWaitFailedLine: View {
         .font(.footnote)
         .foregroundStyle(Color.primary)
         .padding(.horizontal, 8)
+    }
+}
+
+/// vin at work on a reply (mascot round 13, Kirby 2027-01-02; web
+/// chat-transcript.tsx `ReplyVin`): thinking before a word arrives, his two
+/// thinking moves taking turns every 5s (eyes drifting up, then a hand on his
+/// chin); researching once the AI has looked something up; writing under the
+/// words while they stream in. The padding is his props' room.
+struct ReplyVin: View {
+    /// Nil: thinking, in turns.
+    var mood: MascotMood?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            let turn = Int(context.date.timeIntervalSinceReferenceDate / 5) % 2
+            FrostMascot(size: 28, mood: mood ?? (turn == 0 ? .thinking : .pondering))
+        }
+        .frame(width: 28, height: 28)
+        .padding(.vertical, 8)
+        .padding(.trailing, 8)
+        .padding(.leading, 2)
     }
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AskBlank } from '@/components/ai/ask/ask-blank';
+import { AskBlank, DOZE_MS } from '@/components/ai/ask/ask-blank';
 import { Mascot } from '@/components/primitives/mascot';
 
 afterEach(() => {
@@ -36,6 +36,38 @@ describe('the mascot over Ask’s greeting', () => {
     const mascot = screen.getByTestId('mascot');
     fireEvent.click(mascot);
     expect(mascot.dataset.look).toBe('lime');
+    expect(mascot.dataset.mood).toBeUndefined();
+  });
+
+  it('does what it is told from outside, over a tap', () => {
+    render(<Mascot look="frost" playful mood="writing" />);
+    const mascot = screen.getByTestId('mascot');
+    fireEvent.click(mascot);
+    expect(mascot.dataset.mood).toBe('writing');
+    expect(mascot.querySelector('[data-prop="writing"]')).not.toBeNull();
+  });
+
+  it('draws its props only in frost, and drops the plate detail when small', () => {
+    const { rerender } = render(<Mascot size={60} mood="thinking" />);
+    expect(screen.getByTestId('mascot').querySelector('.mascot-props')).toBeNull();
+    rerender(<Mascot look="frost" size={28} mood="thinking" />);
+    expect(screen.getByTestId('mascot').querySelector('.mascot-props')).not.toBeNull();
+    expect(screen.getByTestId('mascot').dataset.small).toBe('');
+    rerender(<Mascot look="frost" size={60} />);
+    expect(screen.getByTestId('mascot').dataset.small).toBeUndefined();
+  });
+
+  it('dozes into its power light on a page left alone, and the next press wakes it', () => {
+    vi.useFakeTimers();
+    render(<AskBlank phone />);
+    const mascot = screen.getByTestId('mascot');
+    act(() => void vi.advanceTimersByTime(DOZE_MS - 1000));
+    fireEvent.keyDown(window, { key: 'a' });
+    act(() => void vi.advanceTimersByTime(DOZE_MS - 1000));
+    expect(mascot.dataset.mood).toBeUndefined();
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(mascot.dataset.mood).toBe('asleep');
+    fireEvent.pointerDown(window);
     expect(mascot.dataset.mood).toBeUndefined();
   });
 });

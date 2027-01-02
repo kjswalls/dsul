@@ -11,6 +11,11 @@ struct AskBlank: View {
     @Environment(\.pageShowing) private var showing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var typing = false
+    /// Left alone, vin dozes into his power light (round 13; web ask-blank.tsx
+    /// `DOZE_MS`), and the next touch wakes him.
+    @State private var dozing = false
+    @State private var stirs = 0
+    private static let doze: Duration = .seconds(120)
 
     /// Where the greeting starts, from the screen's top edge: the web's own
     /// offset under its header line, which ends at 100.
@@ -30,12 +35,24 @@ struct AskBlank: View {
             .frame(maxWidth: .infinity)
             .overlay(alignment: .top) {
                 // By size, never a fade: its light is lime.
-                FrostMascot(size: Self.mascot, paused: typing || !showing)
+                FrostMascot(size: Self.mascot, paused: typing || !showing, mood: dozing ? .asleep : nil)
                     .scaleEffect(typing ? 0.001 : 1)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: typing)
                     .padding(.top, Self.greetingTop - Self.mascot - Self.mascotGap)
             }
             .modifier(KeyboardUp(up: $typing, listening: showing))
+            .simultaneousGesture(TapGesture().onEnded { stir() })
+            .onChange(of: typing) { stir() }
+            .onChange(of: showing) { stir() }
+            .task(id: stirs) {
+                try? await Task.sleep(for: Self.doze)
+                if !Task.isCancelled && showing { dozing = true }
+            }
+    }
+
+    private func stir() {
+        dozing = false
+        stirs += 1
     }
 }
 

@@ -1,8 +1,9 @@
 'use client';
 
 import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { Loader2, Check, RotateCcw } from 'lucide-react';
+import { Check, RotateCcw } from 'lucide-react';
 import { AskMark } from '@/components/ai/ask-mark';
+import { Mascot } from '@/components/primitives/mascot';
 import { Button } from '@/components/ui/button';
 import { useProposalStore, type ProposalSurface } from '@/lib/proposal-store';
 import { usePlannerStore } from '@/lib/planner-store';
@@ -190,7 +191,8 @@ export function ProposalCard({
     return (
       <div className={shell} data-testid="proposal-card" role="status">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {/* vin moving things forward (round 13): a ticked card hopped along. */}
+          <Mascot look="frost" size={22} mood="forward" className="mr-2" />
           <span className="flex-1">Thinking it through…</span>
           {/* Every other state has an exit; this one did not, and it is the
               state that can last longest and that greys out the AI buttons

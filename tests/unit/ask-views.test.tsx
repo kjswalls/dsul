@@ -1470,9 +1470,9 @@ describe('the transcript', () => {
     fireEvent.keyDown(askBox(), { key: 'Enter' });
     await settle();
     expect(status).toHaveTextContent(/^AI is replying…$/);
-    // The dots are for the eye only; the line above says it.
-    expect(screen.getByTestId('reply-dots')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByTestId('reply-dots').querySelector('span')).toHaveClass('motion-reduce:animate-none');
+    // vin thinking is for the eye only; the line above says it.
+    expect(screen.getByTestId('reply-vin')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('reply-vin').dataset.vin).toBe('thinking');
     await act(async () => {
       turn.release('B');
       await flush();
