@@ -170,20 +170,23 @@ struct ClearFade: View {
 }
 
 /// The same fade with Display's chips under the keys: near solid from the
-/// screen's top to the chips' foot, and clear 28pt under it, so a row passing
+/// screen's top to the chips' foot, and clear 18pt under it, so a row passing
 /// between the title and the chips never reads clearly (Kirby, 2026-12-30;
 /// phone web's `.m-head:has([data-testid='display-chips']) > .m-head-fade`).
 /// Drawn behind the chips, which hang it from their own foot.
 struct ChipsFade: View {
+    /// Shorter than the keys' 28, so the list's first line at rest sits clear of it.
+    private static let tail: CGFloat = 18
+
     var body: some View {
         VStack(spacing: 0) {
             LinearGradient(colors: [ShellColors.paper, ShellColors.paper.opacity(0.92)],
                            startPoint: .top, endPoint: .bottom)
             LinearGradient(colors: [ShellColors.paper.opacity(0.92), ShellColors.paper.opacity(0)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: FrostBand.fade)
+                .frame(height: Self.tail)
         }
-        .padding(.bottom, -FrostBand.fade)
+        .padding(.bottom, -Self.tail)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
