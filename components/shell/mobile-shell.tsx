@@ -23,7 +23,6 @@ import { useDragJump } from '@/hooks/use-drag-jump';
 import { useTabSwipe } from '@/hooks/use-tab-swipe';
 import { useSafariBarLift } from '@/hooks/use-safari-bar-lift';
 import { useKeyboardFrame } from '@/hooks/use-keyboard-frame';
-import { KbTrace } from '@/components/mobile/kb-trace';
 import { browserStores, countVisit } from '@/lib/phone-web';
 import { setModSheetHost } from '@/lib/mods/ui/open-panel';
 import { PlannerSyncLine } from '@/components/shell/planner-sync-line';
@@ -271,7 +270,6 @@ export const MobileShell = memo(function MobileShell() {
           components/mobile/mobile-header.tsx), which scrolls under it. Ask and
           the setup page bring their own header, under the inset. */}
       {todayDrawn && <MobileHeader settingsHref="/settings" />}
-      <KbTrace groundRef={groundRef} />
 
       {/* The past-due pill used to sit here, mounted on Today only — which is
           also what made it a per-tab surface with a single global open flag, and

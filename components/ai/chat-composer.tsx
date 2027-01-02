@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Mic, Plus, Square, X } from 'lucide-react';
 import { useDictation } from '@/hooks/use-dictation';
 import { HeardWords, VoiceBars } from './voice-field';
@@ -32,8 +32,6 @@ import { cn } from '@/lib/utils';
 import { MAX_CHAT_IMAGES, imageDataUrl, type ChatImage } from '@/lib/chat-images';
 import { ITEM_FILE_LIMITS, REFUSAL_COPY, fileBadge, isThumbable, sizeLabel } from '@/lib/item-files';
 import { useItemFilesStore } from '@/lib/item-files-store';
-import { kbTryAttrs, markKbTry, readKbTry } from '@/lib/kb-try';
-import { caretFromTap } from '@/lib/caret-from-tap';
 import { ATTACH_COPY, readChatImage } from './chat-image-attach';
 
 /** Auto-grow ceiling, past which the field scrolls instead of pushing further. */
@@ -263,6 +261,41 @@ export function ChatComposer({
   const barsGone = useCallback(() => setBarsUp(false), []);
   const voiceOpen = listening || (spoke && hasText);
 
+  // The phone's box is a one-line <input> until the words wrap. On iOS a tap
+  // on a focused <textarea> slides the whole page ~12pt up and back (Kirby,
+  // 2026-12-31; none of the attribute or sizing trials stopped it, an
+  // <input> did, 2027-01-02), and Today's field, an <input>, never moved.
+  // So the box turns into the wrapping textarea only once its words reach the
+  // edge or hold a line break, and back to one line once it is empty. The
+  // swap remounts the element: whoever had the caret gets it back, at the
+  // same place, in the same commit, so the keyboard never drops.
+  const [multi, setMulti] = useState(false);
+  const oneLine = variant === 'dock' && !multi;
+  const swapCaret = useRef<number | null | undefined>(undefined);
+  // Never mid-composition: a remount would lose an IME's half-built word. The
+  // check runs again once it is committed.
+  const composing = useRef(false);
+  const [composed, setComposed] = useState(0);
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el || variant !== 'dock' || composing.current) return;
+    const isInput = el.tagName === 'INPUT';
+    const want = !!input && (multi || input.includes('\n') || (isInput && el.scrollWidth > el.clientWidth + 1));
+    if (want === multi) return;
+    // An <input> drops a line break from its value, so its caret is no guide then.
+    const at = isInput && input.includes('\n') ? input.length : (el.selectionStart ?? input.length);
+    if (swapCaret.current === undefined) swapCaret.current = document.activeElement === el ? at : null;
+    setMulti(want);
+  }, [input, multi, variant, composed]);
+  useLayoutEffect(() => {
+    const at = swapCaret.current;
+    swapCaret.current = undefined;
+    const el = textareaRef.current;
+    if (at == null || !el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(at, at);
+  }, [multi]);
+
   // Auto-grow, measured while the field can be: a field with no box (hidden,
   // or an ancestor display:none) reads scrollHeight 0, and writing that down
   // would leave a 0px field behind once it shows. So a hidden field keeps no
@@ -270,6 +303,10 @@ export function ChatComposer({
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta || !awake) return;
+    if (ta.tagName !== 'TEXTAREA') {
+      ta.style.height = '';
+      return;
+    }
     ta.style.height = 'auto';
     // The phone's field is taller while it has the caret, so an empty one
     // measured then would keep that height after the keyboard drops.
@@ -280,7 +317,7 @@ export function ChatComposer({
     ta.style.height = Math.min(ta.scrollHeight, MAX_HEIGHT_PX) + 'px';
     // Spoken words land at the end, with no caret to bring it into view.
     if (listening) ta.scrollTop = ta.scrollHeight;
-  }, [input, awake, variant, listening]);
+  }, [input, awake, variant, listening, multi]);
 
   // Pictures (lib/chat-images.ts): the panel's attach button or a paste, only
   // while the connected model answers, and sent with the next message only.
@@ -522,38 +559,20 @@ export function ChatComposer({
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
+      return;
+    }
+    // Shift+Enter is a new line, which the one-line box can't hold: it turns
+    // into the wrapping box with the break in place (oneLine above).
+    const el = e.currentTarget;
+    if (e.key === 'Enter' && el.tagName === 'INPUT' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      const from = el.selectionStart ?? input.length;
+      const to = el.selectionEnd ?? from;
+      swapCaret.current = from + 1;
+      setInput(input.slice(0, from) + '\n' + input.slice(to));
     }
   };
 
-  // Ask's tap shake on the phone, attributes on trial (lib/kb-try.ts).
-  const kbTryMode = useSyncExternalStore(noSubscribe, readKbTry, () => 0 as const);
-  const kbTry = kbTryAttrs(kbTryMode);
-  useEffect(() => markKbTry(kbTryMode), [kbTryMode]);
-  // Trial 12: a short tap on the box while it already has the caret is ours.
-  useEffect(() => {
-    const ta = textareaRef.current;
-    if (kbTryMode !== 12 || !ta) return;
-    let start: { x: number; y: number; t: number } | null = null;
-    const down = (e: TouchEvent) => {
-      const t = e.touches[0];
-      start = e.touches.length === 1 && document.activeElement === ta && t ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
-    };
-    const up = (e: TouchEvent) => {
-      const t = e.changedTouches[0];
-      const s = start;
-      start = null;
-      if (!s || !t || e.timeStamp - s.t > 350 || Math.hypot(t.clientX - s.x, t.clientY - s.y) > 8) return;
-      e.preventDefault();
-      const at = caretFromTap(ta, t.clientX, t.clientY);
-      ta.setSelectionRange(at, at);
-    };
-    ta.addEventListener('touchstart', down, { passive: true });
-    ta.addEventListener('touchend', up, { passive: false });
-    return () => {
-      ta.removeEventListener('touchstart', down);
-      ta.removeEventListener('touchend', up);
-    };
-  }, [kbTryMode]);
   // A textbox that suggests, as GitHub's comment box does: it stays a textbox
   // (role combobox on a multi-line field is not one a reader expects), and
   // the list it controls and the option in hand are named while it is open.
@@ -720,8 +739,8 @@ export function ChatComposer({
             }}
           />
           <BoxTag
-            // Trial 11 draws a one-line <input> instead (lib/kb-try.ts).
-            as={kbTryMode === 11 ? 'input' : undefined}
+            // One line until the words wrap (see oneLine above).
+            as={oneLine ? 'input' : undefined}
             ref={textareaRef}
             value={input}
             onChange={(e) => {
@@ -739,10 +758,14 @@ export function ChatComposer({
             }}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
+            onCompositionStart={() => (composing.current = true)}
+            onCompositionEnd={() => {
+              composing.current = false;
+              setComposed((n) => n + 1);
+            }}
             {...comboProps}
             placeholder={placeholder}
             rows={1}
-            {...kbTry}
             data-testid="chat-dock-input"
             data-m-grow-text=""
             aria-label={`Message ${displayName}`}
@@ -1133,13 +1156,12 @@ function MentionList({
   );
 }
 
-const noSubscribe = () => () => {};
-
 /**
- * The box, or for trial 11 (lib/kb-try.ts) a one-line <input> with the same
- * props and look, to learn whether iOS's tap shake is a textarea's. The
- * input's ref lands in a textarea ref for the trial only: the calls made on it
- * (focus, blur, setSelectionRange, selectionStart, value) exist on both.
+ * The phone's box: a one-line <input> with the same props and look, or the
+ * wrapping Textarea once the words need it (the composer's oneLine). The
+ * input's ref lands in the textarea ref: every call the composer makes on it
+ * (focus, blur, setSelectionRange, selectionStart, value, style) exists on
+ * both, and the auto-grow skips it.
  */
 function BoxTag({ as, rows: _rows, className, ...props }: React.ComponentProps<'textarea'> & { as?: 'input' }) {
   if (as !== 'input') return <Textarea rows={_rows} className={className} {...props} />;
@@ -1148,7 +1170,8 @@ function BoxTag({ as, rows: _rows, className, ...props }: React.ComponentProps<'
     <input
       type="text"
       ref={ref as unknown as React.Ref<HTMLInputElement>}
-      data-slot="textarea"
+      data-slot="input"
+      data-chat-line=""
       className={cn('field flex w-full min-w-0 bg-transparent px-1 outline-none', className)}
       {...(rest as unknown as React.ComponentProps<'input'>)}
     />
