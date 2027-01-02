@@ -6,6 +6,7 @@ import { ArrowDown, Check, Copy, Image as ImageIcon, Pencil, RotateCcw, Search, 
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ProposalCard } from '@/components/ai/proposal-card';
+import { Mascot } from '@/components/primitives/mascot';
 import { ChatOptionsCard } from '@/components/ai/chat-options-card';
 import { useConversationsStore, type ChatMessage } from '@/lib/conversations-store';
 import { useAICapabilities, useAIConnectionStore } from '@/lib/ai-connection-store';
@@ -513,8 +514,9 @@ const Reply = memo(function Reply({
           </ReactMarkdown>
         </div>
       ) : streaming ? (
-        <LoadingDots />
+        <ReplyVin researching={!!m.actions?.length} />
       ) : null}
+      {streaming && text && <ReplyVin writing />}
       {options?.questions && states && (
         <ChatOptionsCard questions={options.questions} states={states} via={canChat ? answerVia : undefined} />
       )}
@@ -672,17 +674,28 @@ function NotSaved() {
   );
 }
 
-/** A reply that has not started yet. Silent: ReplyStatus says so in words. Still under reduced motion. */
-function LoadingDots() {
+/** How long each thinking move holds before the other takes its turn. */
+const THINK_TURN_MS = 5000;
+
+/**
+ * vin at work on a reply (mascot round 13, Kirby 2027-01-02): thinking before
+ * a word arrives, the two thinking moves taking turns (eyes drifting up, then
+ * a hand on his chin); researching once the AI has looked something up; and
+ * writing under the words while they stream in. Silent: ReplyStatus says so
+ * in words. Still under reduced motion. The padding is his props' room.
+ */
+function ReplyVin({ researching = false, writing = false }: { researching?: boolean; writing?: boolean }) {
+  const thinking = !researching && !writing;
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (!thinking) return;
+    const t = setInterval(() => setTurn((n) => n + 1), THINK_TURN_MS);
+    return () => clearInterval(t);
+  }, [thinking]);
+  const mood = writing ? 'writing' : researching ? 'researching' : turn % 2 ? 'pondering' : 'thinking';
   return (
-    <span data-testid="reply-dots" aria-hidden className="inline-flex items-center gap-1 py-1.5">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none"
-          style={{ animationDelay: `${i * 0.15}s` }}
-        />
-      ))}
+    <span data-testid="reply-vin" data-vin={mood} aria-hidden className="block w-fit py-2 pr-2 pl-0.5">
+      <Mascot look="frost" size={28} mood={mood} />
     </span>
   );
 }

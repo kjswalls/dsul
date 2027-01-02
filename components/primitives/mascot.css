@@ -221,15 +221,21 @@
 }
 .mascot-led {
   position: absolute;
-  left: 81.5%;
-  top: 78%;
-  width: 3.5%;
-  height: 3.5%;
-  border-radius: 50%;
-  background: oklch(0.86 0.17 125);
+  left: 80.5%;
+  top: 77.5%;
+  width: 4.5%;
+  height: 4.5%;
+  /* The power light is today's lime square (round 13): asleep, he folds into
+     it and it grows into the breathing dot. */
+  border-radius: 22%;
+  background: var(--lime-solid, oklch(0.86 0.17 125));
+  transition:
+    left 0.8s cubic-bezier(0.6, 0, 0.3, 1),
+    top 0.8s cubic-bezier(0.6, 0, 0.3, 1),
+    width 0.8s cubic-bezier(0.6, 0, 0.3, 1),
+    height 0.8s cubic-bezier(0.6, 0, 0.3, 1);
 }
 .dark .mascot-led {
-  background: oklch(0.97 0.05 125);
   box-shadow: 0 0 3cqw oklch(0.9 0.2 125);
 }
 .mascot-glow {
@@ -284,6 +290,448 @@
   to {
     background-position: 300% 0;
   }
+}
+
+
+/* Small (under 40px, round 7's tiers): the plate's detail goes. */
+.mascot[data-small] :is(.mascot-plate, .mascot-blush) {
+  display: none;
+}
+.mascot[data-small] .mascot-eye::after {
+  display: none;
+}
+
+/*
+ * What vin is doing (round 13, Kirby 2027-01-02). Each mood moves the face
+ * and shows its one prop from `.mascot-props`. Props reach past the key, so
+ * a host leaves room around him. Transform and scale only; nothing fades
+ * that holds lime.
+ */
+.mascot-props {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: var(--mascot-eye);
+}
+.mascot-props > g {
+  display: none;
+}
+.mascot[data-mood='thinking'] [data-prop='thinking'],
+.mascot[data-mood='pondering'] [data-prop='pondering'],
+.mascot[data-mood='researching'] [data-prop='researching'],
+.mascot[data-mood='writing'] [data-prop='writing'],
+.mascot[data-mood='forward'] [data-prop='forward'],
+.mascot[data-mood='brushing'] [data-prop='brushing'],
+.mascot[data-mood='workout'] [data-prop='workout'],
+.mascot[data-mood='coffee'] [data-prop='coffee'] {
+  display: inline;
+}
+.mascot-props :is(rect, circle, path, line) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Thinking: the eyes drift up one way, then the other; tiles pop like a thought. */
+.mascot[data-mood='thinking'] .mascot-face {
+  animation: mascot-wonder 5s ease-in-out infinite;
+}
+.mascot[data-mood='thinking'] .mascot-mouth {
+  scale: 0.6;
+}
+@keyframes mascot-wonder {
+  0%,
+  100% {
+    transform: translate(-4%, -4%);
+  }
+  45%,
+  55% {
+    transform: translate(4%, -4%);
+  }
+}
+[data-prop='thinking'] rect {
+  fill: var(--mascot-eye);
+  animation: mascot-pop 2.4s ease-in-out infinite;
+}
+[data-prop='thinking'] rect:nth-child(2) {
+  animation-delay: 0.25s;
+}
+[data-prop='thinking'] rect[data-lime] {
+  fill: var(--lime-solid, oklch(0.86 0.17 125));
+  animation-delay: 0.5s;
+}
+@keyframes mascot-pop {
+  0%,
+  12% {
+    scale: 0;
+  }
+  25%,
+  80% {
+    scale: 1;
+  }
+  100% {
+    scale: 0;
+  }
+}
+
+/* Pondering: looks up and off, lids a little low, a hand rubbing his chin. */
+.mascot[data-mood='pondering'] .mascot-face {
+  animation: none;
+  transform: translate(4%, -4%);
+}
+.mascot[data-mood='pondering'] .mascot-eye {
+  animation: mascot-lids 4.6s ease-in-out infinite;
+}
+.mascot[data-mood='pondering'] .mascot-mouth {
+  scale: 0.7;
+  rotate: -8deg;
+}
+@keyframes mascot-lids {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(0.82);
+  }
+  95% {
+    transform: scaleY(0.2);
+  }
+}
+[data-prop='pondering'] g {
+  fill: var(--mascot-eye);
+  filter: drop-shadow(0 0 2px var(--mascot-eye-glow));
+  animation: mascot-rub 1.8s ease-in-out infinite;
+}
+@keyframes mascot-rub {
+  0%,
+  60%,
+  88%,
+  100% {
+    translate: 0 0;
+  }
+  12%,
+  36% {
+    translate: -1.6px 0.6px;
+  }
+  24%,
+  48% {
+    translate: 1.2px -0.4px;
+  }
+}
+
+/* Researching: a lens sweeps across the face and the eyes follow it. */
+.mascot[data-mood='researching'] .mascot-face {
+  animation: mascot-scan 4s ease-in-out infinite;
+}
+@keyframes mascot-scan {
+  0%,
+  100% {
+    transform: translate(-6%, 0);
+  }
+  50% {
+    transform: translate(6%, 0);
+  }
+}
+[data-prop='researching'] g {
+  animation: mascot-lens 4s ease-in-out infinite;
+}
+[data-prop='researching'] circle {
+  fill: oklch(1 0 0 / 14%);
+  stroke: var(--mascot-eye);
+  stroke-width: 3.4;
+}
+[data-prop='researching'] line {
+  stroke: color-mix(in oklch, var(--mascot-eye), transparent 30%);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+@keyframes mascot-lens {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 36px 0;
+  }
+}
+
+/* Writing: top line first as he reads it (the one further from him, so the
+   lower one for us), right to left for us; his eyes ride the pencil. */
+.mascot[data-mood='writing'] .mascot-face {
+  animation: mascot-read 3s linear infinite;
+}
+@keyframes mascot-read {
+  0% {
+    transform: translate(5%, 7%);
+  }
+  40% {
+    transform: translate(-5%, 7%);
+  }
+  48% {
+    transform: translate(5%, 6%);
+  }
+  78%,
+  100% {
+    transform: translate(-2%, 6%);
+  }
+}
+[data-prop='writing'] [data-line] {
+  fill: none;
+  stroke: color-mix(in oklch, var(--mascot-eye), transparent 45%);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: mascot-line-1 3s linear infinite;
+}
+[data-prop='writing'] [data-line='2'] {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  animation-name: mascot-line-2;
+}
+@keyframes mascot-line-1 {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  40%,
+  96% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 36;
+  }
+}
+@keyframes mascot-line-2 {
+  0%,
+  48% {
+    stroke-dashoffset: 26;
+  }
+  78%,
+  96% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 26;
+  }
+}
+[data-prop='writing'] > g {
+  animation: mascot-pencil 3s linear infinite;
+}
+[data-prop='writing'] [data-wood] {
+  fill: oklch(0.85 0.15 90);
+}
+[data-prop='writing'] [data-tip] {
+  fill: oklch(0.3 0.01 286);
+}
+@keyframes mascot-pencil {
+  0% {
+    translate: 0 0;
+  }
+  40%,
+  44% {
+    translate: -36px 0;
+  }
+  48% {
+    translate: 0 -7px;
+  }
+  78%,
+  96% {
+    translate: -26px -7px;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+/* Forward: looks where it is going and hops a ticked card along. */
+.mascot[data-mood='forward'] {
+  animation: mascot-hop 0.8s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+.mascot[data-mood='forward'] .mascot-face {
+  animation: none;
+  transform: translate(6%, 0);
+}
+[data-prop='forward'] > g {
+  animation: mascot-push 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+[data-prop='forward'] [data-card] {
+  fill: oklch(0.99 0 0);
+  stroke: oklch(0 0 0 / 14%);
+  stroke-width: 0.8;
+}
+[data-prop='forward'] [data-tick] {
+  fill: none;
+  stroke: var(--lime-ink, oklch(0.32 0.07 130));
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@keyframes mascot-push {
+  0% {
+    translate: -4px 0;
+    scale: 0;
+  }
+  15% {
+    scale: 1;
+  }
+  75% {
+    translate: 16px 0;
+    scale: 1;
+  }
+  100% {
+    translate: 22px 0;
+    scale: 0;
+  }
+}
+
+/* Brushing: the brush in his mouth, scrubbing, foam around it. */
+.mascot[data-mood='brushing'] .mascot-face {
+  animation: none;
+  transform: translate(2%, 2%);
+}
+.mascot[data-mood='brushing'] .mascot-eye {
+  animation: none;
+  transform: scaleY(0.75);
+}
+.mascot[data-mood='brushing'] .mascot-mouth {
+  scale: 0.6;
+}
+[data-prop='brushing'] > g {
+  animation: mascot-scrub 0.26s ease-in-out infinite alternate;
+}
+[data-prop='brushing'] [data-handle] {
+  fill: oklch(0.78 0.12 190);
+}
+[data-prop='brushing'] [data-foam] {
+  fill: oklch(0.98 0 0 / 90%);
+  animation: mascot-foam 1.4s ease-in-out infinite;
+}
+[data-prop='brushing'] [data-foam]:nth-of-type(2n) {
+  animation-delay: 0.5s;
+}
+@keyframes mascot-scrub {
+  from {
+    translate: -4px 0;
+  }
+  to {
+    translate: 4px 0;
+  }
+}
+@keyframes mascot-foam {
+  0%,
+  100% {
+    scale: 0.4;
+  }
+  50% {
+    scale: 1.1;
+  }
+}
+
+/* Workout: a squat with the bar overhead, eyes set. */
+.mascot[data-mood='workout'] {
+  animation: mascot-squat 1.2s ease-in-out infinite;
+}
+.mascot[data-mood='workout'] .mascot-eye {
+  animation: none;
+  transform: scaleY(0.55);
+}
+[data-prop='workout'] [data-bar] {
+  fill: oklch(0.6 0.01 286);
+}
+[data-prop='workout'] [data-plate] {
+  fill: oklch(0.4 0.01 286);
+}
+@keyframes mascot-squat {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(6%) scale(1.04, 0.92);
+  }
+}
+
+/* Coffee: sleepy over a steaming mug, then perks up. */
+.mascot[data-mood='coffee'] .mascot-eye {
+  animation: mascot-perk 4s ease-in-out infinite;
+}
+@keyframes mascot-perk {
+  0%,
+  45% {
+    transform: scaleY(0.45);
+  }
+  60%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+[data-prop='coffee'] > rect,
+[data-prop='coffee'] [data-mug-handle] {
+  fill: var(--mascot-eye);
+}
+[data-prop='coffee'] [data-mug-handle] {
+  fill: none;
+  stroke: var(--mascot-eye);
+  stroke-width: 3;
+}
+[data-prop='coffee'] [data-steam] {
+  fill: none;
+  stroke: color-mix(in oklch, var(--mascot-eye), transparent 45%);
+  stroke-width: 2;
+  stroke-linecap: round;
+  animation: mascot-steam 2.2s ease-in-out infinite;
+}
+[data-prop='coffee'] [data-steam]:nth-of-type(2) {
+  animation-delay: 1.1s;
+}
+@keyframes mascot-steam {
+  0% {
+    translate: 0 4px;
+    scale: 0.6;
+  }
+  100% {
+    translate: 0 -8px;
+    scale: 1;
+  }
+}
+
+/* Sleeping: eyes shut, slow breaths. */
+.mascot[data-mood='sleeping'] .mascot-face {
+  animation: none;
+  transform: translate(0, 4%);
+}
+.mascot[data-mood='sleeping'] .mascot-eye {
+  animation: none;
+  transform: scaleY(0.14);
+}
+.mascot[data-mood='sleeping'] .mascot-body {
+  animation-duration: 5s;
+}
+
+/*
+ * Asleep: everything folds into the power light, then the light slides to the
+ * middle and grows into today's breathing square. Waking runs it backwards.
+ * By scale and size alone: the light is lime.
+ */
+.mascot[data-look='frost'] > :is(.mascot-body, .mascot-plate, .mascot-face, .mascot-props) {
+  transform-origin: 83% 80%;
+  transition: scale 0.75s cubic-bezier(0.6, 0, 0.3, 1) 0.6s;
+}
+.mascot[data-mood='asleep'] > :is(.mascot-body, .mascot-plate, .mascot-face, .mascot-props) {
+  scale: 0;
+  transition: scale 0.85s cubic-bezier(0.6, 0, 0.3, 1);
+}
+.mascot[data-mood='asleep'] .mascot-body {
+  animation: none;
+}
+.mascot[data-mood='asleep'] .mascot-led {
+  left: 40%;
+  top: 40%;
+  width: 20%;
+  height: 20%;
+  transition-delay: 0.7s;
+  animation: lime-breathe 3.2s ease-in-out 1.6s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
