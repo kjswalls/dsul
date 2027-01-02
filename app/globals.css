@@ -2189,6 +2189,9 @@
 .mobile-ground [data-m-page] [data-m-under-head] {
   padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
   scroll-padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
+  /* A row's checkbox is z-10, the line's own number: the scroller keeps its
+     rows' numbers to itself, so none of them paints over the line's chips. */
+  isolation: isolate;
 }
 /* Something that stays put over a scroller (History's search field, a
    conversation's notice) takes the line's room itself, above the line's fade,

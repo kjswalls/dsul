@@ -2699,6 +2699,8 @@ Kirby picked it as the first iPhone gap to close: phone web's sentence sheet
 the system's menus (single choices fold, Priority and Project stay up while ticked). Under it: Also show
 (Finished, Skipped, Paused) and Fold into one row (Routines). What is set shows as `DisplayChips` under the top
 line, on every layout, each with its X; they replaced the List's All / Tasks / Habits / project chips.
+  While chips show, the top fade is theirs (`ChipsFade`, near solid to the chips' foot, as web's) and the shell
+  draws none; Buckets keeps its own frost. Braindump's title sits on Today's `ClearFade`, not the old `TopFade`.
 - The rules are DsulCore `DisplayPrefs` (Display.swift, Linux tested): `passes`, `sorted`, `sections`, the
   sentence's words and `activeCount`, all from lib/display-summary.ts, lib/sort-rows.ts and display-menu.tsx.
 - Kept on the device (`dsul.display` in UserDefaults), as the web keeps its own in the browser; nothing is sent.

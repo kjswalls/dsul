@@ -497,3 +497,43 @@ describe('the user menu', () => {
     expect(settings).toHaveAttribute('href', '/settings/day');
   });
 });
+
+/**
+ * The header leaves the DOM on Braindump and Ask while its component stays
+ * mounted. Watching the element that left once published a height of 0 for
+ * good, so Today came back with its fade ending above the chips (Kirby,
+ * 2027-01-02).
+ */
+describe('the height Today is measured by', () => {
+  it('is measured again on the header that comes back from Braindump', async () => {
+    const watched: { el: Element; cb: () => void }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private cb: () => void) {}
+      observe(el: Element) { watched.push({ el, cb: this.cb }); }
+      unobserve() {}
+      disconnect() {
+        for (let i = watched.length - 1; i >= 0; i--) if (watched[i].cb === this.cb) watched.splice(i, 1);
+      }
+    });
+    // Laid out only while it is in the page, as a browser answers.
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.isConnected ? 86 : 0;
+    });
+    try {
+      render(<div className="mobile-ground" data-testid="ground"><MobileHeader settingsHref="/settings" /></div>);
+      const shown = () => screen.getByTestId('ground').style.getPropertyValue('--m-head-h');
+      const resized = () => watched.forEach((w) => w.cb());
+      expect(shown()).toBe('86px');
+      act(() => useMobileNavStore.setState({ braindumpOpen: true }));
+      act(resized);
+      expect(shown()).toBe('86px');
+      act(() => useMobileNavStore.setState({ braindumpOpen: false }));
+      expect(shown()).toBe('86px');
+      expect(watched.some((w) => w.el === screen.getByTestId('mobile-header'))).toBe(true);
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+      useMobileNavStore.setState({ braindumpOpen: false });
+    }
+  });
+});
