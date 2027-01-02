@@ -1149,7 +1149,7 @@ function BoxTag({ as, rows: _rows, className, ...props }: React.ComponentProps<'
       type="text"
       ref={ref as unknown as React.Ref<HTMLInputElement>}
       data-slot="textarea"
-      className={cn('field flex w-full min-w-0 bg-transparent outline-none', className)}
+      className={cn('field flex w-full min-w-0 bg-transparent px-1 outline-none', className)}
       {...(rest as unknown as React.ComponentProps<'input'>)}
     />
   );
