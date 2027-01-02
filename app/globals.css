@@ -2172,19 +2172,26 @@
 }
 /* With Display chips under the title (Today's, Braindump's), the fade stays
    near solid down to the chips' foot and only then thins out over its last
-   28px, so a row passing between the title and the chips never reads clearly
-   (Kirby, 2026-12-30). A page marks its chips row [data-m-chips]; Today's
-   DisplayChips is matched by its own test id. Without chips the fade is the
-   lighter one above. */
+   18px, so a row passing between the title and the chips never reads clearly
+   (Kirby, 2026-12-30), and the list's first line at rest sits clear of it.
+   A page marks its chips row [data-m-chips]; Today's DisplayChips is matched
+   by its own test id. Without chips the fade is the lighter one above. */
 .m-head:has([data-testid='display-chips']) > .m-head-fade,
 .m-head:has([data-m-chips] > *) > .m-head-fade,
 .m-page-head:has([data-testid='display-chips']) > .m-page-fade,
 .m-page-head:has([data-m-chips] > *) > .m-page-fade {
   background: linear-gradient(
     var(--background) 0,
-    color-mix(in oklab, var(--background) 92%, transparent) calc(100% - 28px),
+    color-mix(in oklab, var(--background) 92%, transparent) calc(100% - 18px),
     transparent
   );
+}
+.m-head:has([data-testid='display-chips']) > .m-head-fade {
+  height: calc(var(--m-head-h, var(--m-content-top)) + 18px);
+}
+.m-page-head:has([data-testid='display-chips']) > .m-page-fade,
+.m-page-head:has([data-m-chips] > *) > .m-page-fade {
+  height: calc(var(--m-page-head-h, var(--m-content-top)) + 18px);
 }
 .mobile-ground [data-m-page] [data-m-under-head] {
   padding-top: calc(var(--m-page-head-h, 0px) + var(--m-page-head-gap, 0px));
@@ -2242,6 +2249,17 @@
 .dark .m-page-head .m-chip {
   backdrop-filter: blur(10px) saturate(1.6) brightness(1.15);
   -webkit-backdrop-filter: blur(10px) saturate(1.6) brightness(1.15);
+}
+/* The chips stand 6px apart, and the keys' wide shadow filled the gaps with one
+   grey patch on the light themes (Kirby, 2027-01-02). Theirs is drawn in under
+   each chip, so nothing falls beside it. */
+.m-head .m-chip,
+.m-page-head .m-chip {
+  box-shadow:
+    inset 0 1px 0 var(--m-glass-rim),
+    inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 10%, transparent),
+    inset 0 -8px 14px -10px color-mix(in oklab, var(--foreground) 14%, transparent),
+    0 7px 8px -6px rgb(0 0 0 / 14%);
 }
 
 /* G4's title: bare words between the keys, no key behind them. A soft
