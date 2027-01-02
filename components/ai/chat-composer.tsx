@@ -33,6 +33,7 @@ import { MAX_CHAT_IMAGES, imageDataUrl, type ChatImage } from '@/lib/chat-images
 import { ITEM_FILE_LIMITS, REFUSAL_COPY, fileBadge, isThumbable, sizeLabel } from '@/lib/item-files';
 import { useItemFilesStore } from '@/lib/item-files-store';
 import { kbTryAttrs, markKbTry, readKbTry } from '@/lib/kb-try';
+import { caretFromTap } from '@/lib/caret-from-tap';
 import { ATTACH_COPY, readChatImage } from './chat-image-attach';
 
 /** Auto-grow ceiling, past which the field scrolls instead of pushing further. */
@@ -528,6 +529,31 @@ export function ChatComposer({
   const kbTryMode = useSyncExternalStore(noSubscribe, readKbTry, () => 0 as const);
   const kbTry = kbTryAttrs(kbTryMode);
   useEffect(() => markKbTry(kbTryMode), [kbTryMode]);
+  // Trial 12: a short tap on the box while it already has the caret is ours.
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (kbTryMode !== 12 || !ta) return;
+    let start: { x: number; y: number; t: number } | null = null;
+    const down = (e: TouchEvent) => {
+      const t = e.touches[0];
+      start = e.touches.length === 1 && document.activeElement === ta && t ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
+    };
+    const up = (e: TouchEvent) => {
+      const t = e.changedTouches[0];
+      const s = start;
+      start = null;
+      if (!s || !t || e.timeStamp - s.t > 350 || Math.hypot(t.clientX - s.x, t.clientY - s.y) > 8) return;
+      e.preventDefault();
+      const at = caretFromTap(ta, t.clientX, t.clientY);
+      ta.setSelectionRange(at, at);
+    };
+    ta.addEventListener('touchstart', down, { passive: true });
+    ta.addEventListener('touchend', up, { passive: false });
+    return () => {
+      ta.removeEventListener('touchstart', down);
+      ta.removeEventListener('touchend', up);
+    };
+  }, [kbTryMode]);
   // A textbox that suggests, as GitHub's comment box does: it stays a textbox
   // (role combobox on a multi-line field is not one a reader expects), and
   // the list it controls and the option in hand are named while it is open.
@@ -693,7 +719,9 @@ export function ChatComposer({
               void attach(files);
             }}
           />
-          <Textarea
+          <BoxTag
+            // Trial 11 draws a one-line <input> instead (lib/kb-try.ts).
+            as={kbTryMode === 11 ? 'input' : undefined}
             ref={textareaRef}
             value={input}
             onChange={(e) => {
@@ -1106,3 +1134,23 @@ function MentionList({
 }
 
 const noSubscribe = () => () => {};
+
+/**
+ * The box, or for trial 11 (lib/kb-try.ts) a one-line <input> with the same
+ * props and look, to learn whether iOS's tap shake is a textarea's. The
+ * input's ref lands in a textarea ref for the trial only: the calls made on it
+ * (focus, blur, setSelectionRange, selectionStart, value) exist on both.
+ */
+function BoxTag({ as, rows: _rows, className, ...props }: React.ComponentProps<'textarea'> & { as?: 'input' }) {
+  if (as !== 'input') return <Textarea rows={_rows} className={className} {...props} />;
+  const { ref, ...rest } = props;
+  return (
+    <input
+      type="text"
+      ref={ref as unknown as React.Ref<HTMLInputElement>}
+      data-slot="textarea"
+      className={cn('field flex w-full min-w-0 bg-transparent outline-none', className)}
+      {...(rest as unknown as React.ComponentProps<'input'>)}
+    />
+  );
+}

@@ -9,10 +9,10 @@ describe('Ask box attribute trials', () => {
 
   it('is off until a browser asks, and keeps what it asked for', () => {
     expect(readKbTry()).toBe(0);
-    window.history.replaceState(null, '', '/?kbtry=2');
-    expect(readKbTry()).toBe(2);
+    window.history.replaceState(null, '', '/?kbtry=12');
+    expect(readKbTry()).toBe(12);
     window.history.replaceState(null, '', '/');
-    expect(readKbTry()).toBe(2);
+    expect(readKbTry()).toBe(12);
     window.history.replaceState(null, '', '/?kbtry=0');
     expect(readKbTry()).toBe(0);
   });
