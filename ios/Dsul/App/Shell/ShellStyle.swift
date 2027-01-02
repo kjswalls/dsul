@@ -33,6 +33,8 @@ enum ShellMetrics {
     /// corners (phone web's --m-field-open-h and --m-field-open-radius).
     static let fieldOpenHeight: CGFloat = 88
     static let fieldOpenCorner: CGFloat = 20
+    /// Its keys' inset (--m-field-open-pad), so their corners nest: 20 - 10.
+    static let fieldOpenInset: CGFloat = 10
     /// The keyboard's curve, which the field grows on (--m-kb-dur, --m-kb-ease).
     static let fieldCurve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)
     /// Field to tabs: 12pt, the Claude app's gap.

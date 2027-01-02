@@ -33,7 +33,7 @@ struct FieldLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 4 else { return }
-        let inset = ShellMetrics.fieldInset
+        let inset = Self.mix(ShellMetrics.fieldInset, ShellMetrics.fieldOpenInset, progress)
         let key = ShellMetrics.fieldKey
         // The keys' row holds to the field's foot, so at rest it is the line.
         let rowMid = bounds.maxY - inset - key / 2
@@ -56,7 +56,7 @@ struct FieldLayout: Layout {
         let openX: CGFloat = 14
         let x = Self.mix(restX, openX, progress)
         let width = Self.mix(max(0, restWidth), bounds.width - 2 * openX, progress)
-        subviews[1].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + 2 * progress), anchor: .topLeading,
+        subviews[1].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY - 2 * progress), anchor: .topLeading,
                           proposal: ProposedViewSize(width: width, height: ShellMetrics.fieldHeight + extra * progress))
     }
 
