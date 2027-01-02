@@ -4,21 +4,21 @@
  * page up ~12pt and back; Today's field, which has no bar, never moves.
  * Turning autocorrect off fixes it, but Kirby wants autocorrect kept, so these
  * try the attributes that leave it on, one at a time, on a real phone:
- * `?kbtry=1..7` picks one for this browser, `?kbtry=0` turns it off.
+ * `?kbtry=1..10` picks one for this browser, `?kbtry=0` turns it off.
  * Temporary: the winner becomes the box's own attribute and this goes.
  */
 const KEY = 'dsul.kbtry';
 
-export type KbTry = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type KbTry = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export function readKbTry(): KbTry {
   if (typeof window === 'undefined') return 0;
   try {
     const q = new URLSearchParams(window.location.search).get('kbtry');
-    if (q && /^[1-7]$/.test(q)) localStorage.setItem(KEY, q);
+    if (q && /^([1-9]|10)$/.test(q)) localStorage.setItem(KEY, q);
     if (q === '0') localStorage.removeItem(KEY);
     const v = Number(localStorage.getItem(KEY));
-    return v >= 1 && v <= 7 ? (v as KbTry) : 0;
+    return v >= 1 && v <= 10 ? (v as KbTry) : 0;
   } catch {
     return 0;
   }
@@ -43,6 +43,10 @@ export function kbTryAttrs(mode: KbTry): Record<string, string> {
       return { autocorrect: 'off', spellcheck: 'false' };
     // 7 is Today's field, not this box: autocorrect ON there
     // (components/sidebar/omnibar.tsx), the control the other way round.
+    // 8 to 10 are CSS on the box itself (app/globals.css): the multi-line
+    // box, not the suggestion bar, is what shakes (Kirby, 2027-01-02: 6
+    // still shook, 7 didn't). 8 makes its box hug its one line, 9 stops it
+    // being a scroller of its own, 10 is both.
     // 5 is no attribute: the field sits higher over the keyboard instead
     // (app/globals.css, html[data-kbtry='5']).
     default:
@@ -57,6 +61,6 @@ export function kbTryAttrs(mode: KbTry): Record<string, string> {
  */
 export function markKbTry(mode: KbTry): void {
   if (typeof document === 'undefined') return;
-  if (mode === 5) document.documentElement.dataset.kbtry = '5';
+  if (mode === 5 || mode >= 8) document.documentElement.dataset.kbtry = String(mode);
   else delete document.documentElement.dataset.kbtry;
 }
